@@ -319,8 +319,9 @@ export function FloatingPanel({
             >
               <circleGeometry args={[0.008, 16]} />
               <meshBasicMaterial
-                color={isGrabbed || isHovered ? accentColor : 'rgba(255,255,255,0.4)'}
+                color={isGrabbed || isHovered ? accentColor : '#ffffff'}
                 transparent
+                opacity={isGrabbed || isHovered ? 1 : 0.4}
               />
             </mesh>
           ))}

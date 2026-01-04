@@ -108,18 +108,19 @@ const ParticleLayer: React.FC<{
   const getParticleAnimation = (particle: Particle) => {
     const direction = particles.direction ?? 'float';
     const baseDuration = (15 + particle.delay * 2) / animationSpeed;
+    const delayStr = `${particle.delay}s`;
 
     switch (direction) {
       case 'up':
-        return `particleRiseUp ${baseDuration}s ease-in-out infinite`;
+        return `particleRiseUp ${baseDuration}s ease-in-out ${delayStr} infinite`;
       case 'down':
-        return `particleFallDown ${baseDuration}s ease-in-out infinite`;
+        return `particleFallDown ${baseDuration}s ease-in-out ${delayStr} infinite`;
       case 'float':
-        return `particleFloat ${baseDuration}s ease-in-out infinite`;
+        return `particleFloat ${baseDuration}s ease-in-out ${delayStr} infinite`;
       case 'random':
-        return `particleWander ${baseDuration}s ease-in-out infinite`;
+        return `particleWander ${baseDuration}s ease-in-out ${delayStr} infinite`;
       default:
-        return `particleFloat ${baseDuration}s ease-in-out infinite`;
+        return `particleFloat ${baseDuration}s ease-in-out ${delayStr} infinite`;
     }
   };
 
@@ -133,7 +134,6 @@ const ParticleLayer: React.FC<{
       opacity: particle.opacity * opacity,
       transform: `translate(${parallaxX}px, ${parallaxY}px)`,
       animation: getParticleAnimation(particle),
-      animationDelay: `${particle.delay}s`,
       pointerEvents: 'none',
       willChange: 'transform, opacity',
     };
@@ -308,9 +308,8 @@ const ShapeLayer: React.FC<{
             transform: `translate(${parallaxX}px, ${parallaxY}px) rotate(${shape.rotation}deg)`,
             filter: shape.blur > 0 ? `blur(${shape.blur}px)` : undefined,
             animation: shapes.rotate
-              ? `shapeFloat ${(20 + shape.delay * 2) / animationSpeed}s ease-in-out infinite, shapeRotate ${(30 + shape.delay) / animationSpeed}s linear infinite`
-              : `shapeFloat ${(20 + shape.delay * 2) / animationSpeed}s ease-in-out infinite`,
-            animationDelay: `${shape.delay}s`,
+              ? `shapeFloat ${(20 + shape.delay * 2) / animationSpeed}s ease-in-out ${shape.delay}s infinite, shapeRotate ${(30 + shape.delay) / animationSpeed}s linear ${shape.delay}s infinite`
+              : `shapeFloat ${(20 + shape.delay * 2) / animationSpeed}s ease-in-out ${shape.delay}s infinite`,
             pointerEvents: 'none',
             willChange: 'transform, opacity',
           }}

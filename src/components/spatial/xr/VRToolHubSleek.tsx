@@ -72,7 +72,7 @@ const palette = {
   iconDefault: '#9090a8',
   iconHover: '#e0e0f0',
   iconActive: '#ffffff',
-  divider: 'rgba(255, 255, 255, 0.06)',
+  divider: '#ffffff', // Alpha handled via material opacity
 };
 
 // ============================================================================
@@ -585,7 +585,7 @@ export function VRToolHubSleek({
       {/* Divider line */}
       <mesh position={[0, -0.008, HUB_DEPTH / 2 + 0.001]}>
         <planeGeometry args={[HUB_WIDTH - 0.03, 0.0006]} />
-        <meshBasicMaterial color={palette.divider} transparent opacity={0.4} />
+        <meshBasicMaterial color={palette.divider} transparent opacity={0.06} />
       </mesh>
 
       {/* Action buttons */}
