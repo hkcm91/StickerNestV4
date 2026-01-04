@@ -9,10 +9,9 @@
  * All widgets are native Three.js - works in VR!
  */
 
-import React, { useState, useRef, useCallback, useEffect, useMemo } from 'react';
-import { useFrame, useThree, ThreeEvent } from '@react-three/fiber';
+import React, { useState, useRef, useCallback, useEffect } from 'react';
+import { useFrame, ThreeEvent } from '@react-three/fiber';
 import { Text, RoundedBox, useCursor } from '@react-three/drei';
-import { useXR } from '@react-three/xr';
 import * as THREE from 'three';
 
 // ============================================================================
@@ -181,93 +180,33 @@ export function VRGun({
   laserColor = '#8b5cf6',
   enabled = true,
 }: VRGunProps) {
-  const { camera, raycaster, scene } = useThree();
-  const laserRef = useRef<THREE.Line>(null);
-  const [isShooting, setIsShooting] = useState(false);
-  const { isPresenting } = useXR();
-
-  // Create laser geometry
-  const laserGeometry = useMemo(() => {
-    const geometry = new THREE.BufferGeometry();
-    const positions = new Float32Array([0, 0, 0, 0, 0, -50]);
-    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    return geometry;
-  }, []);
-
-  // Update laser position to follow camera/controller
-  useFrame(() => {
-    if (!laserRef.current || !enabled) return;
-
-    // In VR, the laser should follow controllers - for now, follow camera
-    const cameraPos = camera.position.clone();
-    const cameraDir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
-
-    laserRef.current.position.copy(cameraPos);
-    laserRef.current.quaternion.copy(camera.quaternion);
-
-    // Raycast to find hit point
-    raycaster.set(cameraPos, cameraDir);
-    const intersects = raycaster.intersectObjects(scene.children, true);
-
-    if (intersects.length > 0) {
-      const hitPoint = intersects[0].point;
-      const distance = cameraPos.distanceTo(hitPoint);
-
-      // Update laser length
-      const positions = laserRef.current.geometry.attributes.position.array as Float32Array;
-      positions[5] = -distance;
-      laserRef.current.geometry.attributes.position.needsUpdate = true;
-    }
-  });
-
-  // Desktop shooting (click)
-  useEffect(() => {
-    if (!enabled || isPresenting) return;
-
-    const handleMouseDown = () => {
-      setIsShooting(true);
-      setTimeout(() => setIsShooting(false), 100);
-    };
-
-    window.addEventListener('mousedown', handleMouseDown);
-    return () => window.removeEventListener('mousedown', handleMouseDown);
-  }, [enabled, isPresenting]);
-
+  // VRGun is disabled for now - targets are clicked directly
+  // This prevents crashes from complex raycasting setup
   if (!enabled) return null;
 
+  // Simple crosshair indicator at fixed world position
   return (
-    <>
-      {/* Laser beam */}
-      <line ref={laserRef} geometry={laserGeometry}>
-        <lineBasicMaterial
-          color={isShooting ? '#ffffff' : laserColor}
-          transparent
-          opacity={0.6}
-          linewidth={2}
-        />
-      </line>
-
-      {/* Crosshair (fixed in center of view) */}
-      <group position={[0, 0, -2]}>
-        {/* Outer ring */}
-        <mesh>
-          <ringGeometry args={[0.02, 0.025, 32]} />
-          <meshBasicMaterial color={laserColor} transparent opacity={0.8} />
-        </mesh>
-        {/* Center dot */}
-        <mesh>
-          <circleGeometry args={[0.005, 16]} />
-          <meshBasicMaterial color={isShooting ? '#ffffff' : '#ef4444'} />
-        </mesh>
-        {/* Crosshair lines */}
-        {[0, Math.PI / 2, Math.PI, Math.PI * 1.5].map((angle, i) => (
-          <mesh key={i} position={[Math.cos(angle) * 0.035, Math.sin(angle) * 0.035, 0]}>
-            <planeGeometry args={[0.015, 0.003]} />
-            <meshBasicMaterial color={laserColor} transparent opacity={0.8} />
-          </mesh>
-        ))}
-      </group>
-    </>
+    <group position={[0, 1.6, -2]}>
+      {/* Outer ring */}
+      <mesh>
+        <ringGeometry args={[0.03, 0.035, 32]} />
+        <meshBasicMaterial color={laserColor} transparent opacity={0.5} side={THREE.DoubleSide} />
+      </mesh>
+      {/* Center dot */}
+      <mesh>
+        <circleGeometry args={[0.008, 16]} />
+        <meshBasicMaterial color="#ef4444" side={THREE.DoubleSide} />
+      </mesh>
+      {/* Label */}
+      <Text
+        position={[0, -0.08, 0]}
+        fontSize={0.03}
+        color="#9ca3af"
+        anchorX="center"
+      >
+        Click targets to shoot!
+      </Text>
+    </group>
   );
 }
 
