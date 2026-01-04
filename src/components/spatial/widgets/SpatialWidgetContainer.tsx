@@ -128,7 +128,6 @@ export function SpatialWidgetContainer({
 
   // Only render in VR/AR modes (or when forceRender is true)
   if (spatialMode === 'desktop' && !forceRender) {
-    console.log('[SpatialWidgetContainer] Not rendering - desktop mode and forceRender=false');
     return null;
   }
 

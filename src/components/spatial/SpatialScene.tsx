@@ -27,7 +27,7 @@ import { ARHitTest, ARPlacedObject } from './ARHitTest';
 import { VRTeleport } from './VRTeleport';
 import {
   XRToolbar,
-  VRToolHub,
+  VRToolHubSleek,
   XRWidgetLibrary,
   type XRToolType,
   type VRToolHubToolType,
@@ -643,9 +643,9 @@ export function SpatialScene() {
 
   return (
     <group name="spatial-scene-root">
-      {/* VR Tool Hub - 3D native toolbar (available in both VR and AR modes) */}
+      {/* VR Tool Hub Sleek - Modern glassmorphic toolbar (available in both VR and AR modes) */}
       {(effectiveMode === 'vr' || effectiveMode === 'ar') && (
-        <VRToolHub
+        <VRToolHubSleek
           onToolChange={handleToolChange}
           onAddWidget={handleAddWidget}
           onUndo={handleUndo}

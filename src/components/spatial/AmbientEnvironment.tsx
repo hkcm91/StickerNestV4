@@ -306,18 +306,37 @@ function NebulaCloud({
 
 // ============================================================================
 // Distant Structures - Abstract geometric shapes for spatial reference
+// Enhanced with multiple zones for depth and visual interest
 // ============================================================================
 
+type StructureType = 'octahedron' | 'tetrahedron' | 'icosahedron' | 'torus' | 'dodecahedron' | 'torusKnot';
+type StructureZone = 'far' | 'mid' | 'near';
+
 interface DistantStructuresProps {
+  /** Number of far-distance structures */
   count?: number;
   minDistance?: number;
   maxDistance?: number;
+  /** Number of medium-distance structures */
+  midCount?: number;
+  midMinDistance?: number;
+  midMaxDistance?: number;
+  /** Number of near-distance accent structures */
+  nearCount?: number;
+  nearMinDistance?: number;
+  nearMaxDistance?: number;
 }
 
 function DistantStructures({
-  count = 8,
-  minDistance = 30,
-  maxDistance = 45,
+  count = 14,
+  minDistance = 38,
+  maxDistance = 55,
+  midCount = 10,
+  midMinDistance = 22,
+  midMaxDistance = 35,
+  nearCount = 6,
+  nearMinDistance = 12,
+  nearMaxDistance = 20,
 }: DistantStructuresProps) {
   const groupRef = useRef<THREE.Group>(null);
 
@@ -326,45 +345,89 @@ function DistantStructures({
       position: [number, number, number];
       rotation: [number, number, number];
       scale: number;
-      type: 'octahedron' | 'tetrahedron' | 'icosahedron' | 'torus';
+      type: StructureType;
       color: string;
       rotationSpeed: [number, number, number];
+      zone: StructureZone;
+      opacity: number;
     }> = [];
 
-    const colors = ['#6366f1', '#8b5cf6', '#a855f7', '#4f46e5', '#7c3aed'];
-    const types: Array<'octahedron' | 'tetrahedron' | 'icosahedron' | 'torus'> = [
-      'octahedron', 'tetrahedron', 'icosahedron', 'torus'
+    // Expanded color palette
+    const colors = [
+      '#6366f1',  // Indigo
+      '#8b5cf6',  // Violet
+      '#a855f7',  // Purple
+      '#4f46e5',  // Deep indigo
+      '#7c3aed',  // Violet-700
+      '#c084fc',  // Light purple
+      '#818cf8',  // Light indigo
+      '#a78bfa',  // Soft violet
     ];
 
-    for (let i = 0; i < count; i++) {
-      const theta = (i / count) * Math.PI * 2 + Math.random() * 0.5;
-      const distance = minDistance + Math.random() * (maxDistance - minDistance);
-      const height = 5 + Math.random() * 20;
+    // All geometry types including new ones
+    const types: StructureType[] = [
+      'octahedron', 'tetrahedron', 'icosahedron', 'torus', 'dodecahedron', 'torusKnot'
+    ];
 
-      items.push({
+    // Helper to create structure
+    const createStructure = (
+      zone: StructureZone,
+      index: number,
+      total: number,
+      distMin: number,
+      distMax: number,
+      heightMin: number,
+      heightMax: number,
+      scaleMin: number,
+      scaleMax: number,
+      rotSpeedMult: number,
+      baseOpacity: number
+    ) => {
+      const theta = (index / total) * Math.PI * 2 + Math.random() * 0.5;
+      const distance = distMin + Math.random() * (distMax - distMin);
+      const height = heightMin + Math.random() * (heightMax - heightMin);
+
+      return {
         position: [
           Math.cos(theta) * distance,
           height,
           Math.sin(theta) * distance,
-        ],
+        ] as [number, number, number],
         rotation: [
           Math.random() * Math.PI,
           Math.random() * Math.PI,
           Math.random() * Math.PI,
-        ],
-        scale: 1.5 + Math.random() * 2.5,
+        ] as [number, number, number],
+        scale: scaleMin + Math.random() * (scaleMax - scaleMin),
         type: types[Math.floor(Math.random() * types.length)],
         color: colors[Math.floor(Math.random() * colors.length)],
         rotationSpeed: [
-          (Math.random() - 0.5) * 0.1,
-          (Math.random() - 0.5) * 0.1,
-          (Math.random() - 0.5) * 0.1,
-        ],
-      });
+          (Math.random() - 0.5) * 0.06 * rotSpeedMult,
+          (Math.random() - 0.5) * 0.08 * rotSpeedMult,
+          (Math.random() - 0.5) * 0.05 * rotSpeedMult,
+        ] as [number, number, number],
+        zone,
+        opacity: baseOpacity + Math.random() * 0.1,
+      };
+    };
+
+    // FAR zone - Large majestic shapes in the distance
+    for (let i = 0; i < count; i++) {
+      items.push(createStructure('far', i, count, minDistance, maxDistance, 10, 35, 2.5, 6.0, 0.8, 0.2));
+    }
+
+    // MID zone - Medium shapes creating depth
+    for (let i = 0; i < midCount; i++) {
+      items.push(createStructure('mid', i, midCount, midMinDistance, midMaxDistance, 6, 22, 1.2, 3.0, 1.2, 0.3));
+    }
+
+    // NEAR zone - Smaller accent shapes closer to user
+    for (let i = 0; i < nearCount; i++) {
+      items.push(createStructure('near', i, nearCount, nearMinDistance, nearMaxDistance, 3, 12, 0.5, 1.5, 1.8, 0.45));
     }
 
     return items;
-  }, [count, minDistance, maxDistance]);
+  }, [count, minDistance, maxDistance, midCount, midMinDistance, midMaxDistance, nearCount, nearMinDistance, nearMaxDistance]);
 
   useFrame((_, delta) => {
     if (!groupRef.current) return;
@@ -380,7 +443,7 @@ function DistantStructures({
   });
 
   return (
-    <group ref={groupRef}>
+    <group ref={groupRef} name="geometric-structures">
       {structures.map((structure, i) => (
         <mesh
           key={i}
@@ -391,12 +454,14 @@ function DistantStructures({
           {structure.type === 'octahedron' && <octahedronGeometry args={[1, 0]} />}
           {structure.type === 'tetrahedron' && <tetrahedronGeometry args={[1, 0]} />}
           {structure.type === 'icosahedron' && <icosahedronGeometry args={[1, 0]} />}
-          {structure.type === 'torus' && <torusGeometry args={[1, 0.3, 8, 16]} />}
+          {structure.type === 'torus' && <torusGeometry args={[1, 0.35, 12, 24]} />}
+          {structure.type === 'dodecahedron' && <dodecahedronGeometry args={[1, 0]} />}
+          {structure.type === 'torusKnot' && <torusKnotGeometry args={[0.8, 0.25, 64, 12]} />}
           <meshBasicMaterial
             color={structure.color}
             wireframe
             transparent
-            opacity={0.3}
+            opacity={structure.opacity}
           />
         </mesh>
       ))}
@@ -620,12 +685,18 @@ export function AmbientEnvironment({
         </>
       )}
 
-      {/* Distant geometric structures */}
+      {/* Geometric structures in multiple depth zones */}
       {structures && (
         <DistantStructures
-          count={10}
-          minDistance={35}
-          maxDistance={45}
+          count={14}
+          minDistance={38}
+          maxDistance={55}
+          midCount={10}
+          midMinDistance={22}
+          midMaxDistance={35}
+          nearCount={6}
+          nearMinDistance={12}
+          nearMaxDistance={20}
         />
       )}
 

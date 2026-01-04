@@ -484,59 +484,111 @@ export function VRWidgetTexture({
   refreshInterval = 1000,
   onError,
 }: VRWidgetTextureProps) {
-  // Use refs to avoid re-render loops - only extract values once
-  const widgetIdRef = useRef(widget.id);
-  const widgetDefIdRef = useRef(widget.widgetDefId);
+  // Calculate pixel dimensions for texture rendering
+  const pixelsPerMeter = 256; // Higher = sharper text in VR
+  const pixelWidth = Math.round(width * pixelsPerMeter);
+  const pixelHeight = Math.round(height * pixelsPerMeter);
 
-  const [texture, setTexture] = useState<THREE.CanvasTexture | null>(null);
-  const [captureAttempted, setCaptureAttempted] = useState(false);
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  // Use the html2canvas-based hook for actual widget rendering
+  const { texture, isLoading, error, hasHtml } = useWidgetTexture(
+    widget,
+    pixelWidth,
+    pixelHeight,
+    refreshInterval
+  );
 
-  // One-time texture creation on mount only
+  // Report errors
   useEffect(() => {
-    if (captureAttempted) return;
-    setCaptureAttempted(true);
+    if (error && onError) {
+      onError(error);
+    }
+  }, [error, onError]);
 
-    console.log('[VRWidget] Creating texture for:', widgetDefIdRef.current);
+  // Show loading placeholder
+  if (isLoading || !texture) {
+    return (
+      <group position={[0, 0, 0.01]}>
+        <mesh>
+          <planeGeometry args={[width, height]} />
+          <meshBasicMaterial color="#1e1b4b" transparent opacity={0.95} />
+        </mesh>
+        {/* Loading indicator */}
+        <mesh position={[0, 0, 0.001]}>
+          <circleGeometry args={[Math.min(width, height) * 0.15, 32]} />
+          <meshBasicMaterial color="#8b5cf6" transparent opacity={0.6} />
+        </mesh>
+      </group>
+    );
+  }
 
-    // Create a simple canvas with widget info instead of html2canvas
-    // This is stable and won't cause re-render loops
+  // If no HTML content available, show a styled placeholder
+  if (!hasHtml) {
+    return <WidgetPlaceholderTexture widget={widget} width={width} height={height} />;
+  }
+
+  return (
+    <mesh position={[0, 0, 0.01]}>
+      <planeGeometry args={[width, height]} />
+      <meshBasicMaterial map={texture} transparent />
+    </mesh>
+  );
+}
+
+// ============================================================================
+// Widget Placeholder Texture (when no HTML content available)
+// ============================================================================
+
+function WidgetPlaceholderTexture({
+  widget,
+  width,
+  height,
+}: {
+  widget: WidgetInstance;
+  width: number;
+  height: number;
+}) {
+  const [texture, setTexture] = useState<THREE.CanvasTexture | null>(null);
+
+  useEffect(() => {
+    const pixelWidth = Math.round(width * 256);
+    const pixelHeight = Math.round(height * 256);
     const canvas = document.createElement('canvas');
-    const pixelWidth = Math.round(widget.width * 2);
-    const pixelHeight = Math.round(widget.height * 2);
     canvas.width = pixelWidth;
     canvas.height = pixelHeight;
-    canvasRef.current = canvas;
 
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    // Draw widget background
+    // Draw gradient background
     const gradient = ctx.createLinearGradient(0, 0, pixelWidth, pixelHeight);
-    gradient.addColorStop(0, '#1e1e2e');
-    gradient.addColorStop(1, '#2d2d44');
+    gradient.addColorStop(0, '#1e1b4b');
+    gradient.addColorStop(1, '#2d2a5a');
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, pixelWidth, pixelHeight);
 
-    // Draw border
-    ctx.strokeStyle = '#6366f1';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(2, 2, pixelWidth - 4, pixelHeight - 4);
+    // Draw decorative border
+    ctx.strokeStyle = '#8b5cf6';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(8, 8, pixelWidth - 16, pixelHeight - 16);
 
-    // Draw widget type name
-    ctx.fillStyle = '#ffffff';
-    ctx.font = `bold ${Math.max(16, pixelHeight / 8)}px system-ui, sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-
-    const displayName = widgetDefIdRef.current
+    // Draw widget name
+    const displayName = widget.name || widget.widgetDefId
       .replace('stickernest.', '')
       .replace(/[-_]/g, ' ')
       .split(' ')
       .map(w => w.charAt(0).toUpperCase() + w.slice(1))
       .join(' ');
 
-    ctx.fillText(displayName, pixelWidth / 2, pixelHeight / 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `bold ${Math.max(20, pixelHeight / 6)}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(displayName, pixelWidth / 2, pixelHeight / 2 - pixelHeight / 10);
+
+    // Draw widget ID
+    ctx.fillStyle = '#a5b4fc';
+    ctx.font = `${Math.max(12, pixelHeight / 12)}px system-ui, sans-serif`;
+    ctx.fillText(widget.widgetDefId, pixelWidth / 2, pixelHeight / 2 + pixelHeight / 8);
 
     // Create texture
     const newTexture = new THREE.CanvasTexture(canvas);
@@ -548,20 +600,19 @@ export function VRWidgetTexture({
     return () => {
       newTexture.dispose();
     };
-  }, []); // Empty deps - run only once on mount
+  }, [widget.id, widget.name, widget.widgetDefId, width, height]);
 
-  // Show placeholder while loading
   if (!texture) {
     return (
-      <mesh position={[0, 0, 0.01]} raycast={() => null}>
+      <mesh position={[0, 0, 0.01]}>
         <planeGeometry args={[width, height]} />
-        <meshBasicMaterial color="#2d2a4a" transparent opacity={0.9} />
+        <meshBasicMaterial color="#1e1b4b" transparent opacity={0.9} />
       </mesh>
     );
   }
 
   return (
-    <mesh position={[0, 0, 0.01]} raycast={() => null}>
+    <mesh position={[0, 0, 0.01]}>
       <planeGeometry args={[width, height]} />
       <meshBasicMaterial map={texture} transparent />
     </mesh>
@@ -791,89 +842,58 @@ export function VRReactWidgetTexture({
   refreshInterval = 2000,
   onError,
 }: VRReactWidgetTextureProps) {
-  // Use refs to avoid re-render loops
-  const widgetDefIdRef = useRef(widget.widgetDefId);
-  const [texture, setTexture] = useState<THREE.CanvasTexture | null>(null);
-  const [initialized, setInitialized] = useState(false);
+  // Calculate pixel dimensions for texture rendering
+  const pixelsPerMeter = 256; // Higher = sharper text in VR
+  const pixelWidth = Math.round(width * pixelsPerMeter);
+  const pixelHeight = Math.round(height * pixelsPerMeter);
 
-  // Check if widget has a React component
-  const builtin = useMemo(() => getBuiltinWidget(widgetDefIdRef.current), []);
-  const hasComponent = !!builtin?.component;
+  // Use the html2canvas-based hook for React component rendering
+  const { texture, isLoading, error, hasComponent } = useReactWidgetTexture(
+    widget,
+    pixelWidth,
+    pixelHeight,
+    refreshInterval
+  );
 
-  // One-time texture creation
+  // Report errors
   useEffect(() => {
-    if (initialized || !hasComponent) return;
-    setInitialized(true);
+    if (error && onError) {
+      onError(error);
+    }
+  }, [error, onError]);
 
-    // Create a simple canvas with widget info
-    const canvas = document.createElement('canvas');
-    const pixelWidth = Math.round(widget.width * 2);
-    const pixelHeight = Math.round(widget.height * 2);
-    canvas.width = pixelWidth;
-    canvas.height = pixelHeight;
-
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    // Draw widget background
-    const gradient = ctx.createLinearGradient(0, 0, pixelWidth, pixelHeight);
-    gradient.addColorStop(0, '#1e1e2e');
-    gradient.addColorStop(1, '#2d2d44');
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, pixelWidth, pixelHeight);
-
-    // Draw border
-    ctx.strokeStyle = '#8b5cf6';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(2, 2, pixelWidth - 4, pixelHeight - 4);
-
-    // Draw widget type name
-    ctx.fillStyle = '#ffffff';
-    ctx.font = `bold ${Math.max(16, pixelHeight / 8)}px system-ui, sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-
-    const displayName = widgetDefIdRef.current
-      .replace('stickernest.', '')
-      .replace(/[-_]/g, ' ')
-      .split(' ')
-      .map(w => w.charAt(0).toUpperCase() + w.slice(1))
-      .join(' ');
-
-    ctx.fillText(displayName, pixelWidth / 2, pixelHeight / 2);
-
-    // Small "React" label
-    ctx.font = `${Math.max(10, pixelHeight / 16)}px system-ui, sans-serif`;
-    ctx.fillStyle = '#8b5cf6';
-    ctx.fillText('(React)', pixelWidth / 2, pixelHeight / 2 + pixelHeight / 6);
-
-    // Create texture
-    const newTexture = new THREE.CanvasTexture(canvas);
-    newTexture.minFilter = THREE.LinearFilter;
-    newTexture.magFilter = THREE.LinearFilter;
-    newTexture.colorSpace = THREE.SRGBColorSpace;
-    setTexture(newTexture);
-
-    return () => {
-      newTexture.dispose();
-    };
-  }, [hasComponent]); // Only depends on hasComponent
-
+  // No React component - fall back to HTML texture
   if (!hasComponent) {
-    return null;
+    return (
+      <VRWidgetTexture
+        widget={widget}
+        width={width}
+        height={height}
+        refreshInterval={refreshInterval}
+        onError={onError}
+      />
+    );
   }
 
-  if (!texture) {
+  // Show loading placeholder
+  if (isLoading || !texture) {
     return (
-      <mesh position={[0, 0, 0.01]} raycast={() => null}>
-        <planeGeometry args={[width, height]} />
-        <meshBasicMaterial color="#2d2a4a" transparent opacity={0.9} />
-      </mesh>
+      <group position={[0, 0, 0.01]}>
+        <mesh>
+          <planeGeometry args={[width, height]} />
+          <meshBasicMaterial color="#1e1b4b" transparent opacity={0.95} />
+        </mesh>
+        {/* Loading indicator with React badge */}
+        <mesh position={[0, 0, 0.001]}>
+          <circleGeometry args={[Math.min(width, height) * 0.15, 32]} />
+          <meshBasicMaterial color="#61dafb" transparent opacity={0.6} />
+        </mesh>
+      </group>
     );
   }
 
   return (
-    <mesh position={[0, 0, 0.01]} raycast={() => null}>
+    <mesh position={[0, 0, 0.01]}>
       <planeGeometry args={[width, height]} />
       <meshBasicMaterial map={texture} transparent />
     </mesh>

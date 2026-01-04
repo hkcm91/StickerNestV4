@@ -21,6 +21,10 @@ export type { XRToolbarProps, XRToolType } from './XRToolbar';
 export { VRToolHub } from './VRToolHub';
 export type { VRToolHubProps, VRToolType as VRToolHubToolType } from './VRToolHub';
 
+// VR Tool Hub Sleek (modern glassmorphic design)
+export { VRToolHubSleek } from './VRToolHubSleek';
+export type { VRToolHubSleekProps } from './VRToolHubSleek';
+
 // Widget 3D Handles (resize, rotate, move)
 export { Widget3DHandles } from './widget-handles';
 export type {
