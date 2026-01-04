@@ -369,7 +369,7 @@ export function SpatialWidget({
         />
       )}
 
-      {/* Widget content - Html component renders actual DOM in all modes */}
+      {/* Widget content - Html on desktop, native Three.js in VR */}
       {canRender ? (
         <WidgetContent
           widget={widget}
@@ -377,6 +377,7 @@ export function SpatialWidget({
           contentHeight={contentHeight}
           titleBarHeight={titleBarHeight}
           htmlLoadState={htmlLoadState}
+          isPresenting={isPresenting}
         />
       ) : (
         /* Fallback: Show widget info when content can't render */
@@ -412,28 +413,38 @@ interface WidgetContentProps {
   contentHeight: number;
   titleBarHeight: number;
   htmlLoadState: 'idle' | 'loading' | 'loaded' | 'error';
+  isPresenting: boolean;
 }
 
-function WidgetContent({ widget, size3D, contentHeight, titleBarHeight, htmlLoadState }: WidgetContentProps) {
+function WidgetContent({ widget, size3D, contentHeight, titleBarHeight, htmlLoadState, isPresenting }: WidgetContentProps) {
   const builtin = getBuiltinWidget(widget.widgetDefId);
   const source = widget.metadata?.source;
-
-  // Calculate pixel dimensions for Html content
-  // Use a fixed pixels-per-meter ratio for consistency
-  const pixelsPerMeter = 200; // Higher = sharper text
-  const pixelWidth = Math.round(size3D.width * pixelsPerMeter);
-  const pixelHeight = Math.round(contentHeight * pixelsPerMeter);
-
-  // Scale factor to map pixel content back to 3D meters
-  const contentScale = 1 / pixelsPerMeter;
 
   // Position content below the title bar
   const contentYOffset = -titleBarHeight / 2;
 
   // ========================================================================
-  // Use Html component for ALL modes (desktop, VR, AR)
-  // Html renders actual DOM content - no placeholders, no texture capture
+  // VR/AR MODE: Use native Three.js rendering (Html doesn't work in immersive XR)
   // ========================================================================
+  if (isPresenting) {
+    return (
+      <VRNativeContent
+        widget={widget}
+        width={size3D.width}
+        height={contentHeight}
+        yOffset={contentYOffset}
+      />
+    );
+  }
+
+  // ========================================================================
+  // DESKTOP MODE: Use Html component for full DOM rendering
+  // ========================================================================
+  const pixelsPerMeter = 200;
+  const pixelWidth = Math.round(size3D.width * pixelsPerMeter);
+  const pixelHeight = Math.round(contentHeight * pixelsPerMeter);
+  const contentScale = 1 / pixelsPerMeter;
+
   return (
     <Html
       transform
@@ -452,7 +463,7 @@ function WidgetContent({ widget, size3D, contentHeight, titleBarHeight, htmlLoad
         style={{
           width: '100%',
           height: '100%',
-          background: 'transparent', // Panel provides background
+          background: 'transparent',
           color: 'white',
           fontFamily: 'system-ui, -apple-system, sans-serif',
           fontSize: '16px',
@@ -469,6 +480,99 @@ function WidgetContent({ widget, size3D, contentHeight, titleBarHeight, htmlLoad
         />
       </div>
     </Html>
+  );
+}
+
+// ============================================================================
+// VR Native Content - Renders widget content using Three.js primitives
+// ============================================================================
+
+interface VRNativeContentProps {
+  widget: WidgetInstance;
+  width: number;
+  height: number;
+  yOffset: number;
+}
+
+function VRNativeContent({ widget, width, height, yOffset }: VRNativeContentProps) {
+  const state = widget.state as Record<string, any> || {};
+
+  // For basic-text widgets, render the actual text content
+  if (widget.widgetDefId === 'stickernest.basic-text') {
+    const textContent = state.content || state.text || 'Text';
+    const fontSize = Math.min(height * 0.15, 0.08);
+
+    return (
+      <group position={[0, yOffset, 0.005]}>
+        <Text
+          position={[0, 0, 0]}
+          fontSize={fontSize}
+          color={state.color || '#ffffff'}
+          anchorX="center"
+          anchorY="middle"
+          maxWidth={width * 0.9}
+          textAlign={(state.textAlign as any) || 'center'}
+        >
+          {textContent}
+        </Text>
+      </group>
+    );
+  }
+
+  // For other widgets, show key state data if available
+  const stateKeys = Object.keys(state);
+  const hasState = stateKeys.length > 0;
+  const baseScale = Math.min(width, height, 0.5);
+
+  // Try to extract meaningful content from state
+  let displayContent = '';
+  if (state.title) displayContent = state.title;
+  else if (state.name) displayContent = state.name;
+  else if (state.label) displayContent = state.label;
+  else if (state.value !== undefined) displayContent = String(state.value);
+  else if (state.text) displayContent = state.text;
+  else if (state.content) displayContent = String(state.content).slice(0, 100);
+
+  return (
+    <group position={[0, yOffset, 0.005]}>
+      {/* Widget icon */}
+      <Text
+        position={[0, height * 0.15, 0]}
+        fontSize={baseScale * 0.3}
+        color="white"
+        anchorX="center"
+        anchorY="middle"
+      >
+        {getWidgetTypeEmoji(widget.widgetDefId)}
+      </Text>
+
+      {/* Display extracted content or widget type */}
+      <Text
+        position={[0, -height * 0.05, 0]}
+        fontSize={baseScale * 0.1}
+        color="#e2e8f0"
+        anchorX="center"
+        anchorY="middle"
+        maxWidth={width * 0.85}
+        textAlign="center"
+      >
+        {displayContent || formatWidgetType(widget.widgetDefId)}
+      </Text>
+
+      {/* Show state summary if available */}
+      {hasState && !displayContent && (
+        <Text
+          position={[0, -height * 0.25, 0]}
+          fontSize={baseScale * 0.06}
+          color="#94a3b8"
+          anchorX="center"
+          anchorY="middle"
+          maxWidth={width * 0.85}
+        >
+          {`${stateKeys.length} properties`}
+        </Text>
+      )}
+    </group>
   );
 }
 
