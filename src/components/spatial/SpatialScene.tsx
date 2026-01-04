@@ -38,7 +38,7 @@ import {
   vrLog,
 } from './xr';
 import { SpatialStickerManager } from './stickers';
-import { SpatialWidgetContainer } from './widgets';
+import { SpatialWidgetContainer, VRNativeCounter } from './widgets';
 import { SpatialSticker } from '../../types/spatialEntity';
 
 // ============================================================================
@@ -743,6 +743,21 @@ export function SpatialScene() {
         interactive={activeTool === 'select' || activeTool === 'move'}
         forceRender={true}
       />
+
+      {/* Native Three.js VR Counter Widget - Demo of fully 3D interactive widget */}
+      {(effectiveMode === 'vr' || effectiveMode === 'ar') && (
+        <VRNativeCounter
+          position={[-0.8, 1.4, -1.2]}
+          title="VR Counter"
+          initialValue={0}
+          step={1}
+          min={-100}
+          max={100}
+          accentColor="#8b5cf6"
+          onValueChange={(val) => console.log('Counter value:', val)}
+          draggable={true}
+        />
+      )}
 
     </group>
   );

@@ -23,5 +23,9 @@ export type { SpatialWidgetProps } from './SpatialWidget';
 
 export { WidgetPlaceholder, WidgetHtmlContent } from './SpatialWidgetContent';
 
+// Native Three.js VR widgets
+export { VRNativeCounter } from './VRNativeCounter';
+export type { VRNativeCounterProps } from './VRNativeCounter';
+
 export * from './spatialWidgetUtils';
 export * from './vrWidgetHtmlCache';
