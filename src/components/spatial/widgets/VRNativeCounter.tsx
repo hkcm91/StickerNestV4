@@ -72,6 +72,7 @@ function Button3D({
   const [hovered, setHovered] = useState(false);
   const [pressed, setPressed] = useState(false);
   const meshRef = useRef<Mesh>(null);
+  const targetScale = useRef(new Vector3(1, 1, 1));
 
   useCursor(hovered);
 
@@ -85,15 +86,17 @@ function Button3D({
     setPressed(true);
   }, []);
 
-  const handlePointerUp = useCallback(() => {
+  const handlePointerUp = useCallback((e: ThreeEvent<PointerEvent>) => {
+    e.stopPropagation();
     setPressed(false);
   }, []);
 
-  // Animate on press
+  // Animate on press (reuse Vector3 to avoid GC)
   useFrame(() => {
     if (meshRef.current) {
-      const targetScale = pressed ? 0.9 : hovered ? 1.05 : 1;
-      meshRef.current.scale.lerp(new Vector3(targetScale, targetScale, targetScale), 0.3);
+      const scale = pressed ? 0.9 : hovered ? 1.05 : 1;
+      targetScale.current.set(scale, scale, scale);
+      meshRef.current.scale.lerp(targetScale.current, 0.3);
     }
   });
 
@@ -210,17 +213,31 @@ export function VRNativeCounter({
     setDragOffset(null);
   }, []);
 
+  // Reusable vectors to avoid GC pressure
+  const tempVec = useRef(new Vector3());
+  const tempOrigin = useRef(new Vector3());
+  const tempDir = useRef(new Vector3());
+
   // Update position during drag
   useFrame(({ raycaster }) => {
     if (!isDragging || !dragOffset || !groupRef.current) return;
 
     // Project forward from pointer
-    const origin = raycaster.ray.origin.clone();
-    const direction = raycaster.ray.direction.clone();
+    tempOrigin.current.copy(raycaster.ray.origin);
+    tempDir.current.copy(raycaster.ray.direction);
     const distance = 1.5; // Fixed distance from user
 
-    const newPosition = origin.add(direction.multiplyScalar(distance)).sub(dragOffset);
-    groupRef.current.position.lerp(newPosition, 0.3);
+    tempVec.current
+      .copy(tempOrigin.current)
+      .add(tempDir.current.multiplyScalar(distance))
+      .sub(dragOffset);
+
+    // Clamp position to reasonable bounds
+    tempVec.current.x = Math.max(-5, Math.min(5, tempVec.current.x));
+    tempVec.current.y = Math.max(0.5, Math.min(3, tempVec.current.y));
+    tempVec.current.z = Math.max(-5, Math.min(0, tempVec.current.z));
+
+    groupRef.current.position.lerp(tempVec.current, 0.3);
   });
 
   // Keyboard support (when selected)

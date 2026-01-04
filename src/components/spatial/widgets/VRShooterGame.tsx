@@ -371,19 +371,27 @@ export function VRScoreBoard({
 
       {/* Start/Reset button */}
       <group position={[0, -0.19, 0.02]}>
-        <mesh
-          onClick={() => isPlaying ? onReset?.() : onStart?.()}
+        <RoundedBox
+          args={[0.25, 0.06, 0.01]}
+          radius={0.01}
+          smoothness={4}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (isPlaying) {
+              onReset?.();
+            } else {
+              onStart?.();
+            }
+          }}
           onPointerEnter={() => setHovered(true)}
           onPointerLeave={() => setHovered(false)}
         >
-          <RoundedBox args={[0.25, 0.06, 0.01]} radius={0.01} smoothness={4}>
-            <meshStandardMaterial
-              color={hovered ? '#7c3aed' : isPlaying ? '#ef4444' : '#22c55e'}
-              metalness={0.2}
-              roughness={0.5}
-            />
-          </RoundedBox>
-        </mesh>
+          <meshStandardMaterial
+            color={hovered ? '#7c3aed' : isPlaying ? '#ef4444' : '#22c55e'}
+            metalness={0.2}
+            roughness={0.5}
+          />
+        </RoundedBox>
         <Text
           position={[0, 0, 0.01]}
           fontSize={0.025}
