@@ -28,8 +28,6 @@ import { vrLog } from '../xr/VRDebugPanel';
 import { getBuiltinWidget } from '../../../widgets/builtin';
 import { getWidgetHtml, createSpatial3DAPI, getWidgetResolutionScale } from './spatialWidgetUtils';
 import { getCachedWidgetHtml, getWidgetFetchStatus, fetchAndCacheWidgetHtml } from './vrWidgetHtmlCache';
-import { VRWidgetTexture, VRReactWidgetTexture } from './VRWidgetTexture';
-import { isReactWidget } from './spatialWidgetUtils';
 
 // ============================================================================
 // Types
@@ -437,34 +435,16 @@ function WidgetContent({ widget, size3D, contentHeight, titleBarHeight, htmlLoad
   const contentYOffset = -titleBarHeight / 2;
 
   // ========================================================================
-  // VR MODE: Use texture-based rendering (Html doesn't work in immersive VR)
+  // VR MODE: Use lightweight 3D text placeholder (html2canvas is too heavy)
   // ========================================================================
   if (isPresenting) {
-    const hasReactComponent = isReactWidget(widget);
-
-    console.log('[SpatialWidget] VR mode - using texture rendering for:', widget.widgetDefId, {
-      hasReactComponent,
-      size3D: { width: size3D.width, height: contentHeight },
-    });
-
     return (
-      <group position={[0, contentYOffset, 0.005]}>
-        {hasReactComponent ? (
-          <VRReactWidgetTexture
-            widget={widget}
-            width={size3D.width}
-            height={contentHeight}
-            refreshInterval={2000}
-          />
-        ) : (
-          <VRWidgetTexture
-            widget={widget}
-            width={size3D.width}
-            height={contentHeight}
-            refreshInterval={1000}
-          />
-        )}
-      </group>
+      <VRWidgetPlaceholder
+        widget={widget}
+        width={size3D.width}
+        height={contentHeight}
+        yOffset={contentYOffset}
+      />
     );
   }
 
@@ -710,6 +690,89 @@ function WidgetFallback({ widget, size3D, reason }: WidgetFallbackProps) {
       >
         {reason}
       </Text>
+    </group>
+  );
+}
+
+// ============================================================================
+// VR Widget Placeholder (lightweight, no html2canvas)
+// ============================================================================
+
+interface VRWidgetPlaceholderProps {
+  widget: WidgetInstance;
+  width: number;
+  height: number;
+  yOffset: number;
+}
+
+function VRWidgetPlaceholder({ widget, width, height, yOffset }: VRWidgetPlaceholderProps) {
+  const baseScale = Math.min(width, height, 0.5);
+
+  return (
+    <group position={[0, yOffset, 0.005]}>
+      {/* Content background */}
+      <mesh>
+        <planeGeometry args={[width, height]} />
+        <meshBasicMaterial color="#1a1625" transparent opacity={0.95} />
+      </mesh>
+
+      {/* Decorative inner border */}
+      <mesh position={[0, 0, 0.001]}>
+        <planeGeometry args={[width * 0.95, height * 0.9]} />
+        <meshBasicMaterial color="#2d2640" transparent opacity={0.8} />
+      </mesh>
+
+      {/* Widget icon/emoji */}
+      <Text
+        position={[0, height * 0.15, 0.002]}
+        fontSize={baseScale * 0.3}
+        color="white"
+        anchorX="center"
+        anchorY="middle"
+      >
+        {getWidgetTypeEmoji(widget.widgetDefId)}
+      </Text>
+
+      {/* Widget name */}
+      <Text
+        position={[0, -height * 0.1, 0.002]}
+        fontSize={baseScale * 0.12}
+        color="white"
+        anchorX="center"
+        anchorY="middle"
+        maxWidth={width * 0.85}
+      >
+        {widget.name || formatWidgetType(widget.widgetDefId)}
+      </Text>
+
+      {/* Widget type */}
+      <Text
+        position={[0, -height * 0.25, 0.002]}
+        fontSize={baseScale * 0.08}
+        color="#a5b4fc"
+        anchorX="center"
+        anchorY="middle"
+        maxWidth={width * 0.8}
+      >
+        {widget.widgetDefId}
+      </Text>
+
+      {/* VR badge */}
+      <group position={[width * 0.4, height * 0.4, 0.002]}>
+        <mesh>
+          <planeGeometry args={[0.06, 0.025]} />
+          <meshBasicMaterial color="#8b5cf6" />
+        </mesh>
+        <Text
+          position={[0, 0, 0.001]}
+          fontSize={0.012}
+          color="white"
+          anchorX="center"
+          anchorY="middle"
+        >
+          VR
+        </Text>
+      </group>
     </group>
   );
 }
