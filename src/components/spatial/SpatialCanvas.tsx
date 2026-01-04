@@ -8,12 +8,10 @@
  * to work. The `active` prop controls visibility, NOT mounting.
  */
 
-import React, { useEffect, useState, useRef, useCallback, Component, ReactNode } from 'react';
+import React, { useEffect, useState, Component, ReactNode } from 'react';
 import { Canvas } from '@react-three/fiber';
-import { XR, XROrigin } from '@react-three/xr';
+import { XR } from '@react-three/xr';
 import { OrbitControls } from '@react-three/drei';
-import type { Group } from 'three';
-import * as THREE from 'three';
 
 import { useSpatialModeStore, useActiveSpatialMode } from '../../state/useSpatialModeStore';
 import { xrStore } from './xrStore';
@@ -21,8 +19,7 @@ import { initializeBVH, isBVHInitialized } from '../../utils/bvhSetup';
 import { AmbientEnvironment } from './AmbientEnvironment';
 import { XRControllerDebug } from './xr/XRControllerDebug';
 
-// Extracted components
-import { LocomotionController, TeleportFloor } from './xr/XRLocomotion';
+// Environment components (locomotion is handled by VRTeleport in SpatialScene)
 import { SpaceEnvironment, VRFloor } from './xr/XREnvironment';
 import {
   XRBackgroundController,
@@ -83,13 +80,7 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
 
   const [canvasReady, setCanvasReady] = useState(false);
 
-  // XROrigin ref and position for locomotion
-  const originRef = useRef<Group>(null);
-  const [originPosition, setOriginPosition] = useState<[number, number, number]>([0, 0, 0]);
-
-  const handleTeleport = useCallback((point: THREE.Vector3) => {
-    setOriginPosition([point.x, 0, point.z]);
-  }, []);
+  // Note: Locomotion is handled by VRTeleport in SpatialScene to avoid duplicate XROrigin
 
   // Reset stuck session state on mount
   useEffect(() => {
@@ -193,11 +184,6 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
             <directionalLight position={[5, 10, 5]} intensity={0.8} />
             <hemisphereLight args={['#87CEEB', '#362D59', 0.3]} />
 
-            {/* XROrigin for locomotion */}
-            <XROrigin ref={originRef} position={originPosition}>
-              <LocomotionController originRef={originRef} />
-            </XROrigin>
-
             {/* Background controller */}
             <XRBackgroundController />
 
@@ -209,10 +195,7 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
               rayLength={10}
             />
 
-            {/* Teleportable floor */}
-            <TeleportFloor onTeleport={handleTeleport} showGrid={false} />
-
-            {/* Dark floor */}
+            {/* Dark floor (teleportation floor is in VRTeleport via SpatialScene) */}
             <VRFloor />
 
             {/* Space environment - stars and nebulae */}
