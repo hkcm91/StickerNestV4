@@ -10,7 +10,7 @@
 
 import React, { useEffect, useState, Component, ReactNode } from 'react';
 import { Canvas } from '@react-three/fiber';
-import { XR, XROrigin } from '@react-three/xr';
+import { XR } from '@react-three/xr';
 import { OrbitControls } from '@react-three/drei';
 
 import { useSpatialModeStore, useActiveSpatialMode } from '../../state/useSpatialModeStore';
@@ -179,8 +179,7 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
       >
         <XRErrorBoundary>
           <XR store={xrStore}>
-            {/* XROrigin - required for VR/AR to render anything */}
-            <XROrigin />
+            {/* XROrigin is provided by VRTeleport in SpatialScene for locomotion support */}
 
             {/* Lighting */}
             <ambientLight intensity={1.2} />

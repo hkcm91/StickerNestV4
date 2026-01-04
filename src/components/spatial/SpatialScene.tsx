@@ -38,7 +38,7 @@ import {
   vrLog,
 } from './xr';
 import { SpatialStickerManager } from './stickers';
-import { SpatialWidgetContainer, VRNativeCounter } from './widgets';
+import { SpatialWidgetContainer, VRNativeCounter, VRShooterGame } from './widgets';
 import { SpatialSticker } from '../../types/spatialEntity';
 
 // ============================================================================
@@ -756,6 +756,16 @@ export function SpatialScene() {
           accentColor="#8b5cf6"
           onValueChange={(val) => console.log('Counter value:', val)}
           draggable={true}
+        />
+      )}
+
+      {/* VR Shooter Game - Multi-widget game demo */}
+      {(effectiveMode === 'vr' || effectiveMode === 'ar') && (
+        <VRShooterGame
+          enabled={true}
+          targetCount={5}
+          gameDuration={60}
+          onGameEnd={(score) => console.log('Game over! Final score:', score)}
         />
       )}
 
