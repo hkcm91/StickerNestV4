@@ -12,6 +12,7 @@ import React, { useState, useCallback, useRef, useMemo, useEffect } from 'react'
 import { useFrame, ThreeEvent } from '@react-three/fiber';
 import { Text, Html, useCursor } from '@react-three/drei';
 import { useXR } from '@react-three/xr';
+import * as THREE from 'three';
 import { Vector3, Mesh, Group } from 'three';
 import type { WidgetInstance } from '../../../types/domain';
 import {
@@ -28,6 +29,8 @@ import { vrLog } from '../xr/VRDebugPanel';
 import { getBuiltinWidget } from '../../../widgets/builtin';
 import { getWidgetHtml, createSpatial3DAPI, getWidgetResolutionScale } from './spatialWidgetUtils';
 import { getCachedWidgetHtml, getWidgetFetchStatus, fetchAndCacheWidgetHtml } from './vrWidgetHtmlCache';
+import { RenderTexture, PerspectiveCamera } from '@react-three/drei';
+import { isReactWidget } from './spatialWidgetUtils';
 
 // ============================================================================
 // Types
@@ -435,17 +438,33 @@ function WidgetContent({ widget, size3D, contentHeight, titleBarHeight, htmlLoad
   const contentYOffset = -titleBarHeight / 2;
 
   // ========================================================================
-  // VR MODE: Use lightweight 3D text placeholder (html2canvas is too heavy)
+  // VR MODE: Use RenderTexture for React widgets, deferred capture for HTML
   // ========================================================================
   if (isPresenting) {
-    return (
-      <VRWidgetPlaceholder
-        widget={widget}
-        width={size3D.width}
-        height={contentHeight}
-        yOffset={contentYOffset}
-      />
-    );
+    const hasReactComponent = isReactWidget(widget);
+
+    if (hasReactComponent) {
+      // React widgets: Render directly to texture using RenderTexture
+      return (
+        <VRReactContent
+          widget={widget}
+          width={size3D.width}
+          height={contentHeight}
+          yOffset={contentYOffset}
+        />
+      );
+    } else {
+      // HTML widgets: Use deferred async texture capture
+      return (
+        <VRHtmlContent
+          widget={widget}
+          width={size3D.width}
+          height={contentHeight}
+          yOffset={contentYOffset}
+          htmlLoadState={htmlLoadState}
+        />
+      );
+    }
   }
 
   // ========================================================================
@@ -695,84 +714,272 @@ function WidgetFallback({ widget, size3D, reason }: WidgetFallbackProps) {
 }
 
 // ============================================================================
-// VR Widget Placeholder (lightweight, no html2canvas)
+// VR React Content - Renders React widgets directly to texture
 // ============================================================================
 
-interface VRWidgetPlaceholderProps {
+interface VRReactContentProps {
   widget: WidgetInstance;
   width: number;
   height: number;
   yOffset: number;
 }
 
-function VRWidgetPlaceholder({ widget, width, height, yOffset }: VRWidgetPlaceholderProps) {
-  const baseScale = Math.min(width, height, 0.5);
+function VRReactContent({ widget, width, height, yOffset }: VRReactContentProps) {
+  const builtin = getBuiltinWidget(widget.widgetDefId);
+  const Component = builtin?.component as React.ComponentType<{ api: any }> | undefined;
+
+  if (!Component) {
+    return null;
+  }
+
+  const api = createSpatial3DAPI(widget);
+
+  // Calculate texture resolution (higher = sharper but more expensive)
+  const textureWidth = Math.round(width * 512);
+  const textureHeight = Math.round(height * 512);
 
   return (
     <group position={[0, yOffset, 0.005]}>
-      {/* Content background */}
       <mesh>
         <planeGeometry args={[width, height]} />
-        <meshBasicMaterial color="#1a1625" transparent opacity={0.95} />
+        <meshBasicMaterial>
+          <RenderTexture
+            attach="map"
+            width={textureWidth}
+            height={textureHeight}
+            frames={Infinity}
+          >
+            {/* Orthographic-like camera for 2D content */}
+            <PerspectiveCamera
+              makeDefault
+              manual
+              position={[0, 0, 5]}
+              fov={50}
+            />
+            {/* Ambient light for visibility */}
+            <ambientLight intensity={1} />
+            {/* Html-rendered React content */}
+            <Html
+              transform
+              center
+              scale={0.02}
+              style={{
+                width: `${textureWidth}px`,
+                height: `${textureHeight}px`,
+                background: '#1a1625',
+                borderRadius: '8px',
+                overflow: 'hidden',
+              }}
+            >
+              <div style={{
+                width: '100%',
+                height: '100%',
+                color: 'white',
+                fontFamily: 'system-ui, sans-serif',
+              }}>
+                <Component api={api} />
+              </div>
+            </Html>
+          </RenderTexture>
+        </meshBasicMaterial>
       </mesh>
+    </group>
+  );
+}
 
-      {/* Decorative inner border */}
-      <mesh position={[0, 0, 0.001]}>
-        <planeGeometry args={[width * 0.95, height * 0.9]} />
-        <meshBasicMaterial color="#2d2640" transparent opacity={0.8} />
-      </mesh>
+// ============================================================================
+// VR HTML Content - Deferred async texture capture for HTML widgets
+// ============================================================================
 
-      {/* Widget icon/emoji */}
-      <Text
-        position={[0, height * 0.15, 0.002]}
-        fontSize={baseScale * 0.3}
-        color="white"
-        anchorX="center"
-        anchorY="middle"
-      >
-        {getWidgetTypeEmoji(widget.widgetDefId)}
-      </Text>
+interface VRHtmlContentProps {
+  widget: WidgetInstance;
+  width: number;
+  height: number;
+  yOffset: number;
+  htmlLoadState: 'idle' | 'loading' | 'loaded' | 'error';
+}
 
-      {/* Widget name */}
-      <Text
-        position={[0, -height * 0.1, 0.002]}
-        fontSize={baseScale * 0.12}
-        color="white"
-        anchorX="center"
-        anchorY="middle"
-        maxWidth={width * 0.85}
-      >
-        {widget.name || formatWidgetType(widget.widgetDefId)}
-      </Text>
+function VRHtmlContent({ widget, width, height, yOffset, htmlLoadState }: VRHtmlContentProps) {
+  const [texture, setTexture] = useState<THREE.CanvasTexture | null>(null);
+  const [isCapturing, setIsCapturing] = useState(false);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
 
-      {/* Widget type */}
-      <Text
-        position={[0, -height * 0.25, 0.002]}
-        fontSize={baseScale * 0.08}
-        color="#a5b4fc"
-        anchorX="center"
-        anchorY="middle"
-        maxWidth={width * 0.8}
-      >
-        {widget.widgetDefId}
-      </Text>
+  // Texture dimensions
+  const textureWidth = Math.round(width * 256);
+  const textureHeight = Math.round(height * 256);
 
-      {/* VR badge */}
-      <group position={[width * 0.4, height * 0.4, 0.002]}>
+  // Get widget HTML
+  const htmlContent = useMemo(() => getWidgetHtml(widget), [widget.widgetDefId, widget.metadata?.source]);
+  const source = widget.metadata?.source;
+
+  // Deferred capture - wait for idle time, then capture
+  useEffect(() => {
+    if (!htmlContent || isCapturing || texture) return;
+
+    // Create offscreen container
+    const container = document.createElement('div');
+    container.style.cssText = `
+      position: fixed;
+      left: -9999px;
+      top: 0;
+      width: ${textureWidth}px;
+      height: ${textureHeight}px;
+      background: #1a1625;
+      overflow: hidden;
+    `;
+    document.body.appendChild(container);
+    containerRef.current = container;
+
+    // Create iframe for HTML content
+    const iframe = document.createElement('iframe');
+    iframe.style.cssText = `
+      width: 100%;
+      height: 100%;
+      border: none;
+      background: transparent;
+    `;
+    iframe.sandbox.add('allow-scripts', 'allow-same-origin');
+
+    // Prepare HTML with WidgetAPI
+    const state = widget.state || {};
+    const apiScript = `<script>
+      window.WidgetAPI = {
+        widgetId: '${widget.id}',
+        widgetDefId: '${widget.widgetDefId}',
+        emit: function() {},
+        emitEvent: function() {},
+        emitOutput: function() {},
+        onEvent: function() { return function() {}; },
+        onInput: function() { return function() {}; },
+        getState: function() { return ${JSON.stringify(state)}; },
+        setState: function() {},
+        getAssetUrl: function(path) { return path; },
+        log: function() {},
+        onMount: function(cb) { setTimeout(function() { cb({ state: ${JSON.stringify(state)} }); }, 0); },
+      };
+    </script>`;
+
+    let html = htmlContent;
+    const baseTag = source === 'local' ? `<base href="/test-widgets/${widget.widgetDefId}/">` : '';
+
+    if (html.includes('<head>')) {
+      html = html.replace('<head>', `<head>${baseTag}${apiScript}`);
+    } else {
+      html = `<!DOCTYPE html><html><head>${baseTag}${apiScript}<style>body{margin:0;background:#1a1625;color:white;}</style></head><body>${html}</body></html>`;
+    }
+
+    iframe.srcdoc = html;
+    iframeRef.current = iframe;
+    container.appendChild(iframe);
+
+    // Use requestIdleCallback to capture during idle time (non-blocking)
+    const captureTexture = () => {
+      setIsCapturing(true);
+
+      // Wait for iframe to load, then use a delayed capture
+      setTimeout(async () => {
+        try {
+          // Dynamic import html2canvas only when needed
+          const html2canvas = (await import('html2canvas')).default;
+
+          const canvas = await html2canvas(container, {
+            backgroundColor: '#1a1625',
+            scale: 1,
+            logging: false,
+            useCORS: true,
+            allowTaint: true,
+            width: textureWidth,
+            height: textureHeight,
+          });
+
+          const newTexture = new THREE.CanvasTexture(canvas);
+          newTexture.minFilter = THREE.LinearFilter;
+          newTexture.magFilter = THREE.LinearFilter;
+          newTexture.colorSpace = THREE.SRGBColorSpace;
+          setTexture(newTexture);
+        } catch (err) {
+          console.error('[VRHtmlContent] Capture failed:', err);
+        } finally {
+          setIsCapturing(false);
+          // Cleanup
+          container.remove();
+          containerRef.current = null;
+          iframeRef.current = null;
+        }
+      }, 2000); // 2 second delay to let iframe render and VR stabilize
+    };
+
+    // Use requestIdleCallback if available, otherwise setTimeout
+    if ('requestIdleCallback' in window) {
+      (window as any).requestIdleCallback(captureTexture, { timeout: 5000 });
+    } else {
+      setTimeout(captureTexture, 3000);
+    }
+
+    return () => {
+      if (containerRef.current) {
+        containerRef.current.remove();
+      }
+    };
+  }, [htmlContent, widget.id, textureWidth, textureHeight]);
+
+  // Cleanup texture on unmount
+  useEffect(() => {
+    return () => {
+      if (texture) {
+        texture.dispose();
+      }
+    };
+  }, [texture]);
+
+  // Show loading state while capturing
+  if (!texture) {
+    const baseScale = Math.min(width, height, 0.5);
+    return (
+      <group position={[0, yOffset, 0.005]}>
+        {/* Background */}
         <mesh>
-          <planeGeometry args={[0.06, 0.025]} />
-          <meshBasicMaterial color="#8b5cf6" />
+          <planeGeometry args={[width, height]} />
+          <meshBasicMaterial color="#1a1625" transparent opacity={0.95} />
         </mesh>
+        {/* Loading spinner */}
+        <mesh position={[0, 0.02, 0.001]}>
+          <ringGeometry args={[baseScale * 0.08, baseScale * 0.12, 32]} />
+          <meshBasicMaterial color="#8b5cf6" transparent opacity={0.8} />
+        </mesh>
+        {/* Loading text */}
         <Text
-          position={[0, 0, 0.001]}
-          fontSize={0.012}
-          color="white"
+          position={[0, -0.08, 0.001]}
+          fontSize={baseScale * 0.1}
+          color="#a5b4fc"
           anchorX="center"
           anchorY="middle"
         >
-          VR
+          {isCapturing ? 'Rendering...' : 'Loading...'}
+        </Text>
+        {/* Widget name */}
+        <Text
+          position={[0, -0.16, 0.001]}
+          fontSize={baseScale * 0.08}
+          color="white"
+          anchorX="center"
+          anchorY="middle"
+          maxWidth={width * 0.9}
+        >
+          {widget.name || formatWidgetType(widget.widgetDefId)}
         </Text>
       </group>
+    );
+  }
+
+  // Show captured texture
+  return (
+    <group position={[0, yOffset, 0.005]}>
+      <mesh>
+        <planeGeometry args={[width, height]} />
+        <meshBasicMaterial map={texture} transparent />
+      </mesh>
     </group>
   );
 }
