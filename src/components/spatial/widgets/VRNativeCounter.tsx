@@ -337,7 +337,7 @@ export function VRNativeCounter({
           anchorY="middle"
           outlineWidth={0.002}
           outlineColor="#000000"
-          font="/fonts/Inter-Bold.woff"
+          fontWeight="bold"
         >
           {count.toString()}
         </Text>

@@ -414,7 +414,7 @@ export function ARPortal3D({
           color="#ffffff"
           anchorX="center"
           anchorY="middle"
-          font="/fonts/Inter-Bold.woff"
+          fontWeight="bold"
         >
           AR
         </Text>
