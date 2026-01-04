@@ -84,7 +84,10 @@
       "Skill(building-skills)",
       "WebFetch(domain:raw.githubusercontent.com)",
       "Bash(timeout 120 npm run build:*)",
-      "WebFetch(domain:pmndrs.github.io)"
+      "WebFetch(domain:pmndrs.github.io)",
+      "Bash(npm view:*)",
+      "WebFetch(domain:pmnd.rs)",
+      "Bash(timeout 90 npm run build:*)"
     ],
     "deny": [],
     "ask": []
