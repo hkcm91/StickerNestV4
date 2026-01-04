@@ -29,7 +29,6 @@ import { vrLog } from '../xr/VRDebugPanel';
 import { getBuiltinWidget } from '../../../widgets/builtin';
 import { getWidgetHtml, createSpatial3DAPI, getWidgetResolutionScale } from './spatialWidgetUtils';
 import { getCachedWidgetHtml, getWidgetFetchStatus, fetchAndCacheWidgetHtml } from './vrWidgetHtmlCache';
-import { RenderTexture, PerspectiveCamera } from '@react-three/drei';
 import { isReactWidget } from './spatialWidgetUtils';
 
 // ============================================================================
@@ -714,7 +713,7 @@ function WidgetFallback({ widget, size3D, reason }: WidgetFallbackProps) {
 }
 
 // ============================================================================
-// VR React Content - Renders React widgets directly to texture
+// VR React Content - Renders React widgets to texture via offscreen DOM
 // ============================================================================
 
 interface VRReactContentProps {
@@ -725,63 +724,157 @@ interface VRReactContentProps {
 }
 
 function VRReactContent({ widget, width, height, yOffset }: VRReactContentProps) {
+  const [texture, setTexture] = useState<THREE.CanvasTexture | null>(null);
+  const [isCapturing, setIsCapturing] = useState(false);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const rootRef = useRef<any>(null);
+
   const builtin = getBuiltinWidget(widget.widgetDefId);
   const Component = builtin?.component as React.ComponentType<{ api: any }> | undefined;
+
+  // Texture dimensions
+  const textureWidth = Math.round(width * 256);
+  const textureHeight = Math.round(height * 256);
+
+  // Render React component to offscreen DOM and capture
+  useEffect(() => {
+    if (!Component || isCapturing || texture) return;
+
+    const api = createSpatial3DAPI(widget);
+
+    // Create offscreen container
+    const container = document.createElement('div');
+    container.style.cssText = `
+      position: fixed;
+      left: -9999px;
+      top: 0;
+      width: ${textureWidth}px;
+      height: ${textureHeight}px;
+      background: #1a1625;
+      overflow: hidden;
+      color: white;
+      font-family: system-ui, sans-serif;
+    `;
+    document.body.appendChild(container);
+    containerRef.current = container;
+
+    // Render React component
+    const { createRoot } = require('react-dom/client');
+    const root = createRoot(container);
+    rootRef.current = root;
+    root.render(React.createElement(Component, { api }));
+
+    // Deferred capture
+    const captureTexture = () => {
+      setIsCapturing(true);
+
+      setTimeout(async () => {
+        try {
+          const html2canvas = (await import('html2canvas')).default;
+          const canvas = await html2canvas(container, {
+            backgroundColor: '#1a1625',
+            scale: 1,
+            logging: false,
+            useCORS: true,
+            allowTaint: true,
+            width: textureWidth,
+            height: textureHeight,
+          });
+
+          const newTexture = new THREE.CanvasTexture(canvas);
+          newTexture.minFilter = THREE.LinearFilter;
+          newTexture.magFilter = THREE.LinearFilter;
+          newTexture.colorSpace = THREE.SRGBColorSpace;
+          setTexture(newTexture);
+        } catch (err) {
+          console.error('[VRReactContent] Capture failed:', err);
+        } finally {
+          setIsCapturing(false);
+          // Cleanup
+          if (rootRef.current) {
+            rootRef.current.unmount();
+            rootRef.current = null;
+          }
+          container.remove();
+          containerRef.current = null;
+        }
+      }, 1500); // 1.5 second delay for React to render
+    };
+
+    // Use requestIdleCallback for non-blocking capture
+    if ('requestIdleCallback' in window) {
+      (window as any).requestIdleCallback(captureTexture, { timeout: 5000 });
+    } else {
+      setTimeout(captureTexture, 2000);
+    }
+
+    return () => {
+      if (rootRef.current) {
+        rootRef.current.unmount();
+        rootRef.current = null;
+      }
+      if (containerRef.current) {
+        containerRef.current.remove();
+        containerRef.current = null;
+      }
+    };
+  }, [Component, widget.id, textureWidth, textureHeight]);
+
+  // Cleanup texture on unmount
+  useEffect(() => {
+    return () => {
+      if (texture) {
+        texture.dispose();
+      }
+    };
+  }, [texture]);
 
   if (!Component) {
     return null;
   }
 
-  const api = createSpatial3DAPI(widget);
+  // Show loading state while capturing
+  if (!texture) {
+    const baseScale = Math.min(width, height, 0.5);
+    return (
+      <group position={[0, yOffset, 0.005]}>
+        <mesh>
+          <planeGeometry args={[width, height]} />
+          <meshBasicMaterial color="#1a1625" transparent opacity={0.95} />
+        </mesh>
+        <mesh position={[0, 0.02, 0.001]}>
+          <ringGeometry args={[baseScale * 0.08, baseScale * 0.12, 32]} />
+          <meshBasicMaterial color="#61dafb" transparent opacity={0.8} />
+        </mesh>
+        <Text
+          position={[0, -0.08, 0.001]}
+          fontSize={baseScale * 0.1}
+          color="#61dafb"
+          anchorX="center"
+          anchorY="middle"
+        >
+          {isCapturing ? 'Rendering...' : 'Loading...'}
+        </Text>
+        <Text
+          position={[0, -0.16, 0.001]}
+          fontSize={baseScale * 0.08}
+          color="white"
+          anchorX="center"
+          anchorY="middle"
+          maxWidth={width * 0.9}
+        >
+          {widget.name || formatWidgetType(widget.widgetDefId)}
+        </Text>
+      </group>
+    );
+  }
 
-  // Calculate texture resolution (higher = sharper but more expensive)
-  const textureWidth = Math.round(width * 512);
-  const textureHeight = Math.round(height * 512);
-
+  // Show captured texture
   return (
     <group position={[0, yOffset, 0.005]}>
       <mesh>
         <planeGeometry args={[width, height]} />
-        <meshBasicMaterial>
-          <RenderTexture
-            attach="map"
-            width={textureWidth}
-            height={textureHeight}
-            frames={Infinity}
-          >
-            {/* Orthographic-like camera for 2D content */}
-            <PerspectiveCamera
-              makeDefault
-              manual
-              position={[0, 0, 5]}
-              fov={50}
-            />
-            {/* Ambient light for visibility */}
-            <ambientLight intensity={1} />
-            {/* Html-rendered React content */}
-            <Html
-              transform
-              center
-              scale={0.02}
-              style={{
-                width: `${textureWidth}px`,
-                height: `${textureHeight}px`,
-                background: '#1a1625',
-                borderRadius: '8px',
-                overflow: 'hidden',
-              }}
-            >
-              <div style={{
-                width: '100%',
-                height: '100%',
-                color: 'white',
-                fontFamily: 'system-ui, sans-serif',
-              }}>
-                <Component api={api} />
-              </div>
-            </Html>
-          </RenderTexture>
-        </meshBasicMaterial>
+        <meshBasicMaterial map={texture} transparent />
       </mesh>
     </group>
   );
