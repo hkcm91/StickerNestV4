@@ -13,6 +13,7 @@ import { useFrame, ThreeEvent } from '@react-three/fiber';
 import { Text, Html, useCursor } from '@react-three/drei';
 import { useXR } from '@react-three/xr';
 import { Vector3, Mesh, Group } from 'three';
+import { useActiveSpatialMode } from '../../../state/useSpatialModeStore';
 import type { WidgetInstance } from '../../../types/domain';
 import {
   toSpatialSize,
@@ -83,6 +84,14 @@ export function SpatialWidget({
   const [hovered, setHovered] = useState(false);
   const [grabbed, setGrabbed] = useState(false);
   const [grabOffset, setGrabOffset] = useState<Vector3 | null>(null);
+
+  // Use refs for useFrame to avoid stale closure issues
+  const grabbedRef = useRef(grabbed);
+  const grabOffsetRef = useRef(grabOffset);
+  const isPresentingRef = useRef(isPresenting);
+  grabbedRef.current = grabbed;
+  grabOffsetRef.current = grabOffset;
+  isPresentingRef.current = isPresenting;
 
   // Resize state
   const [liveSize, setLiveSize] = useState<{ width: number; height: number } | null>(null);
@@ -220,16 +229,16 @@ export function SpatialWidget({
     setGrabOffset(null);
   }, []);
 
-  // Update position during grab
+  // Update position during grab - reads from refs to avoid stale closures
   useFrame(({ raycaster }) => {
-    if (!grabbed || !grabOffset || !groupRef.current || !isPresenting) return;
+    if (!grabbedRef.current || !grabOffsetRef.current || !groupRef.current || !isPresentingRef.current) return;
 
     // For VR grab - project forward from controller
     const origin = raycaster.ray.origin.clone();
     const direction = raycaster.ray.direction.clone();
     const grabDistance = 2; // meters
 
-    const newPosition = origin.add(direction.multiplyScalar(grabDistance)).sub(grabOffset);
+    const newPosition = origin.add(direction.multiplyScalar(grabDistance)).sub(grabOffsetRef.current);
 
     groupRef.current.position.set(newPosition.x, newPosition.y, newPosition.z);
 

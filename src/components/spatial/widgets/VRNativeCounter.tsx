@@ -46,6 +46,8 @@ export interface VRNativeCounterProps {
   selected?: boolean;
   /** Enable dragging */
   draggable?: boolean;
+  /** Whether widget is enabled/visible (keeps component mounted for state preservation) */
+  enabled?: boolean;
 }
 
 // ============================================================================
@@ -74,6 +76,12 @@ function Button3D({
   const meshRef = useRef<Mesh>(null);
   const targetScale = useRef(new Vector3(1, 1, 1));
 
+  // Use refs for useFrame to avoid stale closure issues
+  const hoveredRef = useRef(hovered);
+  const pressedRef = useRef(pressed);
+  hoveredRef.current = hovered;
+  pressedRef.current = pressed;
+
   useCursor(hovered);
 
   const handleClick = useCallback((e: ThreeEvent<MouseEvent>) => {
@@ -91,10 +99,10 @@ function Button3D({
     setPressed(false);
   }, []);
 
-  // Animate on press (reuse Vector3 to avoid GC)
+  // Animate on press - reads from refs to avoid stale closures
   useFrame(() => {
     if (meshRef.current) {
-      const scale = pressed ? 0.9 : hovered ? 1.05 : 1;
+      const scale = pressedRef.current ? 0.9 : hoveredRef.current ? 1.05 : 1;
       targetScale.current.set(scale, scale, scale);
       meshRef.current.scale.lerp(targetScale.current, 0.3);
     }
@@ -150,6 +158,7 @@ export function VRNativeCounter({
   onSelect,
   selected = false,
   draggable = true,
+  enabled = true,
 }: VRNativeCounterProps) {
   const groupRef = useRef<Group>(null);
   const [count, setCount] = useState(initialValue);
@@ -157,7 +166,18 @@ export function VRNativeCounter({
   const [isDragging, setIsDragging] = useState(false);
   const [dragOffset, setDragOffset] = useState<Vector3 | null>(null);
 
+  // Use refs for useFrame to avoid stale closure issues
+  const isDraggingRef = useRef(isDragging);
+  const dragOffsetRef = useRef(dragOffset);
+  isDraggingRef.current = isDragging;
+  dragOffsetRef.current = dragOffset;
+
   const { isPresenting } = useXR();
+
+  // DEBUG: Log when enabled prop changes
+  useEffect(() => {
+    console.log('[VRNativeCounter] enabled changed:', enabled, 'isPresenting:', isPresenting);
+  }, [enabled, isPresenting]);
 
   // Widget dimensions
   const width = 0.5;
@@ -218,9 +238,11 @@ export function VRNativeCounter({
   const tempOrigin = useRef(new Vector3());
   const tempDir = useRef(new Vector3());
 
-  // Update position during drag
+  // Update position during drag - reads from refs to avoid stale closures
   useFrame(({ raycaster }) => {
-    if (!isDragging || !dragOffset || !groupRef.current) return;
+    // Skip if not enabled or not dragging
+    if (!enabled) return;
+    if (!isDraggingRef.current || !dragOffsetRef.current || !groupRef.current) return;
 
     // Project forward from pointer
     tempOrigin.current.copy(raycaster.ray.origin);
@@ -230,7 +252,7 @@ export function VRNativeCounter({
     tempVec.current
       .copy(tempOrigin.current)
       .add(tempDir.current.multiplyScalar(distance))
-      .sub(dragOffset);
+      .sub(dragOffsetRef.current);
 
     // Clamp position to reasonable bounds
     tempVec.current.x = Math.max(-5, Math.min(5, tempVec.current.x));
@@ -242,7 +264,7 @@ export function VRNativeCounter({
 
   // Keyboard support (when selected)
   useEffect(() => {
-    if (!selected) return;
+    if (!selected || !enabled) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'ArrowUp' || e.key === '+') increment();
@@ -252,9 +274,14 @@ export function VRNativeCounter({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selected, increment, decrement, reset]);
+  }, [selected, enabled, increment, decrement, reset]);
 
-  useCursor(hovered);
+  // Only show cursor when enabled and hovered
+  useCursor(hovered && enabled);
+
+  // Return null when disabled but keep component mounted to preserve state
+  // IMPORTANT: This must come AFTER all hooks to avoid "Rendered more hooks" error
+  if (!enabled) return null;
 
   return (
     <group ref={groupRef} position={position}>

@@ -430,6 +430,7 @@ export function SpatialScene() {
 
   // Effective mode considers transitioning states
   // When sessionState is 'requesting', use targetMode to determine what to render
+  // When 'active', spatialMode (from activeMode) is already set correctly
   const effectiveMode = useMemo(() => {
     if (sessionState === 'requesting' && targetMode) {
       return targetMode;
@@ -437,15 +438,48 @@ export function SpatialScene() {
     return spatialMode;
   }, [spatialMode, sessionState, targetMode]);
 
-  // Debug logging
+  // Debug logging - also log to VR panel so we can see mode changes in headset
   useEffect(() => {
+    const msg = `[Mode] spatial=${spatialMode} session=${sessionState} target=${targetMode} effective=${effectiveMode}`;
     console.log('[SpatialScene] Mode state:', {
       spatialMode,
       sessionState,
       targetMode,
       effectiveMode,
     });
+    vrLog(msg);
   }, [spatialMode, sessionState, targetMode, effectiveMode]);
+
+  // COMPREHENSIVE DEBUG: Monitor xrStore session every 2 seconds
+  useEffect(() => {
+    const checkSession = () => {
+      // Import dynamically to avoid circular deps
+      import('../spatial/xrStore').then(({ xrStore }) => {
+        const xrSession = xrStore.getState().session;
+        const storeState = useSpatialModeStore.getState();
+        const status = `[MONITOR] xrSession=${xrSession ? 'ACTIVE' : 'null'} mode=${storeState.activeMode} state=${storeState.sessionState}`;
+        console.log(status);
+        vrLog(status);
+
+        // CRITICAL: Log if there's a mismatch
+        if (xrSession && storeState.activeMode === 'desktop') {
+          const warning = '[MISMATCH] xrSession active but mode is desktop!';
+          console.error(warning);
+          vrLog(warning);
+        }
+        if (!xrSession && storeState.activeMode !== 'desktop' && storeState.sessionState === 'active') {
+          const warning = '[MISMATCH] No xrSession but mode is ' + storeState.activeMode;
+          console.error(warning);
+          vrLog(warning);
+        }
+      });
+    };
+
+    // Check immediately and then every 2 seconds
+    checkSession();
+    const interval = setInterval(checkSession, 2000);
+    return () => clearInterval(interval);
+  }, []);
 
   // Canvas widgets from the main canvas store
   // These are the actual widgets that users have placed on their 2D canvas
@@ -745,29 +779,29 @@ export function SpatialScene() {
       />
 
       {/* Native Three.js VR Counter Widget - Demo of fully 3D interactive widget */}
-      {(effectiveMode === 'vr' || effectiveMode === 'ar') && (
-        <VRNativeCounter
-          position={[-0.8, 1.4, -1.2]}
-          title="VR Counter"
-          initialValue={0}
-          step={1}
-          min={-100}
-          max={100}
-          accentColor="#8b5cf6"
-          onValueChange={(val) => console.log('Counter value:', val)}
-          draggable={true}
-        />
-      )}
+      {/* IMPORTANT: Always mounted to prevent state loss during mode transitions */}
+      <VRNativeCounter
+        position={[-0.8, 1.4, -1.2]}
+        title="VR Counter"
+        initialValue={0}
+        step={1}
+        min={-100}
+        max={100}
+        accentColor="#8b5cf6"
+        onValueChange={(val) => console.log('Counter value:', val)}
+        draggable={true}
+        selected={false}
+        enabled={effectiveMode === 'vr' || effectiveMode === 'ar'}
+      />
 
       {/* VR Shooter Game - Multi-widget game demo */}
-      {(effectiveMode === 'vr' || effectiveMode === 'ar') && (
-        <VRShooterGame
-          enabled={true}
-          targetCount={5}
-          gameDuration={60}
-          onGameEnd={(score) => console.log('Game over! Final score:', score)}
-        />
-      )}
+      {/* IMPORTANT: Always mounted, uses enabled prop to control visibility */}
+      <VRShooterGame
+        enabled={effectiveMode === 'vr' || effectiveMode === 'ar'}
+        targetCount={5}
+        gameDuration={60}
+        onGameEnd={(score) => console.log('Game over! Final score:', score)}
+      />
 
     </group>
   );

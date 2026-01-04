@@ -9,6 +9,7 @@ import { useThree, useFrame } from '@react-three/fiber';
 import { useXR } from '@react-three/xr';
 import * as THREE from 'three';
 import { useSpatialModeStore, useActiveSpatialMode } from '../../../state/useSpatialModeStore';
+import { xrStore } from '../xrStore';
 
 // ============================================================================
 // XR Background Controller
@@ -48,16 +49,50 @@ export function XRBackgroundController() {
 /**
  * Tracks XR session state and syncs to our store.
  * Must be inside the <XR> provider to access useXR hooks.
+ *
+ * IMPORTANT: This effect should ONLY react to actual session changes, not to
+ * activeMode/sessionState changes (which it modifies). Using refs to track
+ * the previous session avoids race conditions from dependency loops.
  */
 export function XRSessionStateTracker() {
   const session = useXR((state) => state.session);
-  const activeMode = useSpatialModeStore((s) => s.activeMode);
-  const sessionState = useSpatialModeStore((s) => s.sessionState);
   const setActiveMode = useSpatialModeStore((s) => s.setActiveMode);
   const setSessionState = useSpatialModeStore((s) => s.setSessionState);
 
+  // Track previous session to detect actual session changes (not React re-renders)
+  const prevSessionRef = useRef<typeof session>(null);
+  // Track if we've ever had an active session (to avoid false positives on initial mount)
+  const hadSessionRef = useRef(false);
+  // Track mount count for debugging
+  const mountCountRef = useRef(0);
+
+  // Log every render to detect unexpected re-renders
   useEffect(() => {
-    if (session) {
+    mountCountRef.current++;
+    console.log(`[XRSessionStateTracker] MOUNTED (count: ${mountCountRef.current})`);
+    return () => {
+      console.log(`[XRSessionStateTracker] UNMOUNTED (count: ${mountCountRef.current})`);
+    };
+  }, []);
+
+  useEffect(() => {
+    const prevSession = prevSessionRef.current;
+    const storeSession = xrStore.getState().session;
+    const storeState = useSpatialModeStore.getState();
+
+    console.log('[XRSessionStateTracker] Effect run:', {
+      hasSession: !!session,
+      hasPrevSession: !!prevSession,
+      hasStoreSession: !!storeSession,
+      hadSession: hadSessionRef.current,
+      storeActiveMode: storeState.activeMode,
+      storeSessionState: storeState.sessionState,
+    });
+
+    // Session started
+    if (session && !prevSession) {
+      console.log('[XRSessionStateTracker] Session STARTED');
+      hadSessionRef.current = true;
       const sessionMode = (session as unknown as { mode?: string }).mode;
       setSessionState('active');
       if (sessionMode === 'immersive-ar') {
@@ -65,16 +100,28 @@ export function XRSessionStateTracker() {
       } else {
         setActiveMode('vr');
       }
-    } else {
-      const isInPreviewMode =
-        (activeMode === 'vr' || activeMode === 'ar') && sessionState === 'none';
+    }
+    // Session ended (only if we previously had a session)
+    else if (!session && prevSession && hadSessionRef.current) {
+      // Double-check with xrStore to make sure session is truly ended
+      if (!storeSession) {
+        console.log('[XRSessionStateTracker] Session ENDED - switching to desktop');
 
-      if (!isInPreviewMode && sessionState === 'active') {
-        setSessionState('none');
-        setActiveMode('desktop');
+        // Check if we're in preview mode (activeMode is vr/ar but no XR session)
+        const isInPreviewMode =
+          (storeState.activeMode === 'vr' || storeState.activeMode === 'ar') && storeState.sessionState === 'none';
+
+        if (!isInPreviewMode) {
+          setSessionState('none');
+          setActiveMode('desktop');
+        }
+      } else {
+        console.log('[XRSessionStateTracker] useXR says ended but xrStore has session - SKIPPING');
       }
     }
-  }, [session, activeMode, sessionState, setActiveMode, setSessionState]);
+
+    prevSessionRef.current = session;
+  }, [session, setActiveMode, setSessionState]);
 
   return null;
 }

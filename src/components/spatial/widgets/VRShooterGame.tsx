@@ -55,65 +55,78 @@ export function VRTarget({
   const [hovered, setHovered] = useState(false);
   const [hitFlash, setHitFlash] = useState(false);
   const [destroyed, setDestroyed] = useState(false);
-  const [scale, setScale] = useState(1);
+
+  // Use refs for animation values to avoid state updates in useFrame
+  const currentScale = useRef(1);
+  const isDestroyed = useRef(false);
+
+  // Reset target state when id changes (respawn)
+  useEffect(() => {
+    setHealth(3);
+    setHovered(false);
+    setHitFlash(false);
+    setDestroyed(false);
+    isDestroyed.current = false;
+    currentScale.current = 1;
+  }, [id]);
 
   useCursor(hovered);
 
-  // Handle being shot
+  // Handle being shot - uses functional update to avoid stale closure
   const handleClick = useCallback((e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
 
-    if (destroyed) return;
+    if (isDestroyed.current) return;
 
     // Flash effect
     setHitFlash(true);
     setTimeout(() => setHitFlash(false), 100);
 
-    // Reduce health
-    const newHealth = health - 1;
-    setHealth(newHealth);
-
-    // Report hit
+    // Report hit immediately
     onHit?.(id, points);
 
-    if (newHealth <= 0) {
-      setDestroyed(true);
-      onDestroy?.(id);
-    }
-  }, [id, health, destroyed, points, onHit, onDestroy]);
+    // Use functional update to get current health value (avoids stale closure)
+    setHealth((prevHealth) => {
+      const newHealth = prevHealth - 1;
 
-  // Animate target
+      if (newHealth <= 0 && !isDestroyed.current) {
+        isDestroyed.current = true;
+        setDestroyed(true);
+        // Schedule onDestroy for next tick to avoid state update during render
+        setTimeout(() => onDestroy?.(id), 0);
+      }
+
+      return newHealth;
+    });
+  }, [id, points, onHit, onDestroy]); // Note: health removed from deps
+
+  // Animate target (no state updates here!)
   useFrame((state) => {
-    if (!groupRef.current || destroyed) return;
+    if (!groupRef.current) return;
 
-    // Bobbing motion
-    groupRef.current.position.y = position[1] + Math.sin(state.clock.elapsedTime * 2 + position[0]) * 0.05;
+    if (!isDestroyed.current) {
+      // Bobbing motion
+      groupRef.current.position.y = position[1] + Math.sin(state.clock.elapsedTime * 2 + position[0]) * 0.05;
 
-    // Slight rotation
-    groupRef.current.rotation.y = Math.sin(state.clock.elapsedTime * 0.5) * 0.2;
+      // Slight rotation
+      groupRef.current.rotation.y = Math.sin(state.clock.elapsedTime * 0.5) * 0.2;
+    }
 
-    // Scale animation when hit
-    const targetScale = destroyed ? 0 : 1;
-    setScale((prev) => THREE.MathUtils.lerp(prev, targetScale, 0.1));
+    // Scale animation (using ref, not state)
+    const targetScale = isDestroyed.current ? 0 : 1;
+    currentScale.current = THREE.MathUtils.lerp(currentScale.current, targetScale, 0.1);
+    groupRef.current.scale.setScalar(currentScale.current);
   });
 
-  // Destroy animation
-  useEffect(() => {
-    if (destroyed) {
-      const timer = setTimeout(() => {
-        // Could trigger respawn here
-      }, 1000);
-      return () => clearTimeout(timer);
-    }
-  }, [destroyed]);
-
-  if (destroyed && scale < 0.01) return null;
+  // Note: We do NOT return null when destroyed - this caused race conditions
+  // with respawn. The component stays mounted but invisible at scale 0.
+  // The useEffect([id]) properly resets state when respawn changes the id.
 
   const displayColor = hitFlash ? '#ffffff' : hovered ? '#ff6b6b' : color;
   const ringColors = ['#fbbf24', '#f59e0b', '#d97706'];
 
   return (
-    <group ref={groupRef} position={position} scale={scale}>
+    <group ref={groupRef} position={position}>
       {/* Target rings */}
       {[0, 1, 2].map((ring) => (
         <mesh
@@ -362,6 +375,11 @@ export function VRShooterGame({
   gameDuration = 60,
   onGameEnd,
 }: VRShooterGameProps) {
+  // DEBUG: Log when enabled prop changes
+  React.useEffect(() => {
+    console.log('[VRShooterGame] enabled changed:', enabled);
+  }, [enabled]);
+
   const [gameState, setGameState] = useState<GameState>({
     score: 0,
     hits: 0,

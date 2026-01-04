@@ -12,6 +12,14 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 
+// Debug counter for tracking sequence of events
+let debugCounter = 0;
+const debugLog = (action: string, data: Record<string, unknown>) => {
+  debugCounter++;
+  const timestamp = Date.now();
+  console.log(`[SpatialModeStore #${debugCounter} @${timestamp}] ${action}`, data);
+};
+
 // ============================================================================
 // TYPES
 // ============================================================================
@@ -171,8 +179,21 @@ export const useSpatialModeStore = create<SpatialModeStore>()(
         // Already in requested mode
         if (activeMode === mode) return;
 
-        // Desktop mode - no XR session needed
+        // Desktop mode - need to check for active XR session first
         if (mode === 'desktop') {
+          // SAFETY GUARD: Check xrStore before switching to desktop
+          try {
+            // eslint-disable-next-line @typescript-eslint/no-require-imports
+            const { xrStore } = require('../components/spatial/xrStore');
+            const hasXRSession = !!xrStore.getState().session;
+            if (hasXRSession) {
+              console.warn('[SpatialModeStore] BLOCKED requestMode(desktop) - XR session still active!');
+              return;
+            }
+          } catch {
+            // Continue if we can't check xrStore
+          }
+
           set({
             targetMode: 'desktop',
             activeMode: 'desktop',
@@ -203,6 +224,38 @@ export const useSpatialModeStore = create<SpatialModeStore>()(
       },
 
       setActiveMode: (mode: SpatialMode) => {
+        const prevMode = get().activeMode;
+        const currentSessionState = get().sessionState;
+        const stack = new Error().stack?.split('\n').slice(1, 5).join('\n  ');
+        debugLog('setActiveMode', {
+          from: prevMode,
+          to: mode,
+          currentSessionState,
+        });
+        console.log('[SpatialModeStore] setActiveMode STACK:\n ', stack);
+
+        // SAFETY GUARD: If trying to switch to desktop mode, ALWAYS verify there's no
+        // active XR session. Check xrStore directly - don't trust sessionState since
+        // it may have been changed just before this call (race condition).
+        if (mode === 'desktop') {
+          try {
+            // eslint-disable-next-line @typescript-eslint/no-require-imports
+            const { xrStore } = require('../components/spatial/xrStore');
+            const hasXRSession = !!xrStore.getState().session;
+            if (hasXRSession) {
+              console.warn('[SpatialModeStore] BLOCKED setActiveMode(desktop) - XR session still active!', {
+                xrStoreHasSession: hasXRSession,
+                prevMode,
+                currentSessionState,
+              });
+              return; // Don't switch to desktop if XR session is still active
+            }
+          } catch (e) {
+            // If we can't check xrStore, proceed with caution
+            console.warn('[SpatialModeStore] Could not verify xrStore session state:', e);
+          }
+        }
+
         set({
           activeMode: mode,
           targetMode: null,
@@ -227,21 +280,41 @@ export const useSpatialModeStore = create<SpatialModeStore>()(
       setSessionState: (sessionState: XRSessionState) => {
         const { sessionState: currentSessionState, activeMode } = get();
         const updates: Partial<SpatialModeState> = { sessionState };
+        const stack = new Error().stack?.split('\n').slice(1, 5).join('\n  ');
 
-        // Only return to desktop if:
-        // 1. We're ending an ACTUAL XR session (was 'active' or 'requesting')
-        // 2. NOT when entering preview mode (which sets 'none' but keeps activeMode as vr/ar)
-        // This allows VR/AR preview modes to work without a real XR session
+        debugLog('setSessionState', {
+          from: currentSessionState,
+          to: sessionState,
+          currentActiveMode: activeMode,
+        });
+        console.log('[SpatialModeStore] setSessionState STACK:\n ', stack);
+
+        // SAFETY GUARD: If trying to set sessionState to 'none' or 'error',
+        // ALWAYS check xrStore first. This is the single source of truth.
         if (sessionState === 'none' || sessionState === 'error') {
-          // Only reset to desktop if we were in an actual session
-          // Don't reset if activeMode was already set to vr/ar for preview mode
+          let xrStoreHasSession = false;
+          try {
+            // eslint-disable-next-line @typescript-eslint/no-require-imports
+            const { xrStore } = require('../components/spatial/xrStore');
+            xrStoreHasSession = !!xrStore.getState().session;
+          } catch {
+            // Ignore errors accessing xrStore
+          }
+
+          // If XR session is still active, DON'T change state - this is a false trigger
+          if (xrStoreHasSession) {
+            console.warn('[SpatialModeStore] BLOCKED setSessionState(' + sessionState + ') - XR session still active!', {
+              currentSessionState,
+              activeMode,
+            });
+            return;
+          }
+
+          // XR session is truly ended - now we can safely update state
+          // Only switch to desktop if we were actually in a session (not preview mode)
           const wasInSession = currentSessionState === 'active' || currentSessionState === 'requesting';
-          if (wasInSession && sessionState === 'error') {
-            // Error during session - definitely return to desktop
-            updates.activeMode = 'desktop';
-            updates.targetMode = null;
-          } else if (currentSessionState === 'active' && sessionState === 'none') {
-            // Clean session end - return to desktop
+          if (wasInSession) {
+            console.log('[SpatialModeStore] setSessionState: Session ended, switching to desktop');
             updates.activeMode = 'desktop';
             updates.targetMode = null;
           }

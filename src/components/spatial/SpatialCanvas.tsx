@@ -124,20 +124,64 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
     sessionState === 'requesting' && (targetMode === 'vr' || targetMode === 'ar');
   const shouldShowCanvas = active || isXRActive || isTransitioningToXR;
 
-  // Subscribe to XR store session changes
+  // Track actual XR session via native event listener for reliable session end detection
+  // This is more reliable than relying on React state updates
   useEffect(() => {
+    console.log('[SpatialCanvas] Setting up xrStore subscription');
+
+    // Track the session end handler so we can clean it up
+    let currentSessionEndHandler: (() => void) | null = null;
+    let currentSession: XRSession | null = null;
+
     const unsubscribe = xrStore.subscribe((state, prevState) => {
+      const storeState = useSpatialModeStore.getState();
+      console.log('[SpatialCanvas] xrStore changed:', {
+        hasSession: !!state.session,
+        hadSession: !!prevState.session,
+        currentActiveMode: storeState.activeMode,
+        currentSessionState: storeState.sessionState,
+      });
+
+      // Session started
       if (state.session && !prevState.session) {
+        console.log('[SpatialCanvas] XR session STARTED via xrStore subscription');
+
+        // Clean up previous session listener if any
+        if (currentSession && currentSessionEndHandler) {
+          currentSession.removeEventListener('end', currentSessionEndHandler);
+        }
+
+        // Set up native 'end' event listener on the actual XRSession
+        // This is the most reliable way to detect session end
+        currentSession = state.session as unknown as XRSession;
+        currentSessionEndHandler = () => {
+          console.log('[SpatialCanvas] XRSession native "end" event fired');
+          setSessionState('none');
+          setActiveMode('desktop');
+        };
+        currentSession.addEventListener('end', currentSessionEndHandler);
+
         setSessionState('active');
         const mode = (state.session as unknown as { mode?: string })?.mode;
         setActiveMode(mode === 'immersive-ar' ? 'ar' : 'vr');
       }
+
+      // Session ended (via xrStore) - only log, don't act since we have native listener
       if (!state.session && prevState.session) {
-        setSessionState('none');
-        setActiveMode('desktop');
+        console.log('[SpatialCanvas] xrStore reports session ended - using native handler instead');
+        // The native 'end' event listener will handle the cleanup
+        // This prevents race conditions with React re-renders
       }
     });
-    return () => unsubscribe();
+
+    return () => {
+      console.log('[SpatialCanvas] Cleaning up xrStore subscription');
+      // Clean up native event listener
+      if (currentSession && currentSessionEndHandler) {
+        currentSession.removeEventListener('end', currentSessionEndHandler);
+      }
+      unsubscribe();
+    };
   }, [setActiveMode, setSessionState]);
 
   return (

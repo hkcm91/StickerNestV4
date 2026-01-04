@@ -87,7 +87,8 @@
       "WebFetch(domain:pmndrs.github.io)",
       "Bash(npm view:*)",
       "WebFetch(domain:pmnd.rs)",
-      "Bash(timeout 90 npm run build:*)"
+      "Bash(timeout 90 npm run build:*)",
+      "Skill(debugging-stickernest)"
     ],
     "deny": [],
     "ask": []
