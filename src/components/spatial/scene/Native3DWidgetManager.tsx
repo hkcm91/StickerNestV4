@@ -44,9 +44,17 @@ export function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DW
     });
   }, [targetPracticeWidgets]);
 
+  // Debug: Log on every render to track widget count changes
+  console.log('[Native3DWidgetManager] RENDER:', {
+    totalWidgets: widgets.length,
+    targetPracticeCount: targetPracticeWidgets.length,
+    enabled,
+    widgetIds: targetPracticeWidgets.map(w => w.id),
+  });
+
   // Debug: Log what widgets we're receiving and filtering
   useEffect(() => {
-    console.log('[Native3DWidgetManager] Widget state:', {
+    console.log('[Native3DWidgetManager] Widget state changed:', {
       totalWidgets: widgets.length,
       allWidgetDefIds: widgets.map(w => w.widgetDefId),
       targetPracticeCount: targetPracticeWidgets.length,

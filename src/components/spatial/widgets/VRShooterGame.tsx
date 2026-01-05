@@ -959,9 +959,16 @@ export function VRShooterGame({
     return () => clearInterval(timer);
   }, [gameState.isPlaying, onGameEnd]);
 
-  // Debug logging
+  // Debug logging - track mount/unmount and enabled changes
   useEffect(() => {
-    console.log('[VRShooterGame] enabled:', enabled, 'difficulty:', gameState.difficulty);
+    console.log('[VRShooterGame] MOUNTED at position:', position, 'enabled:', enabled);
+    return () => {
+      console.log('[VRShooterGame] UNMOUNTED');
+    };
+  }, []);
+
+  useEffect(() => {
+    console.log('[VRShooterGame] enabled changed:', enabled, 'difficulty:', gameState.difficulty);
   }, [enabled, gameState.difficulty]);
 
   if (!enabled) return null;

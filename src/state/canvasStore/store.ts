@@ -62,12 +62,14 @@ export const useCanvasStore = create<CanvasStore>()(
         // ==================
 
         addWidget: (widget: WidgetInstance) => {
+          console.log('[CanvasStore] addWidget called:', widget.id, widget.widgetDefId);
           const widgets = new Map(get().widgets);
           const widgetWithContentSize: WidgetInstance = widget.contentSize
             ? widget
             : { ...widget, contentSize: { width: widget.width, height: widget.height } };
           widgets.set(widget.id, widgetWithContentSize);
           set({ widgets });
+          console.log('[CanvasStore] widgets after add:', widgets.size, Array.from(widgets.keys()));
           get().saveSnapshot();
         },
 
@@ -81,6 +83,8 @@ export const useCanvasStore = create<CanvasStore>()(
         },
 
         removeWidget: (id: string) => {
+          console.log('[CanvasStore] removeWidget called:', id);
+          console.trace('[CanvasStore] removeWidget stack trace');
           const widgets = new Map(get().widgets);
           widgets.delete(id);
           const selection = { ...get().selection };
