@@ -41,9 +41,12 @@ export { useXRHaptics, useTwoHandedGesture } from './widget-handles';
 // Widget 3D Handles - Constants
 export { HANDLE_CONSTANTS, HAPTIC_PRESETS } from './widget-handles';
 
-// Widget Library
+// Widget Library (full HTML-based)
 export { XRWidgetLibrary } from './XRWidgetLibrary';
 export type { XRWidgetLibraryProps } from './XRWidgetLibrary';
+
+// Spatial 3D Widget Library (native 3D, games only)
+export { Spatial3DWidgetLibrary } from './Spatial3DWidgetLibrary';
 
 // Room mapping
 export { RoomVisualizer } from './RoomVisualizer';
