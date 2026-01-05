@@ -34,3 +34,9 @@ export {
   BubbleWandWidgetManifest,
   BubbleWand3D,
 } from './BubbleWandWidget';
+
+export {
+  TargetPracticeGameWidget,
+  targetPracticeGameManifest,
+  TargetPracticeGameWidgetExport,
+} from './TargetPracticeGameWidget';

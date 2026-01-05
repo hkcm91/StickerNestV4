@@ -93,6 +93,7 @@ import { EnvironmentControlWidget } from './spatial/EnvironmentControlWidget';
 import { ARPortalWidget } from './spatial/ARPortalWidget';
 import { TeleportSpotsWidget } from './spatial/TeleportSpotsWidget';
 import { BubbleWandWidget } from './spatial/BubbleWandWidget';
+import { TargetPracticeGameWidget, TargetPracticeGameWidgetExport } from './spatial/TargetPracticeGameWidget';
 
 // Collaboration Widgets
 import { ViewSwitcherWidget } from './ViewSwitcherWidget';
@@ -293,6 +294,7 @@ export const BUILTIN_WIDGETS: Record<string, BuiltinWidget> = {
   'stickernest.ar-portal': ARPortalWidget,
   'stickernest.teleport-spots': TeleportSpotsWidget,
   'stickernest.bubble-wand': BubbleWandWidget,
+  'stickernest.target-practice-game': TargetPracticeGameWidgetExport,
   'stickernest.entity-panel-3d': {
     manifest: entityPanel3DManifest as unknown as WidgetManifest,
     component: EntityPanel3DWidget
@@ -453,6 +455,7 @@ export {
   ARPortalWidget,
   TeleportSpotsWidget,
   BubbleWandWidget,
+  TargetPracticeGameWidget,
   EntityPanel3DWidget,
   // Collaboration Widgets
   ViewSwitcherWidget,

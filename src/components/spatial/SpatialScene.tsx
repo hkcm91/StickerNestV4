@@ -42,6 +42,60 @@ import { SpatialWidgetContainer, VRNativeCounter, VRShooterGame } from './widget
 import { SpatialSticker } from '../../types/spatialEntity';
 
 // ============================================================================
+// Native 3D Widget Manager
+// ============================================================================
+
+/**
+ * Props for Native3DWidgetManager
+ */
+interface Native3DWidgetManagerProps {
+  widgets: Array<{ id: string; widgetDefId: string; position: { x: number; y: number } }>;
+  enabled: boolean;
+  onGameEnd?: (widgetId: string, score: number, stats: { hits: number; misses: number; maxCombo: number }) => void;
+}
+
+/**
+ * Manages native 3D widgets (widgets that render directly in Three.js, not in iframes).
+ *
+ * Currently supports:
+ * - stickernest.target-practice-game -> VRShooterGame
+ *
+ * When a widget with a native 3D implementation is added to the canvas,
+ * this manager renders the corresponding 3D component in the spatial scene.
+ */
+function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DWidgetManagerProps) {
+  // Filter widgets to find native 3D widgets
+  const targetPracticeWidgets = widgets.filter(
+    (w) => w.widgetDefId === 'stickernest.target-practice-game'
+  );
+
+  return (
+    <group name="native-3d-widget-manager">
+      {/* Target Practice Game instances */}
+      {targetPracticeWidgets.map((widget, index) => (
+        <VRShooterGame
+          key={widget.id}
+          enabled={enabled}
+          initialDifficulty="medium"
+          onGameEnd={(score, stats) => onGameEnd?.(widget.id, score, stats)}
+        />
+      ))}
+
+      {/* If no Target Practice widgets exist, show a default game for demo purposes */}
+      {targetPracticeWidgets.length === 0 && (
+        <VRShooterGame
+          enabled={enabled}
+          initialDifficulty="medium"
+          onGameEnd={(score, stats) => {
+            console.log(`Demo game over! Score: ${score}, Hits: ${stats.hits}, Misses: ${stats.misses}, Max Combo: ${stats.maxCombo}`);
+          }}
+        />
+      )}
+    </group>
+  );
+}
+
+// ============================================================================
 // XR Welcome Panel
 // ============================================================================
 
@@ -679,10 +733,13 @@ export function SpatialScene() {
     }
   }, [effectiveMode, sessionState]);
 
+  // Check if we're in any 3D mode (VR, AR, or desktop preview)
+  const is3DMode = effectiveMode === 'vr' || effectiveMode === 'ar' || effectiveMode === 'desktop';
+
   return (
     <group name="spatial-scene-root">
-      {/* VR Tool Hub Sleek - Modern glassmorphic toolbar (available in both VR and AR modes) */}
-      {(effectiveMode === 'vr' || effectiveMode === 'ar') && (
+      {/* VR Tool Hub Sleek - Modern glassmorphic toolbar (available in all 3D modes) */}
+      {is3DMode && (
         <VRToolHubSleek
           onToolChange={handleToolChange}
           onAddWidget={handleAddWidget}
@@ -711,19 +768,22 @@ export function SpatialScene() {
       />
 
       {/* AR Room Mapping - Occlusion Layer (renders first for proper depth) */}
+      {/* In AR mode, detected surfaces act as colliders for virtual content */}
       {effectiveMode === 'ar' && enableOcclusion && (
         <OcclusionLayer renderOrder={0} />
       )}
 
-      {/* AR Room Visualization - ALWAYS SHOW in AR mode for boundary awareness */}
+      {/* AR Room Visualization - Real-world surface detection for mixed reality */}
+      {/* Planes = walls, floors, tables. Meshes = detailed room geometry (Quest 3+) */}
+      {/* Lower opacity (0.15/0.08) for true mixed reality - see real world through */}
       {effectiveMode === 'ar' && (
         <RoomVisualizer
           showPlanes={true}
-          showMesh={showRoomVisualization}
+          showMesh={true}
           showLabels={showRoomVisualization}
-          showStats={true}
-          planeOpacity={0.35}
-          meshOpacity={0.15}
+          showStats={showRoomVisualization}
+          planeOpacity={0.15}
+          meshOpacity={0.08}
         />
       )}
 
@@ -795,16 +855,17 @@ export function SpatialScene() {
         onValueChange={(val) => console.log('Counter value:', val)}
         draggable={isEditMode}
         selected={false}
-        enabled={effectiveMode === 'vr' || effectiveMode === 'ar'}
+        enabled={is3DMode}
       />
 
-      {/* VR Shooter Game - Enhanced multi-widget game with sounds, haptics, and difficulty */}
-      {/* IMPORTANT: Always mounted, uses enabled prop to control visibility */}
-      <VRShooterGame
-        enabled={effectiveMode === 'vr' || effectiveMode === 'ar'}
-        initialDifficulty="medium"
-        onGameEnd={(score, stats) => {
-          console.log(`Game over! Score: ${score}, Hits: ${stats.hits}, Misses: ${stats.misses}, Max Combo: ${stats.maxCombo}`);
+      {/* Native 3D Widget Pipelines - Rendered based on canvas widget store */}
+      {/* Target Practice Game - spawned when stickernest.target-practice-game widget exists */}
+      {/* Works in all 3D modes: VR, AR, and desktop preview */}
+      <Native3DWidgetManager
+        widgets={canvasWidgets}
+        enabled={is3DMode}
+        onGameEnd={(widgetId, score, stats) => {
+          console.log(`[${widgetId}] Game over! Score: ${score}, Hits: ${stats.hits}, Misses: ${stats.misses}, Max Combo: ${stats.maxCombo}`);
         }}
       />
 

@@ -34,7 +34,7 @@ export interface XRWidgetLibraryProps {
   accentColor?: string;
 }
 
-type WidgetCategory = 'all' | 'core' | 'social' | 'commerce' | 'design' | 'media' | 'spatial';
+type WidgetCategory = 'all' | 'core' | 'social' | 'commerce' | 'design' | 'media' | 'spatial' | 'games';
 
 // ============================================================================
 // Helper Functions
@@ -44,6 +44,12 @@ function getWidgetCategory(manifest: WidgetManifest): WidgetCategory {
   const id = manifest.id.toLowerCase();
   const tags = manifest.tags?.map(t => t.toLowerCase()) || [];
 
+  // Games - check first for game-related tags/ids
+  if (tags.includes('game') || tags.includes('shooter') || tags.includes('interactive') ||
+      id.includes('game') || id.includes('shooter') || id.includes('target-practice') ||
+      id.includes('bubble-hunter')) {
+    return 'games';
+  }
   if (tags.includes('social') || id.includes('social') || id.includes('chat') ||
       id.includes('feed') || id.includes('presence') || id.includes('notification')) {
     return 'social';
@@ -69,6 +75,11 @@ function getWidgetCategory(manifest: WidgetManifest): WidgetCategory {
 
 function getWidgetEmoji(manifest: WidgetManifest): string {
   const id = manifest.id.toLowerCase();
+
+  // Games (check first)
+  if (id.includes('target-practice') || id.includes('shooter')) return '🎯';
+  if (id.includes('bubble-hunter') || id.includes('bubbles')) return '🫧';
+  if (id.includes('game')) return '🎮';
 
   // Social
   if (id.includes('chat')) return '💬';
@@ -97,6 +108,9 @@ function getWidgetEmoji(manifest: WidgetManifest): string {
   // Spatial
   if (id.includes('panoramic')) return '🌐';
   if (id.includes('green-screen')) return '🟩';
+  if (id.includes('teleport')) return '🚀';
+  if (id.includes('portal')) return '🌀';
+  if (id.includes('wand')) return '🪄';
 
   // Core
   if (id.includes('note')) return '📋';
@@ -294,12 +308,13 @@ export function XRWidgetLibrary({
 
   const categories: { key: WidgetCategory; label: string }[] = [
     { key: 'all', label: 'All' },
+    { key: 'games', label: 'Games' },
+    { key: 'spatial', label: 'Spatial' },
     { key: 'core', label: 'Core' },
     { key: 'social', label: 'Social' },
     { key: 'commerce', label: 'Commerce' },
     { key: 'design', label: 'Design' },
     { key: 'media', label: 'Media' },
-    { key: 'spatial', label: 'Spatial' },
   ];
 
   if (!visible) return null;
