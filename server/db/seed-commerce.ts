@@ -278,6 +278,175 @@ async function seedCommerceData() {
     console.log(`   ✓ Widget: ${widgetData.widgetTypeId}`);
   }
 
+  // 7. Create a DEMO canvas - optimized for testing the full flow
+  console.log('\n🎪 Creating DEMO storefront canvas...');
+  const demoCanvas = await prisma.canvas.upsert({
+    where: {
+      ownerId_slug: {
+        ownerId: creator.id,
+        slug: 'demo-shop',
+      },
+    },
+    update: {},
+    create: {
+      ownerId: creator.id,
+      title: 'Demo Digital Store',
+      slug: 'demo-shop',
+      description: 'Interactive demo of the StickerNest commerce system - browse products, sign up, and checkout!',
+      isPublic: true,
+      metadata: {
+        commerce: {
+          enabled: true,
+          stripeConnected: false,
+          shopType: 'digital',
+          demoMode: true,
+        },
+      },
+    },
+  });
+  console.log(`   ✓ Demo canvas: "${demoCanvas.title}" (slug: ${demoCanvas.slug})`);
+
+  // Add demo products (same as test products but linked to demo canvas)
+  console.log('\n📦 Adding products to demo canvas...');
+  const demoProducts = [
+    {
+      name: 'Starter Sticker Pack',
+      description: 'Get started with 10 hand-crafted stickers. Perfect for beginners!',
+      priceCents: 299, // $2.99
+      downloadUrl: `${testAssetsPath}/sample-sticker-pack.txt`,
+      imageUrl: 'https://picsum.photos/seed/demo-starter/400/300',
+      productType: 'digital_download' as const,
+      trackInventory: false,
+    },
+    {
+      name: 'Pro Designer Bundle',
+      description: 'Everything you need: 50 stickers, 5 templates, and exclusive widgets. Best value!',
+      priceCents: 1999, // $19.99
+      compareAtPriceCents: 3999, // Was $39.99
+      downloadUrl: `${testAssetsPath}/widget-bundle.txt`,
+      imageUrl: 'https://picsum.photos/seed/demo-pro/400/300',
+      productType: 'digital_download' as const,
+      trackInventory: true,
+      inventoryCount: 25,
+    },
+  ];
+
+  for (let i = 0; i < demoProducts.length; i++) {
+    const productData = demoProducts[i];
+    const product = await prisma.canvasProduct.upsert({
+      where: {
+        id: `demo-product-${i + 1}`,
+      },
+      update: {
+        ...productData,
+        sortOrder: i,
+      },
+      create: {
+        id: `demo-product-${i + 1}`,
+        canvasId: demoCanvas.id,
+        creatorId: creator.id,
+        ...productData,
+        sortOrder: i,
+        active: true,
+        downloadLimit: 5,
+      },
+    });
+    console.log(`   ✓ Demo Product: "${product.name}" ($${(product.priceCents / 100).toFixed(2)})`);
+  }
+
+  // Add widgets to demo canvas - optimized layout for demo flow
+  console.log('\n🧩 Adding widgets to demo canvas...');
+  const demoWidgets = [
+    // Left side: Product Gallery (main focus)
+    {
+      id: 'demo-product-gallery',
+      widgetTypeId: 'stickernest.product-gallery',
+      x: 20,
+      y: 20,
+      width: 600,
+      height: 500,
+      zIndex: 1,
+      config: {
+        creatorId: creator.id,
+        canvasSlug: 'demo-shop',
+        showPrices: true,
+        showInventory: true,
+        layout: 'grid',
+        columns: 2,
+      },
+    },
+    // Right side: Checkout Flow
+    {
+      id: 'demo-checkout-flow',
+      widgetTypeId: 'stickernest.checkout-flow',
+      x: 640,
+      y: 20,
+      width: 380,
+      height: 500,
+      zIndex: 1,
+      config: {
+        creatorId: creator.id,
+        testMode: true,
+        showTestCard: true,
+      },
+    },
+    // Bottom left: Customer Login / Sign Up
+    {
+      id: 'demo-customer-login',
+      widgetTypeId: 'stickernest.customer-login',
+      x: 20,
+      y: 540,
+      width: 400,
+      height: 350,
+      zIndex: 1,
+      config: {
+        creatorId: creator.id,
+        showRegister: true,
+        title: 'Sign In or Create Account',
+      },
+    },
+    // Bottom right: Customer Dashboard
+    {
+      id: 'demo-customer-dashboard',
+      widgetTypeId: 'stickernest.customer-dashboard',
+      x: 440,
+      y: 540,
+      width: 580,
+      height: 350,
+      zIndex: 1,
+      config: {
+        creatorId: creator.id,
+        showDownloads: true,
+        showOrders: true,
+      },
+    },
+  ];
+
+  for (const widgetData of demoWidgets) {
+    await prisma.canvasWidget.upsert({
+      where: { id: widgetData.id },
+      update: {
+        x: widgetData.x,
+        y: widgetData.y,
+        width: widgetData.width,
+        height: widgetData.height,
+        config: widgetData.config,
+      },
+      create: {
+        id: widgetData.id,
+        canvasId: demoCanvas.id,
+        widgetTypeId: widgetData.widgetTypeId,
+        x: widgetData.x,
+        y: widgetData.y,
+        width: widgetData.width,
+        height: widgetData.height,
+        zIndex: widgetData.zIndex,
+        config: widgetData.config,
+      },
+    });
+    console.log(`   ✓ Demo Widget: ${widgetData.widgetTypeId}`);
+  }
+
   // Summary
   console.log('\n' + '='.repeat(60));
   console.log('✅ Commerce test data seeded successfully!\n');
@@ -287,11 +456,23 @@ async function seedCommerceData() {
   console.log(`  Email:    ${TEST_CREATOR_EMAIL}`);
   console.log(`  Password: ${TEST_CREATOR_PASSWORD}`);
   console.log('');
-  console.log(`Customer Login:`);
+  console.log(`Customer Login (existing account):`);
   console.log(`  Email:    ${TEST_CUSTOMER_EMAIL}`);
   console.log(`  Password: ${TEST_CUSTOMER_PASSWORD}`);
   console.log('');
-  console.log(`Test Shop URL: /c/test-shop`);
+  console.log('Shop URLs:');
+  console.log('─'.repeat(40));
+  console.log(`  Test Shop: /c/test-shop`);
+  console.log(`  Demo Shop: /c/demo-shop  ← Use this for testing!`);
+  console.log('');
+  console.log('Demo Flow:');
+  console.log('─'.repeat(40));
+  console.log('  1. Visit /c/demo-shop');
+  console.log('  2. Browse products in the gallery');
+  console.log('  3. Click "Buy" on a product');
+  console.log('  4. Sign up as a new customer OR use existing test account');
+  console.log('  5. Complete checkout (Stripe test mode)');
+  console.log('  6. View purchases in dashboard');
   console.log('='.repeat(60));
 }
 
