@@ -3,6 +3,11 @@
  *
  * Centralized XR store configuration for WebXR sessions.
  * This file is separate from SpatialCanvas to avoid circular imports.
+ *
+ * MIXED REALITY ARCHITECTURE:
+ * - VR Mode: Fully immersive with virtual environment (space, floor, nebulae)
+ * - AR Mode: True mixed reality - transparent background (0% opacity) with
+ *   real-world surface detection for colliders (planes, meshes)
  */
 
 import { createXRStore } from '@react-three/xr';
@@ -23,10 +28,16 @@ import { createXRStore } from '@react-three/xr';
  * - DefaultXRHand renders: model + grabPointer + touchPointer + rayPointer
  * - The ray pointer emits standard R3F pointer events (onClick, onPointerDown, etc.)
  *
+ * MIXED REALITY (AR MODE):
+ * - Environment is transparent (0% opacity) to see real world
+ * - Plane detection identifies walls, floors, tables, etc.
+ * - Mesh detection (Quest 3+) provides detailed room geometry
+ * - Detected surfaces act as colliders for virtual content
+ *
  * QUEST 3 COMPATIBILITY:
  * - Quest 3 browser reports both VR and AR as supported
  * - VR mode works reliably with most features enabled
- * - AR passthrough can be unstable with too many features - keep it minimal
+ * - AR mode uses passthrough with real-world surface detection
  */
 export const xrStore = createXRStore({
   // CRITICAL: Reference space determines world-space vs head-locked rendering
@@ -46,12 +57,13 @@ export const xrStore = createXRStore({
   // Core features
   handTracking: true,
 
-  // AR features - disabled by default for stability
-  hitTest: false,
-  anchors: false,
-  planeDetection: false,
-  meshDetection: false,
-  depthSensing: false,
+  // AR/Mixed Reality features - ENABLED for true mixed reality experience
+  // These allow detecting and using real-world surfaces as colliders
+  hitTest: true,        // Raycast against real-world surfaces
+  anchors: true,        // Persistent world anchors
+  planeDetection: true, // Detect walls, floors, tables, etc.
+  meshDetection: true,  // Room mesh (Quest 3+ / Vision Pro)
+  depthSensing: false,  // Depth API - disabled for performance
 });
 
 /**
