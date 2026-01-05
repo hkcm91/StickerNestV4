@@ -8,7 +8,7 @@
 import React, { memo, useCallback, useEffect } from 'react';
 import { useSpatialModeStore, type SpatialMode } from '../state/useSpatialModeStore';
 import { haptic } from '../utils/haptics';
-import { Monitor, Glasses, Smartphone } from 'lucide-react';
+import { Monitor, Glasses, Smartphone, Box } from 'lucide-react';
 
 // Import XR store functions to actually start sessions
 let xrStore: { enterVR: () => Promise<void>; enterAR: () => Promise<void>; getState: () => { session: XRSession | null } } | null = null;
@@ -207,14 +207,23 @@ export const SpatialModeToggle = memo(function SpatialModeToggle({
   }, [setCapabilities]);
 
   const handleModeChange = useCallback(
-    async (mode: SpatialMode) => {
+    async (mode: SpatialMode, preview?: boolean) => {
       if (disabled) return;
-      if (mode === activeMode) return;
 
       haptic('medium');
 
+      // Preview mode - directly enter 3D view without XR session
+      // This works on any device (mobile, desktop, tablet)
+      if (preview) {
+        console.log(`[SpatialModeToggle] Entering ${mode} preview mode`);
+        useSpatialModeStore.getState().enterPreviewMode(mode);
+        return;
+      }
+
+      // Already in this mode, skip
+      if (mode === activeMode) return;
+
       // For VR/AR modes, start a real WebXR session
-      // These buttons only appear on devices that support XR (headsets)
       if (mode === 'vr' || mode === 'ar') {
         requestMode(mode);
 
@@ -295,25 +304,31 @@ export const SpatialModeToggle = memo(function SpatialModeToggle({
     };
   };
 
-  // Only show XR modes on devices that actually support them (headsets)
-  // Non-headset devices (phones, tablets, desktops without VR) won't see VR/AR buttons
-  const hasAnyXRSupport = capabilities.vrSupported || capabilities.arSupported;
-
-  const modes: { mode: SpatialMode; icon: typeof Monitor; label: string; title: string }[] = [
+  // Always show 3D preview option so users can test on any device
+  // VR/AR buttons only appear when device has actual WebXR support
+  const modes: { mode: SpatialMode; icon: typeof Monitor; label: string; title: string; preview?: boolean }[] = [
     {
       mode: 'desktop',
       icon: Monitor,
       label: '2D',
       title: 'Desktop view - traditional 2D canvas editing',
     },
-    // Only include VR if device supports it (is a headset)
+    // 3D Preview - always available, lets you test widgets in 3D space without a headset
+    {
+      mode: 'vr' as SpatialMode,
+      icon: Box,
+      label: '3D',
+      title: '3D preview - test widgets in spatial view (no headset needed)',
+      preview: true, // Flag to indicate this should use preview mode directly
+    },
+    // VR - only if device supports immersive VR (headset)
     ...(capabilities.vrSupported ? [{
       mode: 'vr' as SpatialMode,
       icon: Glasses,
       label: 'VR',
-      title: 'VR mode - immersive virtual reality editing',
+      title: 'VR mode - immersive virtual reality (requires headset)',
     }] : []),
-    // Only include AR if device supports it
+    // AR - only if device supports immersive AR
     ...(capabilities.arSupported ? [{
       mode: 'ar' as SpatialMode,
       icon: Smartphone,
@@ -321,12 +336,6 @@ export const SpatialModeToggle = memo(function SpatialModeToggle({
       title: 'AR mode - augmented reality with camera passthrough',
     }] : []),
   ];
-
-  // Don't render the toggle at all if only desktop is available
-  // (no point showing a single-option toggle)
-  if (!hasAnyXRSupport && capabilities.lastChecked > 0) {
-    return null;
-  }
 
   return (
     <div
@@ -339,19 +348,19 @@ export const SpatialModeToggle = memo(function SpatialModeToggle({
       role="radiogroup"
       aria-label="Spatial mode"
     >
-      {modes.map(({ mode, icon: Icon, label, title }) => (
+      {modes.map(({ mode, icon: Icon, label, title, preview }) => (
         <button
-          key={mode}
-          onClick={() => handleModeChange(mode)}
+          key={label} // Use label as key since we have two 'vr' modes now
+          onClick={() => handleModeChange(mode, preview)}
           style={getButtonStyle(mode)}
           role="radio"
-          aria-checked={activeMode === mode}
+          aria-checked={activeMode === mode && (preview ? sessionState !== 'active' : sessionState === 'active')}
           title={title}
         >
           <Icon size={14} style={styles.icon} />
           {!compact && <span>{label}</span>}
           {/* Show indicator for active XR session */}
-          {activeMode === mode && mode !== 'desktop' && sessionState === 'active' && (
+          {activeMode === mode && mode !== 'desktop' && sessionState === 'active' && !preview && (
             <span
               style={{
                 ...styles.badge,
