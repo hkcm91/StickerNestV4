@@ -13,7 +13,7 @@ import { Text, RoundedBox } from '@react-three/drei';
 import { ThreeEvent, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useCanvasStore } from '../../../state/useCanvasStore';
-import type { WidgetInstance } from '../../../types/widget';
+import type { WidgetInstance } from '../../../types/domain';
 
 // ============================================================================
 // Types
@@ -211,6 +211,7 @@ export function Spatial3DWidgetLibrary({
         x: 100 + Math.random() * 200,
         y: 100 + Math.random() * 200,
       },
+      sizePreset: 'md',
       width: 320,
       height: 240,
       rotation: 0,
@@ -219,7 +220,7 @@ export function Spatial3DWidgetLibrary({
       locked: false,
       state: {},
       metadata: {
-        source: 'spatial-library',
+        source: 'user',
         spatial: true,
       },
     };
