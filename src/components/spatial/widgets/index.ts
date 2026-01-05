@@ -28,7 +28,14 @@ export { VRNativeCounter } from './VRNativeCounter';
 export type { VRNativeCounterProps } from './VRNativeCounter';
 
 export { VRShooterGame, VRTarget, VRScoreBoard, VRGun } from './VRShooterGame';
-export type { VRShooterGameProps, VRTargetProps, VRScoreBoardProps, VRGunProps } from './VRShooterGame';
+export type {
+  VRShooterGameProps,
+  VRTargetProps,
+  VRScoreBoardProps,
+  VRGunProps,
+  TargetType,
+  Difficulty,
+} from './VRShooterGame';
 
 export * from './spatialWidgetUtils';
 export * from './vrWidgetHtmlCache';

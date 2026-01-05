@@ -798,13 +798,14 @@ export function SpatialScene() {
         enabled={effectiveMode === 'vr' || effectiveMode === 'ar'}
       />
 
-      {/* VR Shooter Game - Multi-widget game demo */}
+      {/* VR Shooter Game - Enhanced multi-widget game with sounds, haptics, and difficulty */}
       {/* IMPORTANT: Always mounted, uses enabled prop to control visibility */}
       <VRShooterGame
         enabled={effectiveMode === 'vr' || effectiveMode === 'ar'}
-        targetCount={5}
-        gameDuration={60}
-        onGameEnd={(score) => console.log('Game over! Final score:', score)}
+        initialDifficulty="medium"
+        onGameEnd={(score, stats) => {
+          console.log(`Game over! Score: ${score}, Hits: ${stats.hits}, Misses: ${stats.misses}, Max Combo: ${stats.maxCombo}`);
+        }}
       />
 
     </group>
