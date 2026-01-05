@@ -17,7 +17,7 @@ import { FloatingPanel } from './FloatingPanel';
 import { getAllBuiltinManifests } from '../../../widgets/builtin';
 import { useCanvasStore } from '../../../state/useCanvasStore';
 import type { WidgetManifest } from '../../../types/manifest';
-import type { WidgetInstance } from '../../../types/widget';
+import type { WidgetInstance } from '../../../types/domain';
 
 // ============================================================================
 // Types
