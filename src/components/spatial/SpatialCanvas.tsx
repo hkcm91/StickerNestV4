@@ -235,7 +235,6 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
 
             {/* Controller rays */}
             <XRControllerDebug
-              showDebugText={false}
               showFallbackRays={true}
               rayColor="#8b5cf6"
               rayLength={10}
