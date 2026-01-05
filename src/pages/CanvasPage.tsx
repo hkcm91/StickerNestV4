@@ -47,6 +47,8 @@ import { CollaboratorManager, InviteDialog } from '../components/permissions';
 import { CanvasPermissionService, type PermissionCheckResult, type CollabRole } from '../services/CanvasPermissionService';
 import { SpatialCanvas } from '../components/spatial';
 import { useActiveSpatialMode } from '../state/useSpatialModeStore';
+import { SpatialModeToggle } from '../components/SpatialModeToggle';
+import { DeviceViewportSelector } from '../components/LandingCanvas/DeviceViewportSelector';
 import { useWidgetSync } from '../hooks/useWidgetSync';
 import styles from './CanvasPage.module.css';
 
@@ -762,6 +764,16 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
           <>
             <div className={styles.divider} />
             <CanvasToolbar />
+          </>
+        )}
+
+        {/* Device & Spatial Mode Toggles */}
+        {!isMobile && (
+          <>
+            <div className={styles.divider} />
+            <DeviceViewportSelector compact />
+            <div className={styles.divider} />
+            <SpatialModeToggle compact />
           </>
         )}
 

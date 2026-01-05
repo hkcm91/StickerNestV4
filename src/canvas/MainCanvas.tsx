@@ -63,7 +63,7 @@ import {
   DEFAULT_PROPERTIES,
   applyViewportLayout,
   useCanvasPointerEvents,
-} from './mainCanvas';
+} from './mainCanvasUtils';
 
 // Re-export types for external use
 export type { CanvasMode, CanvasProperties, MainCanvasProps, MainCanvasRef };
