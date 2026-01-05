@@ -893,3 +893,166 @@ export async function oauthRedirect(req: Request, res: Response, next: NextFunct
     next(error);
   }
 }
+
+// ============================================================================
+// Cart Sync Endpoints
+// ============================================================================
+
+/** Cart item from client */
+interface CartItemInput {
+  productId: string;
+  quantity: number;
+  variant?: Record<string, string>;
+}
+
+/**
+ * Get customer's saved cart
+ * SECURITY: Uses cookie-based auth
+ */
+export async function getCustomerCart(req: Request, res: Response, next: NextFunction) {
+  try {
+    const result = await validateCustomerSession(req, res, true);
+    if (!result) return;
+
+    const { session, customer } = result;
+
+    // Get cart from customer metadata
+    const cartData = (customer.metadata as { cart?: CartItemInput[] })?.cart || [];
+
+    // Enrich with product data
+    const productIds = cartData.map((item: CartItemInput) => item.productId);
+    const products = await db.canvasProduct.findMany({
+      where: { id: { in: productIds } },
+    });
+
+    const productMap = new Map(products.map((p: { id: string }) => [p.id, p]));
+
+    const items = cartData
+      .map((item: CartItemInput) => {
+        const product = productMap.get(item.productId);
+        if (!product) return null;
+        return {
+          productId: item.productId,
+          product: {
+            id: product.id,
+            name: product.name,
+            description: product.description,
+            imageUrl: product.imageUrl,
+            priceCents: product.priceCents,
+            compareAtPriceCents: product.compareAtPriceCents,
+            productType: product.productType,
+          },
+          quantity: item.quantity,
+          variant: item.variant,
+        };
+      })
+      .filter(Boolean);
+
+    res.json({
+      success: true,
+      data: {
+        creatorId: customer.creatorId,
+        items,
+        itemCount: items.reduce((sum: number, item: { quantity: number } | null) => sum + (item?.quantity || 0), 0),
+        total: items.reduce((sum: number, item: { product: { priceCents: number }; quantity: number } | null) =>
+          sum + ((item?.product.priceCents || 0) * (item?.quantity || 0)), 0),
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * Save/sync customer's cart
+ * SECURITY: Uses cookie-based auth
+ */
+export async function saveCustomerCart(req: Request, res: Response, next: NextFunction) {
+  try {
+    const result = await validateCustomerSession(req, res, true);
+    if (!result) return;
+
+    const { customer } = result;
+    const { items } = req.body as { items: CartItemInput[] };
+
+    if (!Array.isArray(items)) {
+      throw new AppError('Invalid cart data', 400);
+    }
+
+    // Validate items (max 50 items, quantity limits)
+    if (items.length > 50) {
+      throw new AppError('Cart cannot contain more than 50 items', 400);
+    }
+
+    const validItems = items
+      .filter(item => item.productId && item.quantity > 0 && item.quantity <= 100)
+      .map(item => ({
+        productId: item.productId,
+        quantity: item.quantity,
+        variant: item.variant || {},
+      }));
+
+    // Update customer metadata with cart
+    const existingMetadata = (customer.metadata as Record<string, unknown>) || {};
+    await db.canvasCustomer.update({
+      where: { id: customer.id },
+      data: {
+        metadata: {
+          ...existingMetadata,
+          cart: validItems,
+          cartUpdatedAt: new Date().toISOString(),
+        },
+      },
+    });
+
+    logger.info({
+      customerId: customer.id,
+      itemCount: validItems.length,
+    }, 'Customer cart synced');
+
+    res.json({
+      success: true,
+      data: {
+        itemCount: validItems.length,
+        syncedAt: new Date().toISOString(),
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * Clear customer's cart
+ * SECURITY: Uses cookie-based auth
+ */
+export async function clearCustomerCart(req: Request, res: Response, next: NextFunction) {
+  try {
+    const result = await validateCustomerSession(req, res, true);
+    if (!result) return;
+
+    const { customer } = result;
+
+    // Clear cart from metadata
+    const existingMetadata = (customer.metadata as Record<string, unknown>) || {};
+    await db.canvasCustomer.update({
+      where: { id: customer.id },
+      data: {
+        metadata: {
+          ...existingMetadata,
+          cart: [],
+          cartUpdatedAt: new Date().toISOString(),
+        },
+      },
+    });
+
+    logger.info({ customerId: customer.id }, 'Customer cart cleared');
+
+    res.json({
+      success: true,
+      message: 'Cart cleared',
+    });
+  } catch (error) {
+    next(error);
+  }
+}

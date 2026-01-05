@@ -56,6 +56,10 @@ export {
   cancelCustomerSubscription,
   getBillingPortal,
   oauthRedirect,
+  // Cart sync
+  getCustomerCart,
+  saveCustomerCart,
+  clearCustomerCart,
 } from './customer-auth.controller.js';
 
 // Analytics

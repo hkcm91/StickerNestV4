@@ -460,6 +460,40 @@ router.get(
 );
 
 // ============================================================================
+// Customer Cart Sync
+// ============================================================================
+
+/**
+ * @route GET /api/commerce/customer/cart
+ * @desc Get customer's saved cart
+ * @access Private (customer auth via cookie)
+ */
+router.get(
+  '/customer/cart',
+  commerceController.getCustomerCart
+);
+
+/**
+ * @route PUT /api/commerce/customer/cart
+ * @desc Save/sync customer's cart
+ * @access Private (customer auth via cookie)
+ */
+router.put(
+  '/customer/cart',
+  commerceController.saveCustomerCart
+);
+
+/**
+ * @route DELETE /api/commerce/customer/cart
+ * @desc Clear customer's cart
+ * @access Private (customer auth via cookie)
+ */
+router.delete(
+  '/customer/cart',
+  commerceController.clearCustomerCart
+);
+
+// ============================================================================
 // Digital Downloads (Secure)
 // ============================================================================
 
