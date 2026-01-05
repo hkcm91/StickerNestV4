@@ -12,9 +12,7 @@
  * - Room visualization and occlusion for AR
  */
 
-import React, { useState, useCallback, useMemo, useEffect } from 'react';
-import { Text, RoundedBox } from '@react-three/drei';
-import { ThreeEvent } from '@react-three/fiber';
+import { useState, useCallback, useMemo, useEffect } from 'react';
 import { useActiveSpatialMode, useSpatialModeStore, useSpatialInteractionMode } from '../../state/useSpatialModeStore';
 import {
   useSpatialStickerStore,
@@ -22,15 +20,12 @@ import {
 } from '../../state/useSpatialStickerStore';
 import { useCanvasStore } from '../../state/useCanvasStore';
 import { useUndoRedoStore } from '../../state/useUndoRedoStore';
-import { DEFAULT_WIDGET_Z, DEFAULT_EYE_HEIGHT } from '../../utils/spatialCoordinates';
 import { ARHitTest, ARPlacedObject } from './ARHitTest';
 import { VRTeleport } from './VRTeleport';
 import {
-  XRToolbar,
   VRToolHubSleek,
   Spatial3DWidgetLibrary,
   type XRToolType,
-  type VRToolHubToolType,
   RoomVisualizer,
   OcclusionLayer,
   RoomSetupGuide,
@@ -38,511 +33,17 @@ import {
   vrLog,
 } from './xr';
 import { SpatialStickerManager } from './stickers';
-import { SpatialWidgetContainer, VRShooterGame } from './widgets';
+import { SpatialWidgetContainer } from './widgets';
 import { SpatialSticker } from '../../types/spatialEntity';
 
-// ============================================================================
-// Native 3D Widget Manager
-// ============================================================================
-
-/**
- * Props for Native3DWidgetManager
- */
-interface Native3DWidgetManagerProps {
-  widgets: Array<{ id: string; widgetDefId: string; position: { x: number; y: number } }>;
-  enabled: boolean;
-  onGameEnd?: (widgetId: string, score: number, stats: { hits: number; misses: number; maxCombo: number }) => void;
-}
-
-/**
- * Manages native 3D widgets (widgets that render directly in Three.js, not in iframes).
- *
- * Currently supports:
- * - stickernest.target-practice-game -> VRShooterGame
- *
- * When a widget with a native 3D implementation is added to the canvas,
- * this manager renders the corresponding 3D component in the spatial scene.
- */
-function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DWidgetManagerProps) {
-  // Filter widgets to find native 3D widgets
-  const targetPracticeWidgets = widgets.filter(
-    (w) => w.widgetDefId === 'stickernest.target-practice-game'
-  );
-
-  return (
-    <group name="native-3d-widget-manager">
-      {/* Target Practice Game instances */}
-      {targetPracticeWidgets.map((widget) => (
-        <VRShooterGame
-          key={widget.id}
-          enabled={enabled}
-          initialDifficulty="medium"
-          onGameEnd={(score, stats) => onGameEnd?.(widget.id, score, stats)}
-        />
-      ))}
-
-      {/* Default game for demo/testing when no widgets added */}
-      {targetPracticeWidgets.length === 0 && (
-        <VRShooterGame
-          enabled={enabled}
-          initialDifficulty="medium"
-          onGameEnd={(score, stats) => {
-            console.log(`Demo game over! Score: ${score}, Hits: ${stats.hits}, Misses: ${stats.misses}, Max Combo: ${stats.maxCombo}`);
-          }}
-        />
-      )}
-    </group>
-  );
-}
-
-// ============================================================================
-// Floating Widget Library Button
-// ============================================================================
-
-/**
- * A small floating button that opens the widget library.
- * Positioned to the side for easy access in VR/AR/3D modes.
- */
-interface FloatingWidgetButtonProps {
-  position?: [number, number, number];
-  onClick: () => void;
-  isLibraryOpen: boolean;
-}
-
-function FloatingWidgetButton({
-  position = [-1.2, 1.5, -1.0],
-  onClick,
-  isLibraryOpen,
-}: FloatingWidgetButtonProps) {
-  const [hovered, setHovered] = useState(false);
-
-  const handleClick = useCallback((e: ThreeEvent<MouseEvent>) => {
-    e.stopPropagation();
-    onClick();
-  }, [onClick]);
-
-  const bgColor = isLibraryOpen ? '#22c55e' : hovered ? '#7c3aed' : '#8b5cf6';
-  const glowColor = isLibraryOpen ? '#22c55e' : '#8b5cf6';
-
-  return (
-    <group position={position}>
-      {/* Glow effect */}
-      <mesh position={[0, 0, -0.01]}>
-        <RoundedBox args={[0.12, 0.12, 0.01]} radius={0.02} smoothness={4}>
-          <meshBasicMaterial color={glowColor} transparent opacity={hovered ? 0.4 : 0.2} />
-        </RoundedBox>
-      </mesh>
-
-      {/* Main button */}
-      <mesh
-        onClick={handleClick}
-        onPointerEnter={() => setHovered(true)}
-        onPointerLeave={() => setHovered(false)}
-      >
-        <RoundedBox args={[0.1, 0.1, 0.02]} radius={0.015} smoothness={4}>
-          <meshStandardMaterial
-            color={bgColor}
-            metalness={0.1}
-            roughness={0.4}
-            emissive={bgColor}
-            emissiveIntensity={hovered ? 0.3 : 0.15}
-          />
-        </RoundedBox>
-      </mesh>
-
-      {/* Icon */}
-      <Text
-        position={[0, 0, 0.015]}
-        fontSize={0.045}
-        color="white"
-        anchorX="center"
-        anchorY="middle"
-      >
-        {isLibraryOpen ? '✕' : '+'}
-      </Text>
-
-      {/* Label */}
-      <Text
-        position={[0, -0.08, 0]}
-        fontSize={0.022}
-        color={hovered ? '#ffffff' : '#9ca3af'}
-        anchorX="center"
-        anchorY="top"
-      >
-        {isLibraryOpen ? 'Close' : 'Widgets'}
-      </Text>
-    </group>
-  );
-}
-
-// ============================================================================
-// XR Welcome Panel
-// ============================================================================
-
-/**
- * Welcome panel that appears when entering XR mode.
- * Confirms the system is working and provides basic guidance.
- */
-interface XRWelcomePanelProps {
-  mode: 'vr' | 'ar' | 'desktop';
-  widgetCount: number;
-}
-
-function XRWelcomePanel({ mode, widgetCount }: XRWelcomePanelProps) {
-  const [visible, setVisible] = useState(true);
-  const [opacity, setOpacity] = useState(1);
-
-  // Fade out after 8 seconds
-  useEffect(() => {
-    const fadeTimer = setTimeout(() => {
-      setOpacity(0.3);
-    }, 6000);
-
-    const hideTimer = setTimeout(() => {
-      setVisible(false);
-    }, 15000);
-
-    return () => {
-      clearTimeout(fadeTimer);
-      clearTimeout(hideTimer);
-    };
-  }, []);
-
-  if (!visible) return null;
-
-  const isVR = mode === 'vr';
-  const title = isVR ? '🥽 VR Mode Active' : '📱 AR Mode Active';
-  const color = isVR ? '#8b5cf6' : '#22c55e';
-
-  return (
-    <group position={[0, 1.6, -1.5]}>
-      {/* Background panel */}
-      <mesh position={[0, 0, -0.01]}>
-        <planeGeometry args={[1.4, 0.6]} />
-        <meshBasicMaterial
-          color="#0a0a15"
-          transparent
-          opacity={0.9 * opacity}
-        />
-      </mesh>
-
-      {/* Border glow */}
-      <mesh position={[0, 0, -0.02]}>
-        <planeGeometry args={[1.44, 0.64]} />
-        <meshBasicMaterial
-          color={color}
-          transparent
-          opacity={0.4 * opacity}
-        />
-      </mesh>
-
-      {/* Title */}
-      <Text
-        position={[0, 0.18, 0]}
-        fontSize={0.1}
-        color={color}
-        anchorX="center"
-        anchorY="middle"
-        outlineWidth={0.003}
-        outlineColor="#000000"
-      >
-        {title}
-      </Text>
-
-      {/* Status info */}
-      <Text
-        position={[0, 0, 0]}
-        fontSize={0.06}
-        color="white"
-        anchorX="center"
-        anchorY="middle"
-      >
-        {widgetCount > 0
-          ? `${widgetCount} widget${widgetCount > 1 ? 's' : ''} loaded`
-          : 'Ready to add widgets'}
-      </Text>
-
-      {/* Instructions */}
-      <Text
-        position={[0, -0.15, 0]}
-        fontSize={0.04}
-        color="#9ca3af"
-        anchorX="center"
-        anchorY="middle"
-        maxWidth={1.2}
-        textAlign="center"
-      >
-        {isVR
-          ? 'Look for the toolbar • Point to interact • Thumbstick to teleport'
-          : 'Look around to see boundaries • Tap surfaces to place content'}
-      </Text>
-    </group>
-  );
-}
-
-// ============================================================================
-// AR Playspace Boundary
-// ============================================================================
-
-/**
- * Visual indicator of the AR playspace boundary.
- * Shows a subtle grid/ring at floor level to help users understand their space.
- */
-function ARPlayspaceBoundary() {
-  const [visible, setVisible] = useState(true);
-
-  // Fade out after 10 seconds to be less intrusive
-  useEffect(() => {
-    const timer = setTimeout(() => setVisible(false), 10000);
-    return () => clearTimeout(timer);
-  }, []);
-
-  if (!visible) return null;
-
-  return (
-    <group name="ar-playspace-boundary">
-      {/* Floor ring to indicate playspace center */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, 0]}>
-        <ringGeometry args={[0.8, 1.0, 32]} />
-        <meshBasicMaterial
-          color="#22c55e"
-          transparent
-          opacity={0.4}
-          side={2}
-        />
-      </mesh>
-
-      {/* Inner safe zone indicator */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.005, 0]}>
-        <ringGeometry args={[0, 0.8, 32]} />
-        <meshBasicMaterial
-          color="#22c55e"
-          transparent
-          opacity={0.1}
-          side={2}
-        />
-      </mesh>
-
-      {/* Cardinal direction indicators */}
-      {[0, 1, 2, 3].map((i) => {
-        const angle = (i * Math.PI) / 2;
-        const x = Math.sin(angle) * 1.2;
-        const z = Math.cos(angle) * 1.2;
-        const colors = ['#ef4444', '#3b82f6', '#ef4444', '#3b82f6']; // N/S red, E/W blue
-        return (
-          <mesh
-            key={i}
-            position={[x, 0.02, z]}
-            rotation={[-Math.PI / 2, 0, angle]}
-          >
-            <coneGeometry args={[0.05, 0.15, 4]} />
-            <meshBasicMaterial color={colors[i]} transparent opacity={0.7} />
-          </mesh>
-        );
-      })}
-
-      {/* Outer boundary ring (2m radius) */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.002, 0]}>
-        <ringGeometry args={[1.95, 2.0, 64]} />
-        <meshBasicMaterial
-          color="#f59e0b"
-          transparent
-          opacity={0.3}
-          side={2}
-        />
-      </mesh>
-
-      {/* Info text */}
-      <Text
-        position={[0, 0.1, -1.5]}
-        rotation={[-Math.PI / 4, 0, 0]}
-        fontSize={0.08}
-        color="#22c55e"
-        anchorX="center"
-        outlineWidth={0.004}
-        outlineColor="#000000"
-      >
-        AR Playspace
-      </Text>
-    </group>
-  );
-}
-
-// ============================================================================
-// Placeholder Canvas Panel
-// ============================================================================
-
-interface CanvasPanel3DProps {
-  position?: [number, number, number];
-  width?: number;
-  height?: number;
-}
-
-/**
- * A placeholder 3D panel representing where the 2D canvas would be displayed.
- * In the future, this will render actual widgets/entities.
- */
-function CanvasPanel3D({
-  position = [0, DEFAULT_EYE_HEIGHT, DEFAULT_WIDGET_Z],
-  width = 4,
-  height = 3,
-}: CanvasPanel3DProps) {
-  const [hovered, setHovered] = useState(false);
-  const spatialMode = useActiveSpatialMode();
-  const sessionState = useSpatialModeStore((s) => s.sessionState);
-  const targetMode = useSpatialModeStore((s) => s.targetMode);
-
-  // Effective mode for display
-  const effectiveMode = sessionState === 'requesting' && targetMode
-    ? targetMode
-    : spatialMode;
-
-  return (
-    <group position={position}>
-      {/* Main canvas panel */}
-      <mesh
-        onPointerEnter={() => setHovered(true)}
-        onPointerLeave={() => setHovered(false)}
-      >
-        <planeGeometry args={[width, height]} />
-        <meshStandardMaterial
-          color={hovered ? '#4c1d95' : '#1f2937'}
-          transparent
-          opacity={0.9}
-          roughness={0.8}
-          metalness={0.1}
-        />
-      </mesh>
-
-      {/* Border glow when hovered */}
-      {hovered && (
-        <mesh position={[0, 0, -0.01]}>
-          <planeGeometry args={[width + 0.05, height + 0.05]} />
-          <meshBasicMaterial color="#8b5cf6" transparent opacity={0.3} />
-        </mesh>
-      )}
-
-      {/* Title text */}
-      <Text
-        position={[0, height / 2 + 0.15, 0.01]}
-        fontSize={0.12}
-        color="white"
-        anchorX="center"
-        anchorY="middle"
-      >
-        StickerNest Canvas
-      </Text>
-
-      {/* Mode indicator */}
-      <Text
-        position={[0, 0, 0.01]}
-        fontSize={0.2}
-        color="#8b5cf6"
-        anchorX="center"
-        anchorY="middle"
-      >
-        {effectiveMode === 'vr' ? '🥽 VR Mode' : effectiveMode === 'ar' ? '📱 AR Mode' : '🖥️ Preview'}
-      </Text>
-
-      {/* Instructions */}
-      <Text
-        position={[0, -0.5, 0.01]}
-        fontSize={0.08}
-        color="#9ca3af"
-        anchorX="center"
-        anchorY="middle"
-        maxWidth={3}
-        textAlign="center"
-      >
-        {effectiveMode === 'vr'
-          ? 'Point and click to interact • Use thumbstick to teleport'
-          : effectiveMode === 'ar'
-          ? 'Point at surfaces to place content'
-          : 'Use mouse to orbit • Click VR button to enter immersive mode'}
-      </Text>
-    </group>
-  );
-}
-
-// ============================================================================
-// Interactive Demo Object
-// ============================================================================
-
-interface InteractiveBoxProps {
-  position: [number, number, number];
-  color?: string;
-}
-
-/**
- * A simple interactive box to test VR/AR interactions.
- */
-function InteractiveBox({ position, color = '#8b5cf6' }: InteractiveBoxProps) {
-  const [hovered, setHovered] = useState(false);
-  const [clicked, setClicked] = useState(false);
-
-  const handleClick = (e: ThreeEvent<MouseEvent>) => {
-    e.stopPropagation();
-    setClicked(!clicked);
-  };
-
-  return (
-    <mesh
-      position={position}
-      scale={clicked ? 1.2 : 1}
-      onClick={handleClick}
-      onPointerEnter={() => setHovered(true)}
-      onPointerLeave={() => setHovered(false)}
-    >
-      <boxGeometry args={[0.3, 0.3, 0.3]} />
-      <meshStandardMaterial
-        color={clicked ? '#22c55e' : hovered ? '#a78bfa' : color}
-        roughness={0.4}
-        metalness={0.3}
-      />
-    </mesh>
-  );
-}
-
-// ============================================================================
-// Placed Object (for AR)
-// ============================================================================
-
-interface PlacedMarker {
-  id: string;
-  position: [number, number, number];
-  rotation: [number, number, number, number];
-}
-
-function PlacedMarkerObject({ position }: { position: [number, number, number] }) {
-  const [hovered, setHovered] = useState(false);
-
-  return (
-    <group position={position}>
-      {/* Base cylinder */}
-      <mesh
-        position={[0, 0.025, 0]}
-        onPointerEnter={() => setHovered(true)}
-        onPointerLeave={() => setHovered(false)}
-      >
-        <cylinderGeometry args={[0.08, 0.08, 0.05, 32]} />
-        <meshStandardMaterial
-          color={hovered ? '#a78bfa' : '#8b5cf6'}
-          metalness={0.3}
-          roughness={0.4}
-        />
-      </mesh>
-      {/* Floating indicator */}
-      <mesh position={[0, 0.15, 0]}>
-        <sphereGeometry args={[0.03, 16, 16]} />
-        <meshStandardMaterial
-          color="#22c55e"
-          emissive="#22c55e"
-          emissiveIntensity={0.5}
-        />
-      </mesh>
-    </group>
-  );
-}
+// Extracted scene components
+import {
+  Native3DWidgetManager,
+  FloatingWidgetButton,
+  ARPlayspaceBoundary,
+  PlacedMarkerObject,
+  type PlacedMarker,
+} from './scene';
 
 // ============================================================================
 // Main SpatialScene Component
@@ -722,8 +223,6 @@ export function SpatialScene() {
   // Get undo/redo actions from the unified store
   const undoAction = useUndoRedoStore((state) => state.undo);
   const redoAction = useUndoRedoStore((state) => state.redo);
-  const canUndo = useUndoRedoStore((state) => state.canUndo);
-  const canRedo = useUndoRedoStore((state) => state.canRedo);
 
   const handleUndo = useCallback(() => {
     console.log('Undo requested from XR toolbar');
@@ -934,7 +433,6 @@ export function SpatialScene() {
         forceRender={true}
       />
 
-
       {/* Native 3D Widget Pipelines - Rendered based on canvas widget store */}
       {/* Target Practice Game - spawned when stickernest.target-practice-game widget exists */}
       {/* Works in all 3D modes: VR, AR, and desktop preview */}
@@ -945,7 +443,6 @@ export function SpatialScene() {
           console.log(`[${widgetId}] Game over! Score: ${score}, Hits: ${stats.hits}, Misses: ${stats.misses}, Max Combo: ${stats.maxCombo}`);
         }}
       />
-
     </group>
   );
 }

@@ -8,7 +8,7 @@
  * widgets that have native 3D implementations.
  */
 
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { Text, RoundedBox } from '@react-three/drei';
 import { ThreeEvent, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -63,35 +63,40 @@ function WidgetCard3D({ widget, position, onAdd }: WidgetCard3DProps) {
 
   const handleClick = useCallback((e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
+    console.log('[WidgetCard3D] Click detected for widget:', widget.name);
     onAdd();
-  }, [onAdd]);
+  }, [onAdd, widget.name]);
 
   return (
     <group position={position}>
-      {/* Card background */}
-      <mesh
+      {/* Card background - RoundedBox receives events directly */}
+      <RoundedBox
+        args={[0.28, 0.12, 0.01]}
+        radius={0.015}
+        smoothness={4}
         onClick={handleClick}
         onPointerEnter={() => setHovered(true)}
         onPointerLeave={() => setHovered(false)}
       >
-        <RoundedBox args={[0.28, 0.12, 0.01]} radius={0.015} smoothness={4}>
-          <meshStandardMaterial
-            color={hovered ? '#3b3b5c' : '#2a2a45'}
-            metalness={0.1}
-            roughness={0.6}
-            emissive={hovered ? '#8b5cf6' : '#000000'}
-            emissiveIntensity={hovered ? 0.15 : 0}
-          />
-        </RoundedBox>
-      </mesh>
+        <meshStandardMaterial
+          color={hovered ? '#3b3b5c' : '#2a2a45'}
+          metalness={0.1}
+          roughness={0.6}
+          emissive={hovered ? '#8b5cf6' : '#000000'}
+          emissiveIntensity={hovered ? 0.15 : 0}
+        />
+      </RoundedBox>
 
       {/* Border glow when hovered */}
       {hovered && (
-        <mesh position={[0, 0, -0.005]}>
-          <RoundedBox args={[0.29, 0.13, 0.005]} radius={0.018} smoothness={4}>
-            <meshBasicMaterial color="#8b5cf6" transparent opacity={0.3} />
-          </RoundedBox>
-        </mesh>
+        <RoundedBox
+          args={[0.29, 0.13, 0.005]}
+          radius={0.018}
+          smoothness={4}
+          position={[0, 0, -0.005]}
+        >
+          <meshBasicMaterial color="#8b5cf6" transparent opacity={0.3} />
+        </RoundedBox>
       )}
 
       {/* Icon */}
@@ -129,19 +134,22 @@ function WidgetCard3D({ widget, position, onAdd }: WidgetCard3DProps) {
         {widget.description}
       </Text>
 
-      {/* Add button */}
-      <mesh
+      {/* Add button - RoundedBox receives events directly */}
+      <RoundedBox
+        args={[0.035, 0.035, 0.008]}
+        radius={0.006}
+        smoothness={4}
         position={[0.11, 0, 0.01]}
         onClick={handleClick}
+        onPointerEnter={() => setHovered(true)}
+        onPointerLeave={() => setHovered(false)}
       >
-        <RoundedBox args={[0.035, 0.035, 0.008]} radius={0.006} smoothness={4}>
-          <meshStandardMaterial
-            color={hovered ? '#22c55e' : '#8b5cf6'}
-            emissive={hovered ? '#22c55e' : '#8b5cf6'}
-            emissiveIntensity={0.3}
-          />
-        </RoundedBox>
-      </mesh>
+        <meshStandardMaterial
+          color={hovered ? '#22c55e' : '#8b5cf6'}
+          emissive={hovered ? '#22c55e' : '#8b5cf6'}
+          emissiveIntensity={0.3}
+        />
+      </RoundedBox>
       <Text
         position={[0.11, 0, 0.02]}
         fontSize={0.022}
@@ -169,6 +177,13 @@ export function Spatial3DWidgetLibrary({
   const { camera } = useThree();
   const addWidget = useCanvasStore((s) => s.addWidget);
 
+  // Debug: Log when library becomes visible
+  useEffect(() => {
+    if (visible) {
+      console.log('[Spatial3DWidgetLibrary] Library opened, available widgets:', SPATIAL_WIDGETS.map(w => w.name));
+    }
+  }, [visible]);
+
   // Billboard - face camera
   useFrame(() => {
     if (!groupRef.current || !visible) return;
@@ -180,6 +195,8 @@ export function Spatial3DWidgetLibrary({
 
   // Handle adding a widget
   const handleAddWidget = useCallback((widgetDef: SpatialWidgetDef) => {
+    console.log('[Spatial3DWidgetLibrary] handleAddWidget called for:', widgetDef.name);
+
     const widgetInstance: WidgetInstance = {
       id: `widget-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
       canvasId: 'default',
@@ -203,8 +220,21 @@ export function Spatial3DWidgetLibrary({
       },
     };
 
+    console.log('[Spatial3DWidgetLibrary] Creating widget instance:', {
+      id: widgetInstance.id,
+      widgetDefId: widgetInstance.widgetDefId,
+    });
+
     addWidget(widgetInstance);
-    console.log('[Spatial3DWidgetLibrary] Added widget:', widgetDef.name, widgetInstance.id);
+
+    // Verify the widget was added by checking the store
+    setTimeout(() => {
+      const storeWidgets = useCanvasStore.getState().widgets;
+      console.log('[Spatial3DWidgetLibrary] After addWidget - store has', storeWidgets.size, 'widgets');
+      console.log('[Spatial3DWidgetLibrary] Widget IDs in store:', Array.from(storeWidgets.keys()));
+    }, 100);
+
+    console.log('[Spatial3DWidgetLibrary] Widget added successfully:', widgetDef.name, widgetInstance.id);
     onClose(); // Close library after adding
   }, [addWidget, onClose]);
 
@@ -247,18 +277,20 @@ export function Spatial3DWidgetLibrary({
         🎮 3D Widgets
       </Text>
 
-      {/* Close button */}
-      <mesh
+      {/* Close button - RoundedBox receives events directly */}
+      <RoundedBox
+        args={[0.04, 0.04, 0.008]}
+        radius={0.008}
+        smoothness={4}
         position={[panelWidth / 2 - 0.03, panelHeight / 2 - 0.035, 0.01]}
-        onClick={(e) => {
+        onClick={(e: ThreeEvent<MouseEvent>) => {
           e.stopPropagation();
+          console.log('[Spatial3DWidgetLibrary] Close button clicked');
           onClose();
         }}
       >
-        <RoundedBox args={[0.04, 0.04, 0.008]} radius={0.008} smoothness={4}>
-          <meshStandardMaterial color="#374151" />
-        </RoundedBox>
-      </mesh>
+        <meshStandardMaterial color="#374151" />
+      </RoundedBox>
       <Text
         position={[panelWidth / 2 - 0.03, panelHeight / 2 - 0.035, 0.02]}
         fontSize={0.025}

@@ -8,6 +8,10 @@
  * - 'view': Read-only interaction with widgets (click behaviors work)
  * - 'edit': Full editing - drag, resize, select stickers/widgets, open properties
  * - 'preview': Same as view but indicates preview context
+ *
+ * @see ./mainCanvas/types.ts for type definitions
+ * @see ./mainCanvas/helpers.ts for helper functions
+ * @see ./mainCanvas/useCanvasPointerEvents.ts for pointer event handling
  */
 
 import React, {
@@ -30,13 +34,10 @@ import { StickerPropertiesPanel } from '../components/StickerPropertiesPanel';
 import { CanvasEntityLayer } from '../components/editor/CanvasEntityLayer';
 import { MobileGestureHint } from '../components/MobileGestureHint';
 import { MobileToolbar } from '../components/MobileToolbar';
-import { DEFAULT_CANVAS_SETTINGS, type WidgetInstance, type CanvasSettings, type ResponsiveLayout } from '../types/domain';
-import type { WidgetManifest } from '../types/manifest';
-import type { EventBus } from '../runtime/EventBus';
+import { DEFAULT_CANVAS_SETTINGS, type WidgetInstance } from '../types/domain';
 import {
   useViewportModeStore,
   useInitializeViewportForDevice,
-  type ViewportMode,
 } from '../state/useViewportModeStore';
 import { useDeviceCanvas, useContainerDimensions } from '../hooks/useDeviceCanvas';
 import {
@@ -53,126 +54,19 @@ import { fitCanvasToView } from './utils/navigationHelpers';
 import { useBorderSettings } from '../state/useCanvasAppearanceStore';
 import { useUndoRedoStore } from '../state/useUndoRedoStore';
 
-// ============================================================================
-// TYPES
-// ============================================================================
+// Import from modular structure
+import {
+  type CanvasMode,
+  type CanvasProperties,
+  type MainCanvasProps,
+  type MainCanvasRef,
+  DEFAULT_PROPERTIES,
+  applyViewportLayout,
+  useCanvasPointerEvents,
+} from './mainCanvas';
 
-export type CanvasMode = 'view' | 'edit' | 'preview';
-
-export interface CanvasProperties {
-  background: string;
-  filter: string;
-  opacity: number;
-  blur: number;
-  showGrid: boolean;
-  gridSize: number;
-  snapToGrid: boolean;
-}
-
-export interface MainCanvasProps {
-  canvasId: string;
-  mode?: CanvasMode;
-  width?: number;
-  height?: number;
-  renderWidget: (widget: WidgetInstance) => React.ReactNode;
-  onCanvasPropertiesChange?: (props: CanvasProperties) => void;
-  onWidgetAdd?: (widget: WidgetInstance) => void;
-  onWidgetRemove?: (widgetId: string) => void;
-  onModeChange?: (mode: CanvasMode) => void;
-  onStickerSpawnWidget?: (stickerId: string, widgetDefId: string, position: string) => void;
-  externalWidgetManifests?: Map<string, WidgetManifest>;
-  eventBus?: EventBus | null;
-  children?: React.ReactNode;
-  onDockWidget?: (widgetId: string) => void;
-  className?: string;
-  showModeToggle?: boolean;
-  showZoomControls?: boolean;
-  showMinimap?: boolean;
-  showNavigator?: boolean;
-  autoSaveInterval?: number;
-  accentColor?: string;
-  showModeHint?: boolean;
-  backgroundStyle?: React.CSSProperties;
-  constrainToCanvas?: boolean;
-  initialWidgets?: WidgetInstance[];
-  onSelectionChange?: (selectedIds: string[]) => void;
-  /** Called when canvas is resized via drag handles */
-  onCanvasResize?: (width: number, height: number) => void;
-}
-
-export interface MainCanvasRef {
-  getProperties: () => CanvasProperties;
-  setProperties: (props: Partial<CanvasProperties>) => void;
-  addWidget: (widget: Omit<WidgetInstance, 'id' | 'canvasId'>) => string;
-  updateWidget: (widgetId: string, updates: Partial<WidgetInstance>) => void;
-  removeWidget: (widgetId: string) => void;
-  getWidgets: () => WidgetInstance[];
-  getSelectedIds: () => string[];
-  save: () => Promise<void>;
-  resetViewport: () => void;
-  setMode: (mode: CanvasMode) => void;
-  fitToView: () => void;
-  fitToContent: () => void;
-  centerCanvas: () => void;
-  zoomTo: (zoom: number) => void;
-}
-
-// ============================================================================
-// CONSTANTS
-// ============================================================================
-
-const DEFAULT_PROPERTIES: CanvasProperties = {
-  background: '#1a1a2e',
-  filter: 'none',
-  opacity: 1,
-  blur: 0,
-  showGrid: false,
-  gridSize: 20,
-  snapToGrid: true,
-};
-
-// ============================================================================
-// HELPERS
-// ============================================================================
-
-/**
- * Get the effective layout for a widget based on the current viewport mode.
- * In mobile mode, uses mobileLayout if available, otherwise falls back to default.
- */
-function getWidgetLayout(
-  widget: WidgetInstance,
-  mode: ViewportMode
-): { position: { x: number; y: number }; width: number; height: number; visible: boolean } {
-  if (mode === 'mobile' && widget.mobileLayout) {
-    return {
-      position: widget.mobileLayout.position,
-      width: widget.mobileLayout.width,
-      height: widget.mobileLayout.height,
-      visible: widget.mobileLayout.visible ?? true,
-    };
-  }
-  return {
-    position: widget.position,
-    width: widget.width,
-    height: widget.height,
-    visible: widget.visible ?? true,
-  };
-}
-
-/**
- * Apply the effective layout to a widget instance for the current mode.
- * Returns a new widget object with position/size from the appropriate layout.
- */
-function applyViewportLayout(widget: WidgetInstance, mode: ViewportMode): WidgetInstance {
-  const layout = getWidgetLayout(widget, mode);
-  return {
-    ...widget,
-    position: layout.position,
-    width: layout.width,
-    height: layout.height,
-    visible: layout.visible,
-  };
-}
+// Re-export types for external use
+export type { CanvasMode, CanvasProperties, MainCanvasProps, MainCanvasRef };
 
 // ============================================================================
 // CANVAS COMPONENT
@@ -571,158 +465,28 @@ export const MainCanvas = memo(forwardRef<MainCanvasRef, MainCanvasProps>(functi
     }
   }, [onModeChange, stickerHook]);
 
-  // Canvas pointer handlers
-  const handleCanvasPointerDown = useCallback((e: React.PointerEvent) => {
-    if (!navHook.isCanvasBackground(e)) return;
-
-    // Right click = marquee selection in edit mode
-    if (e.button === 2 && mode === 'edit') {
-      if (!(e.shiftKey || e.ctrlKey || e.metaKey)) {
-        setSelectedIds(new Set());
-        stickerHook.selectSticker(null);
-      }
-      navHook.marqueeStartRef.current = { x: e.clientX, y: e.clientY };
-      navHook.setIsMarqueeSelecting(true);
-      navHook.setMarqueeRect({ x: e.clientX, y: e.clientY, width: 0, height: 0 });
-      (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
-      e.preventDefault();
-      return;
-    }
-
-    // Left click = panning
-    if (e.button === 0) {
-      navHook.setIsPanning(true);
-      navHook.panStartRef.current = {
-        x: e.clientX,
-        y: e.clientY,
-        panX: gestures.viewport.panX,
-        panY: gestures.viewport.panY,
-      };
-      (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
-      e.preventDefault();
-    }
-  }, [navHook, mode, stickerHook, gestures.viewport]);
-
-  const handleCanvasPointerMove = useCallback((e: React.PointerEvent) => {
-    // Marquee selection
-    if (navHook.isMarqueeSelecting && navHook.marqueeStartRef.current) {
-      const containerRect = containerRef.current?.getBoundingClientRect();
-      if (!containerRect) return;
-
-      const { x: startX, y: startY } = navHook.marqueeStartRef.current;
-      const currentX = e.clientX;
-      const currentY = e.clientY;
-
-      navHook.setMarqueeRect({
-        x: Math.min(startX, currentX),
-        y: Math.min(startY, currentY),
-        width: Math.abs(currentX - startX),
-        height: Math.abs(currentY - startY),
-      });
-
-      // Convert to canvas coordinates and select intersecting widgets
-      const startCanvasX = (startX - containerRect.left - gestures.viewport.panX) / gestures.viewport.zoom;
-      const startCanvasY = (startY - containerRect.top - gestures.viewport.panY) / gestures.viewport.zoom;
-      const currentCanvasX = (currentX - containerRect.left - gestures.viewport.panX) / gestures.viewport.zoom;
-      const currentCanvasY = (currentY - containerRect.top - gestures.viewport.panY) / gestures.viewport.zoom;
-
-      const box = {
-        x: Math.min(startCanvasX, currentCanvasX),
-        y: Math.min(startCanvasY, currentCanvasY),
-        width: Math.abs(currentCanvasX - startCanvasX),
-        height: Math.abs(currentCanvasY - startCanvasY),
-      };
-
-      const intersecting = widgets.filter(w => {
-        if (w.locked) return false;
-        // Use effective layout for hit testing in current viewport mode
-        const layout = getWidgetLayout(w, viewportMode);
-        if (!layout.visible) return false;
-        return !(layout.position.x > box.x + box.width || layout.position.x + layout.width < box.x ||
-                 layout.position.y > box.y + box.height || layout.position.y + layout.height < box.y);
-      });
-
-      if (e.shiftKey || e.ctrlKey || e.metaKey) {
-        setSelectedIds(prev => {
-          const next = new Set(prev);
-          intersecting.forEach(w => next.add(w.id));
-          return next;
-        });
-      } else {
-        setSelectedIds(new Set(intersecting.map(w => w.id)));
-      }
-      return;
-    }
-
-    // Panning
-    if (!navHook.isPanning || !navHook.panStartRef.current) return;
-    const deltaX = e.clientX - navHook.panStartRef.current.x;
-    const deltaY = e.clientY - navHook.panStartRef.current.y;
-    gestures.setViewport({
-      panX: navHook.panStartRef.current.panX + deltaX,
-      panY: navHook.panStartRef.current.panY + deltaY,
-    });
-  }, [navHook, gestures, widgets]);
-
-  const handleCanvasPointerUp = useCallback((e: React.PointerEvent) => {
-    if (navHook.isMarqueeSelecting) {
-      navHook.setIsMarqueeSelecting(false);
-      navHook.marqueeStartRef.current = null;
-      navHook.setMarqueeRect(null);
-      (e.target as HTMLElement).releasePointerCapture?.(e.pointerId);
-      return;
-    }
-    if (!navHook.isPanning) return;
-    navHook.setIsPanning(false);
-    navHook.panStartRef.current = null;
-    (e.target as HTMLElement).releasePointerCapture?.(e.pointerId);
-  }, [navHook]);
-
-  // Canvas click handler
-  const handleCanvasClick = useCallback((e: React.MouseEvent) => {
-    const target = e.target as HTMLElement;
-    const isBackground = target.dataset.canvasBackground !== undefined;
-    const isContainer = target.dataset.canvasContainer !== undefined;
-    const isResizeHandle = target.dataset.canvasResizeHandle !== undefined;
-
-    if (isCanvasResizeMode && !isResizeHandle) {
-      setIsCanvasResizeMode(false);
-    }
-
-    if (!navHook.isPanning && (isBackground || isContainer)) {
-      setSelectedIds(new Set());
-      stickerHook.selectSticker(null);
-    }
-
-    // Emit canvas click event
-    if (isBackground && eventBus && containerRef.current) {
-      const rect = containerRef.current.getBoundingClientRect();
-      const screenX = e.clientX - rect.left;
-      const screenY = e.clientY - rect.top;
-      const canvasX = (screenX - gestures.viewport.panX) / gestures.viewport.zoom;
-      const canvasY = (screenY - gestures.viewport.panY) / gestures.viewport.zoom;
-
-      if (canvasX >= 0 && canvasX <= dragResizeHook.canvasSize.width &&
-          canvasY >= 0 && canvasY <= dragResizeHook.canvasSize.height) {
-        eventBus.emit({
-          type: 'canvas.click',
-          scope: 'canvas',
-          payload: {
-            x: screenX,
-            y: screenY,
-            canvasX: Math.round(canvasX),
-            canvasY: Math.round(canvasY),
-            button: e.button,
-            shiftKey: e.shiftKey,
-            ctrlKey: e.ctrlKey,
-            altKey: e.altKey,
-            sourceCanvasId: canvasId,
-          },
-          timestamp: Date.now(),
-        });
-      }
-    }
-  }, [isCanvasResizeMode, navHook.isPanning, stickerHook, eventBus, gestures.viewport, dragResizeHook.canvasSize, canvasId]);
+  // Canvas pointer event handlers (extracted to hook)
+  const {
+    handleCanvasPointerDown,
+    handleCanvasPointerMove,
+    handleCanvasPointerUp,
+    handleCanvasClick,
+  } = useCanvasPointerEvents({
+    containerRef,
+    mode,
+    viewport: gestures.viewport,
+    setViewport: gestures.setViewport,
+    navHook,
+    stickerHook,
+    dragResizeHook,
+    widgets,
+    viewportMode,
+    setSelectedIds,
+    isCanvasResizeMode,
+    setIsCanvasResizeMode,
+    eventBus,
+    canvasId,
+  });
 
   // Imperative handle
   useImperativeHandle(ref, () => ({

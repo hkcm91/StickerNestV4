@@ -1,0 +1,288 @@
+/**
+ * Canvas Manager - Supabase Operations
+ */
+
+import { supabaseClient, isLocalDevMode } from '../supabaseClient';
+import { loadCanvasFromLocal, loadCanvasBySlugFromLocal } from './localStorage';
+import { verifyPassword } from './utils';
+import type { CanvasData, CanvasListItem } from './types';
+
+// ==================
+// Save Operations
+// ==================
+
+/** Save canvas to Supabase */
+export async function saveCanvasToSupabase(data: CanvasData, passwordHash?: string): Promise<boolean> {
+  if (!supabaseClient || isLocalDevMode) {
+    return false;
+  }
+
+  try {
+    // Upsert canvas
+    const { error: canvasError } = await supabaseClient
+      .from('canvases')
+      .upsert({
+        id: data.canvas.id,
+        user_id: data.canvas.userId,
+        name: data.canvas.name,
+        visibility: data.canvas.visibility,
+        slug: data.canvas.slug,
+        width: data.canvas.width || 1920,
+        height: data.canvas.height || 1080,
+        password_hash: passwordHash || null,
+        description: data.canvas.description,
+        thumbnail_url: data.canvas.thumbnailUrl,
+        background_config: data.canvas.backgroundConfig || { type: 'color', color: '#0f0f19' },
+        updated_at: new Date().toISOString(),
+      });
+
+    if (canvasError) throw canvasError;
+
+    // Delete existing widgets and re-insert
+    await supabaseClient
+      .from('widget_instances')
+      .delete()
+      .eq('canvas_id', data.canvas.id);
+
+    if (data.widgets.length > 0) {
+      const { error: widgetsError } = await supabaseClient
+        .from('widget_instances')
+        .insert(
+          data.widgets.map(w => ({
+            id: w.id,
+            canvas_id: data.canvas.id,
+            widget_def_id: w.widgetDefId,
+            position_x: w.position.x,
+            position_y: w.position.y,
+            width: w.width,
+            height: w.height,
+            rotation: w.rotation,
+            z_index: w.zIndex,
+            state: w.state,
+            metadata: w.metadata,
+          }))
+        );
+
+      if (widgetsError) throw widgetsError;
+    }
+
+    // Delete existing pipelines and re-insert
+    await supabaseClient
+      .from('pipelines')
+      .delete()
+      .eq('canvas_id', data.canvas.id);
+
+    if (data.pipelines.length > 0) {
+      const { error: pipelinesError } = await supabaseClient
+        .from('pipelines')
+        .insert(
+          data.pipelines.map(p => ({
+            id: p.id,
+            canvas_id: data.canvas.id,
+            name: p.name,
+            description: p.description,
+            nodes: p.nodes,
+            connections: p.connections,
+            enabled: p.enabled,
+            widget_edits: p.widgetEdits,
+            version: p.version,
+          }))
+        );
+
+      if (pipelinesError) throw pipelinesError;
+    }
+
+    return true;
+  } catch (error) {
+    console.error('[CanvasManager] Supabase save failed:', error);
+    return false;
+  }
+}
+
+// ==================
+// Load Operations
+// ==================
+
+/** Load canvas from Supabase */
+export async function loadCanvasFromSupabase(canvasId: string): Promise<CanvasData | null> {
+  if (!supabaseClient || isLocalDevMode) {
+    return null;
+  }
+
+  try {
+    const { data: canvas, error: canvasError } = await supabaseClient
+      .from('canvases')
+      .select('*')
+      .eq('id', canvasId)
+      .maybeSingle();
+
+    if (canvasError || !canvas) {
+      return null;
+    }
+
+    const { data: widgets } = await supabaseClient
+      .from('widget_instances')
+      .select('*')
+      .eq('canvas_id', canvasId);
+
+    const { data: pipelines } = await supabaseClient
+      .from('pipelines')
+      .select('*')
+      .eq('canvas_id', canvasId);
+
+    return {
+      canvas: {
+        id: canvas.id,
+        userId: canvas.user_id,
+        name: canvas.name,
+        visibility: canvas.visibility,
+        slug: canvas.slug,
+        createdAt: canvas.created_at,
+        width: canvas.width,
+        height: canvas.height,
+        hasPassword: !!canvas.password_hash,
+        description: canvas.description,
+        thumbnailUrl: canvas.thumbnail_url,
+        viewCount: canvas.view_count,
+        backgroundConfig: canvas.background_config,
+      },
+      widgets: (widgets || []).map((w: any) => ({
+        id: w.id,
+        canvasId: w.canvas_id,
+        widgetDefId: w.widget_def_id,
+        position: { x: w.position_x, y: w.position_y },
+        sizePreset: 'md' as const,
+        width: w.width,
+        height: w.height,
+        rotation: w.rotation,
+        zIndex: w.z_index,
+        state: w.state || {},
+        metadata: w.metadata,
+      })),
+      pipelines: (pipelines || []).map((p: any) => ({
+        id: p.id,
+        canvasId: p.canvas_id,
+        name: p.name,
+        description: p.description,
+        nodes: p.nodes,
+        connections: p.connections,
+        enabled: p.enabled,
+        widgetEdits: p.widget_edits,
+        version: p.version,
+      })),
+      entities: [],
+    };
+  } catch (error) {
+    console.error('[CanvasManager] Supabase load failed:', error);
+    return null;
+  }
+}
+
+/** Load canvas by slug */
+export async function loadCanvasBySlug(slugOrId: string): Promise<CanvasData | null> {
+  // Try localStorage first
+  const localData = loadCanvasBySlugFromLocal(slugOrId);
+  if (localData) return localData;
+
+  const localDataById = loadCanvasFromLocal(slugOrId);
+  if (localDataById) return localDataById;
+
+  if (!supabaseClient) return null;
+
+  try {
+    const { data: canvas } = await supabaseClient
+      .from('canvases')
+      .select('id, visibility, slug')
+      .eq('slug', slugOrId)
+      .maybeSingle();
+
+    if (!canvas) {
+      // Try loading by ID
+      return loadCanvasFromSupabase(slugOrId);
+    }
+
+    return loadCanvasFromSupabase(canvas.id);
+  } catch (err) {
+    console.error('[CanvasManager] Exception in loadCanvasBySlug:', err);
+    return null;
+  }
+}
+
+// ==================
+// List Operations
+// ==================
+
+/** List canvases from Supabase */
+export async function listCanvasesFromSupabase(userId: string): Promise<CanvasListItem[]> {
+  if (!supabaseClient || isLocalDevMode) return [];
+
+  try {
+    const { data, error } = await supabaseClient
+      .from('canvases')
+      .select(`
+        id, name, visibility, width, height, thumbnail_url, updated_at, password_hash,
+        widget_instances(count)
+      `)
+      .eq('user_id', userId)
+      .order('updated_at', { ascending: false });
+
+    if (error) throw error;
+
+    return (data || []).map((c: any) => ({
+      id: c.id,
+      name: c.name,
+      visibility: c.visibility,
+      width: c.width || 1920,
+      height: c.height || 1080,
+      widgetCount: c.widget_instances?.[0]?.count || 0,
+      thumbnailUrl: c.thumbnail_url,
+      updatedAt: c.updated_at,
+      hasPassword: !!c.password_hash,
+    }));
+  } catch (error) {
+    console.error('[CanvasManager] Supabase list failed:', error);
+    return [];
+  }
+}
+
+// ==================
+// Delete Operations
+// ==================
+
+/** Delete canvas from Supabase */
+export async function deleteCanvasFromSupabase(canvasId: string): Promise<boolean> {
+  if (!supabaseClient || isLocalDevMode) return false;
+
+  try {
+    const { error } = await supabaseClient
+      .from('canvases')
+      .delete()
+      .eq('id', canvasId);
+
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+// ==================
+// Password Verification
+// ==================
+
+/** Verify canvas password */
+export async function verifyCanvasPassword(canvasId: string, password: string): Promise<boolean> {
+  if (!supabaseClient) return false;
+
+  try {
+    const { data: canvas } = await supabaseClient
+      .from('canvases')
+      .select('password_hash')
+      .eq('id', canvasId)
+      .maybeSingle();
+
+    if (!canvas?.password_hash) return true;
+    return verifyPassword(password, canvas.password_hash);
+  } catch {
+    return false;
+  }
+}

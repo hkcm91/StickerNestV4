@@ -1,0 +1,56 @@
+/**
+ * Canvas Store Initial State
+ *
+ * Default values for all canvas store state.
+ */
+
+import { initialCommandStackState } from '../../canvas/history';
+import type { SelectionState, ViewportState, GridSettings, CanvasState } from './types';
+
+// ==================
+// Initial States
+// ==================
+
+export const initialSelectionState: SelectionState = {
+  selectedIds: new Set(),
+  primaryId: null,
+  mode: 'single',
+  isSelecting: false,
+  selectionBox: null,
+};
+
+export const initialViewportState: ViewportState = {
+  panX: 0,
+  panY: 0,
+  zoom: 1,
+  width: 0,
+  height: 0,
+};
+
+export const initialGridSettings: GridSettings = {
+  snapToGrid: false,
+  gridSize: 10,
+  showGrid: false,
+  snapToCenter: true,
+  showCenterGuides: true,
+};
+
+export const initialState: CanvasState = {
+  canvasId: '',
+  userId: '',
+  mode: 'view',
+  widgets: new Map(),
+  groups: new Map(),
+  entities: new Map(),
+  pipelines: new Map(),
+  selection: initialSelectionState,
+  viewport: initialViewportState,
+  grid: initialGridSettings,
+  isPropertiesPanelOpen: false,
+  isAISidebarOpen: false,
+  isFullscreen: false,
+  historyIndex: -1,
+  history: [],
+  maxHistorySize: 50,
+  commandStack: initialCommandStackState,
+};
