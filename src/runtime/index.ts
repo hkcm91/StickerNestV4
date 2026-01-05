@@ -15,6 +15,17 @@ export { WidgetSandboxHost } from './WidgetSandboxHost';
 export type { SandboxConfig, DebugMessageCallback } from './WidgetSandboxHost';
 export { WidgetIOBridge, getWidgetIOBridge, destroyWidgetIOBridge } from './WidgetIOBridge';
 export { WidgetLoader } from './WidgetLoader';
+export {
+  WidgetRequestBridge,
+  getWidgetRequestBridge,
+  destroyWidgetRequestBridge,
+  widgetRequestHelper,
+} from './WidgetRequestBridge';
+export type {
+  WidgetRequestMessage,
+  WidgetResponseMessage,
+  WidgetRequestBridgeConfig,
+} from './WidgetRequestBridge';
 
 // Cross-canvas communication
 export { CanvasRouter, createCanvasRouter } from './CanvasRouter';
