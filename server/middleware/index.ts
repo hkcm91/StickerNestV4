@@ -61,3 +61,15 @@ export {
   slowRequestLogger,
   createModuleLogger,
 } from './logger.middleware.js';
+
+// Content gating
+export {
+  attachCustomer,
+  requireCustomerAuth,
+  enforceCanvasGate,
+  enforceProductGate,
+  requireCreatorCustomer,
+  checkGates,
+  type GatedCustomer,
+  type GateCheckResult,
+} from './gate.middleware.js';

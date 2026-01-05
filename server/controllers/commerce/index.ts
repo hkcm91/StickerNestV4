@@ -64,5 +64,14 @@ export {
   getLeadsSummary,
 } from './analytics.controller.js';
 
+// Downloads
+export {
+  requestDownload,
+  executeDownload,
+  getDownloadStatus,
+  listDownloads,
+  emailDownloadLink,
+} from './download.controller.js';
+
 // Stripe Config
 export { getStripe, requireStripe, APP_URL, PLATFORM_FEE_PERCENT } from './stripe.config.js';

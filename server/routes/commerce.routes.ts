@@ -1,6 +1,8 @@
 /**
  * StickerNest v2 - Commerce Routes
  * API endpoints for canvas products, orders, and checkout
+ *
+ * SECURITY: Auth endpoints are rate-limited to prevent brute force attacks
  */
 
 import { Router } from 'express';
@@ -8,6 +10,10 @@ import express from 'express';
 import * as commerceController from '../controllers/commerce/index.js';
 import { authenticate, optionalAuth } from '../middleware/auth.middleware.js';
 import { validateBody, validateParams, validateQuery } from '../middleware/validate.middleware.js';
+import { authLimiter, createLimiter } from '../middleware/rateLimit.middleware.js';
+
+// Stricter rate limit for magic link requests (3 per minute to prevent spam)
+const magicLinkLimiter = createLimiter(60 * 1000, 3, 'Too many magic link requests, please try again later');
 import {
   createProductSchema,
   updateProductSchema,
@@ -275,16 +281,18 @@ router.delete(
 );
 
 // ============================================================================
-// Customer Authentication
+// Customer Authentication (Rate Limited)
 // ============================================================================
 
 /**
  * @route POST /api/commerce/customer/magic-link
  * @desc Send magic link to customer email
  * @access Public
+ * @rateLimit 3 requests per minute (stricter to prevent email spam)
  */
 router.post(
   '/customer/magic-link',
+  magicLinkLimiter,
   validateBody(sendMagicLinkSchema),
   commerceController.sendMagicLink
 );
@@ -293,9 +301,11 @@ router.post(
  * @route POST /api/commerce/customer/verify-magic-link
  * @desc Verify magic link token and create session
  * @access Public
+ * @rateLimit 5 requests per minute
  */
 router.post(
   '/customer/verify-magic-link',
+  authLimiter,
   validateBody(verifyMagicLinkSchema),
   commerceController.verifyMagicLink
 );
@@ -349,9 +359,11 @@ router.get(
  * @route POST /api/commerce/customer/login
  * @desc Login with email and password
  * @access Public
+ * @rateLimit 5 requests per minute
  */
 router.post(
   '/customer/login',
+  authLimiter,
   commerceController.loginCustomer
 );
 
@@ -359,9 +371,11 @@ router.post(
  * @route POST /api/commerce/customer/register
  * @desc Register new customer
  * @access Public
+ * @rateLimit 5 requests per minute
  */
 router.post(
   '/customer/register',
+  authLimiter,
   commerceController.registerCustomer
 );
 
@@ -443,6 +457,60 @@ router.get(
 router.get(
   '/customer/oauth/:provider',
   commerceController.oauthRedirect
+);
+
+// ============================================================================
+// Digital Downloads (Secure)
+// ============================================================================
+
+/**
+ * @route GET /api/commerce/downloads
+ * @desc List all downloadable purchases for customer
+ * @access Private (customer auth via cookie)
+ */
+router.get(
+  '/downloads',
+  commerceController.listDownloads
+);
+
+/**
+ * @route GET /api/commerce/downloads/:orderId/status
+ * @desc Get download status for an order
+ * @access Private (customer auth via cookie)
+ */
+router.get(
+  '/downloads/:orderId/status',
+  commerceController.getDownloadStatus
+);
+
+/**
+ * @route POST /api/commerce/downloads/:orderId/request
+ * @desc Request a download token for a purchased product
+ * @access Private (customer auth via cookie)
+ */
+router.post(
+  '/downloads/:orderId/request',
+  commerceController.requestDownload
+);
+
+/**
+ * @route GET /api/commerce/downloads/file/:token
+ * @desc Execute download using a download token (redirects to signed URL)
+ * @access Public (token validated)
+ */
+router.get(
+  '/downloads/file/:token',
+  commerceController.executeDownload
+);
+
+/**
+ * @route POST /api/commerce/downloads/:orderId/email
+ * @desc Re-send download link to customer email
+ * @access Private (customer auth via cookie)
+ */
+router.post(
+  '/downloads/:orderId/email',
+  commerceController.emailDownloadLink
 );
 
 // ============================================================================
