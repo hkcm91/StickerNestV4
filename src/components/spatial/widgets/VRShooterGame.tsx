@@ -1,22 +1,150 @@
 /**
- * VRShooterGame - Multi-widget VR shooting game
+ * VRShooterGame - Enhanced Multi-widget VR Shooting Game
  *
- * Demonstrates widget communication through:
- * - VRTarget: Shootable targets that report hits
- * - VRGun: Laser pointer/crosshair for shooting
- * - VRScoreBoard: Displays score and game stats
+ * Features:
+ * - Multiple target types (Standard, Fast, Tank, Moving, Bonus, Penalty)
+ * - Difficulty system (Easy, Medium, Hard, Progressive)
+ * - Combo/multiplier scoring
+ * - Haptic feedback via useXRHaptics
+ * - Procedural sound effects via GameAudio
+ * - Visual effects and polish
  *
  * All widgets are native Three.js - works in VR!
  */
 
-import React, { useState, useRef, useCallback, useEffect } from 'react';
+import React, { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import { useFrame, ThreeEvent } from '@react-three/fiber';
 import { Text, RoundedBox, useCursor } from '@react-three/drei';
 import * as THREE from 'three';
+import { useXRHaptics } from '../xr/widget-handles/hooks/useXRHaptics';
+import { GameSounds, initGameAudio } from '../../../utils/gameAudio';
 
 // ============================================================================
-// Game State (shared between widgets)
+// Types & Constants
 // ============================================================================
+
+export type TargetType = 'standard' | 'fast' | 'tank' | 'moving' | 'bonus' | 'penalty';
+export type Difficulty = 'easy' | 'medium' | 'hard' | 'progressive';
+
+interface TargetConfig {
+  health: number;
+  size: number;
+  basePoints: number;
+  speed: number;
+  color: string;
+  glowColor: string;
+  spawnChance: number;
+  movePattern: 'bob' | 'sway' | 'circle' | 'zigzag' | 'none';
+  lifespan?: number; // For bonus targets
+}
+
+const TARGET_CONFIGS: Record<TargetType, TargetConfig> = {
+  standard: {
+    health: 3,
+    size: 0.3,
+    basePoints: 10,
+    speed: 1,
+    color: '#ef4444',
+    glowColor: '#fca5a5',
+    spawnChance: 0.4,
+    movePattern: 'bob',
+  },
+  fast: {
+    health: 1,
+    size: 0.2,
+    basePoints: 25,
+    speed: 3,
+    color: '#22d3ee',
+    glowColor: '#67e8f9',
+    spawnChance: 0.2,
+    movePattern: 'zigzag',
+  },
+  tank: {
+    health: 5,
+    size: 0.45,
+    basePoints: 50,
+    speed: 0.5,
+    color: '#a855f7',
+    glowColor: '#c084fc',
+    spawnChance: 0.15,
+    movePattern: 'sway',
+  },
+  moving: {
+    health: 2,
+    size: 0.25,
+    basePoints: 30,
+    speed: 2,
+    color: '#f59e0b',
+    glowColor: '#fbbf24',
+    spawnChance: 0.15,
+    movePattern: 'circle',
+  },
+  bonus: {
+    health: 1,
+    size: 0.35,
+    basePoints: 100,
+    speed: 1.5,
+    color: '#fbbf24',
+    glowColor: '#fef08a',
+    spawnChance: 0.07,
+    movePattern: 'bob',
+    lifespan: 3000, // 3 seconds
+  },
+  penalty: {
+    health: 1,
+    size: 0.3,
+    basePoints: -50,
+    speed: 0.8,
+    color: '#1f2937',
+    glowColor: '#6b7280',
+    spawnChance: 0.03,
+    movePattern: 'sway',
+  },
+};
+
+interface DifficultySettings {
+  targetCount: number;
+  gameDuration: number;
+  spawnRate: number;
+  speedMultiplier: number;
+  sizeMultiplier: number;
+  bonusFrequency: number;
+}
+
+const DIFFICULTY_SETTINGS: Record<Difficulty, DifficultySettings> = {
+  easy: {
+    targetCount: 4,
+    gameDuration: 90,
+    spawnRate: 1.5,
+    speedMultiplier: 0.7,
+    sizeMultiplier: 1.2,
+    bonusFrequency: 1.5,
+  },
+  medium: {
+    targetCount: 5,
+    gameDuration: 60,
+    spawnRate: 1,
+    speedMultiplier: 1,
+    sizeMultiplier: 1,
+    bonusFrequency: 1,
+  },
+  hard: {
+    targetCount: 7,
+    gameDuration: 45,
+    spawnRate: 0.7,
+    speedMultiplier: 1.5,
+    sizeMultiplier: 0.8,
+    bonusFrequency: 0.7,
+  },
+  progressive: {
+    targetCount: 4,
+    gameDuration: 60,
+    spawnRate: 1.2,
+    speedMultiplier: 1,
+    sizeMultiplier: 1,
+    bonusFrequency: 1,
+  },
+};
 
 interface GameState {
   score: number;
@@ -25,108 +153,187 @@ interface GameState {
   targetsDestroyed: number;
   isPlaying: boolean;
   timeLeft: number;
+  combo: number;
+  maxCombo: number;
+  multiplier: number;
+  wave: number;
+  difficulty: Difficulty;
+}
+
+interface TargetData {
+  id: string;
+  type: TargetType;
+  position: [number, number, number];
+  spawnTime: number;
 }
 
 // ============================================================================
-// VRTarget - Shootable target widget
+// VRTarget - Enhanced Shootable Target
 // ============================================================================
 
 export interface VRTargetProps {
   id: string;
+  type: TargetType;
   position: [number, number, number];
-  size?: number;
-  points?: number;
-  color?: string;
-  onHit?: (id: string, points: number) => void;
-  onDestroy?: (id: string) => void;
+  config: TargetConfig;
+  speedMultiplier?: number;
+  sizeMultiplier?: number;
+  onHit?: (id: string, points: number, targetType: TargetType) => void;
+  onDestroy?: (id: string, targetType: TargetType) => void;
+  onExpire?: (id: string) => void;
 }
 
 export function VRTarget({
   id,
+  type,
   position,
-  size = 0.3,
-  points = 10,
-  color = '#ef4444',
+  config,
+  speedMultiplier = 1,
+  sizeMultiplier = 1,
   onHit,
   onDestroy,
+  onExpire,
 }: VRTargetProps) {
   const groupRef = useRef<THREE.Group>(null);
-  const [health, setHealth] = useState(3);
+  const [health, setHealth] = useState(config.health);
   const [hovered, setHovered] = useState(false);
   const [hitFlash, setHitFlash] = useState(false);
   const [destroyed, setDestroyed] = useState(false);
 
-  // Use refs for animation values to avoid state updates in useFrame
   const currentScale = useRef(1);
   const isDestroyed = useRef(false);
+  const spawnTime = useRef(Date.now());
+  const initialPosition = useRef<[number, number, number]>(position);
 
-  // Reset target state when id changes (respawn)
+  const size = config.size * sizeMultiplier;
+  const speed = config.speed * speedMultiplier;
+
+  // Reset state when id changes (respawn)
   useEffect(() => {
-    setHealth(3);
+    setHealth(config.health);
     setHovered(false);
     setHitFlash(false);
     setDestroyed(false);
     isDestroyed.current = false;
     currentScale.current = 1;
-  }, [id]);
+    spawnTime.current = Date.now();
+    initialPosition.current = position;
+  }, [id, config.health, position]);
+
+  // Lifespan for bonus targets
+  useEffect(() => {
+    if (config.lifespan && !isDestroyed.current) {
+      const timeout = setTimeout(() => {
+        if (!isDestroyed.current) {
+          isDestroyed.current = true;
+          setDestroyed(true);
+          onExpire?.(id);
+        }
+      }, config.lifespan);
+      return () => clearTimeout(timeout);
+    }
+  }, [id, config.lifespan, onExpire]);
 
   useCursor(hovered);
 
-  // Handle being shot - uses functional update to avoid stale closure
   const handleClick = useCallback((e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
-
     if (isDestroyed.current) return;
 
-    // Flash effect
+    // Visual flash
     setHitFlash(true);
     setTimeout(() => setHitFlash(false), 100);
 
-    // Report hit immediately
-    onHit?.(id, points);
+    // Report hit
+    onHit?.(id, config.basePoints, type);
 
-    // Use functional update to get current health value (avoids stale closure)
     setHealth((prevHealth) => {
       const newHealth = prevHealth - 1;
-
       if (newHealth <= 0 && !isDestroyed.current) {
         isDestroyed.current = true;
         setDestroyed(true);
-        // Schedule onDestroy for next tick to avoid state update during render
-        setTimeout(() => onDestroy?.(id), 0);
+        setTimeout(() => onDestroy?.(id, type), 0);
       }
-
       return newHealth;
     });
-  }, [id, points, onHit, onDestroy]); // Note: health removed from deps
+  }, [id, config.basePoints, type, onHit, onDestroy]);
 
-  // Animate target (no state updates here!)
+  // Animate target based on move pattern
   useFrame((state) => {
     if (!groupRef.current) return;
 
-    if (!isDestroyed.current) {
-      // Bobbing motion
-      groupRef.current.position.y = position[1] + Math.sin(state.clock.elapsedTime * 2 + position[0]) * 0.05;
+    const t = state.clock.elapsedTime * speed;
+    const [px, py, pz] = initialPosition.current;
 
-      // Slight rotation
-      groupRef.current.rotation.y = Math.sin(state.clock.elapsedTime * 0.5) * 0.2;
+    if (!isDestroyed.current) {
+      switch (config.movePattern) {
+        case 'bob':
+          groupRef.current.position.y = py + Math.sin(t * 2) * 0.05;
+          groupRef.current.rotation.y = Math.sin(t * 0.5) * 0.2;
+          break;
+        case 'sway':
+          groupRef.current.position.x = px + Math.sin(t) * 0.3;
+          groupRef.current.position.y = py + Math.sin(t * 2) * 0.02;
+          break;
+        case 'circle':
+          groupRef.current.position.x = px + Math.cos(t) * 0.5;
+          groupRef.current.position.y = py + Math.sin(t) * 0.3;
+          break;
+        case 'zigzag':
+          groupRef.current.position.x = px + Math.sin(t * 3) * 0.4;
+          groupRef.current.position.y = py + Math.abs(Math.sin(t * 2)) * 0.2;
+          break;
+        case 'none':
+        default:
+          groupRef.current.position.set(px, py, pz);
+      }
+
+      // Bonus target pulsing
+      if (type === 'bonus') {
+        const pulse = 1 + Math.sin(t * 8) * 0.1;
+        currentScale.current = pulse;
+      }
+
+      // Penalty target shake
+      if (type === 'penalty') {
+        groupRef.current.rotation.z = Math.sin(t * 10) * 0.05;
+      }
     }
 
-    // Scale animation (using ref, not state)
-    const targetScale = isDestroyed.current ? 0 : 1;
-    currentScale.current = THREE.MathUtils.lerp(currentScale.current, targetScale, 0.1);
+    // Destruction animation
+    const targetScale = isDestroyed.current ? 0 : (type === 'bonus' ? currentScale.current : 1);
+    currentScale.current = THREE.MathUtils.lerp(
+      type === 'bonus' ? currentScale.current : currentScale.current,
+      targetScale,
+      isDestroyed.current ? 0.15 : 0.1
+    );
     groupRef.current.scale.setScalar(currentScale.current);
   });
 
-  // Note: We do NOT return null when destroyed - this caused race conditions
-  // with respawn. The component stays mounted but invisible at scale 0.
-  // The useEffect([id]) properly resets state when respawn changes the id.
+  const displayColor = hitFlash ? '#ffffff' : hovered ? config.glowColor : config.color;
 
-  const displayColor = hitFlash ? '#ffffff' : hovered ? '#ff6b6b' : color;
-  const ringColors = ['#fbbf24', '#f59e0b', '#d97706'];
+  // Ring colors based on target type
+  const ringColors = type === 'bonus'
+    ? ['#fef08a', '#fde047', '#facc15']
+    : type === 'penalty'
+      ? ['#4b5563', '#374151', '#1f2937']
+      : ['#fbbf24', '#f59e0b', '#d97706'];
 
   return (
     <group ref={groupRef} position={position}>
+      {/* Glow effect for bonus/special targets */}
+      {(type === 'bonus' || type === 'fast') && (
+        <mesh position={[0, 0, -0.02]}>
+          <circleGeometry args={[size * 1.2, 32]} />
+          <meshBasicMaterial
+            color={config.glowColor}
+            transparent
+            opacity={0.3}
+            side={THREE.DoubleSide}
+          />
+        </mesh>
+      )}
+
       {/* Target rings */}
       {[0, 1, 2].map((ring) => (
         <mesh
@@ -147,33 +354,53 @@ export function VRTarget({
       {/* Center bullseye */}
       <mesh position={[0, 0, 0.01]} onClick={handleClick}>
         <circleGeometry args={[size * 0.15, 32]} />
-        <meshBasicMaterial color={hitFlash ? '#ffffff' : '#dc2626'} />
+        <meshBasicMaterial color={hitFlash ? '#ffffff' : config.color} />
       </mesh>
+
+      {/* Type indicator icon */}
+      <Text
+        position={[0, size + 0.08, 0]}
+        fontSize={0.06}
+        color={config.glowColor}
+        anchorX="center"
+        anchorY="middle"
+        outlineWidth={0.002}
+        outlineColor="#000"
+      >
+        {type === 'fast' && '⚡'}
+        {type === 'tank' && '🛡️'}
+        {type === 'moving' && '🎯'}
+        {type === 'bonus' && '⭐'}
+        {type === 'penalty' && '💀'}
+        {type === 'standard' && ''}
+      </Text>
 
       {/* Points indicator */}
       <Text
-        position={[0, size + 0.1, 0]}
-        fontSize={0.08}
-        color="#fbbf24"
+        position={[0, size + 0.18, 0]}
+        fontSize={0.05}
+        color={config.basePoints < 0 ? '#ef4444' : '#fbbf24'}
         anchorX="center"
         anchorY="middle"
-        outlineWidth={0.003}
+        outlineWidth={0.002}
         outlineColor="#000"
       >
-        {points} pts
+        {config.basePoints > 0 ? `+${config.basePoints}` : config.basePoints}
       </Text>
 
-      {/* Health bar */}
-      <group position={[0, -size - 0.1, 0]}>
-        <mesh>
-          <planeGeometry args={[size * 0.8, 0.03]} />
-          <meshBasicMaterial color="#1f2937" />
-        </mesh>
-        <mesh position={[-(size * 0.4) * (1 - health / 3) / 2, 0, 0.001]}>
-          <planeGeometry args={[size * 0.8 * (health / 3), 0.025]} />
-          <meshBasicMaterial color={health > 1 ? '#22c55e' : '#ef4444'} />
-        </mesh>
-      </group>
+      {/* Health bar (only for multi-hit targets) */}
+      {config.health > 1 && (
+        <group position={[0, -size - 0.08, 0]}>
+          <mesh>
+            <planeGeometry args={[size * 0.8, 0.025]} />
+            <meshBasicMaterial color="#1f2937" />
+          </mesh>
+          <mesh position={[-(size * 0.4) * (1 - health / config.health) / 2, 0, 0.001]}>
+            <planeGeometry args={[size * 0.8 * (health / config.health), 0.02]} />
+            <meshBasicMaterial color={health > config.health * 0.3 ? '#22c55e' : '#ef4444'} />
+          </mesh>
+        </group>
+      )}
     </group>
   );
 }
@@ -193,24 +420,18 @@ export function VRGun({
   laserColor = '#8b5cf6',
   enabled = true,
 }: VRGunProps) {
-  // VRGun is disabled for now - targets are clicked directly
-  // This prevents crashes from complex raycasting setup
   if (!enabled) return null;
 
-  // Simple crosshair indicator at fixed world position
   return (
     <group position={[0, 1.6, -2]}>
-      {/* Outer ring */}
       <mesh>
         <ringGeometry args={[0.03, 0.035, 32]} />
         <meshBasicMaterial color={laserColor} transparent opacity={0.5} side={THREE.DoubleSide} />
       </mesh>
-      {/* Center dot */}
       <mesh>
         <circleGeometry args={[0.008, 16]} />
         <meshBasicMaterial color="#ef4444" side={THREE.DoubleSide} />
       </mesh>
-      {/* Label */}
       <Text
         position={[0, -0.08, 0]}
         fontSize={0.03}
@@ -224,40 +445,43 @@ export function VRGun({
 }
 
 // ============================================================================
-// VRScoreBoard - Game score display
+// VRScoreBoard - Enhanced Game Score Display
 // ============================================================================
 
 export interface VRScoreBoardProps {
   position?: [number, number, number];
-  score: number;
-  hits: number;
-  misses: number;
-  timeLeft?: number;
-  isPlaying: boolean;
+  gameState: GameState;
   onStart?: () => void;
   onReset?: () => void;
+  onDifficultyChange?: (difficulty: Difficulty) => void;
   accentColor?: string;
 }
 
 export function VRScoreBoard({
   position = [0, 2, -2],
-  score,
-  hits,
-  misses,
-  timeLeft,
-  isPlaying,
+  gameState,
   onStart,
   onReset,
+  onDifficultyChange,
   accentColor = '#8b5cf6',
 }: VRScoreBoardProps) {
-  const [hovered, setHovered] = useState(false);
+  const [hovered, setHovered] = useState<string | null>(null);
+  const { score, hits, misses, timeLeft, isPlaying, combo, multiplier, wave, difficulty } = gameState;
 
   const accuracy = hits + misses > 0 ? Math.round((hits / (hits + misses)) * 100) : 0;
+
+  const difficulties: Difficulty[] = ['easy', 'medium', 'hard', 'progressive'];
+  const difficultyColors: Record<Difficulty, string> = {
+    easy: '#22c55e',
+    medium: '#f59e0b',
+    hard: '#ef4444',
+    progressive: '#8b5cf6',
+  };
 
   return (
     <group position={position}>
       {/* Background panel */}
-      <RoundedBox args={[0.8, 0.5, 0.03]} radius={0.02} smoothness={4}>
+      <RoundedBox args={[1, 0.7, 0.03]} radius={0.02} smoothness={4}>
         <meshStandardMaterial
           color="#1a1625"
           metalness={0.1}
@@ -268,63 +492,123 @@ export function VRScoreBoard({
       </RoundedBox>
 
       {/* Glow border */}
-      <RoundedBox args={[0.82, 0.52, 0.02]} radius={0.025} smoothness={4} position={[0, 0, -0.01]}>
+      <RoundedBox args={[1.02, 0.72, 0.02]} radius={0.025} smoothness={4} position={[0, 0, -0.01]}>
         <meshBasicMaterial color={accentColor} transparent opacity={0.3} />
       </RoundedBox>
 
-      {/* Title */}
+      {/* Title with wave indicator */}
       <Text
-        position={[0, 0.18, 0.02]}
-        fontSize={0.05}
+        position={[0, 0.28, 0.02]}
+        fontSize={0.045}
         color={accentColor}
         anchorX="center"
         anchorY="middle"
         fontWeight="bold"
       >
-        SHOOTER GAME
+        {isPlaying && difficulty === 'progressive' ? `WAVE ${wave}` : 'SHOOTER GAME'}
       </Text>
 
-      {/* Score */}
-      <Text
-        position={[0, 0.05, 0.02]}
-        fontSize={0.08}
-        color="#ffffff"
-        anchorX="center"
-        anchorY="middle"
-        fontWeight="bold"
-      >
-        {score.toString().padStart(5, '0')}
-      </Text>
+      {/* Score with multiplier */}
+      <group position={[0, 0.15, 0.02]}>
+        <Text
+          position={[0, 0, 0]}
+          fontSize={0.08}
+          color="#ffffff"
+          anchorX="center"
+          anchorY="middle"
+          fontWeight="bold"
+        >
+          {score.toString().padStart(5, '0')}
+        </Text>
+        {multiplier > 1 && (
+          <Text
+            position={[0.35, 0, 0]}
+            fontSize={0.035}
+            color="#fbbf24"
+            anchorX="left"
+            anchorY="middle"
+          >
+            x{multiplier.toFixed(1)}
+          </Text>
+        )}
+      </group>
+
+      {/* Combo indicator */}
+      {combo > 1 && (
+        <Text
+          position={[0, 0.02, 0.02]}
+          fontSize={0.04}
+          color="#22d3ee"
+          anchorX="center"
+          anchorY="middle"
+        >
+          🔥 COMBO x{combo}
+        </Text>
+      )}
 
       {/* Stats row */}
-      <group position={[0, -0.06, 0.02]}>
-        <Text position={[-0.25, 0, 0]} fontSize={0.025} color="#22c55e" anchorX="center">
+      <group position={[0, -0.08, 0.02]}>
+        <Text position={[-0.3, 0, 0]} fontSize={0.022} color="#22c55e" anchorX="center">
           Hits: {hits}
         </Text>
-        <Text position={[0, 0, 0]} fontSize={0.025} color="#ef4444" anchorX="center">
+        <Text position={[0, 0, 0]} fontSize={0.022} color="#ef4444" anchorX="center">
           Miss: {misses}
         </Text>
-        <Text position={[0.25, 0, 0]} fontSize={0.025} color="#fbbf24" anchorX="center">
+        <Text position={[0.3, 0, 0]} fontSize={0.022} color="#fbbf24" anchorX="center">
           {accuracy}%
         </Text>
       </group>
 
-      {/* Timer (if provided) */}
-      {timeLeft !== undefined && (
-        <Text
-          position={[0, -0.12, 0.02]}
-          fontSize={0.04}
-          color={timeLeft < 10 ? '#ef4444' : '#9ca3af'}
-          anchorX="center"
-        >
-          Time: {timeLeft}s
-        </Text>
+      {/* Timer */}
+      <Text
+        position={[0, -0.16, 0.02]}
+        fontSize={0.04}
+        color={timeLeft <= 10 ? '#ef4444' : '#9ca3af'}
+        anchorX="center"
+      >
+        ⏱ {timeLeft}s
+      </Text>
+
+      {/* Difficulty selector (only when not playing) */}
+      {!isPlaying && (
+        <group position={[0, -0.24, 0.02]}>
+          {difficulties.map((diff, i) => (
+            <group key={diff} position={[(i - 1.5) * 0.22, 0, 0]}>
+              <RoundedBox
+                args={[0.18, 0.04, 0.008]}
+                radius={0.005}
+                smoothness={4}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onDifficultyChange?.(diff);
+                }}
+                onPointerEnter={() => setHovered(diff)}
+                onPointerLeave={() => setHovered(null)}
+              >
+                <meshStandardMaterial
+                  color={difficulty === diff ? difficultyColors[diff] : (hovered === diff ? '#374151' : '#1f2937')}
+                  metalness={0.2}
+                  roughness={0.5}
+                />
+              </RoundedBox>
+              <Text
+                position={[0, 0, 0.01]}
+                fontSize={0.018}
+                color={difficulty === diff ? '#ffffff' : '#9ca3af'}
+                anchorX="center"
+                anchorY="middle"
+              >
+                {diff.toUpperCase()}
+              </Text>
+            </group>
+          ))}
+        </group>
       )}
 
       {/* Start/Reset button */}
-      <group position={[0, -0.19, 0.02]}>
+      <group position={[0, -0.31, 0.02]}>
         <RoundedBox
-          args={[0.25, 0.06, 0.01]}
+          args={[0.28, 0.06, 0.01]}
           radius={0.01}
           smoothness={4}
           onClick={(e) => {
@@ -335,23 +619,23 @@ export function VRScoreBoard({
               onStart?.();
             }
           }}
-          onPointerEnter={() => setHovered(true)}
-          onPointerLeave={() => setHovered(false)}
+          onPointerEnter={() => setHovered('button')}
+          onPointerLeave={() => setHovered(null)}
         >
           <meshStandardMaterial
-            color={hovered ? '#7c3aed' : isPlaying ? '#ef4444' : '#22c55e'}
+            color={hovered === 'button' ? '#7c3aed' : isPlaying ? '#ef4444' : '#22c55e'}
             metalness={0.2}
             roughness={0.5}
           />
         </RoundedBox>
         <Text
           position={[0, 0, 0.01]}
-          fontSize={0.025}
+          fontSize={0.028}
           color="#ffffff"
           anchorX="center"
           anchorY="middle"
         >
-          {isPlaying ? 'RESET' : 'START'}
+          {isPlaying ? '⏹ RESET' : '▶ START'}
         </Text>
       </group>
     </group>
@@ -359,100 +643,223 @@ export function VRScoreBoard({
 }
 
 // ============================================================================
-// VRShooterGame - Complete game combining all widgets
+// VRShooterGame - Complete Enhanced Game
 // ============================================================================
 
 export interface VRShooterGameProps {
   enabled?: boolean;
-  targetCount?: number;
-  gameDuration?: number;
-  onGameEnd?: (score: number) => void;
+  initialDifficulty?: Difficulty;
+  onGameEnd?: (score: number, stats: { hits: number; misses: number; maxCombo: number }) => void;
 }
 
 export function VRShooterGame({
   enabled = true,
-  targetCount = 5,
-  gameDuration = 60,
+  initialDifficulty = 'medium',
   onGameEnd,
 }: VRShooterGameProps) {
-  // DEBUG: Log when enabled prop changes
-  React.useEffect(() => {
-    console.log('[VRShooterGame] enabled changed:', enabled);
-  }, [enabled]);
+  // Haptics
+  const { triggerHaptic, triggerPreset, isEnabled: hapticsEnabled } = useXRHaptics();
 
+  // Game state
   const [gameState, setGameState] = useState<GameState>({
     score: 0,
     hits: 0,
     misses: 0,
     targetsDestroyed: 0,
     isPlaying: false,
-    timeLeft: gameDuration,
+    timeLeft: DIFFICULTY_SETTINGS[initialDifficulty].gameDuration,
+    combo: 0,
+    maxCombo: 0,
+    multiplier: 1,
+    wave: 1,
+    difficulty: initialDifficulty,
   });
 
-  const [targets, setTargets] = useState<Array<{
-    id: string;
-    position: [number, number, number];
-    points: number;
-    color: string;
-  }>>([]);
+  const [targets, setTargets] = useState<TargetData[]>([]);
+  const lastHitTime = useRef<number>(0);
+  const comboTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const timerWarningPlayed = useRef<Set<number>>(new Set());
+
+  // Get current difficulty settings with wave scaling for progressive mode
+  const difficultySettings = useMemo(() => {
+    const base = DIFFICULTY_SETTINGS[gameState.difficulty];
+    if (gameState.difficulty === 'progressive') {
+      const waveMultiplier = 1 + (gameState.wave - 1) * 0.15;
+      return {
+        ...base,
+        targetCount: Math.min(10, base.targetCount + Math.floor(gameState.wave / 2)),
+        speedMultiplier: base.speedMultiplier * waveMultiplier,
+        sizeMultiplier: Math.max(0.6, base.sizeMultiplier - (gameState.wave - 1) * 0.05),
+      };
+    }
+    return base;
+  }, [gameState.difficulty, gameState.wave]);
+
+  // Initialize audio on mount
+  useEffect(() => {
+    initGameAudio();
+  }, []);
 
   // Generate random target position
   const generateTargetPosition = useCallback((): [number, number, number] => {
-    const x = (Math.random() - 0.5) * 4; // -2 to 2
-    const y = 1 + Math.random() * 1.5; // 1 to 2.5
-    const z = -2 - Math.random() * 3; // -2 to -5
+    const x = (Math.random() - 0.5) * 4;
+    const y = 1 + Math.random() * 1.5;
+    const z = -2 - Math.random() * 3;
     return [x, y, z];
   }, []);
 
+  // Select target type based on spawn chances
+  const selectTargetType = useCallback((): TargetType => {
+    const roll = Math.random();
+    let cumulative = 0;
+
+    const types: TargetType[] = ['bonus', 'penalty', 'fast', 'tank', 'moving', 'standard'];
+    for (const type of types) {
+      cumulative += TARGET_CONFIGS[type].spawnChance * difficultySettings.bonusFrequency;
+      if (roll < cumulative) return type;
+    }
+    return 'standard';
+  }, [difficultySettings.bonusFrequency]);
+
   // Initialize targets
   const initTargets = useCallback(() => {
-    const colors = ['#ef4444', '#f59e0b', '#22c55e', '#3b82f6', '#8b5cf6'];
-    const newTargets = Array.from({ length: targetCount }, (_, i) => ({
+    const newTargets: TargetData[] = Array.from({ length: difficultySettings.targetCount }, (_, i) => ({
       id: `target-${i}-${Date.now()}`,
+      type: i === 0 ? 'standard' : selectTargetType(), // First target always standard
       position: generateTargetPosition(),
-      points: (i + 1) * 10,
-      color: colors[i % colors.length],
+      spawnTime: Date.now(),
     }));
     setTargets(newTargets);
-  }, [targetCount, generateTargetPosition]);
+  }, [difficultySettings.targetCount, generateTargetPosition, selectTargetType]);
 
   // Start game
   const handleStart = useCallback(() => {
+    const settings = DIFFICULTY_SETTINGS[gameState.difficulty];
     setGameState({
       score: 0,
       hits: 0,
       misses: 0,
       targetsDestroyed: 0,
       isPlaying: true,
-      timeLeft: gameDuration,
+      timeLeft: settings.gameDuration,
+      combo: 0,
+      maxCombo: 0,
+      multiplier: 1,
+      wave: 1,
+      difficulty: gameState.difficulty,
     });
+    timerWarningPlayed.current.clear();
     initTargets();
-  }, [gameDuration, initTargets]);
+    GameSounds.gameStart();
+    if (hapticsEnabled) {
+      triggerPreset('both', 'grab');
+    }
+  }, [gameState.difficulty, initTargets, hapticsEnabled, triggerPreset]);
 
   // Reset game
   const handleReset = useCallback(() => {
-    setGameState({
+    const settings = DIFFICULTY_SETTINGS[gameState.difficulty];
+    setGameState((prev) => ({
+      ...prev,
       score: 0,
       hits: 0,
       misses: 0,
       targetsDestroyed: 0,
       isPlaying: false,
-      timeLeft: gameDuration,
-    });
+      timeLeft: settings.gameDuration,
+      combo: 0,
+      maxCombo: 0,
+      multiplier: 1,
+      wave: 1,
+    }));
     setTargets([]);
-  }, [gameDuration]);
+    if (comboTimeoutRef.current) {
+      clearTimeout(comboTimeoutRef.current);
+    }
+  }, [gameState.difficulty]);
 
-  // Handle target hit
-  const handleTargetHit = useCallback((id: string, points: number) => {
+  // Change difficulty
+  const handleDifficultyChange = useCallback((newDifficulty: Difficulty) => {
     setGameState((prev) => ({
       ...prev,
-      score: prev.score + points,
-      hits: prev.hits + 1,
+      difficulty: newDifficulty,
+      timeLeft: DIFFICULTY_SETTINGS[newDifficulty].gameDuration,
     }));
   }, []);
 
+  // Reset combo timeout
+  const resetComboTimeout = useCallback(() => {
+    if (comboTimeoutRef.current) {
+      clearTimeout(comboTimeoutRef.current);
+    }
+    comboTimeoutRef.current = setTimeout(() => {
+      setGameState((prev) => ({
+        ...prev,
+        combo: 0,
+        multiplier: 1,
+      }));
+    }, 2000); // Reset combo after 2 seconds of no hits
+  }, []);
+
+  // Handle target hit
+  const handleTargetHit = useCallback((id: string, basePoints: number, targetType: TargetType) => {
+    const now = Date.now();
+    const timeSinceLastHit = now - lastHitTime.current;
+    lastHitTime.current = now;
+
+    // Play appropriate sound
+    if (targetType === 'penalty') {
+      GameSounds.penalty();
+      if (hapticsEnabled) {
+        triggerPreset('both', 'error');
+      }
+    } else {
+      GameSounds.hit(targetType === 'tank' ? 0.7 : 1);
+      GameSounds.shoot();
+      if (hapticsEnabled) {
+        triggerHaptic('both', 0.5, 30);
+      }
+    }
+
+    setGameState((prev) => {
+      // Calculate combo (hits within 1.5 seconds maintain combo)
+      const newCombo = timeSinceLastHit < 1500 ? prev.combo + 1 : 1;
+      const newMaxCombo = Math.max(prev.maxCombo, newCombo);
+
+      // Multiplier increases with combo
+      const newMultiplier = 1 + Math.floor(newCombo / 3) * 0.5;
+
+      // Apply multiplier to points (not for penalties)
+      const points = basePoints > 0
+        ? Math.round(basePoints * newMultiplier)
+        : basePoints;
+
+      // Play combo sound if combo increased
+      if (newCombo > 1 && newCombo > prev.combo) {
+        GameSounds.combo(newCombo);
+      }
+
+      return {
+        ...prev,
+        score: Math.max(0, prev.score + points),
+        hits: prev.hits + 1,
+        combo: newCombo,
+        maxCombo: newMaxCombo,
+        multiplier: newMultiplier,
+      };
+    });
+
+    resetComboTimeout();
+  }, [hapticsEnabled, triggerHaptic, triggerPreset, resetComboTimeout]);
+
   // Handle target destroyed
-  const handleTargetDestroy = useCallback((id: string) => {
+  const handleTargetDestroy = useCallback((id: string, targetType: TargetType) => {
+    GameSounds.destroy();
+
+    if (hapticsEnabled) {
+      triggerPreset('both', 'release');
+    }
+
     setGameState((prev) => ({
       ...prev,
       targetsDestroyed: prev.targetsDestroyed + 1,
@@ -460,15 +867,58 @@ export function VRShooterGame({
 
     // Respawn target at new position
     setTimeout(() => {
+      const newType = selectTargetType();
+      if (newType === 'bonus') {
+        GameSounds.bonusAppear();
+      }
       setTargets((prev) =>
         prev.map((t) =>
           t.id === id
-            ? { ...t, id: `target-${Date.now()}`, position: generateTargetPosition() }
+            ? {
+                id: `target-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+                type: newType,
+                position: generateTargetPosition(),
+                spawnTime: Date.now(),
+              }
             : t
         )
       );
-    }, 1000);
-  }, [generateTargetPosition]);
+    }, 800);
+  }, [generateTargetPosition, selectTargetType, hapticsEnabled, triggerPreset]);
+
+  // Handle bonus target expiration
+  const handleTargetExpire = useCallback((id: string) => {
+    setTargets((prev) =>
+      prev.map((t) =>
+        t.id === id
+          ? {
+              id: `target-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+              type: selectTargetType(),
+              position: generateTargetPosition(),
+              spawnTime: Date.now(),
+            }
+          : t
+      )
+    );
+  }, [generateTargetPosition, selectTargetType]);
+
+  // Handle miss
+  const handleMiss = useCallback(() => {
+    if (gameState.isPlaying) {
+      GameSounds.miss();
+
+      if (hapticsEnabled) {
+        triggerHaptic('both', 0.2, 20);
+      }
+
+      setGameState((prev) => ({
+        ...prev,
+        misses: prev.misses + 1,
+        combo: 0,
+        multiplier: 1,
+      }));
+    }
+  }, [gameState.isPlaying, hapticsEnabled, triggerHaptic]);
 
   // Game timer
   useEffect(() => {
@@ -476,11 +926,29 @@ export function VRShooterGame({
 
     const timer = setInterval(() => {
       setGameState((prev) => {
+        // Timer warning sounds
+        if (prev.timeLeft <= 10 && prev.timeLeft > 0 && !timerWarningPlayed.current.has(prev.timeLeft)) {
+          timerWarningPlayed.current.add(prev.timeLeft);
+          GameSounds.timerWarning();
+        }
+
         if (prev.timeLeft <= 1) {
           clearInterval(timer);
-          onGameEnd?.(prev.score);
+          GameSounds.gameOver();
+          onGameEnd?.(prev.score, {
+            hits: prev.hits,
+            misses: prev.misses,
+            maxCombo: prev.maxCombo,
+          });
           return { ...prev, timeLeft: 0, isPlaying: false };
         }
+
+        // Progressive mode: increase wave every 15 seconds
+        if (prev.difficulty === 'progressive' && prev.timeLeft % 15 === 0 && prev.timeLeft !== DIFFICULTY_SETTINGS.progressive.gameDuration) {
+          GameSounds.difficultyUp();
+          return { ...prev, timeLeft: prev.timeLeft - 1, wave: prev.wave + 1 };
+        }
+
         return { ...prev, timeLeft: prev.timeLeft - 1 };
       });
     }, 1000);
@@ -488,30 +956,22 @@ export function VRShooterGame({
     return () => clearInterval(timer);
   }, [gameState.isPlaying, onGameEnd]);
 
-  // Handle miss (clicking empty space)
-  const handleMiss = useCallback(() => {
-    if (gameState.isPlaying) {
-      setGameState((prev) => ({
-        ...prev,
-        misses: prev.misses + 1,
-      }));
-    }
-  }, [gameState.isPlaying]);
+  // Debug logging
+  useEffect(() => {
+    console.log('[VRShooterGame] enabled:', enabled, 'difficulty:', gameState.difficulty);
+  }, [enabled, gameState.difficulty]);
 
   if (!enabled) return null;
 
   return (
     <group name="vr-shooter-game">
-      {/* Score Board */}
+      {/* Enhanced Score Board */}
       <VRScoreBoard
-        position={[0, 2.2, -3]}
-        score={gameState.score}
-        hits={gameState.hits}
-        misses={gameState.misses}
-        timeLeft={gameState.timeLeft}
-        isPlaying={gameState.isPlaying}
+        position={[0, 2.4, -3]}
+        gameState={gameState}
         onStart={handleStart}
         onReset={handleReset}
+        onDifficultyChange={handleDifficultyChange}
       />
 
       {/* Targets */}
@@ -519,18 +979,21 @@ export function VRShooterGame({
         <VRTarget
           key={target.id}
           id={target.id}
+          type={target.type}
           position={target.position}
-          points={target.points}
-          color={target.color}
+          config={TARGET_CONFIGS[target.type]}
+          speedMultiplier={difficultySettings.speedMultiplier}
+          sizeMultiplier={difficultySettings.sizeMultiplier}
           onHit={handleTargetHit}
           onDestroy={handleTargetDestroy}
+          onExpire={handleTargetExpire}
         />
       ))}
 
-      {/* Gun/Crosshair (only when playing) */}
+      {/* Gun/Crosshair */}
       <VRGun enabled={gameState.isPlaying} laserColor="#8b5cf6" />
 
-      {/* Miss detection plane (invisible, catches stray clicks) */}
+      {/* Miss detection plane */}
       {gameState.isPlaying && (
         <mesh
           position={[0, 1.5, -6]}
@@ -540,6 +1003,21 @@ export function VRShooterGame({
           <planeGeometry args={[20, 10]} />
           <meshBasicMaterial transparent opacity={0} />
         </mesh>
+      )}
+
+      {/* Game instructions when not playing */}
+      {!gameState.isPlaying && (
+        <group position={[0, 1.2, -3]}>
+          <Text
+            fontSize={0.08}
+            color="#9ca3af"
+            anchorX="center"
+            textAlign="center"
+            maxWidth={2}
+          >
+            {`Select difficulty and press START!\n\n⚡ Fast = Quick, 1 hit, 25pts\n🛡️ Tank = Slow, 5 hits, 50pts\n🎯 Moving = Circles, 2 hits, 30pts\n⭐ Bonus = Limited time, 100pts!\n💀 Penalty = DON'T hit! -50pts`}
+          </Text>
+        </group>
       )}
     </group>
   );
