@@ -160,9 +160,24 @@ export function FloatingPanel({
 
   // Frame update for gesture detection and smooth following
   useFrame((state, delta) => {
-    if (!groupRef.current || !isPresenting) return;
+    if (!groupRef.current) return;
 
     const group = groupRef.current;
+
+    // --- Billboard mode (works in both XR and desktop preview) ---
+    if (billboard && !isGrabbed) {
+      const toCamera = camera.position.clone().sub(group.position).normalize();
+      const angle = Math.atan2(toCamera.x, toCamera.z);
+      targetRotation.current.setFromAxisAngle(new Vector3(0, 1, 0), angle);
+    }
+
+    // --- XR-specific interaction handling ---
+    if (!isPresenting) {
+      // In desktop mode, just apply billboard rotation smoothly
+      const rotLerpFactor = 1 - Math.exp(-ROTATION_SPEED * delta);
+      group.quaternion.slerp(targetRotation.current, rotLerpFactor);
+      return;
+    }
 
     // --- Gesture/Controller Detection ---
 
@@ -250,13 +265,6 @@ export function FloatingPanel({
         const angle = Math.atan2(toCamera.x, toCamera.z);
         targetRotation.current.setFromAxisAngle(new Vector3(0, 1, 0), angle);
       }
-    }
-
-    // --- Billboard mode ---
-    if (billboard && !isGrabbed) {
-      const toCamera = camera.position.clone().sub(group.position).normalize();
-      const angle = Math.atan2(toCamera.x, toCamera.z);
-      targetRotation.current.setFromAxisAngle(new Vector3(0, 1, 0), angle);
     }
 
     // --- Smooth position/rotation interpolation ---
