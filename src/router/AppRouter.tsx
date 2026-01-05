@@ -32,6 +32,7 @@ const HomePage = lazyWithRetry(() => import('../pages/HomePage'));
 const AuthCallbackPage = lazyWithRetry(() => import('../pages/AuthCallbackPage'));
 const BusinessCardDemoPage = lazyWithRetryNamed(() => import('../pages/BusinessCardDemoPage'), 'BusinessCardDemoPage');
 const DemoMessagingPage = lazyWithRetry(() => import('../pages/DemoMessagingPage'));
+const CommerceDemoPage = lazyWithRetry(() => import('../pages/CommerceDemoPage'));
 const StickerLabPage = lazyWithRetry(() => import('../pages/StickerLabPage'));
 const InviteAcceptPage = lazyWithRetry(() => import('../pages/InviteAcceptPage'));
 const SharedWithMePage = lazyWithRetry(() => import('../pages/SharedWithMePage'));
@@ -223,6 +224,11 @@ const router = createBrowserRouter([
       {
         path: 'demo/messaging',
         element: <DemoMessagingPage />,
+      },
+      // Commerce Demo - Test checkout flow
+      {
+        path: 'demo/commerce',
+        element: <CommerceDemoPage />,
       },
       // Sticker Lab 3.0 - Widget development environment
       {
