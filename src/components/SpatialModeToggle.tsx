@@ -328,13 +328,17 @@ export const SpatialModeToggle = memo(function SpatialModeToggle({
       label: 'VR',
       title: 'VR mode - immersive virtual reality (requires headset)',
     }] : []),
-    // AR - only if device supports immersive AR
-    ...(capabilities.arSupported ? [{
+    // AR Preview - always available, simulates AR mode with transparent background
+    // Uses passthrough-like experience for testing AR features on any device
+    {
       mode: 'ar' as SpatialMode,
       icon: Smartphone,
       label: 'AR',
-      title: 'AR mode - augmented reality with camera passthrough',
-    }] : []),
+      title: capabilities.arSupported
+        ? 'AR mode - augmented reality with camera passthrough'
+        : 'AR preview - simulates mixed reality (use passthrough toggle in 3D toolbar)',
+      preview: !capabilities.arSupported, // Use preview mode if real AR not supported
+    },
   ];
 
   return (

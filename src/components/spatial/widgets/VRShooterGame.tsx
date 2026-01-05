@@ -1005,20 +1005,6 @@ export function VRShooterGame({
         </mesh>
       )}
 
-      {/* Game instructions when not playing */}
-      {!gameState.isPlaying && (
-        <group position={[0, 1.2, -3]}>
-          <Text
-            fontSize={0.08}
-            color="#9ca3af"
-            anchorX="center"
-            textAlign="center"
-            maxWidth={2}
-          >
-            {`Select difficulty and press START!\n\n⚡ Fast = Quick, 1 hit, 25pts\n🛡️ Tank = Slow, 5 hits, 50pts\n🎯 Moving = Circles, 2 hits, 30pts\n⭐ Bonus = Limited time, 100pts!\n💀 Penalty = DON'T hit! -50pts`}
-          </Text>
-        </group>
-      )}
     </group>
   );
 }
