@@ -56,6 +56,10 @@ export {
   cancelCustomerSubscription,
   getBillingPortal,
   oauthRedirect,
+  // Cart sync
+  getCustomerCart,
+  saveCustomerCart,
+  clearCustomerCart,
 } from './customer-auth.controller.js';
 
 // Analytics
@@ -63,6 +67,27 @@ export {
   getRevenueSummary,
   getLeadsSummary,
 } from './analytics.controller.js';
+
+// Downloads
+export {
+  requestDownload,
+  executeDownload,
+  getDownloadStatus,
+  listDownloads,
+  emailDownloadLink,
+} from './download.controller.js';
+
+// Coupons
+export {
+  listCoupons,
+  getCoupon,
+  createCoupon,
+  updateCoupon,
+  deleteCoupon,
+  validateCoupon,
+  performCouponValidation,
+  recordCouponRedemption,
+} from './coupon.controller.js';
 
 // Stripe Config
 export { getStripe, requireStripe, APP_URL, PLATFORM_FEE_PERCENT } from './stripe.config.js';

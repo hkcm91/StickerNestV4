@@ -3,6 +3,8 @@ import { createServer } from 'http';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import swaggerUi from 'swagger-ui-express';
+import path from 'path';
+import { fileURLToPath } from 'url';
 
 import { env, isDevelopment } from './config/env.js';
 import { getScalingConfig, logScalingConfig, getScalingMode } from './config/scaling.js';
@@ -224,6 +226,19 @@ function createApp(): Express {
   app.use('/api/proxy', proxyRoutes);
   app.use('/api/commerce', commerceRoutes);
   app.use('/api/social', socialRoutes);
+
+  // Serve test assets in development mode (for commerce testing)
+  if (isDevelopment) {
+    const __filename = fileURLToPath(import.meta.url);
+    const __dirname = path.dirname(__filename);
+    const testAssetsPath = path.join(__dirname, 'db', 'test-assets');
+    app.use('/api/test-assets', express.static(testAssetsPath, {
+      setHeaders: (res, filePath) => {
+        res.setHeader('Content-Disposition', `attachment; filename="${path.basename(filePath)}"`);
+      },
+    }));
+    log.info(`Test assets served from ${testAssetsPath}`);
+  }
 
   // 404 handler
   app.use(notFoundHandler);

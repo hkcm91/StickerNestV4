@@ -44,6 +44,7 @@ export const ProductGalleryWidgetManifest: WidgetManifest = {
         columns: { type: 'number', default: 3, title: 'Columns', minimum: 1, maximum: 6 },
         showPrice: { type: 'boolean', default: true, title: 'Show Price' },
         showDescription: { type: 'boolean', default: true, title: 'Show Description' },
+        showInventory: { type: 'boolean', default: true, title: 'Show Stock Status' },
         buttonText: { type: 'string', default: 'Buy Now', title: 'Button Text' },
         emptyMessage: { type: 'string', default: 'No products available', title: 'Empty Message' },
         accentColor: { type: 'string', default: '#8b5cf6', title: 'Accent Color' },
@@ -204,6 +205,35 @@ const ProductGalleryWidgetHTML = `
       padding: 10px;
     }
 
+    .stock-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 0.75rem;
+      padding: 4px 8px;
+      border-radius: 4px;
+      margin-bottom: 8px;
+    }
+
+    .stock-badge.in-stock {
+      background: rgba(16, 185, 129, 0.1);
+      color: var(--success);
+    }
+
+    .stock-badge.low-stock {
+      background: rgba(245, 158, 11, 0.1);
+      color: #f59e0b;
+    }
+
+    .stock-badge.out-of-stock-badge {
+      background: rgba(239, 68, 68, 0.1);
+      color: #ef4444;
+    }
+
+    .stock-count {
+      font-weight: 600;
+    }
+
     .loading, .empty, .error {
       display: flex;
       align-items: center;
@@ -266,6 +296,18 @@ const ProductGalleryWidgetHTML = `
         return '$' + (cents / 100).toFixed(2);
       }
 
+      function getStockBadge(product) {
+        if (!product.inventory || !product.inventory.tracked) return '';
+
+        if (product.inventory.outOfStock) {
+          return '<div class="stock-badge out-of-stock-badge">Out of Stock</div>';
+        }
+        if (product.inventory.lowStock) {
+          return '<div class="stock-badge low-stock">Only <span class="stock-count">' + product.inventory.count + '</span> left!</div>';
+        }
+        return '<div class="stock-badge in-stock">In Stock</div>';
+      }
+
       function getFilteredProducts() {
         if (!filter) return products;
         const f = filter.toLowerCase();
@@ -292,6 +334,7 @@ const ProductGalleryWidgetHTML = `
         const cardStyle = config.cardStyle || 'elevated';
         const showPrice = config.showPrice !== false;
         const showDesc = config.showDescription !== false;
+        const showInv = config.showInventory !== false;
         const btnText = config.buttonText || 'Buy Now';
 
         filtered.forEach(product => {
@@ -309,6 +352,7 @@ const ProductGalleryWidgetHTML = `
             <div class="product-info">
               <div class="product-name">\${product.name}</div>
               \${showDesc && product.description ? '<div class="product-description">' + product.description + '</div>' : ''}
+              \${showInv ? getStockBadge(product) : ''}
               \${showPrice ? \`
                 <div class="product-price">
                   <span class="price-current">\${formatPrice(product.priceCents)}</span>

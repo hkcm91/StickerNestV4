@@ -18,6 +18,7 @@
     "db:migrate:deploy": "prisma migrate deploy --schema=db/prisma/schema.prisma",
     "db:studio": "prisma studio --schema=db/prisma/schema.prisma",
     "db:seed": "tsx db/seed.ts",
+    "db:seed:commerce": "tsx db/seed-commerce.ts",
     "lint": "eslint . --ext .ts",
     "typecheck": "tsc --noEmit"
   },

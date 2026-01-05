@@ -39,9 +39,24 @@ export async function listProducts(req: Request, res: Response, next: NextFuncti
       orderBy: { sortOrder: 'asc' },
     });
 
+    // Low stock threshold (configurable, default 5)
+    const LOW_STOCK_THRESHOLD = 5;
+
     const productsWithStock = products.map(p => ({
       ...p,
       inStock: !p.trackInventory || p.inventoryCount > 0,
+      // Include inventory info for display
+      inventory: p.trackInventory ? {
+        tracked: true,
+        count: p.inventoryCount,
+        lowStock: p.inventoryCount > 0 && p.inventoryCount <= LOW_STOCK_THRESHOLD,
+        outOfStock: p.inventoryCount <= 0,
+      } : {
+        tracked: false,
+        count: null,
+        lowStock: false,
+        outOfStock: false,
+      },
     }));
 
     res.json({ products: productsWithStock });
@@ -78,9 +93,22 @@ export async function getProductsBySlug(req: Request, res: Response, next: NextF
       orderBy: { sortOrder: 'asc' },
     });
 
+    const LOW_STOCK_THRESHOLD = 5;
+
     const productsWithStock = products.map(p => ({
       ...p,
       inStock: !p.trackInventory || p.inventoryCount > 0,
+      inventory: p.trackInventory ? {
+        tracked: true,
+        count: p.inventoryCount,
+        lowStock: p.inventoryCount > 0 && p.inventoryCount <= LOW_STOCK_THRESHOLD,
+        outOfStock: p.inventoryCount <= 0,
+      } : {
+        tracked: false,
+        count: null,
+        lowStock: false,
+        outOfStock: false,
+      },
     }));
 
     res.json({ products: productsWithStock });

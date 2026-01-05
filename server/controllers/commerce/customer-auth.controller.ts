@@ -1,29 +1,61 @@
 /**
  * StickerNest v2 - Customer Authentication Controller
  * Handles magic link auth and customer sessions for canvas pages
+ *
+ * Security features:
+ * - bcrypt for password hashing (12 rounds)
+ * - httpOnly cookies for session tokens
+ * - Rate limiting on auth endpoints (applied in routes)
+ * - No sensitive data in logs
  */
 
 import type { Request, Response, NextFunction } from 'express';
 import crypto from 'crypto';
+import bcrypt from 'bcrypt';
 import { db } from '../../db/client.js';
 import { logger } from '../../utils/logger.js';
 import { AppError } from '../../utils/error-types.js';
+import { emailService } from '../../services/email.service.js';
 import type { SendMagicLinkInput } from '../../schemas/commerce.schema.js';
 
 const MAGIC_LINK_EXPIRY_HOURS = 24;
 const SESSION_EXPIRY_DAYS = 30;
+const BCRYPT_ROUNDS = 12;
 
-// Simple password hashing (in production, use bcrypt)
-function hashPassword(password: string): string {
-  return crypto.createHash('sha256').update(password + 'stickernest_salt').digest('hex');
+// Cookie configuration for customer sessions
+const COOKIE_OPTIONS = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === 'production',
+  sameSite: 'lax' as const,
+  maxAge: SESSION_EXPIRY_DAYS * 24 * 60 * 60 * 1000, // 30 days in ms
+  path: '/',
+};
+
+/**
+ * Hash password using bcrypt with proper salt rounds
+ */
+async function hashPassword(password: string): Promise<string> {
+  return bcrypt.hash(password, BCRYPT_ROUNDS);
 }
 
-function verifyPassword(password: string, hash: string): boolean {
-  return hashPassword(password) === hash;
+/**
+ * Verify password against bcrypt hash
+ */
+async function verifyPassword(password: string, hash: string): Promise<boolean> {
+  return bcrypt.compare(password, hash);
+}
+
+/**
+ * Hash a token for secure storage (one-way hash)
+ * We store hashed tokens in DB, compare hashes when validating
+ */
+function hashToken(token: string): string {
+  return crypto.createHash('sha256').update(token).digest('hex');
 }
 
 /**
  * Send magic link to customer email
+ * SECURITY: Token is never logged or returned in response
  */
 export async function sendMagicLink(req: Request, res: Response, next: NextFunction) {
   try {
@@ -55,13 +87,16 @@ export async function sendMagicLink(req: Request, res: Response, next: NextFunct
       });
     }
 
+    // Generate secure random token
     const token = crypto.randomBytes(32).toString('hex');
+    const tokenHash = hashToken(token); // Store hash, not plaintext
     const expiresAt = new Date();
     expiresAt.setHours(expiresAt.getHours() + MAGIC_LINK_EXPIRY_HOURS);
 
+    // Store hashed token in database
     await db.magicLinkToken.create({
       data: {
-        token,
+        token: tokenHash, // Store hash for security
         customerId: customer.id,
         expiresAt,
         redirectUrl: input.redirectUrl,
@@ -71,12 +106,24 @@ export async function sendMagicLink(req: Request, res: Response, next: NextFunct
     const baseUrl = process.env.APP_URL || 'http://localhost:5173';
     const magicLinkUrl = `${baseUrl}/auth/customer/verify?token=${token}`;
 
-    logger.info({ email: input.email, magicLinkUrl }, 'Magic link generated (email not sent in dev)');
+    // Send the actual email
+    const emailResult = await emailService.sendMagicLinkEmail(
+      input.email,
+      magicLinkUrl,
+      creator.displayName || 'StickerNest Creator'
+    );
+
+    // Log without sensitive data
+    logger.info({
+      email: input.email.substring(0, 3) + '***', // Partial email for privacy
+      customerId: customer.id,
+      emailSent: emailResult.success
+    }, 'Magic link generated');
 
     res.json({
       success: true,
       message: 'Magic link sent to your email',
-      ...(process.env.NODE_ENV !== 'production' && { magicLinkUrl }),
+      // SECURITY: Never return token in response, even in dev
     });
   } catch (error) {
     next(error);
@@ -85,13 +132,17 @@ export async function sendMagicLink(req: Request, res: Response, next: NextFunct
 
 /**
  * Verify magic link token and create session
+ * SECURITY: Token is hashed before lookup, session stored in httpOnly cookie
  */
 export async function verifyMagicLink(req: Request, res: Response, next: NextFunction) {
   try {
     const { token } = req.body;
 
+    // Hash the incoming token to match stored hash
+    const tokenHash = hashToken(token);
+
     const magicLink = await db.magicLinkToken.findUnique({
-      where: { token },
+      where: { token: tokenHash },
       include: {
         customer: {
           select: { id: true, email: true, name: true, avatarUrl: true, creatorId: true },
@@ -124,13 +175,15 @@ export async function verifyMagicLink(req: Request, res: Response, next: NextFun
       },
     });
 
+    // Generate session token and hash for storage
     const sessionToken = crypto.randomBytes(32).toString('hex');
+    const sessionTokenHash = hashToken(sessionToken);
     const expiresAt = new Date();
     expiresAt.setDate(expiresAt.getDate() + SESSION_EXPIRY_DAYS);
 
     await db.customerSession.create({
       data: {
-        token: sessionToken,
+        token: sessionTokenHash, // Store hash, not plaintext
         customerId: magicLink.customerId,
         expiresAt,
         userAgent: req.headers['user-agent'],
@@ -140,9 +193,11 @@ export async function verifyMagicLink(req: Request, res: Response, next: NextFun
 
     logger.info({ customerId: magicLink.customerId }, 'Customer logged in via magic link');
 
+    // Set httpOnly cookie instead of returning token in response
+    res.cookie('customer_session', sessionToken, COOKIE_OPTIONS);
+
     res.json({
       success: true,
-      token: sessionToken,
       expiresAt: expiresAt.toISOString(),
       customer: {
         id: magicLink.customer.id,
@@ -151,6 +206,7 @@ export async function verifyMagicLink(req: Request, res: Response, next: NextFun
         avatarUrl: magicLink.customer.avatarUrl,
       },
       redirectUrl: magicLink.redirectUrl,
+      // SECURITY: Token not returned in response, stored in httpOnly cookie
     });
   } catch (error) {
     next(error);
@@ -158,18 +214,35 @@ export async function verifyMagicLink(req: Request, res: Response, next: NextFun
 }
 
 /**
+ * Extract customer token from cookie or header (backward compatible)
+ */
+function extractCustomerToken(req: Request): string | null {
+  // Prefer httpOnly cookie
+  const cookieToken = req.cookies?.customer_session;
+  if (cookieToken) return cookieToken;
+
+  // Fallback to header for API clients (deprecated)
+  const headerToken = req.headers['x-customer-token'] as string;
+  return headerToken || null;
+}
+
+/**
  * Get current customer session
+ * SECURITY: Reads token from httpOnly cookie, hashes before lookup
  */
 export async function getCustomerSession(req: Request, res: Response, next: NextFunction) {
   try {
-    const token = req.headers['x-customer-token'] as string;
+    const token = extractCustomerToken(req);
 
     if (!token) {
       return res.json({ success: true, session: null });
     }
 
+    // Hash the token to match stored hash
+    const tokenHash = hashToken(token);
+
     const session = await db.customerSession.findUnique({
-      where: { token },
+      where: { token: tokenHash },
       include: {
         customer: {
           select: { id: true, email: true, name: true, avatarUrl: true },
@@ -178,6 +251,8 @@ export async function getCustomerSession(req: Request, res: Response, next: Next
     });
 
     if (!session || session.expiresAt < new Date()) {
+      // Clear invalid cookie
+      res.clearCookie('customer_session', { path: '/' });
       return res.json({ success: true, session: null });
     }
 
@@ -189,9 +264,9 @@ export async function getCustomerSession(req: Request, res: Response, next: Next
     res.json({
       success: true,
       session: {
-        token: session.token,
         expiresAt: session.expiresAt.toISOString(),
         customer: session.customer,
+        // SECURITY: Token not returned in response
       },
     });
   } catch (error) {
@@ -201,16 +276,21 @@ export async function getCustomerSession(req: Request, res: Response, next: Next
 
 /**
  * Logout customer (invalidate session)
+ * SECURITY: Clears httpOnly cookie and deletes session from DB
  */
 export async function logoutCustomer(req: Request, res: Response, next: NextFunction) {
   try {
-    const token = req.headers['x-customer-token'] as string;
+    const token = extractCustomerToken(req);
 
     if (token) {
+      const tokenHash = hashToken(token);
       await db.customerSession.deleteMany({
-        where: { token },
+        where: { token: tokenHash },
       });
     }
+
+    // Clear the cookie
+    res.clearCookie('customer_session', { path: '/' });
 
     res.json({ success: true });
   } catch (error) {
@@ -220,11 +300,12 @@ export async function logoutCustomer(req: Request, res: Response, next: NextFunc
 
 /**
  * Check access to gated content
+ * SECURITY: Uses extractCustomerToken for cookie-based auth
  */
 export async function checkAccess(req: Request, res: Response, next: NextFunction) {
   try {
     const { canvasId, widgetId } = req.query as { canvasId: string; widgetId?: string };
-    const token = req.headers['x-customer-token'] as string;
+    const token = extractCustomerToken(req);
 
     const gates = await db.contentGate.findMany({
       where: {
@@ -239,8 +320,9 @@ export async function checkAccess(req: Request, res: Response, next: NextFunctio
 
     let customer = null;
     if (token) {
+      const tokenHash = hashToken(token);
       const session = await db.customerSession.findUnique({
-        where: { token },
+        where: { token: tokenHash },
         include: { customer: true },
       });
 
@@ -300,20 +382,23 @@ export async function checkAccess(req: Request, res: Response, next: NextFunctio
 
 /**
  * Get customer's orders (for customer portal)
+ * SECURITY: Uses cookie-based auth with token hashing
  */
 export async function getCustomerOrders(req: Request, res: Response, next: NextFunction) {
   try {
-    const token = req.headers['x-customer-token'] as string;
+    const token = extractCustomerToken(req);
 
     if (!token) {
       throw new AppError('Authentication required', 401);
     }
 
+    const tokenHash = hashToken(token);
     const session = await db.customerSession.findUnique({
-      where: { token },
+      where: { token: tokenHash },
     });
 
     if (!session || session.expiresAt < new Date()) {
+      res.clearCookie('customer_session', { path: '/' });
       throw new AppError('Session expired', 401);
     }
 
@@ -355,6 +440,7 @@ export async function getCustomerOrders(req: Request, res: Response, next: NextF
 
 /**
  * Login with email and password
+ * SECURITY: Uses bcrypt for password verification, httpOnly cookie for session
  */
 export async function loginCustomer(req: Request, res: Response, next: NextFunction) {
   try {
@@ -375,18 +461,21 @@ export async function loginCustomer(req: Request, res: Response, next: NextFunct
       throw new AppError('Invalid email or password', 401);
     }
 
-    if (!verifyPassword(password, customer.passwordHash)) {
+    // Async bcrypt comparison
+    const passwordValid = await verifyPassword(password, customer.passwordHash);
+    if (!passwordValid) {
       throw new AppError('Invalid email or password', 401);
     }
 
-    // Create session
+    // Create session with hashed token
     const sessionToken = crypto.randomBytes(32).toString('hex');
+    const sessionTokenHash = hashToken(sessionToken);
     const expiresAt = new Date();
     expiresAt.setDate(expiresAt.getDate() + SESSION_EXPIRY_DAYS);
 
     await db.customerSession.create({
       data: {
-        token: sessionToken,
+        token: sessionTokenHash, // Store hash, not plaintext
         customerId: customer.id,
         expiresAt,
         userAgent: req.headers['user-agent'],
@@ -401,9 +490,11 @@ export async function loginCustomer(req: Request, res: Response, next: NextFunct
 
     logger.info({ customerId: customer.id }, 'Customer logged in with password');
 
+    // Set httpOnly cookie
+    res.cookie('customer_session', sessionToken, COOKIE_OPTIONS);
+
     res.json({
       success: true,
-      token: sessionToken,
       expiresAt: expiresAt.toISOString(),
       customer: {
         id: customer.id,
@@ -411,6 +502,7 @@ export async function loginCustomer(req: Request, res: Response, next: NextFunct
         name: customer.name,
         avatarUrl: customer.avatarUrl,
       },
+      // SECURITY: Token not returned in response, stored in httpOnly cookie
     });
   } catch (error) {
     next(error);
@@ -419,6 +511,7 @@ export async function loginCustomer(req: Request, res: Response, next: NextFunct
 
 /**
  * Register new customer with email and password
+ * SECURITY: Uses bcrypt for password hashing, httpOnly cookie for session
  */
 export async function registerCustomer(req: Request, res: Response, next: NextFunction) {
   try {
@@ -448,6 +541,9 @@ export async function registerCustomer(req: Request, res: Response, next: NextFu
       throw new AppError('An account with this email already exists', 400);
     }
 
+    // Hash password with bcrypt (async)
+    const passwordHash = password ? await hashPassword(password) : null;
+
     // Create customer
     const customer = await db.canvasCustomer.create({
       data: {
@@ -455,19 +551,20 @@ export async function registerCustomer(req: Request, res: Response, next: NextFu
         name: name || null,
         creatorId,
         authProvider: password ? 'password' : 'magic_link',
-        passwordHash: password ? hashPassword(password) : null,
+        passwordHash,
         emailVerified: false,
       },
     });
 
-    // Create session
+    // Create session with hashed token
     const sessionToken = crypto.randomBytes(32).toString('hex');
+    const sessionTokenHash = hashToken(sessionToken);
     const expiresAt = new Date();
     expiresAt.setDate(expiresAt.getDate() + SESSION_EXPIRY_DAYS);
 
     await db.customerSession.create({
       data: {
-        token: sessionToken,
+        token: sessionTokenHash, // Store hash, not plaintext
         customerId: customer.id,
         expiresAt,
         userAgent: req.headers['user-agent'],
@@ -477,9 +574,11 @@ export async function registerCustomer(req: Request, res: Response, next: NextFu
 
     logger.info({ customerId: customer.id }, 'Customer registered');
 
+    // Set httpOnly cookie
+    res.cookie('customer_session', sessionToken, COOKIE_OPTIONS);
+
     res.json({
       success: true,
-      token: sessionToken,
       expiresAt: expiresAt.toISOString(),
       customer: {
         id: customer.id,
@@ -487,6 +586,7 @@ export async function registerCustomer(req: Request, res: Response, next: NextFu
         name: customer.name,
         avatarUrl: customer.avatarUrl,
       },
+      // SECURITY: Token not returned in response, stored in httpOnly cookie
     });
   } catch (error) {
     next(error);
@@ -494,28 +594,41 @@ export async function registerCustomer(req: Request, res: Response, next: NextFu
 }
 
 /**
+ * Helper to validate customer session and return session data
+ * SECURITY: Uses cookie-based auth with token hashing
+ */
+async function validateCustomerSession(
+  req: Request,
+  res: Response,
+  includeCustomer = false
+): Promise<{ session: any; customer?: any } | null> {
+  const token = extractCustomerToken(req);
+
+  if (!token) {
+    throw new AppError('Authentication required', 401);
+  }
+
+  const tokenHash = hashToken(token);
+  const session = await db.customerSession.findUnique({
+    where: { token: tokenHash },
+    include: includeCustomer ? { customer: true } : undefined,
+  });
+
+  if (!session || session.expiresAt < new Date()) {
+    res.clearCookie('customer_session', { path: '/' });
+    throw new AppError('Session expired', 401);
+  }
+
+  return { session, customer: includeCustomer ? session.customer : undefined };
+}
+
+/**
  * Get customer profile
+ * SECURITY: Uses cookie-based auth
  */
 export async function getCustomerProfile(req: Request, res: Response, next: NextFunction) {
   try {
-    const token = req.headers['x-customer-token'] as string;
-
-    if (!token) {
-      throw new AppError('Authentication required', 401);
-    }
-
-    const session = await db.customerSession.findUnique({
-      where: { token },
-      include: {
-        customer: true,
-      },
-    });
-
-    if (!session || session.expiresAt < new Date()) {
-      throw new AppError('Session expired', 401);
-    }
-
-    const customer = session.customer;
+    const { session, customer } = (await validateCustomerSession(req, res, true))!;
 
     res.json({
       success: true,
@@ -540,34 +653,27 @@ export async function getCustomerProfile(req: Request, res: Response, next: Next
 
 /**
  * Update customer profile
+ * SECURITY: Uses bcrypt for password hashing
  */
 export async function updateCustomerProfile(req: Request, res: Response, next: NextFunction) {
   try {
-    const token = req.headers['x-customer-token'] as string;
-
-    if (!token) {
-      throw new AppError('Authentication required', 401);
-    }
-
-    const session = await db.customerSession.findUnique({
-      where: { token },
-    });
-
-    if (!session || session.expiresAt < new Date()) {
-      throw new AppError('Session expired', 401);
-    }
-
+    const { session } = (await validateCustomerSession(req, res))!;
     const { name, preferences, currentPassword, newPassword } = req.body;
 
-    // Handle password change
+    // Handle password change with async bcrypt
+    let newPasswordHash: string | undefined;
     if (newPassword) {
       const customer = await db.canvasCustomer.findUnique({
         where: { id: session.customerId },
       });
 
-      if (customer?.passwordHash && !verifyPassword(currentPassword, customer.passwordHash)) {
-        throw new AppError('Current password is incorrect', 400);
+      if (customer?.passwordHash) {
+        const isValidPassword = await verifyPassword(currentPassword, customer.passwordHash);
+        if (!isValidPassword) {
+          throw new AppError('Current password is incorrect', 400);
+        }
       }
+      newPasswordHash = await hashPassword(newPassword);
     }
 
     const updated = await db.canvasCustomer.update({
@@ -575,7 +681,7 @@ export async function updateCustomerProfile(req: Request, res: Response, next: N
       data: {
         ...(name !== undefined && { name }),
         ...(preferences && { preferences }),
-        ...(newPassword && { passwordHash: hashPassword(newPassword) }),
+        ...(newPasswordHash && { passwordHash: newPasswordHash }),
       },
     });
 
@@ -598,22 +704,11 @@ export async function updateCustomerProfile(req: Request, res: Response, next: N
 
 /**
  * Upload customer avatar
+ * SECURITY: Uses cookie-based auth
  */
 export async function uploadCustomerAvatar(req: Request, res: Response, next: NextFunction) {
   try {
-    const token = req.headers['x-customer-token'] as string;
-
-    if (!token) {
-      throw new AppError('Authentication required', 401);
-    }
-
-    const session = await db.customerSession.findUnique({
-      where: { token },
-    });
-
-    if (!session || session.expiresAt < new Date()) {
-      throw new AppError('Session expired', 401);
-    }
+    const { session } = (await validateCustomerSession(req, res))!;
 
     // In production, handle file upload to storage (S3, etc.)
     // For now, return a placeholder
@@ -635,23 +730,11 @@ export async function uploadCustomerAvatar(req: Request, res: Response, next: Ne
 
 /**
  * Get customer subscription info
+ * SECURITY: Uses cookie-based auth
  */
 export async function getCustomerSubscription(req: Request, res: Response, next: NextFunction) {
   try {
-    const token = req.headers['x-customer-token'] as string;
-
-    if (!token) {
-      throw new AppError('Authentication required', 401);
-    }
-
-    const session = await db.customerSession.findUnique({
-      where: { token },
-      include: { customer: true },
-    });
-
-    if (!session || session.expiresAt < new Date()) {
-      throw new AppError('Session expired', 401);
-    }
+    const { session, customer } = (await validateCustomerSession(req, res, true))!
 
     // Find active subscription
     const subscription = await db.canvasOrder.findFirst({
@@ -720,23 +803,12 @@ export async function getCustomerSubscription(req: Request, res: Response, next:
 
 /**
  * Create/update subscription (redirect to Stripe checkout)
+ * SECURITY: Uses cookie-based auth
  */
 export async function createCustomerSubscription(req: Request, res: Response, next: NextFunction) {
   try {
-    const token = req.headers['x-customer-token'] as string;
+    const { session } = (await validateCustomerSession(req, res))!;
     const { planId } = req.body;
-
-    if (!token) {
-      throw new AppError('Authentication required', 401);
-    }
-
-    const session = await db.customerSession.findUnique({
-      where: { token },
-    });
-
-    if (!session || session.expiresAt < new Date()) {
-      throw new AppError('Session expired', 401);
-    }
 
     const plan = await db.canvasProduct.findUnique({
       where: { id: planId },
@@ -764,22 +836,11 @@ export async function createCustomerSubscription(req: Request, res: Response, ne
 
 /**
  * Cancel subscription
+ * SECURITY: Uses cookie-based auth
  */
 export async function cancelCustomerSubscription(req: Request, res: Response, next: NextFunction) {
   try {
-    const token = req.headers['x-customer-token'] as string;
-
-    if (!token) {
-      throw new AppError('Authentication required', 401);
-    }
-
-    const session = await db.customerSession.findUnique({
-      where: { token },
-    });
-
-    if (!session || session.expiresAt < new Date()) {
-      throw new AppError('Session expired', 401);
-    }
+    const { session } = (await validateCustomerSession(req, res))!;
 
     // In production, cancel via Stripe
     logger.info({ customerId: session.customerId }, 'Customer cancelled subscription');
@@ -795,22 +856,11 @@ export async function cancelCustomerSubscription(req: Request, res: Response, ne
 
 /**
  * Get Stripe billing portal URL
+ * SECURITY: Uses cookie-based auth
  */
 export async function getBillingPortal(req: Request, res: Response, next: NextFunction) {
   try {
-    const token = req.headers['x-customer-token'] as string;
-
-    if (!token) {
-      throw new AppError('Authentication required', 401);
-    }
-
-    const session = await db.customerSession.findUnique({
-      where: { token },
-    });
-
-    if (!session || session.expiresAt < new Date()) {
-      throw new AppError('Session expired', 401);
-    }
+    const { session } = (await validateCustomerSession(req, res))!;
 
     // In production, create Stripe billing portal session
     // For now, return placeholder
@@ -838,6 +888,169 @@ export async function oauthRedirect(req: Request, res: Response, next: NextFunct
     res.json({
       success: false,
       message: `OAuth with ${provider} is not configured`,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+// ============================================================================
+// Cart Sync Endpoints
+// ============================================================================
+
+/** Cart item from client */
+interface CartItemInput {
+  productId: string;
+  quantity: number;
+  variant?: Record<string, string>;
+}
+
+/**
+ * Get customer's saved cart
+ * SECURITY: Uses cookie-based auth
+ */
+export async function getCustomerCart(req: Request, res: Response, next: NextFunction) {
+  try {
+    const result = await validateCustomerSession(req, res, true);
+    if (!result) return;
+
+    const { session, customer } = result;
+
+    // Get cart from customer metadata
+    const cartData = (customer.metadata as { cart?: CartItemInput[] })?.cart || [];
+
+    // Enrich with product data
+    const productIds = cartData.map((item: CartItemInput) => item.productId);
+    const products = await db.canvasProduct.findMany({
+      where: { id: { in: productIds } },
+    });
+
+    const productMap = new Map(products.map((p: { id: string }) => [p.id, p]));
+
+    const items = cartData
+      .map((item: CartItemInput) => {
+        const product = productMap.get(item.productId);
+        if (!product) return null;
+        return {
+          productId: item.productId,
+          product: {
+            id: product.id,
+            name: product.name,
+            description: product.description,
+            imageUrl: product.imageUrl,
+            priceCents: product.priceCents,
+            compareAtPriceCents: product.compareAtPriceCents,
+            productType: product.productType,
+          },
+          quantity: item.quantity,
+          variant: item.variant,
+        };
+      })
+      .filter(Boolean);
+
+    res.json({
+      success: true,
+      data: {
+        creatorId: customer.creatorId,
+        items,
+        itemCount: items.reduce((sum: number, item: { quantity: number } | null) => sum + (item?.quantity || 0), 0),
+        total: items.reduce((sum: number, item: { product: { priceCents: number }; quantity: number } | null) =>
+          sum + ((item?.product.priceCents || 0) * (item?.quantity || 0)), 0),
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * Save/sync customer's cart
+ * SECURITY: Uses cookie-based auth
+ */
+export async function saveCustomerCart(req: Request, res: Response, next: NextFunction) {
+  try {
+    const result = await validateCustomerSession(req, res, true);
+    if (!result) return;
+
+    const { customer } = result;
+    const { items } = req.body as { items: CartItemInput[] };
+
+    if (!Array.isArray(items)) {
+      throw new AppError('Invalid cart data', 400);
+    }
+
+    // Validate items (max 50 items, quantity limits)
+    if (items.length > 50) {
+      throw new AppError('Cart cannot contain more than 50 items', 400);
+    }
+
+    const validItems = items
+      .filter(item => item.productId && item.quantity > 0 && item.quantity <= 100)
+      .map(item => ({
+        productId: item.productId,
+        quantity: item.quantity,
+        variant: item.variant || {},
+      }));
+
+    // Update customer metadata with cart
+    const existingMetadata = (customer.metadata as Record<string, unknown>) || {};
+    await db.canvasCustomer.update({
+      where: { id: customer.id },
+      data: {
+        metadata: {
+          ...existingMetadata,
+          cart: validItems,
+          cartUpdatedAt: new Date().toISOString(),
+        },
+      },
+    });
+
+    logger.info({
+      customerId: customer.id,
+      itemCount: validItems.length,
+    }, 'Customer cart synced');
+
+    res.json({
+      success: true,
+      data: {
+        itemCount: validItems.length,
+        syncedAt: new Date().toISOString(),
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * Clear customer's cart
+ * SECURITY: Uses cookie-based auth
+ */
+export async function clearCustomerCart(req: Request, res: Response, next: NextFunction) {
+  try {
+    const result = await validateCustomerSession(req, res, true);
+    if (!result) return;
+
+    const { customer } = result;
+
+    // Clear cart from metadata
+    const existingMetadata = (customer.metadata as Record<string, unknown>) || {};
+    await db.canvasCustomer.update({
+      where: { id: customer.id },
+      data: {
+        metadata: {
+          ...existingMetadata,
+          cart: [],
+          cartUpdatedAt: new Date().toISOString(),
+        },
+      },
+    });
+
+    logger.info({ customerId: customer.id }, 'Customer cart cleared');
+
+    res.json({
+      success: true,
+      message: 'Cart cleared',
     });
   } catch (error) {
     next(error);
