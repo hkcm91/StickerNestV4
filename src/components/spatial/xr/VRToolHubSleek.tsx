@@ -25,6 +25,7 @@ import * as THREE from 'three';
 import { animated, useSpring } from '@react-spring/three';
 import { useMenuGesture } from './useHandGestures';
 import { useVRToolHubStore } from '../../../state/useVRToolHubStore';
+import { useSpatialModeStore, useSpatialInteractionMode } from '../../../state/useSpatialModeStore';
 
 // ============================================================================
 // Types
@@ -48,7 +49,7 @@ export interface VRToolHubSleekProps {
 // Constants - Sleek Dimensions
 // ============================================================================
 
-const HUB_WIDTH = 0.38;
+const HUB_WIDTH = 0.48; // Increased to fit mode toggle
 const HUB_HEIGHT = 0.12;
 const HUB_DEPTH = 0.006;
 const HUB_CORNER_RADIUS = 0.018;
@@ -317,6 +318,148 @@ function ActionButton({
 }
 
 // ============================================================================
+// Mode Toggle Button Component (Edit/View)
+// ============================================================================
+
+interface ModeToggleButtonProps {
+  position: [number, number, number];
+  isEditMode: boolean;
+  onToggle: () => void;
+  accentColor: string;
+}
+
+function ModeToggleButton({
+  position,
+  isEditMode,
+  onToggle,
+  accentColor,
+}: ModeToggleButtonProps) {
+  const [hovered, setHovered] = useState(false);
+  const [pressed, setPressed] = useState(false);
+
+  const toggleWidth = 0.065;
+  const toggleHeight = 0.028;
+
+  const { pressZ, glowIntensity, knobX } = useSpring({
+    pressZ: pressed ? -0.001 : 0,
+    glowIntensity: hovered ? 0.3 : 0.15,
+    knobX: isEditMode ? toggleWidth / 4 : -toggleWidth / 4,
+    config: { tension: 400, friction: 28 },
+  });
+
+  // Colors based on mode
+  const trackColor = isEditMode ? accentColor : '#3a3a58';
+  const editColor = isEditMode ? '#ffffff' : palette.iconDefault;
+  const viewColor = !isEditMode ? '#ffffff' : palette.iconDefault;
+
+  return (
+    <group position={position}>
+      {/* Label */}
+      <Text
+        position={[0, toggleHeight / 2 + 0.012, 0.002]}
+        fontSize={0.007}
+        color={isEditMode ? accentColor : '#60a5fa'}
+        anchorX="center"
+        anchorY="bottom"
+        fontWeight="bold"
+      >
+        {isEditMode ? 'EDIT' : 'VIEW'}
+      </Text>
+
+      {/* Glow layer */}
+      {hovered && (
+        <mesh position={[0, 0, -0.002]}>
+          <RoundedBox
+            args={[toggleWidth + 0.008, toggleHeight + 0.008, 0.001]}
+            radius={toggleHeight / 2 + 0.002}
+            smoothness={6}
+          >
+            <meshBasicMaterial
+              color={isEditMode ? accentColor : '#60a5fa'}
+              transparent
+              opacity={0.2}
+            />
+          </RoundedBox>
+        </mesh>
+      )}
+
+      {/* Toggle track */}
+      <animated.mesh
+        position-z={pressZ}
+        onPointerDown={(e) => {
+          e.stopPropagation();
+          setPressed(true);
+        }}
+        onPointerUp={(e) => {
+          e.stopPropagation();
+          if (pressed) onToggle();
+          setPressed(false);
+        }}
+        onPointerEnter={() => setHovered(true)}
+        onPointerLeave={() => {
+          setHovered(false);
+          setPressed(false);
+        }}
+        pointerEventsType="all"
+      >
+        <RoundedBox
+          args={[toggleWidth, toggleHeight, 0.004]}
+          radius={toggleHeight / 2}
+          smoothness={8}
+        >
+          <animated.meshPhysicalMaterial
+            color={trackColor}
+            transparent
+            opacity={0.9}
+            metalness={0.05}
+            roughness={0.3}
+            emissive={isEditMode ? accentColor : '#60a5fa'}
+            emissiveIntensity={glowIntensity}
+            clearcoat={0.1}
+          />
+        </RoundedBox>
+      </animated.mesh>
+
+      {/* Toggle knob */}
+      <animated.mesh position-x={knobX} position-z={0.003}>
+        <RoundedBox
+          args={[0.022, toggleHeight - 0.006, 0.003]}
+          radius={(toggleHeight - 0.006) / 2}
+          smoothness={6}
+        >
+          <meshPhysicalMaterial
+            color="#ffffff"
+            metalness={0.1}
+            roughness={0.2}
+            clearcoat={0.3}
+          />
+        </RoundedBox>
+      </animated.mesh>
+
+      {/* Mode icons on sides */}
+      <Text
+        position={[-toggleWidth / 2 - 0.012, 0, 0.002]}
+        fontSize={0.009}
+        color={viewColor}
+        anchorX="center"
+        anchorY="middle"
+      >
+        👁
+      </Text>
+      <Text
+        position={[toggleWidth / 2 + 0.012, 0, 0.002]}
+        fontSize={0.009}
+        color={editColor}
+        anchorX="center"
+        anchorY="middle"
+      >
+        ✎
+      </Text>
+    </group>
+  );
+}
+
+// ============================================================================
 // Glass Backplate Component
 // ============================================================================
 
@@ -404,6 +547,11 @@ export function VRToolHubSleek({
     accentColor: storeAccentColor,
   } = useVRToolHubStore();
 
+  // Spatial interaction mode (edit/view)
+  const interactionMode = useSpatialInteractionMode();
+  const toggleInteractionMode = useSpatialModeStore((state) => state.toggleInteractionMode);
+  const isEditMode = interactionMode === 'edit';
+
   const activeTool = propActiveTool ?? storeActiveTool;
   const accentColor = propAccentColor ?? storeAccentColor;
 
@@ -476,6 +624,11 @@ export function VRToolHubSleek({
     triggerHaptic(0.2, 20);
     togglePin();
   }, [togglePin, triggerHaptic]);
+
+  const handleModeToggle = useCallback(() => {
+    triggerHaptic(0.3, 30);
+    toggleInteractionMode();
+  }, [toggleInteractionMode, triggerHaptic]);
 
   // Calculate button positions
   const toolButtonPositions = useMemo(() => {
@@ -576,11 +729,25 @@ export function VRToolHubSleek({
           position={toolButtonPositions[i]}
           icon={tool.icon}
           label={tool.label}
-          active={activeTool === tool.type}
+          active={activeTool === tool.type && isEditMode}
           accentColor={accentColor}
           onClick={() => handleToolSelect(tool.type)}
         />
       ))}
+
+      {/* Vertical divider between tools and mode toggle */}
+      <mesh position={[HUB_WIDTH / 2 - 0.065, 0.018, HUB_DEPTH / 2 + 0.001]}>
+        <planeGeometry args={[0.001, BUTTON_HEIGHT + 0.01]} />
+        <meshBasicMaterial color={palette.divider} transparent opacity={0.1} />
+      </mesh>
+
+      {/* Mode Toggle (Edit/View) */}
+      <ModeToggleButton
+        position={[HUB_WIDTH / 2 - 0.035, 0.018, HUB_DEPTH / 2 + 0.002]}
+        isEditMode={isEditMode}
+        onToggle={handleModeToggle}
+        accentColor={accentColor}
+      />
 
       {/* Divider line */}
       <mesh position={[0, -0.008, HUB_DEPTH / 2 + 0.001]}>

@@ -397,6 +397,24 @@ export function SpatialWidget({
         />
       )}
 
+      {/* View mode indicator - subtle eye icon in corner */}
+      {!interactive && (
+        <group position={[size3D.width / 2 - 0.03, size3D.height / 2 - 0.03, 0.01]}>
+          <mesh>
+            <circleGeometry args={[0.018, 16]} />
+            <meshBasicMaterial color="#1e293b" transparent opacity={0.9} />
+          </mesh>
+          <Text
+            fontSize={0.016}
+            color="#60a5fa"
+            anchorX="center"
+            anchorY="middle"
+          >
+            👁
+          </Text>
+        </group>
+      )}
+
       {/* Debug label */}
       {debug && (
         <Text

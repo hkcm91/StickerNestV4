@@ -79,6 +79,13 @@ export interface RoomScaleSettings {
   planeDetectionEnabled: boolean;
 }
 
+/**
+ * Interaction mode for VR/AR (similar to 2D canvas edit/view mode)
+ * - edit: Full editing capabilities - drag, resize, rotate, select, delete
+ * - view: Read-only interaction mode - click behaviors work, but no editing
+ */
+export type SpatialInteractionMode = 'edit' | 'view';
+
 export interface SpatialModeState {
   /** Active spatial rendering mode */
   activeMode: SpatialMode;
@@ -96,6 +103,8 @@ export interface SpatialModeState {
   depthCuesEnabled: boolean;
   /** Room-scale settings */
   roomScale: RoomScaleSettings;
+  /** Interaction mode for VR/AR (edit vs view) */
+  interactionMode: SpatialInteractionMode;
 }
 
 export interface SpatialModeActions {
@@ -125,6 +134,10 @@ export interface SpatialModeActions {
   setRoomScaleSettings: (settings: Partial<RoomScaleSettings>) => void;
   /** Set reference space type */
   setReferenceSpace: (type: XRReferenceSpaceType) => void;
+  /** Set interaction mode (edit/view) for VR/AR */
+  setInteractionMode: (mode: SpatialInteractionMode) => void;
+  /** Toggle between edit and view mode in VR/AR */
+  toggleInteractionMode: () => void;
   /** Reset to default state */
   reset: () => void;
 }
@@ -158,6 +171,7 @@ const DEFAULT_STATE: SpatialModeState = {
   reducedMotion: false,
   depthCuesEnabled: true,
   roomScale: DEFAULT_ROOM_SCALE,
+  interactionMode: 'edit', // Default to edit mode for full functionality
 };
 
 // ============================================================================
@@ -379,6 +393,18 @@ export const useSpatialModeStore = create<SpatialModeStore>()(
         }));
       },
 
+      setInteractionMode: (mode: SpatialInteractionMode) => {
+        console.log(`[SpatialModeStore] setInteractionMode: ${mode}`);
+        set({ interactionMode: mode });
+      },
+
+      toggleInteractionMode: () => {
+        const currentMode = get().interactionMode;
+        const newMode = currentMode === 'edit' ? 'view' : 'edit';
+        console.log(`[SpatialModeStore] toggleInteractionMode: ${currentMode} -> ${newMode}`);
+        set({ interactionMode: newMode });
+      },
+
       reset: () => set(DEFAULT_STATE),
     }),
     {
@@ -388,6 +414,7 @@ export const useSpatialModeStore = create<SpatialModeStore>()(
         // Only persist preferences, not session state
         reducedMotion: state.reducedMotion,
         depthCuesEnabled: state.depthCuesEnabled,
+        interactionMode: state.interactionMode,
       }),
     }
   )
@@ -495,6 +522,27 @@ export function useReferenceSpace(): XRReferenceSpaceType {
  */
 export function useShowRoomBoundaries(): boolean {
   return useSpatialModeStore((state) => state.roomScale.showBoundaries);
+}
+
+/**
+ * Get current interaction mode (edit/view) for VR/AR
+ */
+export function useSpatialInteractionMode(): SpatialInteractionMode {
+  return useSpatialModeStore((state) => state.interactionMode);
+}
+
+/**
+ * Check if currently in edit mode in VR/AR
+ */
+export function useIsSpatialEditMode(): boolean {
+  return useSpatialModeStore((state) => state.interactionMode === 'edit');
+}
+
+/**
+ * Check if currently in view mode in VR/AR
+ */
+export function useIsSpatialViewMode(): boolean {
+  return useSpatialModeStore((state) => state.interactionMode === 'view');
 }
 
 export default useSpatialModeStore;
