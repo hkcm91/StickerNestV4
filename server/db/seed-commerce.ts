@@ -5,7 +5,8 @@
  * Run with: npx tsx server/db/seed-commerce.ts
  */
 
-import { PrismaClient } from './prisma/generated/client/index.js';
+import 'dotenv/config';
+import { PrismaClient } from '@prisma/client';
 import { hashPassword } from '../utils/crypto.js';
 import path from 'path';
 import { fileURLToPath } from 'url';
