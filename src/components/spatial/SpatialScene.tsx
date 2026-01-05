@@ -15,7 +15,7 @@
 import React, { useState, useCallback, useMemo, useEffect } from 'react';
 import { Text } from '@react-three/drei';
 import { ThreeEvent } from '@react-three/fiber';
-import { useActiveSpatialMode, useSpatialModeStore } from '../../state/useSpatialModeStore';
+import { useActiveSpatialMode, useSpatialModeStore, useSpatialInteractionMode } from '../../state/useSpatialModeStore';
 import {
   useSpatialStickerStore,
   useDetectedQRCodes,
@@ -418,6 +418,8 @@ export function SpatialScene() {
   const spatialMode = useActiveSpatialMode();
   const sessionState = useSpatialModeStore((s) => s.sessionState);
   const targetMode = useSpatialModeStore((s) => s.targetMode);
+  const interactionMode = useSpatialInteractionMode();
+  const isEditMode = interactionMode === 'edit';
   const [placedObjects, setPlacedObjects] = useState<PlacedMarker[]>([]);
   const [activeTool, setActiveTool] = useState<XRToolType>('select');
 
@@ -440,15 +442,17 @@ export function SpatialScene() {
 
   // Debug logging - also log to VR panel so we can see mode changes in headset
   useEffect(() => {
-    const msg = `[Mode] spatial=${spatialMode} session=${sessionState} target=${targetMode} effective=${effectiveMode}`;
+    const msg = `[Mode] spatial=${spatialMode} session=${sessionState} target=${targetMode} effective=${effectiveMode} interaction=${interactionMode}`;
     console.log('[SpatialScene] Mode state:', {
       spatialMode,
       sessionState,
       targetMode,
       effectiveMode,
+      interactionMode,
+      isEditMode,
     });
     vrLog(msg);
-  }, [spatialMode, sessionState, targetMode, effectiveMode]);
+  }, [spatialMode, sessionState, targetMode, effectiveMode, interactionMode, isEditMode]);
 
   // COMPREHENSIVE DEBUG: Monitor xrStore session every 2 seconds
   useEffect(() => {
@@ -774,7 +778,7 @@ export function SpatialScene() {
         selectedWidgetId={primarySelectedWidgetId}
         onWidgetSelect={handleWidgetSelect}
         onWidgetTransformChange={handleWidgetTransformChange}
-        interactive={activeTool === 'select' || activeTool === 'move'}
+        interactive={isEditMode && (activeTool === 'select' || activeTool === 'move')}
         forceRender={true}
       />
 
@@ -789,7 +793,7 @@ export function SpatialScene() {
         max={100}
         accentColor="#8b5cf6"
         onValueChange={(val) => console.log('Counter value:', val)}
-        draggable={true}
+        draggable={isEditMode}
         selected={false}
         enabled={effectiveMode === 'vr' || effectiveMode === 'ar'}
       />
