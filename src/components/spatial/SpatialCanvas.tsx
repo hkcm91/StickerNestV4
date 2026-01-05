@@ -8,7 +8,7 @@
  * to work. The `active` prop controls visibility, NOT mounting.
  */
 
-import React, { useEffect, useState, Component, ReactNode } from 'react';
+import React, { useEffect, useState, useRef, Component, ReactNode } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { XR } from '@react-three/xr';
 import { OrbitControls } from '@react-three/drei';
@@ -83,13 +83,33 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
 
   // Note: Locomotion is handled by VRTeleport in SpatialScene to avoid duplicate XROrigin
 
-  // Reset stuck session state on mount
+  // Track whether we've checked for stuck state (only check once per mount)
+  const hasCheckedStuckStateRef = useRef(false);
+
+  // Reset stuck session state on mount - but only if it's genuinely stuck from a previous session,
+  // not a current in-flight request. We check xrStore to see if there's an actual pending request.
   useEffect(() => {
+    // Only run this check once per mount
+    if (hasCheckedStuckStateRef.current) return;
+    hasCheckedStuckStateRef.current = true;
+
+    // If we're in 'requesting' or 'ending' state, check if there's actually an XR session
+    // in progress. If not, this is stale state from localStorage or a crashed session.
     if (sessionState === 'requesting' || sessionState === 'ending') {
-      setSessionState('none');
-      setActiveMode('desktop');
+      // Check if xrStore has an active session - if so, this is a real in-flight request
+      const hasXRSession = !!xrStore.getState().session;
+
+      if (!hasXRSession) {
+        // No actual XR session, this is stale state - safe to reset
+        console.log('[SpatialCanvas] Resetting stale session state on mount:', sessionState);
+        setSessionState('none');
+        setActiveMode('desktop');
+      } else {
+        // Real XR session in progress - don't reset
+        console.log('[SpatialCanvas] Keeping active session state:', sessionState);
+      }
     }
-  }, []);
+  }, [sessionState, setSessionState, setActiveMode]);
 
   // Check XR capabilities
   useEffect(() => {
@@ -273,8 +293,11 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
               </>
             )}
 
-            {/* Desktop controls */}
-            {spatialMode === 'desktop' && shouldShowCanvas && (
+            {/* Desktop/Preview controls - show OrbitControls when:
+                1. In desktop mode (regular 3D view)
+                2. In VR/AR preview mode (no active XR session) on a non-mobile device
+                This allows users to orbit around the 3D scene with mouse */}
+            {shouldShowCanvas && sessionState !== 'active' && (
               <OrbitControls
                 enablePan
                 enableZoom
@@ -284,10 +307,13 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
               />
             )}
 
-            {/* Mobile preview controls */}
+            {/* Mobile gyroscope controls - only for mobile devices in VR/AR preview */}
             {(spatialMode === 'vr' || spatialMode === 'ar') &&
               sessionState !== 'active' &&
-              shouldShowCanvas && <DeviceOrientationControls enabled={true} />}
+              shouldShowCanvas &&
+              /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) && (
+                <DeviceOrientationControls enabled={true} />
+              )}
 
             {/* Scene content: widgets, stickers, toolbars, etc. */}
             <SpatialScene />
