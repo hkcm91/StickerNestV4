@@ -9,9 +9,10 @@
  * - stickernest.target-practice-game -> VRShooterGame
  */
 
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { VRShooterGame } from '../widgets';
 import { toSpatialPosition } from '../../../utils/spatialCoordinates';
+import { useCanvasStore } from '../../../state/useCanvasStore';
 
 // ============================================================================
 // Types
@@ -28,11 +29,72 @@ export interface Native3DWidgetManagerProps {
 // ============================================================================
 
 export function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DWidgetManagerProps) {
+  // Track previous widget count to detect changes
+  const prevWidgetCountRef = useRef(widgets.length);
+  const prevTargetCountRef = useRef(0);
+  const renderCountRef = useRef(0);
+  renderCountRef.current++;
+
+  // Subscribe directly to the store to track any changes
+  useEffect(() => {
+    console.log('[Native3DWidgetManager] Setting up store subscription');
+
+    const unsubscribe = useCanvasStore.subscribe((state, prevState) => {
+      const currentSize = state.widgets.size;
+      const prevSize = prevState.widgets.size;
+
+      if (currentSize !== prevSize) {
+        console.log('[Native3DWidgetManager] STORE CHANGE DETECTED:', {
+          from: prevSize,
+          to: currentSize,
+          currentIds: Array.from(state.widgets.keys()),
+          prevIds: Array.from(prevState.widgets.keys()),
+        });
+
+        // Find removed widgets
+        const removedIds = Array.from(prevState.widgets.keys()).filter(
+          id => !state.widgets.has(id)
+        );
+        if (removedIds.length > 0) {
+          console.log('[Native3DWidgetManager] WIDGETS REMOVED:', removedIds);
+          console.trace('[Native3DWidgetManager] Widget removal stack trace');
+        }
+
+        // Find added widgets
+        const addedIds = Array.from(state.widgets.keys()).filter(
+          id => !prevState.widgets.has(id)
+        );
+        if (addedIds.length > 0) {
+          console.log('[Native3DWidgetManager] WIDGETS ADDED:', addedIds);
+        }
+      }
+    });
+
+    return () => {
+      console.log('[Native3DWidgetManager] Cleaning up store subscription');
+      unsubscribe();
+    };
+  }, []);
+
   // Memoize filtered widgets to prevent new array reference every render
   const targetPracticeWidgets = useMemo(
     () => widgets.filter((w) => w.widgetDefId === 'stickernest.target-practice-game'),
     [widgets]
   );
+
+  // Track changes in target practice widgets specifically
+  useEffect(() => {
+    const prevCount = prevTargetCountRef.current;
+    if (prevCount !== targetPracticeWidgets.length) {
+      console.log('[Native3DWidgetManager] Target practice count changed:', {
+        from: prevCount,
+        to: targetPracticeWidgets.length,
+        renderCount: renderCountRef.current,
+        ids: targetPracticeWidgets.map(w => w.id),
+      });
+      prevTargetCountRef.current = targetPracticeWidgets.length;
+    }
+  }, [targetPracticeWidgets]);
 
   // Create a stable map of widget ID to position
   const widgetPositionMap = useMemo(() => {
