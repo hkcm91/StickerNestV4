@@ -28,7 +28,7 @@ import { VRTeleport } from './VRTeleport';
 import {
   XRToolbar,
   VRToolHubSleek,
-  XRWidgetLibrary,
+  Spatial3DWidgetLibrary,
   type XRToolType,
   type VRToolHubToolType,
   RoomVisualizer,
@@ -838,11 +838,11 @@ export function SpatialScene() {
         />
       )}
 
-      {/* XR Widget Library (all 3D modes - VR, AR, and desktop preview) */}
-      <XRWidgetLibrary
+      {/* Spatial 3D Widget Library - native 3D games/widgets only */}
+      <Spatial3DWidgetLibrary
         visible={showWidgetLibrary}
         onClose={() => setShowWidgetLibrary(false)}
-        position={[0.9, 1.5, -1.2]}
+        position={[0, 1.5, -1.0]}
       />
 
       {/* VR Teleportation (only in VR mode) */}
