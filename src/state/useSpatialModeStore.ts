@@ -105,6 +105,14 @@ export interface SpatialModeState {
   roomScale: RoomScaleSettings;
   /** Interaction mode for VR/AR (edit vs view) */
   interactionMode: SpatialInteractionMode;
+  /**
+   * Passthrough mode (AR simulation in desktop/VR mode)
+   * When enabled:
+   * - Background becomes transparent (0% opacity)
+   * - VR environment (space, floor) is hidden
+   * - Useful for testing AR behavior without AR headset
+   */
+  passthroughEnabled: boolean;
 }
 
 export interface SpatialModeActions {
@@ -138,6 +146,10 @@ export interface SpatialModeActions {
   setInteractionMode: (mode: SpatialInteractionMode) => void;
   /** Toggle between edit and view mode in VR/AR */
   toggleInteractionMode: () => void;
+  /** Toggle passthrough mode (transparent background for AR testing) */
+  togglePassthrough: () => void;
+  /** Set passthrough mode explicitly */
+  setPassthrough: (enabled: boolean) => void;
   /** Reset to default state */
   reset: () => void;
 }
@@ -172,6 +184,7 @@ const DEFAULT_STATE: SpatialModeState = {
   depthCuesEnabled: true,
   roomScale: DEFAULT_ROOM_SCALE,
   interactionMode: 'edit', // Default to edit mode for full functionality
+  passthroughEnabled: false, // Default to VR-style opaque environment
 };
 
 // ============================================================================
@@ -405,6 +418,17 @@ export const useSpatialModeStore = create<SpatialModeStore>()(
         set({ interactionMode: newMode });
       },
 
+      togglePassthrough: () => {
+        const currentPassthrough = get().passthroughEnabled;
+        console.log(`[SpatialModeStore] togglePassthrough: ${currentPassthrough} -> ${!currentPassthrough}`);
+        set({ passthroughEnabled: !currentPassthrough });
+      },
+
+      setPassthrough: (enabled: boolean) => {
+        console.log(`[SpatialModeStore] setPassthrough: ${enabled}`);
+        set({ passthroughEnabled: enabled });
+      },
+
       reset: () => set(DEFAULT_STATE),
     }),
     {
@@ -543,6 +567,14 @@ export function useIsSpatialEditMode(): boolean {
  */
 export function useIsSpatialViewMode(): boolean {
   return useSpatialModeStore((state) => state.interactionMode === 'view');
+}
+
+/**
+ * Check if passthrough mode is enabled
+ * When enabled, background is transparent and VR environment is hidden
+ */
+export function usePassthroughEnabled(): boolean {
+  return useSpatialModeStore((state) => state.passthroughEnabled);
 }
 
 export default useSpatialModeStore;
