@@ -293,8 +293,11 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
               </>
             )}
 
-            {/* Desktop controls */}
-            {spatialMode === 'desktop' && shouldShowCanvas && (
+            {/* Desktop/Preview controls - show OrbitControls when:
+                1. In desktop mode (regular 3D view)
+                2. In VR/AR preview mode (no active XR session) on a non-mobile device
+                This allows users to orbit around the 3D scene with mouse */}
+            {shouldShowCanvas && sessionState !== 'active' && (
               <OrbitControls
                 enablePan
                 enableZoom
@@ -304,10 +307,13 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
               />
             )}
 
-            {/* Mobile preview controls */}
+            {/* Mobile gyroscope controls - only for mobile devices in VR/AR preview */}
             {(spatialMode === 'vr' || spatialMode === 'ar') &&
               sessionState !== 'active' &&
-              shouldShowCanvas && <DeviceOrientationControls enabled={true} />}
+              shouldShowCanvas &&
+              /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) && (
+                <DeviceOrientationControls enabled={true} />
+              )}
 
             {/* Scene content: widgets, stickers, toolbars, etc. */}
             <SpatialScene />
