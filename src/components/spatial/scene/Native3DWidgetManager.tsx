@@ -9,8 +9,9 @@
  * - stickernest.target-practice-game -> VRShooterGame
  */
 
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { VRShooterGame } from '../widgets';
+import { toSpatialPosition } from '../../../utils/spatialCoordinates';
 
 // ============================================================================
 // Types
@@ -32,6 +33,17 @@ export function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DW
     (w) => w.widgetDefId === 'stickernest.target-practice-game'
   );
 
+  // Convert 2D widget positions to 3D spatial positions with offset for multiple instances
+  const widgetPositions = useMemo(() => {
+    return targetPracticeWidgets.map((widget, index) => {
+      // Convert 2D position to 3D spatial coordinates
+      const basePosition = toSpatialPosition(widget.position);
+      // Add horizontal offset for multiple instances (8 meters apart)
+      const xOffset = index * 8;
+      return [basePosition[0] + xOffset, basePosition[1], basePosition[2]] as [number, number, number];
+    });
+  }, [targetPracticeWidgets]);
+
   // Debug: Log what widgets we're receiving and filtering
   useEffect(() => {
     console.log('[Native3DWidgetManager] Widget state:', {
@@ -39,18 +51,20 @@ export function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DW
       allWidgetDefIds: widgets.map(w => w.widgetDefId),
       targetPracticeCount: targetPracticeWidgets.length,
       targetPracticeIds: targetPracticeWidgets.map(w => w.id),
+      positions: widgetPositions,
       enabled,
     });
-  }, [widgets, targetPracticeWidgets, enabled]);
+  }, [widgets, targetPracticeWidgets, widgetPositions, enabled]);
 
   return (
     <group name="native-3d-widget-manager">
       {/* Target Practice Game instances - spawned from widget library */}
-      {targetPracticeWidgets.map((widget) => (
+      {targetPracticeWidgets.map((widget, index) => (
         <VRShooterGame
           key={widget.id}
           enabled={enabled}
           initialDifficulty="medium"
+          position={widgetPositions[index]}
           onGameEnd={(score, stats) => onGameEnd?.(widget.id, score, stats)}
         />
       ))}
