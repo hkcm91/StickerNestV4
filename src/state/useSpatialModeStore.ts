@@ -295,13 +295,18 @@ export const useSpatialModeStore = create<SpatialModeStore>()(
         // Enter VR/AR preview mode without an active XR session
         // This allows users to see the 3D scene in their browser without VR hardware
         // Used when XR session fails or device doesn't support XR
+        //
+        // For AR preview mode, automatically enable passthrough to simulate
+        // the transparent background of real AR mode
+        const enablePassthrough = mode === 'ar';
         set({
           activeMode: mode,
           targetMode: null,
           sessionState: 'none', // No active XR session, just preview
           errorMessage: null,
+          passthroughEnabled: enablePassthrough,
         });
-        console.log(`[SpatialModeStore] Entered ${mode.toUpperCase()} preview mode (no XR session)`);
+        console.log(`[SpatialModeStore] Entered ${mode.toUpperCase()} preview mode (no XR session)${enablePassthrough ? ' with passthrough' : ''}`);
       },
 
       setSessionState: (sessionState: XRSessionState) => {

@@ -38,7 +38,7 @@ import {
   vrLog,
 } from './xr';
 import { SpatialStickerManager } from './stickers';
-import { SpatialWidgetContainer, VRNativeCounter, VRShooterGame } from './widgets';
+import { SpatialWidgetContainer, VRShooterGame } from './widgets';
 import { SpatialSticker } from '../../types/spatialEntity';
 
 // ============================================================================
@@ -484,6 +484,9 @@ export function SpatialScene() {
   // Widget library visibility - starts visible in XR modes for discoverability
   const [showWidgetLibrary, setShowWidgetLibrary] = useState(false);
 
+  // Debug panel visibility - toggleable
+  const [showDebugPanel, setShowDebugPanel] = useState(false);
+
   // Effective mode considers transitioning states
   // When sessionState is 'requesting', use targetMode to determine what to render
   // When 'active', spatialMode (from activeMode) is already set correctly
@@ -664,8 +667,8 @@ export function SpatialScene() {
 
   const handleSettings = useCallback(() => {
     console.log('Settings requested from XR toolbar');
-    // Toggle room visualization for now (will be full settings panel later)
-    setShowRoomVisualization((prev) => !prev);
+    // Toggle debug panel visibility
+    setShowDebugPanel((prev) => !prev);
   }, []);
 
   // Handle spatial sticker click
@@ -749,8 +752,8 @@ export function SpatialScene() {
         />
       )}
 
-      {/* VR Debug Panel - shows console logs in VR */}
-      <VRDebugPanel enabled={true} position={[-1.5, 1.6, -1.5]} />
+      {/* VR Debug Panel - shows console logs in VR (toggleable via settings) */}
+      <VRDebugPanel enabled={showDebugPanel} position={[-1.5, 1.6, -1.5]} />
 
       {/* XR Widget Library (all 3D modes - VR, AR, and desktop preview) */}
       <XRWidgetLibrary
@@ -842,21 +845,6 @@ export function SpatialScene() {
         forceRender={true}
       />
 
-      {/* Native Three.js VR Counter Widget - Demo of fully 3D interactive widget */}
-      {/* IMPORTANT: Always mounted to prevent state loss during mode transitions */}
-      <VRNativeCounter
-        position={[-0.8, 1.4, -1.2]}
-        title="VR Counter"
-        initialValue={0}
-        step={1}
-        min={-100}
-        max={100}
-        accentColor="#8b5cf6"
-        onValueChange={(val) => console.log('Counter value:', val)}
-        draggable={isEditMode}
-        selected={false}
-        enabled={is3DMode}
-      />
 
       {/* Native 3D Widget Pipelines - Rendered based on canvas widget store */}
       {/* Target Practice Game - spawned when stickernest.target-practice-game widget exists */}
