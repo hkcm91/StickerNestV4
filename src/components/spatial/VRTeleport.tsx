@@ -1,18 +1,16 @@
 /**
- * StickerNest - VR Teleportation Component
+ * StickerNest - VR Teleportation & Locomotion Component
  *
- * Enables locomotion in VR via teleportation.
- * Point at the floor and press trigger to teleport.
- *
- * Supports two modes:
- * - Standard: Uses @react-three/xr TeleportTarget
- * - IWSDK: Uses Meta's Immersive Web SDK Locomotor for physics-based movement
+ * Enables locomotion in VR via:
+ * - Thumbstick walking (smooth movement)
+ * - Teleportation (point and click)
+ * - IWSDK physics-based movement (optional)
  */
 
-import React, { useState, useCallback, useEffect, useRef, useMemo } from 'react';
-import { XROrigin, TeleportTarget, useXR } from '@react-three/xr';
-import { useFrame } from '@react-three/fiber';
-import { Vector3, Line, BufferGeometry, LineBasicMaterial } from 'three';
+import React, { useState, useCallback, useRef, useMemo } from 'react';
+import { XROrigin, TeleportTarget, useXR, useXRControllerLocomotion } from '@react-three/xr';
+import * as THREE from 'three';
+import { Vector3 } from 'three';
 import { useActiveSpatialMode } from '../../state/useSpatialModeStore';
 import { useLocomotor } from './iwsdk';
 
@@ -37,6 +35,10 @@ interface VRTeleportProps {
   enableSlide?: boolean;
   /** Enable jumping (IWSDK mode only) */
   enableJump?: boolean;
+  /** Enable thumbstick walking (smooth locomotion) */
+  enableWalking?: boolean;
+  /** Walking speed in meters per second */
+  walkSpeed?: number;
 }
 
 // ============================================================================
@@ -76,6 +78,28 @@ function TeleportFloor({ size, color, onTeleport }: TeleportFloorProps) {
 // VR Teleport Component
 // ============================================================================
 
+// ============================================================================
+// Thumbstick Locomotion Component
+// ============================================================================
+
+interface ThumbstickLocomotionProps {
+  originRef: React.RefObject<THREE.Group>;
+  speed?: number;
+}
+
+/**
+ * Enables thumbstick walking for VR controllers.
+ * Left stick = movement, Right stick = rotation
+ */
+function ThumbstickLocomotion({ originRef, speed = 2.5 }: ThumbstickLocomotionProps) {
+  useXRControllerLocomotion(originRef, { speed });
+  return null;
+}
+
+// ============================================================================
+// VR Teleport Component
+// ============================================================================
+
 export function VRTeleport({
   initialPosition = [0, 0, 0],
   floorSize = [20, 20],
@@ -85,10 +109,13 @@ export function VRTeleport({
   useIWSDK = true,
   enableSlide = false,
   enableJump = true,
+  enableWalking = true,
+  walkSpeed = 2.5,
 }: VRTeleportProps) {
   const spatialMode = useActiveSpatialMode();
   const { isPresenting } = useXR();
   const [userPosition, setUserPosition] = useState<[number, number, number]>(initialPosition);
+  const originRef = useRef<THREE.Group>(null);
 
   // Only active in VR mode
   const isVRMode = spatialMode === 'vr';
@@ -133,13 +160,18 @@ export function VRTeleport({
 
   // Don't render teleport floor if not in VR mode
   if (!isVRMode) {
-    return <XROrigin position={currentPosition} />;
+    return <XROrigin ref={originRef} position={currentPosition} />;
   }
 
   return (
     <>
       {/* User position (feet) */}
-      <XROrigin position={currentPosition} />
+      <XROrigin ref={originRef} position={currentPosition} />
+
+      {/* Thumbstick walking - smooth locomotion */}
+      {enableWalking && isPresenting && (
+        <ThumbstickLocomotion originRef={originRef} speed={walkSpeed} />
+      )}
 
       {/* Teleportable floor */}
       <TeleportFloor

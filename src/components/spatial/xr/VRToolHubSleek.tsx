@@ -23,7 +23,7 @@ import { useFrame, useThree, ThreeEvent } from '@react-three/fiber';
 import { Text, RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
 import { animated, useSpring } from '@react-spring/three';
-import { useMenuGesture } from './useHandGestures';
+// Note: useMenuGesture removed - toolbar now controlled by button toggle only
 import { useVRToolHubStore } from '../../../state/useVRToolHubStore';
 import { useSpatialModeStore, useSpatialInteractionMode } from '../../../state/useSpatialModeStore';
 
@@ -555,38 +555,10 @@ export function VRToolHubSleek({
   const activeTool = propActiveTool ?? storeActiveTool;
   const accentColor = propAccentColor ?? storeAccentColor;
 
-  const menuGesture = useMenuGesture('left');
-  const [autoShow, setAutoShow] = useState(true);
-  const [showFromController, setShowFromController] = useState(false);
+  // Toolbar visibility - controlled by button toggle only (no auto-show, no gesture activation)
+  const [isToolbarVisible, setIsToolbarVisible] = useState(false);
 
-  // Controller toggle detection
-  useEffect(() => {
-    const session = gl.xr?.getSession?.();
-    if (!session) return;
-
-    let lastButtonState = false;
-
-    const checkControllers = () => {
-      for (const source of session.inputSources) {
-        if (source.gamepad) {
-          const buttons = source.gamepad.buttons;
-          if (buttons.length > 2) {
-            const menuPressed = buttons[2]?.pressed || buttons[4]?.pressed;
-            if (!menuPressed && lastButtonState) {
-              setShowFromController((prev) => !prev);
-              setAutoShow(false);
-            }
-            lastButtonState = menuPressed;
-          }
-        }
-      }
-    };
-
-    const interval = setInterval(checkControllers, 50);
-    return () => clearInterval(interval);
-  }, [gl.xr]);
-
-  // Haptic feedback
+  // Haptic feedback (defined before useEffect that uses it)
   const triggerHaptic = useCallback(
     (intensity: number = 0.4, duration: number = 40) => {
       const session = gl.xr?.getSession?.();
@@ -600,6 +572,35 @@ export function VRToolHubSleek({
     },
     [gl.xr]
   );
+
+  // Controller toggle detection - B/Y button toggles toolbar visibility
+  useEffect(() => {
+    const session = gl.xr?.getSession?.();
+    if (!session) return;
+
+    let lastButtonState = false;
+
+    const checkControllers = () => {
+      for (const source of session.inputSources) {
+        if (source.gamepad) {
+          const buttons = source.gamepad.buttons;
+          if (buttons.length > 4) {
+            // B button (index 5) or Y button (index 5) on most controllers
+            const menuPressed = buttons[4]?.pressed || buttons[5]?.pressed;
+            // Toggle on button release
+            if (!menuPressed && lastButtonState) {
+              setIsToolbarVisible((prev) => !prev);
+              triggerHaptic(0.3, 40);
+            }
+            lastButtonState = menuPressed;
+          }
+        }
+      }
+    };
+
+    const interval = setInterval(checkControllers, 50);
+    return () => clearInterval(interval);
+  }, [gl.xr, triggerHaptic]);
 
   // Tool configuration with cleaner icons
   const tools: { type: VRToolType; icon: string; label: string }[] = [
@@ -655,9 +656,8 @@ export function VRToolHubSleek({
     [actionSpacing * 2, actionY, actionZ],
   ];
 
-  // Visibility
-  const shouldShow =
-    visible && (isPinned || menuGesture.isMenuGesture || showFromController || autoShow);
+  // Visibility - only via button toggle (or pinned)
+  const shouldShow = visible && (isPinned || isToolbarVisible);
 
   const { opacity, scale } = useSpring({
     opacity: shouldShow ? 1 : 0,
@@ -665,35 +665,16 @@ export function VRToolHubSleek({
     config: { tension: 350, friction: 28 },
   });
 
-  // Position calculation
+  // Position calculation - fixed position in front of user
   const hubPosition = useMemo(() => {
     if (fixedPosition) return fixedPosition;
     if (isPinned) return undefined;
-    if (menuGesture.isMenuGesture) {
-      return [
-        menuGesture.palmPosition.x,
-        menuGesture.palmPosition.y + 0.14,
-        menuGesture.palmPosition.z,
-      ] as [number, number, number];
-    }
     return [0, 1.35, -0.45] as [number, number, number];
-  }, [fixedPosition, isPinned, menuGesture]);
+  }, [fixedPosition, isPinned]);
 
-  // Frame update - billboard + position follow
+  // Frame update - billboard behavior (face camera)
   useFrame((state) => {
     if (!groupRef.current) return;
-
-    // Follow hand gesture
-    if (!isPinned && !fixedPosition && menuGesture.isMenuGesture) {
-      groupRef.current.position.lerp(
-        new THREE.Vector3(
-          menuGesture.palmPosition.x,
-          menuGesture.palmPosition.y + 0.14,
-          menuGesture.palmPosition.z
-        ),
-        0.12
-      );
-    }
 
     // Face camera
     const cameraPos = state.camera.position;

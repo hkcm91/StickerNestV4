@@ -1,20 +1,17 @@
 /**
  * StickerNest - XR Controller Debug Component
  *
- * Debug overlay that shows XR controller state and helps diagnose interaction issues.
- * Also provides fallback ray visualization if the default rays aren't showing.
+ * Provides fallback ray visualization for VR/AR controllers.
+ * Handles pointer events when the default rays aren't working.
  */
 
-import React, { useRef, useMemo, useEffect, useState } from 'react';
+import React, { useRef, useMemo, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useXR, useXRInputSourceState } from '@react-three/xr';
-import { Text } from '@react-three/drei';
 import * as THREE from 'three';
 import { vrLog } from './VRDebugPanel';
 
 interface XRControllerDebugProps {
-  /** Show debug text overlay */
-  showDebugText?: boolean;
   /** Show fallback rays if needed */
   showFallbackRays?: boolean;
   /** Ray color */
@@ -236,33 +233,9 @@ function FallbackControllerRay({
     }
   });
 
-  // Log controller detection status
-  useEffect(() => {
-    if (controllerState) {
-      console.log(`[XRControllerDebug] ${handedness} controller DETECTED!`);
-      vrLog(`[XR] ${handedness} controller DETECTED`);
-    } else {
-      console.log(`[XRControllerDebug] ${handedness} controller NOT found`);
-      vrLog(`[XR] ${handedness} controller NOT found`);
-    }
-  }, [controllerState, handedness]);
-
+  // Don't render anything if controller not found
   if (!controllerState) {
-    // Return a visual indicator that controller is not found
-    const xPos = handedness === 'left' ? -0.3 : 0.3;
-    return (
-      <group position={[xPos, 1.2, -0.8]}>
-        <Text
-          fontSize={0.03}
-          color="#f59e0b"
-          anchorX="center"
-          anchorY="middle"
-          font={undefined}
-        >
-          {`${handedness} controller not detected`}
-        </Text>
-      </group>
-    );
+    return null;
   }
 
   return (
@@ -289,207 +262,28 @@ function FallbackControllerRay({
   );
 }
 
-/**
- * Debug text showing XR state
- */
-function XRDebugText() {
-  const session = useXR((s) => s.session);
-  const mode = useXR((s) => s.mode);
-  const inputSourceStates = useXR((s) => s.inputSourceStates);
-  // Note: controller and hand are configuration options in createXRStore, not state properties
-
-  const leftController = useXRInputSourceState('controller', 'left');
-  const rightController = useXRInputSourceState('controller', 'right');
-  const leftHand = useXRInputSourceState('hand', 'left');
-  const rightHand = useXRInputSourceState('hand', 'right');
-
-  const debugLines = useMemo(() => {
-    const lines: string[] = [];
-    lines.push(`Session: ${session ? 'Active' : 'None'}`);
-    lines.push(`Mode: ${mode || 'N/A'}`);
-    lines.push(`Input Sources: ${inputSourceStates?.length || 0}`);
-    lines.push('---');
-    lines.push(`Left Controller: ${leftController ? 'YES' : 'NO'}`);
-    lines.push(`Right Controller: ${rightController ? 'YES' : 'NO'}`);
-    lines.push(`Left Hand: ${leftHand ? 'YES' : 'NO'}`);
-    lines.push(`Right Hand: ${rightHand ? 'YES' : 'NO'}`);
-
-    // Log input source types
-    if (inputSourceStates?.length > 0) {
-      lines.push('---');
-      inputSourceStates.forEach((state, i) => {
-        lines.push(`[${i}] ${state.type} - ${state.inputSource?.handedness}`);
-      });
-    }
-
-    return lines;
-  }, [session, mode, inputSourceStates, leftController, rightController, leftHand, rightHand]);
-
-  // Position the debug text in front of user
-  return (
-    <group position={[0, 1.6, -1]}>
-      <mesh position={[0, 0, -0.01]}>
-        <planeGeometry args={[0.4, 0.35]} />
-        <meshBasicMaterial color="#1a1a2e" transparent opacity={0.9} />
-      </mesh>
-      <Text
-        position={[0, 0.12, 0]}
-        fontSize={0.02}
-        color="#8b5cf6"
-        anchorX="center"
-        anchorY="top"
-        font={undefined}
-      >
-        XR Debug
-      </Text>
-      {debugLines.map((line, i) => (
-        <Text
-          key={i}
-          position={[0, 0.08 - i * 0.022, 0]}
-          fontSize={0.015}
-          color={line.includes('YES') ? '#22c55e' : line.includes('NO') ? '#ef4444' : '#ffffff'}
-          anchorX="center"
-          anchorY="top"
-          font={undefined}
-        >
-          {line}
-        </Text>
-      ))}
-    </group>
-  );
-}
-
-/**
- * XR Status Panel - Shows XR status even without controllers
- * This helps diagnose issues when controllers aren't detected
- */
-function XRStatusPanel() {
-  const session = useXR((s) => s.session);
-  const mode = useXR((s) => s.mode);
-  const inputSourceStates = useXR((s) => s.inputSourceStates);
-
-  // Count controllers and hands
-  const controllerCount = inputSourceStates?.filter(s => s.type === 'controller').length || 0;
-  const handCount = inputSourceStates?.filter(s => s.type === 'hand').length || 0;
-
-  // Log status every 2 seconds
-  useEffect(() => {
-    const interval = setInterval(() => {
-      vrLog(`[XR Status] session=${session ? 'YES' : 'NO'} mode=${mode || 'N/A'} inputs=${inputSourceStates?.length || 0} controllers=${controllerCount} hands=${handCount}`);
-    }, 2000);
-    return () => clearInterval(interval);
-  }, [session, mode, inputSourceStates, controllerCount, handCount]);
-
-  // Always show status
-  return (
-    <group position={[0.5, 1.8, -1.5]}>
-      {/* Background */}
-      <mesh position={[0, 0, -0.01]}>
-        <planeGeometry args={[0.5, 0.25]} />
-        <meshBasicMaterial color="#1a1a2e" transparent opacity={0.9} />
-      </mesh>
-
-      {/* Status text */}
-      <Text
-        position={[0, 0.08, 0]}
-        fontSize={0.025}
-        color={session ? '#22c55e' : '#ef4444'}
-        anchorX="center"
-        anchorY="middle"
-        font={undefined}
-      >
-        {session ? `XR Active: ${mode || 'unknown'}` : 'XR: No Session'}
-      </Text>
-
-      <Text
-        position={[0, 0.03, 0]}
-        fontSize={0.02}
-        color={controllerCount > 0 ? '#22c55e' : '#f59e0b'}
-        anchorX="center"
-        anchorY="middle"
-        font={undefined}
-      >
-        {`Controllers: ${controllerCount}`}
-      </Text>
-
-      <Text
-        position={[0, -0.02, 0]}
-        fontSize={0.02}
-        color={handCount > 0 ? '#22c55e' : '#9ca3af'}
-        anchorX="center"
-        anchorY="middle"
-        font={undefined}
-      >
-        {`Hands: ${handCount}`}
-      </Text>
-
-      <Text
-        position={[0, -0.07, 0]}
-        fontSize={0.018}
-        color="#9ca3af"
-        anchorX="center"
-        anchorY="middle"
-        font={undefined}
-      >
-        {`Total inputs: ${inputSourceStates?.length || 0}`}
-      </Text>
-    </group>
-  );
-}
 
 /**
  * Main XR Controller Debug Component
  *
- * Add this to your scene to debug XR controller issues:
- * - Shows debug info about XR state
- * - Provides fallback ray visualization
+ * Provides fallback ray visualization for VR/AR controllers.
  */
 export function XRControllerDebug({
-  showDebugText = true,
   showFallbackRays = true,
   rayColor = '#8b5cf6',
   rayLength = 5,
 }: XRControllerDebugProps) {
   const session = useXR((s) => s.session);
 
-  // Log when component renders
-  useEffect(() => {
-    vrLog(`[XRControllerDebug] Mounted. session=${session ? 'YES' : 'NO'}`);
-    if (session) {
-      vrLog(`[XRControllerDebug] Session mode: ${(session as any).mode || 'unknown'}`);
-    }
-  }, [session]);
+  // Only render rays when in an active XR session
+  if (!session || !showFallbackRays) {
+    return null;
+  }
 
-  // Always show status panel in XR for debugging
-  // Even without a session, show something so we know the component rendered
   return (
     <group>
-      {/* Always show status panel in XR */}
-      {session && <XRStatusPanel />}
-
-      {showDebugText && session && <XRDebugText />}
-
-      {showFallbackRays && session && (
-        <>
-          <FallbackControllerRay handedness="left" color={rayColor} length={rayLength} />
-          <FallbackControllerRay handedness="right" color={rayColor} length={rayLength} />
-        </>
-      )}
-
-      {/* Show message when no session */}
-      {!session && (
-        <group position={[0, 1.6, -1.5]}>
-          <Text
-            fontSize={0.05}
-            color="#f59e0b"
-            anchorX="center"
-            anchorY="middle"
-            font={undefined}
-          >
-            XRControllerDebug: Waiting for XR session...
-          </Text>
-        </group>
-      )}
+      <FallbackControllerRay handedness="left" color={rayColor} length={rayLength} />
+      <FallbackControllerRay handedness="right" color={rayColor} length={rayLength} />
     </group>
   );
 }
