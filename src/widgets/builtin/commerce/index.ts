@@ -23,6 +23,7 @@ export { ProductGalleryWidget, ProductGalleryWidgetManifest } from './ProductGal
 export { CheckoutFlowWidget, CheckoutFlowWidgetManifest } from './CheckoutFlowWidget';
 export { CustomerDashboardWidget, CustomerDashboardWidgetManifest } from './CustomerDashboardWidget';
 export { StorefrontLayoutWidget, StorefrontLayoutWidgetManifest } from './StorefrontLayoutWidget';
+export { CouponInputWidget, CouponInputWidgetManifest } from './CouponInputWidget';
 
 // Import from parent directory (these were created earlier)
 import { ProductCardWidget } from '../ProductCardWidget';
@@ -38,6 +39,7 @@ import { ProductGalleryWidget } from './ProductGalleryWidget';
 import { CheckoutFlowWidget } from './CheckoutFlowWidget';
 import { CustomerDashboardWidget } from './CustomerDashboardWidget';
 import { StorefrontLayoutWidget } from './StorefrontLayoutWidget';
+import { CouponInputWidget } from './CouponInputWidget';
 
 /**
  * All commerce widgets for registration
@@ -51,6 +53,7 @@ export const COMMERCE_WIDGETS: Record<string, BuiltinWidget> = {
   'stickernest.checkout-flow': CheckoutFlowWidget,
   'stickernest.customer-dashboard': CustomerDashboardWidget,
   'stickernest.storefront-layout': StorefrontLayoutWidget,
+  'stickernest.coupon-input': CouponInputWidget,
 };
 
 /**
@@ -135,6 +138,28 @@ export const COMMERCE_PIPELINE_TEMPLATES = {
         sourcePort: 'onSubmit',
         target: 'stickernest.customer-gate',
         targetPort: 'checkAccess',
+      },
+    ],
+  },
+
+  /**
+   * Shop with Coupons: Products → Coupon → Checkout
+   */
+  shopWithCoupons: {
+    name: 'Shop with Coupons',
+    description: 'Product gallery with discount codes',
+    connections: [
+      {
+        source: 'stickernest.product-gallery',
+        sourcePort: 'onBuyClick',
+        target: 'stickernest.checkout-flow',
+        targetPort: 'product',
+      },
+      {
+        source: 'stickernest.coupon-input',
+        sourcePort: 'onValidated',
+        target: 'stickernest.checkout-flow',
+        targetPort: 'coupon',
       },
     ],
   },

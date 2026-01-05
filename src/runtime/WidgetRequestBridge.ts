@@ -82,6 +82,9 @@ const DEFAULT_ALLOWED_ENDPOINTS: AllowedEndpoint[] = [
   // Commerce - Forms
   { pattern: /^\/commerce\/forms\/submit$/, methods: ['POST'], rateLimit: 5 },
 
+  // Commerce - Coupons
+  { pattern: /^\/commerce\/coupons\/validate$/, methods: ['POST'], rateLimit: 10 },
+
   // Commerce - Auth (magic link)
   { pattern: /^\/commerce\/customer\/magic-link$/, methods: ['POST'], rateLimit: 3 },
   { pattern: /^\/commerce\/customer\/verify-magic-link$/, methods: ['POST'], rateLimit: 5 },

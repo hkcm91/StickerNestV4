@@ -548,6 +548,75 @@ router.post(
 );
 
 // ============================================================================
+// Coupons (Creator Management)
+// ============================================================================
+
+/**
+ * @route GET /api/commerce/coupons
+ * @desc List coupons for creator
+ * @access Private (creator only)
+ */
+router.get(
+  '/coupons',
+  authenticate,
+  commerceController.listCoupons
+);
+
+/**
+ * @route POST /api/commerce/coupons
+ * @desc Create a coupon
+ * @access Private (creator only)
+ */
+router.post(
+  '/coupons',
+  authenticate,
+  commerceController.createCoupon
+);
+
+/**
+ * @route GET /api/commerce/coupons/:couponId
+ * @desc Get coupon details
+ * @access Private (creator only)
+ */
+router.get(
+  '/coupons/:couponId',
+  authenticate,
+  commerceController.getCoupon
+);
+
+/**
+ * @route PUT /api/commerce/coupons/:couponId
+ * @desc Update a coupon
+ * @access Private (creator only)
+ */
+router.put(
+  '/coupons/:couponId',
+  authenticate,
+  commerceController.updateCoupon
+);
+
+/**
+ * @route DELETE /api/commerce/coupons/:couponId
+ * @desc Delete a coupon
+ * @access Private (creator only)
+ */
+router.delete(
+  '/coupons/:couponId',
+  authenticate,
+  commerceController.deleteCoupon
+);
+
+/**
+ * @route POST /api/commerce/coupons/validate
+ * @desc Validate a coupon code (for customers/checkout)
+ * @access Public
+ */
+router.post(
+  '/coupons/validate',
+  commerceController.validateCoupon
+);
+
+// ============================================================================
 // Stripe Webhook (requires raw body)
 // ============================================================================
 

@@ -1390,6 +1390,87 @@ enum ContentGateType {
 }
 
 // ============================================
+// Coupons & Discounts
+// ============================================
+
+/// Coupons for creator storefronts
+model Coupon {
+  id        String @id @default(cuid())
+  creatorId String @map("creator_id")
+
+  // Coupon identity
+  code          String
+  name          String?
+  description   String?
+
+  // Discount type
+  discountType  DiscountType @default(percentage) @map("discount_type")
+  discountValue Int          @map("discount_value") // Percentage (0-100) or cents for fixed
+
+  // Restrictions
+  minPurchaseCents  Int?     @map("min_purchase_cents")  // Minimum order value
+  maxDiscountCents  Int?     @map("max_discount_cents")  // Cap for percentage discounts
+
+  // Product restrictions (empty = all products)
+  productIds    String[]     @default([]) @map("product_ids")
+  excludeProductIds String[] @default([]) @map("exclude_product_ids")
+
+  // Usage limits
+  usageLimit    Int?         @map("usage_limit")        // Total redemptions allowed
+  usageLimitPerCustomer Int  @default(1) @map("usage_limit_per_customer")
+  usageCount    Int          @default(0) @map("usage_count")
+
+  // Validity period
+  startsAt      DateTime     @default(now()) @map("starts_at")
+  expiresAt     DateTime?    @map("expires_at")
+
+  // Status
+  active        Boolean      @default(true)
+
+  // Stripe coupon ID (if synced)
+  stripeCouponId String?     @map("stripe_coupon_id")
+
+  createdAt     DateTime     @default(now()) @map("created_at")
+  updatedAt     DateTime     @updatedAt @map("updated_at")
+
+  // Relations
+  redemptions   CouponRedemption[]
+
+  @@unique([creatorId, code])
+  @@index([creatorId])
+  @@index([code])
+  @@index([active])
+  @@map("coupons")
+}
+
+enum DiscountType {
+  percentage   // e.g., 20% off
+  fixed_amount // e.g., $5 off
+
+  @@map("discount_type")
+}
+
+/// Track coupon usage
+model CouponRedemption {
+  id         String @id @default(cuid())
+  couponId   String @map("coupon_id")
+  customerId String @map("customer_id")
+  orderId    String? @map("order_id")
+
+  // Discount applied
+  discountCents Int @map("discount_cents")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  // Relations
+  coupon Coupon @relation(fields: [couponId], references: [id], onDelete: Cascade)
+
+  @@index([couponId])
+  @@index([customerId])
+  @@map("coupon_redemptions")
+}
+
+// ============================================
 // Social Layer - User Profile
 // ============================================
 
