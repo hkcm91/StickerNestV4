@@ -13,7 +13,7 @@
  */
 
 import React, { useState, useCallback, useMemo, useEffect } from 'react';
-import { Text } from '@react-three/drei';
+import { Text, RoundedBox } from '@react-three/drei';
 import { ThreeEvent } from '@react-three/fiber';
 import { useActiveSpatialMode, useSpatialModeStore, useSpatialInteractionMode } from '../../state/useSpatialModeStore';
 import {
@@ -69,10 +69,15 @@ function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DWidgetMa
     (w) => w.widgetDefId === 'stickernest.target-practice-game'
   );
 
+  // Only render games that have been explicitly added via the widget library
+  if (targetPracticeWidgets.length === 0) {
+    return null;
+  }
+
   return (
     <group name="native-3d-widget-manager">
-      {/* Target Practice Game instances */}
-      {targetPracticeWidgets.map((widget, index) => (
+      {/* Target Practice Game instances - only renders when widget is added from library */}
+      {targetPracticeWidgets.map((widget) => (
         <VRShooterGame
           key={widget.id}
           enabled={enabled}
@@ -80,17 +85,86 @@ function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DWidgetMa
           onGameEnd={(score, stats) => onGameEnd?.(widget.id, score, stats)}
         />
       ))}
+    </group>
+  );
+}
 
-      {/* If no Target Practice widgets exist, show a default game for demo purposes */}
-      {targetPracticeWidgets.length === 0 && (
-        <VRShooterGame
-          enabled={enabled}
-          initialDifficulty="medium"
-          onGameEnd={(score, stats) => {
-            console.log(`Demo game over! Score: ${score}, Hits: ${stats.hits}, Misses: ${stats.misses}, Max Combo: ${stats.maxCombo}`);
-          }}
-        />
-      )}
+// ============================================================================
+// Floating Widget Library Button
+// ============================================================================
+
+/**
+ * A small floating button that opens the widget library.
+ * Positioned to the side for easy access in VR/AR/3D modes.
+ */
+interface FloatingWidgetButtonProps {
+  position?: [number, number, number];
+  onClick: () => void;
+  isLibraryOpen: boolean;
+}
+
+function FloatingWidgetButton({
+  position = [-1.2, 1.5, -1.0],
+  onClick,
+  isLibraryOpen,
+}: FloatingWidgetButtonProps) {
+  const [hovered, setHovered] = useState(false);
+
+  const handleClick = useCallback((e: ThreeEvent<MouseEvent>) => {
+    e.stopPropagation();
+    onClick();
+  }, [onClick]);
+
+  const bgColor = isLibraryOpen ? '#22c55e' : hovered ? '#7c3aed' : '#8b5cf6';
+  const glowColor = isLibraryOpen ? '#22c55e' : '#8b5cf6';
+
+  return (
+    <group position={position}>
+      {/* Glow effect */}
+      <mesh position={[0, 0, -0.01]}>
+        <RoundedBox args={[0.12, 0.12, 0.01]} radius={0.02} smoothness={4}>
+          <meshBasicMaterial color={glowColor} transparent opacity={hovered ? 0.4 : 0.2} />
+        </RoundedBox>
+      </mesh>
+
+      {/* Main button */}
+      <mesh
+        onClick={handleClick}
+        onPointerEnter={() => setHovered(true)}
+        onPointerLeave={() => setHovered(false)}
+      >
+        <RoundedBox args={[0.1, 0.1, 0.02]} radius={0.015} smoothness={4}>
+          <meshStandardMaterial
+            color={bgColor}
+            metalness={0.1}
+            roughness={0.4}
+            emissive={bgColor}
+            emissiveIntensity={hovered ? 0.3 : 0.15}
+          />
+        </RoundedBox>
+      </mesh>
+
+      {/* Icon */}
+      <Text
+        position={[0, 0, 0.015]}
+        fontSize={0.045}
+        color="white"
+        anchorX="center"
+        anchorY="middle"
+      >
+        {isLibraryOpen ? '✕' : '+'}
+      </Text>
+
+      {/* Label */}
+      <Text
+        position={[0, -0.08, 0]}
+        fontSize={0.022}
+        color={hovered ? '#ffffff' : '#9ca3af'}
+        anchorX="center"
+        anchorY="top"
+      >
+        {isLibraryOpen ? 'Close' : 'Widgets'}
+      </Text>
     </group>
   );
 }
@@ -754,6 +828,15 @@ export function SpatialScene() {
 
       {/* VR Debug Panel - shows console logs in VR (toggleable via settings) */}
       <VRDebugPanel enabled={showDebugPanel} position={[-1.5, 1.6, -1.5]} />
+
+      {/* Floating Widget Library Button (visible in all 3D modes) */}
+      {is3DMode && (
+        <FloatingWidgetButton
+          position={[-1.2, 1.5, -1.0]}
+          onClick={() => setShowWidgetLibrary((prev) => !prev)}
+          isLibraryOpen={showWidgetLibrary}
+        />
+      )}
 
       {/* XR Widget Library (all 3D modes - VR, AR, and desktop preview) */}
       <XRWidgetLibrary
