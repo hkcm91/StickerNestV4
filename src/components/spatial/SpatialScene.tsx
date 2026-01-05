@@ -810,6 +810,38 @@ export function SpatialScene() {
     }
   }, [effectiveMode, sessionState]);
 
+  // Seed canvas with Target Practice game for testing (auto-add if none exists)
+  useEffect(() => {
+    const hasTargetPractice = canvasWidgets.some(
+      (w) => w.widgetDefId === 'stickernest.target-practice-game'
+    );
+
+    // Add in any 3D mode (VR, AR, or desktop 3D preview)
+    const in3DMode = effectiveMode === 'vr' || effectiveMode === 'ar';
+
+    if (!hasTargetPractice && in3DMode) {
+      // Add Target Practice game widget for testing in 3D/VR/AR modes
+      const testWidget = {
+        id: `widget-test-${Date.now()}`,
+        canvasId: 'default',
+        widgetDefId: 'stickernest.target-practice-game',
+        version: '1.0.0',
+        name: 'Target Practice',
+        position: { x: 200, y: 200 },
+        width: 320,
+        height: 240,
+        rotation: 0,
+        zIndex: Date.now(),
+        visible: true,
+        locked: false,
+        state: {},
+        metadata: { source: 'auto-seed', spatial: true },
+      };
+      addWidget(testWidget);
+      console.log('[SpatialScene] Auto-added Target Practice game for testing');
+    }
+  }, [effectiveMode, canvasWidgets, addWidget]);
+
   // Check if we're in any 3D mode (VR, AR, or desktop preview)
   const is3DMode = effectiveMode === 'vr' || effectiveMode === 'ar' || effectiveMode === 'desktop';
 
