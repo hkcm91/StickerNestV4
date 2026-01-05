@@ -733,10 +733,13 @@ export function SpatialScene() {
     }
   }, [effectiveMode, sessionState]);
 
+  // Check if we're in any 3D mode (VR, AR, or desktop preview)
+  const is3DMode = effectiveMode === 'vr' || effectiveMode === 'ar' || effectiveMode === 'desktop';
+
   return (
     <group name="spatial-scene-root">
-      {/* VR Tool Hub Sleek - Modern glassmorphic toolbar (available in both VR and AR modes) */}
-      {(effectiveMode === 'vr' || effectiveMode === 'ar') && (
+      {/* VR Tool Hub Sleek - Modern glassmorphic toolbar (available in all 3D modes) */}
+      {is3DMode && (
         <VRToolHubSleek
           onToolChange={handleToolChange}
           onAddWidget={handleAddWidget}
@@ -852,14 +855,15 @@ export function SpatialScene() {
         onValueChange={(val) => console.log('Counter value:', val)}
         draggable={isEditMode}
         selected={false}
-        enabled={effectiveMode === 'vr' || effectiveMode === 'ar'}
+        enabled={is3DMode}
       />
 
       {/* Native 3D Widget Pipelines - Rendered based on canvas widget store */}
       {/* Target Practice Game - spawned when stickernest.target-practice-game widget exists */}
+      {/* Works in all 3D modes: VR, AR, and desktop preview */}
       <Native3DWidgetManager
         widgets={canvasWidgets}
-        enabled={effectiveMode === 'vr' || effectiveMode === 'ar'}
+        enabled={is3DMode}
         onGameEnd={(widgetId, score, stats) => {
           console.log(`[${widgetId}] Game over! Score: ${score}, Hits: ${stats.hits}, Misses: ${stats.misses}, Max Combo: ${stats.maxCombo}`);
         }}
