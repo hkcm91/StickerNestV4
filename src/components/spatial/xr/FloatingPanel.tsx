@@ -339,12 +339,12 @@ export function FloatingPanel({
       {/* HTML content */}
       <Html
         transform
-        occlude
-        distanceFactor={1}
-        position={[0, 0, 0.001]}
+        distanceFactor={1.5}
+        position={[0, 0, 0.002]}
+        zIndexRange={[100, 0]}
         style={{
-          width: `${width * 1000}px`,
-          height: `${height * 1000}px`,
+          width: `${width * 800}px`,
+          height: `${height * 800}px`,
           pointerEvents: 'auto',
         }}
       >
@@ -355,6 +355,8 @@ export function FloatingPanel({
             display: 'flex',
             flexDirection: 'column',
             overflow: 'hidden',
+            background: 'rgba(15, 15, 25, 0.98)',
+            borderRadius: '8px',
           }}
         >
           {children}
