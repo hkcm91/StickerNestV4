@@ -96,11 +96,28 @@ export function XRSessionStateTracker() {
     if (session && !prevSession) {
       console.log('[XRSessionStateTracker] Session STARTED');
       hadSessionRef.current = true;
+
+      // Detect session mode - use environmentBlendMode as it's more reliable
+      // 'opaque' = VR mode, 'additive' or 'alpha-blend' = AR mode
+      const xrSession = session as unknown as XRSession;
+      const blendMode = xrSession.environmentBlendMode;
       const sessionMode = (session as unknown as { mode?: string }).mode;
+
+      console.log('[XRSessionStateTracker] Session mode detection:', {
+        sessionMode,
+        environmentBlendMode: blendMode,
+      });
+
       setSessionState('active');
-      if (sessionMode === 'immersive-ar') {
+
+      // Use environmentBlendMode as primary detection, fall back to session.mode
+      const isARSession = blendMode === 'additive' || blendMode === 'alpha-blend' || sessionMode === 'immersive-ar';
+
+      if (isARSession) {
+        console.log('[XRSessionStateTracker] Detected AR session');
         setActiveMode('ar');
       } else {
+        console.log('[XRSessionStateTracker] Detected VR session');
         setActiveMode('vr');
       }
     }
