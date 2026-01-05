@@ -650,12 +650,15 @@ export interface VRShooterGameProps {
   enabled?: boolean;
   initialDifficulty?: Difficulty;
   onGameEnd?: (score: number, stats: { hits: number; misses: number; maxCombo: number }) => void;
+  /** 3D world position for the game instance (default: origin) */
+  position?: [number, number, number];
 }
 
 export function VRShooterGame({
   enabled = true,
   initialDifficulty = 'medium',
   onGameEnd,
+  position = [0, 0, 0],
 }: VRShooterGameProps) {
   // Haptics
   const { triggerHaptic, triggerPreset, isEnabled: hapticsEnabled } = useXRHaptics();
@@ -964,7 +967,7 @@ export function VRShooterGame({
   if (!enabled) return null;
 
   return (
-    <group name="vr-shooter-game">
+    <group name="vr-shooter-game" position={position}>
       {/* Enhanced Score Board */}
       <VRScoreBoard
         position={[0, 2.4, -3]}
