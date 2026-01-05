@@ -28,20 +28,23 @@ export interface Native3DWidgetManagerProps {
 // ============================================================================
 
 export function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DWidgetManagerProps) {
-  // Filter widgets to find native 3D widgets
-  const targetPracticeWidgets = widgets.filter(
-    (w) => w.widgetDefId === 'stickernest.target-practice-game'
+  // Memoize filtered widgets to prevent new array reference every render
+  const targetPracticeWidgets = useMemo(
+    () => widgets.filter((w) => w.widgetDefId === 'stickernest.target-practice-game'),
+    [widgets]
   );
 
-  // Convert 2D widget positions to 3D spatial positions with offset for multiple instances
-  const widgetPositions = useMemo(() => {
-    return targetPracticeWidgets.map((widget, index) => {
+  // Create a stable map of widget ID to position
+  const widgetPositionMap = useMemo(() => {
+    const map = new Map<string, [number, number, number]>();
+    targetPracticeWidgets.forEach((widget, index) => {
       // Convert 2D position to 3D spatial coordinates
       const basePosition = toSpatialPosition(widget.position);
       // Add horizontal offset for multiple instances (8 meters apart)
       const xOffset = index * 8;
-      return [basePosition[0] + xOffset, basePosition[1], basePosition[2]] as [number, number, number];
+      map.set(widget.id, [basePosition[0] + xOffset, basePosition[1], basePosition[2]]);
     });
+    return map;
   }, [targetPracticeWidgets]);
 
   // Debug: Log on every render to track widget count changes
@@ -59,23 +62,26 @@ export function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DW
       allWidgetDefIds: widgets.map(w => w.widgetDefId),
       targetPracticeCount: targetPracticeWidgets.length,
       targetPracticeIds: targetPracticeWidgets.map(w => w.id),
-      positions: widgetPositions,
+      positions: Array.from(widgetPositionMap.entries()),
       enabled,
     });
-  }, [widgets, targetPracticeWidgets, widgetPositions, enabled]);
+  }, [widgets, targetPracticeWidgets, widgetPositionMap, enabled]);
 
   return (
     <group name="native-3d-widget-manager">
       {/* Target Practice Game instances - spawned from widget library */}
-      {targetPracticeWidgets.map((widget, index) => (
-        <VRShooterGame
-          key={widget.id}
-          enabled={enabled}
-          initialDifficulty="medium"
-          position={widgetPositions[index]}
-          onGameEnd={(score, stats) => onGameEnd?.(widget.id, score, stats)}
-        />
-      ))}
+      {targetPracticeWidgets.map((widget) => {
+        const position = widgetPositionMap.get(widget.id) || [0, 1.6, -2];
+        return (
+          <VRShooterGame
+            key={widget.id}
+            enabled={enabled}
+            initialDifficulty="medium"
+            position={position}
+            onGameEnd={(score, stats) => onGameEnd?.(widget.id, score, stats)}
+          />
+        );
+      })}
 
       {/* No default game - must add via widget library */}
     </group>
