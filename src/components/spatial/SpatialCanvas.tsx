@@ -163,8 +163,17 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
         currentSession.addEventListener('end', currentSessionEndHandler);
 
         setSessionState('active');
-        const mode = (state.session as unknown as { mode?: string })?.mode;
-        setActiveMode(mode === 'immersive-ar' ? 'ar' : 'vr');
+
+        // Detect session mode - use environmentBlendMode as it's more reliable
+        const xrSession = state.session as unknown as XRSession;
+        const blendMode = xrSession?.environmentBlendMode;
+        const sessionMode = (state.session as unknown as { mode?: string })?.mode;
+
+        console.log('[SpatialCanvas] Session mode detection:', { sessionMode, blendMode });
+
+        // Use environmentBlendMode as primary detection ('opaque' = VR, 'additive'/'alpha-blend' = AR)
+        const isARSession = blendMode === 'additive' || blendMode === 'alpha-blend' || sessionMode === 'immersive-ar';
+        setActiveMode(isARSession ? 'ar' : 'vr');
       }
 
       // Session ended (via xrStore) - only log, don't act since we have native listener

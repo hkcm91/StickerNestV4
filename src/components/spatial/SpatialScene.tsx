@@ -69,14 +69,9 @@ function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DWidgetMa
     (w) => w.widgetDefId === 'stickernest.target-practice-game'
   );
 
-  // Only render games that have been explicitly added via the widget library
-  if (targetPracticeWidgets.length === 0) {
-    return null;
-  }
-
   return (
     <group name="native-3d-widget-manager">
-      {/* Target Practice Game instances - only renders when widget is added from library */}
+      {/* Target Practice Game instances */}
       {targetPracticeWidgets.map((widget) => (
         <VRShooterGame
           key={widget.id}
@@ -85,6 +80,17 @@ function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DWidgetMa
           onGameEnd={(score, stats) => onGameEnd?.(widget.id, score, stats)}
         />
       ))}
+
+      {/* Default game for demo/testing when no widgets added */}
+      {targetPracticeWidgets.length === 0 && (
+        <VRShooterGame
+          enabled={enabled}
+          initialDifficulty="medium"
+          onGameEnd={(score, stats) => {
+            console.log(`Demo game over! Score: ${score}, Hits: ${stats.hits}, Misses: ${stats.misses}, Max Combo: ${stats.maxCombo}`);
+          }}
+        />
+      )}
     </group>
   );
 }
@@ -809,38 +815,6 @@ export function SpatialScene() {
       console.log('[SpatialScene] XR session active, widget library available');
     }
   }, [effectiveMode, sessionState]);
-
-  // Seed canvas with Target Practice game for testing (auto-add if none exists)
-  useEffect(() => {
-    const hasTargetPractice = canvasWidgets.some(
-      (w) => w.widgetDefId === 'stickernest.target-practice-game'
-    );
-
-    // Add in any 3D mode (VR, AR, or desktop 3D preview)
-    const in3DMode = effectiveMode === 'vr' || effectiveMode === 'ar';
-
-    if (!hasTargetPractice && in3DMode) {
-      // Add Target Practice game widget for testing in 3D/VR/AR modes
-      const testWidget = {
-        id: `widget-test-${Date.now()}`,
-        canvasId: 'default',
-        widgetDefId: 'stickernest.target-practice-game',
-        version: '1.0.0',
-        name: 'Target Practice',
-        position: { x: 200, y: 200 },
-        width: 320,
-        height: 240,
-        rotation: 0,
-        zIndex: Date.now(),
-        visible: true,
-        locked: false,
-        state: {},
-        metadata: { source: 'auto-seed', spatial: true },
-      };
-      addWidget(testWidget);
-      console.log('[SpatialScene] Auto-added Target Practice game for testing');
-    }
-  }, [effectiveMode, canvasWidgets, addWidget]);
 
   // Check if we're in any 3D mode (VR, AR, or desktop preview)
   const is3DMode = effectiveMode === 'vr' || effectiveMode === 'ar' || effectiveMode === 'desktop';
