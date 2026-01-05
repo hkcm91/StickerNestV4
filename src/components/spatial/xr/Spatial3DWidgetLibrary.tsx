@@ -176,6 +176,7 @@ export function Spatial3DWidgetLibrary({
   const groupRef = React.useRef<THREE.Group>(null);
   const { camera } = useThree();
   const addWidget = useCanvasStore((s) => s.addWidget);
+  const canvasId = useCanvasStore((s) => s.canvasId);
 
   // Debug: Log when library becomes visible
   useEffect(() => {
@@ -197,9 +198,12 @@ export function Spatial3DWidgetLibrary({
   const handleAddWidget = useCallback((widgetDef: SpatialWidgetDef) => {
     console.log('[Spatial3DWidgetLibrary] handleAddWidget called for:', widgetDef.name);
 
+    // Use the actual canvasId from the store, fallback to 'canvas-1'
+    const activeCanvasId = canvasId || 'canvas-1';
+
     const widgetInstance: WidgetInstance = {
       id: `widget-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-      canvasId: 'default',
+      canvasId: activeCanvasId,
       widgetDefId: widgetDef.id,
       version: '1.0.0',
       name: widgetDef.name,
@@ -236,7 +240,7 @@ export function Spatial3DWidgetLibrary({
 
     console.log('[Spatial3DWidgetLibrary] Widget added successfully:', widgetDef.name, widgetInstance.id);
     onClose(); // Close library after adding
-  }, [addWidget, onClose]);
+  }, [addWidget, onClose, canvasId]);
 
   if (!visible) return null;
 
