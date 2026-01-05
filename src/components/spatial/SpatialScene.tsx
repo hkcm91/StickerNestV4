@@ -69,9 +69,20 @@ function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DWidgetMa
     (w) => w.widgetDefId === 'stickernest.target-practice-game'
   );
 
+  // Debug: Log what widgets we're receiving and filtering
+  useEffect(() => {
+    console.log('[Native3DWidgetManager] Widget state:', {
+      totalWidgets: widgets.length,
+      allWidgetDefIds: widgets.map(w => w.widgetDefId),
+      targetPracticeCount: targetPracticeWidgets.length,
+      targetPracticeIds: targetPracticeWidgets.map(w => w.id),
+      enabled,
+    });
+  }, [widgets, targetPracticeWidgets, enabled]);
+
   return (
     <group name="native-3d-widget-manager">
-      {/* Target Practice Game instances */}
+      {/* Target Practice Game instances - spawned from widget library */}
       {targetPracticeWidgets.map((widget) => (
         <VRShooterGame
           key={widget.id}
@@ -81,16 +92,7 @@ function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DWidgetMa
         />
       ))}
 
-      {/* Default game for demo/testing when no widgets added */}
-      {targetPracticeWidgets.length === 0 && (
-        <VRShooterGame
-          enabled={enabled}
-          initialDifficulty="medium"
-          onGameEnd={(score, stats) => {
-            console.log(`Demo game over! Score: ${score}, Hits: ${stats.hits}, Misses: ${stats.misses}, Max Combo: ${stats.maxCombo}`);
-          }}
-        />
-      )}
+      {/* No default game - must add via widget library */}
     </group>
   );
 }
