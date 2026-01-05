@@ -16,15 +16,17 @@ import { xrStore } from '../xrStore';
 // ============================================================================
 
 /**
- * Controls the WebGL clear color based on spatial mode:
+ * Controls the WebGL clear color based on spatial mode and passthrough state:
  * - VR mode: Fully OPAQUE background (dark space environment)
  * - AR mode: Fully TRANSPARENT (real-world passthrough)
+ * - Passthrough enabled: TRANSPARENT (AR simulation in VR/desktop mode)
  */
 export function XRBackgroundController() {
   const { gl } = useThree();
   const spatialMode = useActiveSpatialMode();
   const sessionState = useSpatialModeStore((s) => s.sessionState);
   const targetMode = useSpatialModeStore((s) => s.targetMode);
+  const passthroughEnabled = useSpatialModeStore((s) => s.passthroughEnabled);
 
   useEffect(() => {
     const isARMode =
@@ -32,12 +34,13 @@ export function XRBackgroundController() {
       (sessionState === 'requesting' && targetMode === 'ar') ||
       (sessionState === 'active' && targetMode === 'ar');
 
-    if (isARMode) {
+    // Use transparent background for AR mode OR when passthrough is enabled
+    if (isARMode || passthroughEnabled) {
       gl.setClearColor(0x000000, 0);
     } else {
       gl.setClearColor(0x0a0a0f, 1);
     }
-  }, [gl, spatialMode, sessionState, targetMode]);
+  }, [gl, spatialMode, sessionState, targetMode, passthroughEnabled]);
 
   return null;
 }

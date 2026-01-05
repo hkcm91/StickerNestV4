@@ -77,6 +77,7 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
   const sessionState = useSpatialModeStore((s) => s.sessionState);
   const targetMode = useSpatialModeStore((s) => s.targetMode);
   const spatialMode = useActiveSpatialMode();
+  const passthroughEnabled = useSpatialModeStore((s) => s.passthroughEnabled);
 
   const [canvasReady, setCanvasReady] = useState(false);
 
@@ -240,22 +241,28 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
               rayLength={10}
             />
 
-            {/* Dark floor (teleportation floor is in VRTeleport via SpatialScene) */}
-            <VRFloor />
+            {/* VR Environment (hidden when passthrough enabled or in AR mode) */}
+            {/* When passthrough is ON, we simulate AR with transparent background */}
+            {!passthroughEnabled && spatialMode !== 'ar' && (
+              <>
+                {/* Dark floor (teleportation floor is in VRTeleport via SpatialScene) */}
+                <VRFloor />
 
-            {/* Space environment - stars and nebulae */}
-            <SpaceEnvironment radius={50} />
+                {/* Space environment - stars and nebulae */}
+                <SpaceEnvironment radius={50} />
 
-            {/* Ambient environment - particles and structures */}
-            <AmbientEnvironment
-              particles={true}
-              particleCount={150}
-              nebulae={true}
-              structures={true}
-              aurora={true}
-              rings={true}
-              intensity={0.8}
-            />
+                {/* Ambient environment - particles and structures */}
+                <AmbientEnvironment
+                  particles={true}
+                  particleCount={150}
+                  nebulae={true}
+                  structures={true}
+                  aurora={true}
+                  rings={true}
+                  intensity={0.8}
+                />
+              </>
+            )}
 
             {/* Desktop controls */}
             {spatialMode === 'desktop' && shouldShowCanvas && (

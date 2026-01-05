@@ -49,7 +49,7 @@ export interface VRToolHubSleekProps {
 // Constants - Sleek Dimensions
 // ============================================================================
 
-const HUB_WIDTH = 0.48; // Increased to fit mode toggle
+const HUB_WIDTH = 0.54; // Increased to fit passthrough and mode toggles
 const HUB_HEIGHT = 0.12;
 const HUB_DEPTH = 0.006;
 const HUB_CORNER_RADIUS = 0.018;
@@ -460,6 +460,121 @@ function ModeToggleButton({
 }
 
 // ============================================================================
+// Passthrough Toggle Button Component
+// ============================================================================
+
+interface PassthroughToggleButtonProps {
+  position: [number, number, number];
+  isEnabled: boolean;
+  onToggle: () => void;
+  accentColor: string;
+}
+
+function PassthroughToggleButton({
+  position,
+  isEnabled,
+  onToggle,
+  accentColor,
+}: PassthroughToggleButtonProps) {
+  const [hovered, setHovered] = useState(false);
+  const [pressed, setPressed] = useState(false);
+
+  const buttonSize = 0.032;
+
+  const { pressZ, glowIntensity } = useSpring({
+    pressZ: pressed ? -0.001 : 0,
+    glowIntensity: hovered ? 0.35 : isEnabled ? 0.25 : 0,
+    config: { tension: 450, friction: 26 },
+  });
+
+  // Colors based on passthrough state
+  const bgColor = isEnabled ? '#22c55e' : palette.buttonDefault; // Green when enabled
+  const iconColor = isEnabled || hovered ? palette.iconActive : palette.iconDefault;
+
+  return (
+    <group position={position}>
+      {/* Label */}
+      <Text
+        position={[0, buttonSize / 2 + 0.012, 0.002]}
+        fontSize={0.006}
+        color={isEnabled ? '#22c55e' : palette.iconDefault}
+        anchorX="center"
+        anchorY="bottom"
+        fontWeight="bold"
+      >
+        {isEnabled ? 'AR' : 'VR'}
+      </Text>
+
+      {/* Glow layer */}
+      {(hovered || isEnabled) && (
+        <mesh position={[0, 0, -0.002]}>
+          <RoundedBox
+            args={[buttonSize + 0.006, buttonSize + 0.006, 0.001]}
+            radius={0.008}
+            smoothness={6}
+          >
+            <meshBasicMaterial
+              color={isEnabled ? '#22c55e' : accentColor}
+              transparent
+              opacity={0.2}
+            />
+          </RoundedBox>
+        </mesh>
+      )}
+
+      {/* Button */}
+      <animated.mesh
+        position-z={pressZ}
+        onPointerDown={(e) => {
+          e.stopPropagation();
+          setPressed(true);
+        }}
+        onPointerUp={(e) => {
+          e.stopPropagation();
+          if (pressed) onToggle();
+          setPressed(false);
+        }}
+        onPointerEnter={() => setHovered(true)}
+        onPointerLeave={() => {
+          setHovered(false);
+          setPressed(false);
+        }}
+        pointerEventsType="all"
+      >
+        <RoundedBox
+          args={[buttonSize, buttonSize, 0.004]}
+          radius={0.006}
+          smoothness={8}
+        >
+          <animated.meshPhysicalMaterial
+            color={bgColor}
+            transparent
+            opacity={0.9}
+            metalness={0.05}
+            roughness={0.3}
+            emissive={isEnabled ? '#22c55e' : accentColor}
+            emissiveIntensity={glowIntensity}
+            clearcoat={0.1}
+          />
+        </RoundedBox>
+      </animated.mesh>
+
+      {/* Icon - eye for passthrough */}
+      <animated.group position-z={pressZ.to((z) => z + 0.003)}>
+        <Text
+          fontSize={0.014}
+          color={iconColor}
+          anchorX="center"
+          anchorY="middle"
+        >
+          {isEnabled ? '👁' : '🌌'}
+        </Text>
+      </animated.group>
+    </group>
+  );
+}
+
+// ============================================================================
 // Glass Backplate Component
 // ============================================================================
 
@@ -552,6 +667,10 @@ export function VRToolHubSleek({
   const toggleInteractionMode = useSpatialModeStore((state) => state.toggleInteractionMode);
   const isEditMode = interactionMode === 'edit';
 
+  // Passthrough mode (AR simulation)
+  const passthroughEnabled = useSpatialModeStore((state) => state.passthroughEnabled);
+  const togglePassthrough = useSpatialModeStore((state) => state.togglePassthrough);
+
   const activeTool = propActiveTool ?? storeActiveTool;
   const accentColor = propAccentColor ?? storeAccentColor;
 
@@ -630,6 +749,11 @@ export function VRToolHubSleek({
     triggerHaptic(0.3, 30);
     toggleInteractionMode();
   }, [toggleInteractionMode, triggerHaptic]);
+
+  const handlePassthroughToggle = useCallback(() => {
+    triggerHaptic(0.3, 30);
+    togglePassthrough();
+  }, [togglePassthrough, triggerHaptic]);
 
   // Calculate button positions
   const toolButtonPositions = useMemo(() => {
@@ -722,9 +846,23 @@ export function VRToolHubSleek({
         <meshBasicMaterial color={palette.divider} transparent opacity={0.1} />
       </mesh>
 
+      {/* Passthrough Toggle (VR/AR environment) */}
+      <PassthroughToggleButton
+        position={[HUB_WIDTH / 2 - 0.08, 0.018, HUB_DEPTH / 2 + 0.002]}
+        isEnabled={passthroughEnabled}
+        onToggle={handlePassthroughToggle}
+        accentColor={accentColor}
+      />
+
+      {/* Vertical divider between passthrough and mode toggle */}
+      <mesh position={[HUB_WIDTH / 2 - 0.055, 0.018, HUB_DEPTH / 2 + 0.001]}>
+        <planeGeometry args={[0.001, BUTTON_HEIGHT + 0.01]} />
+        <meshBasicMaterial color={palette.divider} transparent opacity={0.1} />
+      </mesh>
+
       {/* Mode Toggle (Edit/View) */}
       <ModeToggleButton
-        position={[HUB_WIDTH / 2 - 0.035, 0.018, HUB_DEPTH / 2 + 0.002]}
+        position={[HUB_WIDTH / 2 - 0.02, 0.018, HUB_DEPTH / 2 + 0.002]}
         isEditMode={isEditMode}
         onToggle={handleModeToggle}
         accentColor={accentColor}
