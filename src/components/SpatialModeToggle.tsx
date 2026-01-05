@@ -221,9 +221,9 @@ export const SpatialModeToggle = memo(function SpatialModeToggle({
         // Wait for the SpatialCanvas to be ready
         const canvasReady = await waitForCanvasReady(3000);
         if (!canvasReady) {
-          console.error('[SpatialModeToggle] Canvas not ready, cannot enter XR');
-          useSpatialModeStore.getState().setSessionState('none');
-          useSpatialModeStore.getState().setActiveMode('desktop');
+          console.error('[SpatialModeToggle] Canvas not ready, entering preview mode');
+          // Still enter preview mode so 3D widgets are visible
+          useSpatialModeStore.getState().enterPreviewMode(mode);
           return;
         }
 
@@ -240,13 +240,15 @@ export const SpatialModeToggle = memo(function SpatialModeToggle({
             ]);
           } catch (e) {
             console.error(`[SpatialModeToggle] Failed to enter ${mode}:`, e);
-            useSpatialModeStore.getState().setSessionState('none');
-            useSpatialModeStore.getState().setActiveMode('desktop');
+            // Instead of reverting to desktop, enter preview mode
+            // This keeps widgets visible in 3D preview while XR isn't available
+            console.log(`[SpatialModeToggle] Entering ${mode} preview mode (no XR session)`);
+            useSpatialModeStore.getState().enterPreviewMode(mode);
           }
         } else {
-          console.warn('[SpatialModeToggle] XR store not available');
-          useSpatialModeStore.getState().setSessionState('none');
-          useSpatialModeStore.getState().setActiveMode('desktop');
+          console.warn('[SpatialModeToggle] XR store not available, entering preview mode');
+          // Still enter preview mode so 3D widgets are visible
+          useSpatialModeStore.getState().enterPreviewMode(mode);
         }
       } else {
         // Desktop mode - exit any active session
