@@ -8,7 +8,7 @@
  * to work. The `active` prop controls visibility, NOT mounting.
  */
 
-import React, { useEffect, useState, useRef, Component, ReactNode } from 'react';
+import React, { useEffect, useState, Component, ReactNode } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { XR } from '@react-three/xr';
 import { OrbitControls } from '@react-three/drei';
@@ -83,33 +83,34 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
 
   // Note: Locomotion is handled by VRTeleport in SpatialScene to avoid duplicate XROrigin
 
-  // Track whether we've checked for stuck state (only check once per mount)
-  const hasCheckedStuckStateRef = useRef(false);
-
   // Reset stuck session state on mount - but only if it's genuinely stuck from a previous session,
-  // not a current in-flight request. We check xrStore to see if there's an actual pending request.
+  // not a current in-flight request. This only runs ONCE on initial mount.
   useEffect(() => {
-    // Only run this check once per mount
-    if (hasCheckedStuckStateRef.current) return;
-    hasCheckedStuckStateRef.current = true;
+    // Small delay to allow any in-progress VR entry to start
+    // This prevents false positives when component mounts during VR request
+    const timeoutId = setTimeout(() => {
+      const currentSessionState = useSpatialModeStore.getState().sessionState;
 
-    // If we're in 'requesting' or 'ending' state, check if there's actually an XR session
-    // in progress. If not, this is stale state from localStorage or a crashed session.
-    if (sessionState === 'requesting' || sessionState === 'ending') {
-      // Check if xrStore has an active session - if so, this is a real in-flight request
-      const hasXRSession = !!xrStore.getState().session;
+      // If we're in 'requesting' or 'ending' state, check if there's actually an XR session
+      // in progress. If not, this is stale state from localStorage or a crashed session.
+      if (currentSessionState === 'requesting' || currentSessionState === 'ending') {
+        const hasXRSession = !!xrStore.getState().session;
 
-      if (!hasXRSession) {
-        // No actual XR session, this is stale state - safe to reset
-        console.log('[SpatialCanvas] Resetting stale session state on mount:', sessionState);
-        setSessionState('none');
-        setActiveMode('desktop');
-      } else {
-        // Real XR session in progress - don't reset
-        console.log('[SpatialCanvas] Keeping active session state:', sessionState);
+        if (!hasXRSession) {
+          // No actual XR session after delay - this is likely stale state, safe to reset
+          console.log('[SpatialCanvas] Resetting stale session state on mount:', currentSessionState);
+          setSessionState('none');
+          setActiveMode('desktop');
+        } else {
+          // Real XR session in progress - don't reset
+          console.log('[SpatialCanvas] Keeping active session state:', currentSessionState);
+        }
       }
-    }
-  }, [sessionState, setSessionState, setActiveMode]);
+    }, 500); // Wait 500ms for VR entry to potentially start
+
+    return () => clearTimeout(timeoutId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []); // Only run once on mount - intentionally empty deps
 
   // Check XR capabilities
   useEffect(() => {
