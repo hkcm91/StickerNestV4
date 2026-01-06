@@ -20,6 +20,9 @@ import { ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+
+// Enable THREE.js color management globally - CRITICAL for proper texture rendering
+THREE.ColorManagement.enabled = true;
 import { usePlacedModelsStore, usePlacedModels, useIsPlacing } from './store/usePlacedModelsStore';
 import { MODEL_CATEGORIES, type Model3DEntry, type PlacedModel } from './types';
 import {
@@ -227,6 +230,31 @@ function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererP
   const gltf = useLoader(GLTFLoader, model.url, configureGLTFLoader);
   const scene = gltf.scene;
 
+  // Debug: Log loaded GLTF data
+  useEffect(() => {
+    console.log(`[PlacedModel ${model.id.slice(-6)}] GLTF loaded from: ${model.url}`);
+    console.log(`[PlacedModel ${model.id.slice(-6)}] Textures in GLTF:`, gltf.parser?.json?.textures?.length || 0);
+    console.log(`[PlacedModel ${model.id.slice(-6)}] Images in GLTF:`, gltf.parser?.json?.images?.length || 0);
+    console.log(`[PlacedModel ${model.id.slice(-6)}] Materials in GLTF:`, gltf.parser?.json?.materials?.length || 0);
+
+    // Traverse scene to check materials
+    let textureCount = 0;
+    scene.traverse((child) => {
+      if (child instanceof THREE.Mesh && child.material) {
+        const mat = child.material as THREE.MeshStandardMaterial;
+        if (mat.map) {
+          textureCount++;
+          console.log(`[PlacedModel ${model.id.slice(-6)}] Mesh "${child.name}" has map:`, {
+            hasImage: !!mat.map.image,
+            imageSize: mat.map.image ? `${mat.map.image.width}x${mat.map.image.height}` : 'N/A',
+            colorSpace: mat.map.colorSpace,
+          });
+        }
+      }
+    });
+    console.log(`[PlacedModel ${model.id.slice(-6)}] Total meshes with textures: ${textureCount}`);
+  }, [gltf, scene, model.id, model.url]);
+
   const { camera, raycaster, pointer, gl } = useThree();
   const xrSession = useXR((state) => state.session);
 
@@ -280,8 +308,9 @@ function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererP
     let texturedMeshCount = 0;
 
     /**
-     * Process a material to properly clone textures and set correct color spaces.
-     * This is critical for GLB models with embedded textures.
+     * Process a material to set correct color spaces on textures.
+     * IMPORTANT: Don't clone textures - just set colorSpace on originals.
+     * Cloning textures breaks WebGL texture references in GLB files.
      */
     const processMaterial = (material: THREE.Material): THREE.Material => {
       const clonedMat = material.clone();
@@ -291,86 +320,76 @@ function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererP
         const mat = clonedMat;
         let hasTexture = false;
 
-        // Clone and configure diffuse/albedo map (sRGB color space)
+        // Configure diffuse/albedo map (sRGB color space) - DON'T clone, just set colorSpace
         if (mat.map) {
-          mat.map = mat.map.clone();
           mat.map.colorSpace = THREE.SRGBColorSpace;
           mat.map.needsUpdate = true;
           hasTexture = true;
+          console.log(`[PlacedModel] Found diffuse map, image: ${mat.map.image ? 'loaded' : 'missing'}`);
         }
 
-        // Clone and configure emissive map (sRGB color space)
+        // Configure emissive map (sRGB color space)
         if (mat.emissiveMap) {
-          mat.emissiveMap = mat.emissiveMap.clone();
           mat.emissiveMap.colorSpace = THREE.SRGBColorSpace;
           mat.emissiveMap.needsUpdate = true;
           hasTexture = true;
         }
 
-        // Clone and configure normal map (Linear color space - non-color data)
+        // Configure normal map (Linear color space - non-color data)
         if (mat.normalMap) {
-          mat.normalMap = mat.normalMap.clone();
           mat.normalMap.colorSpace = THREE.LinearSRGBColorSpace;
           mat.normalMap.needsUpdate = true;
           hasTexture = true;
         }
 
-        // Clone and configure roughness map (Linear color space - non-color data)
+        // Configure roughness map (Linear color space - non-color data)
         if (mat.roughnessMap) {
-          mat.roughnessMap = mat.roughnessMap.clone();
           mat.roughnessMap.colorSpace = THREE.LinearSRGBColorSpace;
           mat.roughnessMap.needsUpdate = true;
           hasTexture = true;
         }
 
-        // Clone and configure metalness map (Linear color space - non-color data)
+        // Configure metalness map (Linear color space - non-color data)
         if (mat.metalnessMap) {
-          mat.metalnessMap = mat.metalnessMap.clone();
           mat.metalnessMap.colorSpace = THREE.LinearSRGBColorSpace;
           mat.metalnessMap.needsUpdate = true;
           hasTexture = true;
         }
 
-        // Clone and configure AO map (Linear color space - non-color data)
+        // Configure AO map (Linear color space - non-color data)
         if (mat.aoMap) {
-          mat.aoMap = mat.aoMap.clone();
           mat.aoMap.colorSpace = THREE.LinearSRGBColorSpace;
           mat.aoMap.needsUpdate = true;
           hasTexture = true;
         }
 
-        // Clone and configure light map (sRGB color space)
+        // Configure light map (sRGB color space)
         if (mat.lightMap) {
-          mat.lightMap = mat.lightMap.clone();
           mat.lightMap.colorSpace = THREE.SRGBColorSpace;
           mat.lightMap.needsUpdate = true;
           hasTexture = true;
         }
 
-        // Clone and configure alpha map (Linear color space - non-color data)
+        // Configure alpha map (Linear color space - non-color data)
         if (mat.alphaMap) {
-          mat.alphaMap = mat.alphaMap.clone();
           mat.alphaMap.colorSpace = THREE.LinearSRGBColorSpace;
           mat.alphaMap.needsUpdate = true;
         }
 
-        // Clone and configure displacement map (Linear color space - non-color data)
+        // Configure displacement map (Linear color space - non-color data)
         if (mat.displacementMap) {
-          mat.displacementMap = mat.displacementMap.clone();
           mat.displacementMap.colorSpace = THREE.LinearSRGBColorSpace;
           mat.displacementMap.needsUpdate = true;
         }
 
-        // Clone and configure bump map (Linear color space - non-color data)
+        // Configure bump map (Linear color space - non-color data)
         if (mat.bumpMap) {
-          mat.bumpMap = mat.bumpMap.clone();
           mat.bumpMap.colorSpace = THREE.LinearSRGBColorSpace;
           mat.bumpMap.needsUpdate = true;
         }
 
-        // Handle environment map if present
+        // Environment map - just mark for update
         if (mat.envMap) {
-          mat.envMap = mat.envMap.clone();
           mat.envMap.needsUpdate = true;
         }
 
@@ -378,6 +397,13 @@ function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererP
           texturedMeshCount++;
         } else {
           // No textures - check if material is pure white (likely missing textures)
+          // Log material properties for debugging
+          console.log(`[PlacedModel] Material without textures:`, {
+            color: mat.color ? `rgb(${mat.color.r.toFixed(2)}, ${mat.color.g.toFixed(2)}, ${mat.color.b.toFixed(2)})` : 'none',
+            metalness: mat.metalness,
+            roughness: mat.roughness,
+          });
+
           const isWhite = mat.color &&
             mat.color.r > 0.95 && mat.color.g > 0.95 && mat.color.b > 0.95;
 
@@ -392,9 +418,8 @@ function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererP
         // Force material update
         mat.needsUpdate = true;
       } else if (clonedMat instanceof THREE.MeshBasicMaterial) {
-        // Handle basic materials
+        // Handle basic materials - set colorSpace without cloning texture
         if (clonedMat.map) {
-          clonedMat.map = clonedMat.map.clone();
           clonedMat.map.colorSpace = THREE.SRGBColorSpace;
           clonedMat.map.needsUpdate = true;
           texturedMeshCount++;

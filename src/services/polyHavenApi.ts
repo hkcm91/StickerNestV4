@@ -182,14 +182,19 @@ export async function getModelFiles(
 
   const files: PolyHavenFiles = await response.json();
 
-  // Extract GLB/GLTF files (prefer 1k resolution for performance)
+  // Extract GLB/GLTF files
+  // Note: Higher resolutions (2k, 4k) have better embedded textures
+  // 1k variants sometimes have lower quality or missing textures
   const gltfFiles = files.gltf;
   if (!gltfFiles) {
+    console.log(`[PolyHaven] No GLTF files found for model`);
     return {};
   }
 
-  // Try to get 1k, then 2k, then any available resolution
-  const preferredResolutions = ['1k', '2k', '4k'];
+  console.log(`[PolyHaven] Available resolutions:`, Object.keys(gltfFiles));
+
+  // Prefer 2k for good quality with reasonable file size, then 1k, then 4k
+  const preferredResolutions = ['2k', '1k', '4k'];
   let resolution: string | undefined;
 
   for (const res of preferredResolutions) {
@@ -224,16 +229,19 @@ export async function getModelDownloadUrl(
 ): Promise<string | null> {
   const files = await getModelFiles(modelId);
 
-  // Prefer GLB (single file, easier to load)
+  // Prefer GLB (single file with embedded textures)
   if (files.glb?.url) {
+    console.log(`[PolyHaven] Using GLB for ${modelId}: ${files.glb.url} (${(files.glb.size / 1024 / 1024).toFixed(2)}MB)`);
     return files.glb.url;
   }
 
-  // Fallback to GLTF
+  // Fallback to GLTF (may have separate texture files)
   if (files.gltf?.url) {
+    console.log(`[PolyHaven] Using GLTF for ${modelId}: ${files.gltf.url}`);
     return files.gltf.url;
   }
 
+  console.warn(`[PolyHaven] No model files found for ${modelId}`);
   return null;
 }
 
