@@ -76,3 +76,26 @@ export {
   MODEL_CATEGORIES,
 } from './ModelBrowser3D';
 export type { Model3DEntry, PlacedModel, ModelCategory, ModelBrowser3DProps } from './ModelBrowser3D';
+
+export {
+  SnareDrumWidget,
+  SnareDrumManifest,
+  SnareDrum3D,
+  DrumSounds,
+  useDrumstickGrab,
+  DrumModel,
+  DrumstickModel,
+  HitZoneVisualizer,
+  DRUM_DIMENSIONS,
+  DRUMSTICK_DIMENSIONS,
+  HIT_ZONE_THRESHOLDS,
+  DRUM_HAPTIC_PATTERNS,
+} from './SnareDrum';
+export type {
+  SnareDrumProps,
+  DrumHit,
+  DrumHitZone,
+  DrumArticulation,
+  StickHand,
+  DrumstickState,
+} from './SnareDrum';
