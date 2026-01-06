@@ -15,6 +15,7 @@
 import { createContext, useContext, useMemo, useCallback, type ReactNode } from 'react';
 import type { SpatialMode, SpatialInteractionMode } from '../../../state/useSpatialModeStore';
 import type { CollisionSurface, SnapPoint } from '../../../types/collisionTypes';
+import { useGridStore, snapToGrid, snapToGridXZ, type GridConfig } from '../../../state/useGridStore';
 
 // ============================================================================
 // Types
@@ -50,6 +51,29 @@ export interface Spatial3DContextValue {
 
   /** Get snap points for a surface type */
   getSnapPointsForType: (type: 'floor' | 'wall' | 'table' | 'ceiling') => SnapPoint[];
+
+  // ========== GRID SYSTEM ==========
+
+  /** Grid configuration */
+  gridConfig: GridConfig;
+
+  /** Whether the grid is currently visible */
+  gridVisible: boolean;
+
+  /** Whether grid snapping is enabled */
+  gridEnabled: boolean;
+
+  /** Snap a point to the grid (all 3 axes) */
+  snapToGrid: (point: [number, number, number]) => [number, number, number];
+
+  /** Snap a point to the grid (X and Z only, keeps Y) */
+  snapToGridXZ: (point: [number, number, number]) => [number, number, number];
+
+  /** Toggle grid visibility */
+  toggleGrid: () => void;
+
+  /** Toggle grid snapping */
+  toggleGridSnap: () => void;
 }
 
 // ============================================================================
@@ -86,6 +110,19 @@ export function Spatial3DProvider({
   // Derived states
   const canEdit = interactionMode === 'edit';
   const isARMode = spatialMode === 'ar' || passthroughEnabled;
+
+  // Grid store integration
+  const gridState = useGridStore();
+  const gridConfig: GridConfig = {
+    enabled: gridState.enabled,
+    visible: gridState.visible,
+    cellSize: gridState.cellSize,
+    color: gridState.color,
+    opacity: gridState.opacity,
+    extent: gridState.extent,
+    showSections: gridState.showSections,
+    sectionSize: gridState.sectionSize,
+  };
 
   // Ensure detectedSurfaces is always an array (defensive coding)
   // Use try-catch to prevent any errors from crashing the XR scene
@@ -152,6 +189,23 @@ export function Spatial3DProvider({
     [surfacesArray]
   );
 
+  // Grid snapping functions using the store's cell size
+  const snapToGridFn = useCallback(
+    (point: [number, number, number]): [number, number, number] => {
+      if (!gridState.enabled) return point;
+      return snapToGrid(point, gridState.cellSize);
+    },
+    [gridState.enabled, gridState.cellSize]
+  );
+
+  const snapToGridXZFn = useCallback(
+    (point: [number, number, number]): [number, number, number] => {
+      if (!gridState.enabled) return point;
+      return snapToGridXZ(point, gridState.cellSize);
+    },
+    [gridState.enabled, gridState.cellSize]
+  );
+
   // Memoize context value
   const value = useMemo<Spatial3DContextValue>(
     () => ({
@@ -165,6 +219,14 @@ export function Spatial3DProvider({
       wallSurfaces,
       emitEvent,
       getSnapPointsForType,
+      // Grid system
+      gridConfig,
+      gridVisible: gridState.visible,
+      gridEnabled: gridState.enabled,
+      snapToGrid: snapToGridFn,
+      snapToGridXZ: snapToGridXZFn,
+      toggleGrid: gridState.toggleVisibility,
+      toggleGridSnap: gridState.toggleEnabled,
     }),
     [
       spatialMode,
@@ -177,6 +239,13 @@ export function Spatial3DProvider({
       wallSurfaces,
       emitEvent,
       getSnapPointsForType,
+      gridConfig,
+      gridState.visible,
+      gridState.enabled,
+      snapToGridFn,
+      snapToGridXZFn,
+      gridState.toggleVisibility,
+      gridState.toggleEnabled,
     ]
   );
 
@@ -211,6 +280,9 @@ export function Spatial3DProvider({
 export function useSpatial3DContext(): Spatial3DContextValue {
   const context = useContext(Spatial3DContext);
 
+  // Get grid store for fallback values
+  const gridStore = useGridStore.getState();
+
   if (!context) {
     // Return safe defaults when outside provider (for backwards compatibility)
     return {
@@ -226,6 +298,23 @@ export function useSpatial3DContext(): Spatial3DContextValue {
         console.warn('[Spatial3DContext] useSpatial3DContext called outside provider');
       },
       getSnapPointsForType: () => [],
+      // Grid system fallbacks using store directly
+      gridConfig: {
+        enabled: gridStore.enabled,
+        visible: gridStore.visible,
+        cellSize: gridStore.cellSize,
+        color: gridStore.color,
+        opacity: gridStore.opacity,
+        extent: gridStore.extent,
+        showSections: gridStore.showSections,
+        sectionSize: gridStore.sectionSize,
+      },
+      gridVisible: gridStore.visible,
+      gridEnabled: gridStore.enabled,
+      snapToGrid: (point) => gridStore.enabled ? snapToGrid(point, gridStore.cellSize) : point,
+      snapToGridXZ: (point) => gridStore.enabled ? snapToGridXZ(point, gridStore.cellSize) : point,
+      toggleGrid: gridStore.toggleVisibility,
+      toggleGridSnap: gridStore.toggleEnabled,
     };
   }
 

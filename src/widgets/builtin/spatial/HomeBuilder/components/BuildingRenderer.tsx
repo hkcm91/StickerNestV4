@@ -17,7 +17,7 @@ import {
 } from '../store/useBuildingStore';
 import { WallSegment3D, WallPreview } from './WallSegment3D';
 import { FloorSection3D, FloorPreview } from './FloorSection3D';
-import { BuildingGrid } from './BuildingGrid';
+import { SpatialGrid } from '../../../../../components/spatial/scene/SpatialGrid';
 import { WALL_HEIGHT, WALL_THICKNESS, FLOOR_THICKNESS } from '../types';
 
 interface BuildingRendererProps {
@@ -67,8 +67,8 @@ export function BuildingRenderer({
 
   const content = (
     <>
-      {/* Grid */}
-      {showGrid && <BuildingGrid />}
+      {/* Grid - uses core SpatialGrid from context */}
+      {showGrid && <SpatialGrid yPosition={0.001} />}
 
       {/* Ambient light */}
       <ambientLight intensity={0.6} />
@@ -174,7 +174,8 @@ export function BuildingScene({ showGrid = true }: { showGrid?: boolean }) {
 
   return (
     <>
-      {showGrid && <BuildingGrid />}
+      {/* Grid - uses core SpatialGrid from context */}
+      {showGrid && <SpatialGrid yPosition={0.001} />}
 
       {walls.map((wall) => (
         <WallSegment3D

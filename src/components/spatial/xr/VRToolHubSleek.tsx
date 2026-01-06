@@ -26,6 +26,7 @@ import { animated, useSpring } from '@react-spring/three';
 // Note: useMenuGesture removed - toolbar now controlled by button toggle only
 import { useVRToolHubStore } from '../../../state/useVRToolHubStore';
 import { useSpatialModeStore, useSpatialInteractionMode } from '../../../state/useSpatialModeStore';
+import { useGridStore } from '../../../state/useGridStore';
 
 // ============================================================================
 // Types
@@ -49,7 +50,7 @@ export interface VRToolHubSleekProps {
 // Constants - Sleek Dimensions
 // ============================================================================
 
-const HUB_WIDTH = 0.54; // Increased to fit passthrough and mode toggles
+const HUB_WIDTH = 0.58; // Increased to fit grid, passthrough, and mode toggles
 const HUB_HEIGHT = 0.12;
 const HUB_DEPTH = 0.006;
 const HUB_CORNER_RADIUS = 0.018;
@@ -575,6 +576,121 @@ function PassthroughToggleButton({
 }
 
 // ============================================================================
+// Grid Toggle Button Component
+// ============================================================================
+
+interface GridToggleButtonProps {
+  position: [number, number, number];
+  isVisible: boolean;
+  onToggle: () => void;
+  accentColor: string;
+}
+
+function GridToggleButton({
+  position,
+  isVisible,
+  onToggle,
+  accentColor,
+}: GridToggleButtonProps) {
+  const [hovered, setHovered] = useState(false);
+  const [pressed, setPressed] = useState(false);
+
+  const buttonSize = 0.032;
+
+  const { pressZ, glowIntensity } = useSpring({
+    pressZ: pressed ? -0.001 : 0,
+    glowIntensity: hovered ? 0.35 : isVisible ? 0.25 : 0,
+    config: { tension: 450, friction: 26 },
+  });
+
+  // Colors based on grid visibility state
+  const bgColor = isVisible ? accentColor : palette.buttonDefault;
+  const iconColor = isVisible || hovered ? palette.iconActive : palette.iconDefault;
+
+  return (
+    <group position={position}>
+      {/* Label */}
+      <Text
+        position={[0, buttonSize / 2 + 0.012, 0.002]}
+        fontSize={0.006}
+        color={isVisible ? accentColor : palette.iconDefault}
+        anchorX="center"
+        anchorY="bottom"
+        fontWeight="bold"
+      >
+        GRID
+      </Text>
+
+      {/* Glow layer */}
+      {(hovered || isVisible) && (
+        <mesh position={[0, 0, -0.002]}>
+          <RoundedBox
+            args={[buttonSize + 0.006, buttonSize + 0.006, 0.001]}
+            radius={0.008}
+            smoothness={6}
+          >
+            <meshBasicMaterial
+              color={accentColor}
+              transparent
+              opacity={0.2}
+            />
+          </RoundedBox>
+        </mesh>
+      )}
+
+      {/* Button */}
+      <animated.mesh
+        position-z={pressZ}
+        onPointerDown={(e) => {
+          e.stopPropagation();
+          setPressed(true);
+        }}
+        onPointerUp={(e) => {
+          e.stopPropagation();
+          if (pressed) onToggle();
+          setPressed(false);
+        }}
+        onPointerEnter={() => setHovered(true)}
+        onPointerLeave={() => {
+          setHovered(false);
+          setPressed(false);
+        }}
+        pointerEventsType="all"
+      >
+        <RoundedBox
+          args={[buttonSize, buttonSize, 0.004]}
+          radius={0.006}
+          smoothness={8}
+        >
+          <animated.meshPhysicalMaterial
+            color={bgColor}
+            transparent
+            opacity={0.9}
+            metalness={0.05}
+            roughness={0.3}
+            emissive={accentColor}
+            emissiveIntensity={glowIntensity}
+            clearcoat={0.1}
+          />
+        </RoundedBox>
+      </animated.mesh>
+
+      {/* Grid icon */}
+      <animated.group position-z={pressZ.to((z) => z + 0.003)}>
+        <Text
+          fontSize={0.014}
+          color={iconColor}
+          anchorX="center"
+          anchorY="middle"
+        >
+          ⊞
+        </Text>
+      </animated.group>
+    </group>
+  );
+}
+
+// ============================================================================
 // Glass Backplate Component
 // ============================================================================
 
@@ -671,6 +787,10 @@ export function VRToolHubSleek({
   const passthroughEnabled = useSpatialModeStore((state) => state.passthroughEnabled);
   const togglePassthrough = useSpatialModeStore((state) => state.togglePassthrough);
 
+  // Grid visibility
+  const gridVisible = useGridStore((state) => state.visible);
+  const toggleGridVisibility = useGridStore((state) => state.toggleVisibility);
+
   const activeTool = propActiveTool ?? storeActiveTool;
   const accentColor = propAccentColor ?? storeAccentColor;
 
@@ -754,6 +874,11 @@ export function VRToolHubSleek({
     triggerHaptic(0.3, 30);
     togglePassthrough();
   }, [togglePassthrough, triggerHaptic]);
+
+  const handleGridToggle = useCallback(() => {
+    triggerHaptic(0.25, 25);
+    toggleGridVisibility();
+  }, [toggleGridVisibility, triggerHaptic]);
 
   // Calculate button positions
   const toolButtonPositions = useMemo(() => {
@@ -840,29 +965,37 @@ export function VRToolHubSleek({
         />
       ))}
 
-      {/* Vertical divider between tools and mode toggle */}
-      <mesh position={[HUB_WIDTH / 2 - 0.065, 0.018, HUB_DEPTH / 2 + 0.001]}>
+      {/* Vertical divider between tools and toggles */}
+      <mesh position={[HUB_WIDTH / 2 - 0.1, 0.018, HUB_DEPTH / 2 + 0.001]}>
         <planeGeometry args={[0.001, BUTTON_HEIGHT + 0.01]} />
         <meshBasicMaterial color={palette.divider} transparent opacity={0.1} />
       </mesh>
 
+      {/* Grid Toggle */}
+      <GridToggleButton
+        position={[HUB_WIDTH / 2 - 0.115, 0.018, HUB_DEPTH / 2 + 0.002]}
+        isVisible={gridVisible}
+        onToggle={handleGridToggle}
+        accentColor={accentColor}
+      />
+
       {/* Passthrough Toggle (VR/AR environment) */}
       <PassthroughToggleButton
-        position={[HUB_WIDTH / 2 - 0.08, 0.018, HUB_DEPTH / 2 + 0.002]}
+        position={[HUB_WIDTH / 2 - 0.075, 0.018, HUB_DEPTH / 2 + 0.002]}
         isEnabled={passthroughEnabled}
         onToggle={handlePassthroughToggle}
         accentColor={accentColor}
       />
 
       {/* Vertical divider between passthrough and mode toggle */}
-      <mesh position={[HUB_WIDTH / 2 - 0.055, 0.018, HUB_DEPTH / 2 + 0.001]}>
+      <mesh position={[HUB_WIDTH / 2 - 0.05, 0.018, HUB_DEPTH / 2 + 0.001]}>
         <planeGeometry args={[0.001, BUTTON_HEIGHT + 0.01]} />
         <meshBasicMaterial color={palette.divider} transparent opacity={0.1} />
       </mesh>
 
       {/* Mode Toggle (Edit/View) */}
       <ModeToggleButton
-        position={[HUB_WIDTH / 2 - 0.02, 0.018, HUB_DEPTH / 2 + 0.002]}
+        position={[HUB_WIDTH / 2 - 0.015, 0.018, HUB_DEPTH / 2 + 0.002]}
         isEditMode={isEditMode}
         onToggle={handleModeToggle}
         accentColor={accentColor}
