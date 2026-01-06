@@ -88,27 +88,38 @@ export function Spatial3DProvider({
   const isARMode = spatialMode === 'ar' || passthroughEnabled;
 
   // Ensure detectedSurfaces is always an array (defensive coding)
-  const surfacesArray = useMemo(() => {
-    if (Array.isArray(detectedSurfaces)) {
-      return detectedSurfaces;
+  // Use try-catch to prevent any errors from crashing the XR scene
+  const surfacesArray = useMemo((): CollisionSurface[] => {
+    try {
+      if (!detectedSurfaces) return [];
+      if (Array.isArray(detectedSurfaces)) return detectedSurfaces;
+      // Handle Map.values() or other iterables
+      if (typeof detectedSurfaces === 'object' && 'values' in detectedSurfaces) {
+        return Array.from((detectedSurfaces as Map<string, CollisionSurface>).values());
+      }
+      return [];
+    } catch (e) {
+      console.warn('[Spatial3DContext] Error processing surfaces:', e);
+      return [];
     }
-    // Handle Map or other iterables
-    if (detectedSurfaces && typeof (detectedSurfaces as Iterable<unknown>)[Symbol.iterator] === 'function') {
-      return Array.from(detectedSurfaces as Iterable<CollisionSurface>);
-    }
-    return [];
   }, [detectedSurfaces]);
 
-  // Filter surfaces by type
-  const floorSurfaces = useMemo(
-    () => surfacesArray.filter((s) => s.type === 'floor' || s.type === 'table'),
-    [surfacesArray]
-  );
+  // Filter surfaces by type (with defensive try-catch)
+  const floorSurfaces = useMemo((): CollisionSurface[] => {
+    try {
+      return surfacesArray.filter((s) => s.type === 'floor' || s.type === 'table');
+    } catch {
+      return [];
+    }
+  }, [surfacesArray]);
 
-  const wallSurfaces = useMemo(
-    () => surfacesArray.filter((s) => s.type === 'wall'),
-    [surfacesArray]
-  );
+  const wallSurfaces = useMemo((): CollisionSurface[] => {
+    try {
+      return surfacesArray.filter((s) => s.type === 'wall');
+    } catch {
+      return [];
+    }
+  }, [surfacesArray]);
 
   // Event emitter
   const emitEvent = useCallback(
@@ -122,17 +133,21 @@ export function Spatial3DProvider({
     [onEmitEvent]
   );
 
-  // Snap point getter
+  // Snap point getter (with defensive try-catch)
   const getSnapPointsForType = useCallback(
-    (type: 'floor' | 'wall' | 'table' | 'ceiling') => {
-      const surfaces = surfacesArray.filter((s) => s.type === type);
-      const snapPoints: SnapPoint[] = [];
-      for (const surface of surfaces) {
-        if (surface.snapPoints) {
-          snapPoints.push(...surface.snapPoints);
+    (type: 'floor' | 'wall' | 'table' | 'ceiling'): SnapPoint[] => {
+      try {
+        const surfaces = surfacesArray.filter((s) => s.type === type);
+        const snapPoints: SnapPoint[] = [];
+        for (const surface of surfaces) {
+          if (surface.snapPoints) {
+            snapPoints.push(...surface.snapPoints);
+          }
         }
+        return snapPoints;
+      } catch {
+        return [];
       }
-      return snapPoints;
     },
     [surfacesArray]
   );
