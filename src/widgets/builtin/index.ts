@@ -95,6 +95,7 @@ import { TeleportSpotsWidget } from './spatial/TeleportSpotsWidget';
 import { BubbleWandWidget } from './spatial/BubbleWandWidget';
 import { TargetPracticeGameWidget, TargetPracticeGameWidgetExport } from './spatial/TargetPracticeGameWidget';
 import { RealWorldPortalWidget } from './spatial/RealWorldPortalWidget';
+import { HomeBuilderWidget, HomeBuilderManifest } from './spatial/HomeBuilder';
 
 // Collaboration Widgets
 import { ViewSwitcherWidget } from './ViewSwitcherWidget';
@@ -193,6 +194,8 @@ import previewManifest from '../PreviewExport/manifest.json';
 import { ModularToolbarWidget } from '../DashboardBuilder/widget';
 import { EntityPanel3DWidget } from '../EntityPanel3D';
 import entityPanel3DManifest from '../EntityPanel3D/manifest.json';
+import { ModelBrowser3DWidget } from '../ModelBrowser3D';
+import modelBrowser3DManifest from '../ModelBrowser3D/manifest.json';
 
 import type { WidgetManifest } from '../../types/manifest';
 
@@ -300,6 +303,14 @@ export const BUILTIN_WIDGETS: Record<string, BuiltinWidget> = {
   'stickernest.entity-panel-3d': {
     manifest: entityPanel3DManifest as unknown as WidgetManifest,
     component: EntityPanel3DWidget
+  },
+  'stickernest.home-builder': {
+    manifest: HomeBuilderManifest,
+    component: HomeBuilderWidget
+  },
+  'stickernest.model-browser-3d': {
+    manifest: modelBrowser3DManifest as unknown as WidgetManifest,
+    component: ModelBrowser3DWidget
   },
 
   // Collaboration Widgets
@@ -459,7 +470,9 @@ export {
   BubbleWandWidget,
   TargetPracticeGameWidget,
   RealWorldPortalWidget,
+  HomeBuilderWidget,
   EntityPanel3DWidget,
+  ModelBrowser3DWidget,
   // Collaboration Widgets
   ViewSwitcherWidget,
   CollaboratorListWidget,

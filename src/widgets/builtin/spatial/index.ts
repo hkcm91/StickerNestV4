@@ -46,3 +46,12 @@ export {
   RealWorldPortalWidgetManifest,
   RealWorldPortal3D,
 } from './RealWorldPortalWidget';
+
+export {
+  HomeBuilderWidget,
+  HomeBuilderManifest,
+  useBuildingStore,
+  BuildingRenderer,
+  BuildingScene,
+  BuildingControls,
+} from './HomeBuilder';

@@ -27,6 +27,7 @@
         "@react-spring/three": "^10.0.3",
         "@react-three/drei": "^9.122.0",
         "@react-three/fiber": "^8.18.0",
+        "@react-three/rapier": "^2.2.0",
         "@react-three/xr": "^6.6.28",
         "@supabase/supabase-js": "^2.39.0",
         "@types/uuid": "^10.0.0",
