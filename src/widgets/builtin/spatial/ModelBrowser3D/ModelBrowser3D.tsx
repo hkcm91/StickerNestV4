@@ -26,11 +26,7 @@ import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 
 import { usePlacedModelsStore, usePlacedModels, useIsPlacing } from './store/usePlacedModelsStore';
 import { MODEL_CATEGORIES, type Model3DEntry, type PlacedModel } from './types';
-import {
-  searchModelsCached,
-  getModelDownloadUrl,
-  type PolyHavenModel,
-} from '../../../../services/polyHavenApi';
+import { getKhronosModels, type KhronosModel } from '../../../../services/khronosModels';
 import { useSpatialFeedback } from '../../../../hooks/useSpatialFeedback';
 
 // ============================================================================
@@ -789,56 +785,41 @@ export function ModelBrowser3D({
   // VR controller
   const rightController = useXRInputSourceState('controller', 'right');
 
-  // Load models on category change
+  // Load models on category change - using Khronos models (have embedded textures)
   useEffect(() => {
-    async function loadModels() {
-      setLoading(true);
-      try {
-        const result = await searchModelsCached({
-          categories: category === 'all' ? [] : [category],
-          limit: 50,
-        });
-
-        const converted: Model3DEntry[] = result.models.map((m: PolyHavenModel) => ({
-          id: m.id,
-          name: m.name,
-          thumbnailUrl: m.thumbnailUrl,
-          previewUrl: m.previewUrl,
-          modelUrl: '', // Fetched on demand
-          format: 'glb' as const,
-          source: 'polyhaven' as const,
-          category: m.categories[0] || 'props',
-          author: m.authors.join(', '),
-          license: 'CC0',
-        }));
-
-        setModels(converted);
-        setPage(0);
-      } catch (err) {
-        console.error('Failed to load models:', err);
-      } finally {
-        setLoading(false);
-      }
+    setLoading(true);
+    try {
+      const khronosModels = getKhronosModels(category);
+      const converted: Model3DEntry[] = khronosModels.map((m: KhronosModel) => ({
+        id: m.id,
+        name: m.name,
+        thumbnailUrl: m.thumbnailUrl,
+        previewUrl: m.thumbnailUrl,
+        modelUrl: m.modelUrl, // Direct URL - no fetching needed
+        format: 'glb' as const,
+        source: 'local' as const,
+        category: m.category,
+        author: 'Khronos Group',
+        license: 'CC-BY 4.0',
+      }));
+      setModels(converted);
+      setPage(0);
+    } catch (err) {
+      console.error('Failed to load models:', err);
+    } finally {
+      setLoading(false);
     }
-
-    loadModels();
   }, [category]);
 
   // Handle model selection (start placing)
-  const handleSelectModel = useCallback(async (model: Model3DEntry) => {
+  const handleSelectModel = useCallback((model: Model3DEntry) => {
     setLoadingModelId(model.id);
 
-    try {
-      // Get the actual model URL
-      const url = await getModelDownloadUrl(model.id);
-      if (url) {
-        startPlacing(url, model.name);
-      }
-    } catch (err) {
-      console.error('Failed to get model URL:', err);
-    } finally {
-      setLoadingModelId(null);
+    // Use the model URL directly (Khronos models have direct URLs)
+    if (model.modelUrl) {
+      startPlacing(model.modelUrl, model.name);
     }
+    setLoadingModelId(null);
   }, [startPlacing]);
 
   // Handle placement confirmation (VR controller)
