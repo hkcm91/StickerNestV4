@@ -72,8 +72,13 @@ export function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DW
   const interactionMode = useSpatialInteractionMode();
 
   // Get detected surfaces from collision store (populated by XR surface bridge)
-  // Note: s.surfaces is a Map, convert to array for Spatial3DContext
-  const detectedSurfaces = useCollisionStore((s) => Array.from(s.surfaces.values()));
+  // Note: s.surfaces is a Map - get the Map directly and memoize array conversion
+  // to avoid infinite re-renders (Array.from creates new reference every call)
+  const surfacesMap = useCollisionStore((s) => s.surfaces);
+  const detectedSurfaces = useMemo(
+    () => Array.from(surfacesMap.values()),
+    [surfacesMap]
+  );
 
   // Get EventBus for widget communication
   const eventBus = useEventBus();
