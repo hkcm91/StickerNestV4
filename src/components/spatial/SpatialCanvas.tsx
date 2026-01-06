@@ -243,7 +243,6 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
       data-xr-ready={canvasReady}
     >
       <Canvas
-        flat
         gl={{
           antialias: true,
           alpha: true,

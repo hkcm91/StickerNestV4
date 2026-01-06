@@ -380,11 +380,14 @@ function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererP
         const newMats = mats.map((material, idx) => {
           const mat = material as THREE.MeshStandardMaterial;
 
-          // Check if this material has no texture and appears white
-          const hasNoTexture = !mat.map;
-          const isWhite = mat.color && mat.color.r > 0.9 && mat.color.g > 0.9 && mat.color.b > 0.9;
+          // Check if this material has ANY texture at all
+          const hasAnyTexture = mat.map || mat.normalMap || mat.roughnessMap ||
+                                mat.metalnessMap || mat.aoMap || mat.emissiveMap;
 
-          if (hasNoTexture && isWhite) {
+          // Only apply fallback if NO textures at all AND color is pure white (0.99+)
+          const isPureWhite = mat.color && mat.color.r > 0.99 && mat.color.g > 0.99 && mat.color.b > 0.99;
+
+          if (!hasAnyTexture && isPureWhite) {
             untexturedCount++;
             // Create a visible colored material as fallback
             const fallbackMat = mat.clone();
@@ -395,6 +398,8 @@ function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererP
             console.log(`[PlacedModel ${model.id.slice(-6)}] Applied fallback material to "${child.name}" mat[${idx}]`);
             return fallbackMat;
           }
+
+          // Keep original material - it has color or textures
           return mat;
         });
 

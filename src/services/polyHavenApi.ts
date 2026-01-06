@@ -193,8 +193,9 @@ export async function getModelFiles(
 
   console.log(`[PolyHaven] Available resolutions:`, Object.keys(gltfFiles));
 
-  // Prefer 2k for good quality with reasonable file size, then 1k, then 4k
-  const preferredResolutions = ['2k', '1k', '4k'];
+  // Prefer 4k for best texture quality, then 2k, then 1k
+  // Higher resolutions have more reliable embedded textures
+  const preferredResolutions = ['4k', '2k', '1k'];
   let resolution: string | undefined;
 
   for (const res of preferredResolutions) {
