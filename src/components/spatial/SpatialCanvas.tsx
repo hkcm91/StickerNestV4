@@ -426,20 +426,6 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
             {/* Background controller */}
             <XRBackgroundController />
 
-            {/* === BLACK SCREEN DEBUG ELEMENTS === */}
-            {/* These should ALWAYS be visible if rendering is working */}
-
-            {/* DEBUG: Large sphere visible from INSIDE - if you see this, basic rendering works */}
-            <mesh position={[0, 1.6, 0]}>
-              <sphereGeometry args={[5, 32, 32]} />
-              <meshBasicMaterial
-                color="#1a0a30"
-                side={THREE.BackSide}  // Visible from inside
-                transparent
-                opacity={0.7}
-              />
-            </mesh>
-
             {/* Controller rays */}
             <XRControllerDebug
               showFallbackRays={true}
