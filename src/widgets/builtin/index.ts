@@ -94,6 +94,7 @@ import { ARPortalWidget } from './spatial/ARPortalWidget';
 import { TeleportSpotsWidget } from './spatial/TeleportSpotsWidget';
 import { BubbleWandWidget } from './spatial/BubbleWand';
 import { TargetPracticeGameWidget, TargetPracticeGameWidgetExport } from './spatial/TargetPracticeGameWidget';
+import { FrisbeeGolfGameWidget, FrisbeeGolfGameWidgetExport } from './spatial/FrisbeeGolfGameWidget';
 import { RealWorldPortalWidget } from './spatial/RealWorldPortalWidget';
 import { HomeBuilderWidget, HomeBuilderManifest } from './spatial/HomeBuilder';
 
@@ -298,6 +299,7 @@ export const BUILTIN_WIDGETS: Record<string, BuiltinWidget> = {
   'stickernest.teleport-spots': TeleportSpotsWidget,
   'stickernest.bubble-wand': BubbleWandWidget,
   'stickernest.target-practice-game': TargetPracticeGameWidgetExport,
+  'stickernest.frisbee-golf-game': FrisbeeGolfGameWidgetExport,
   'stickernest.real-world-portal': RealWorldPortalWidget,
   'stickernest.entity-panel-3d': {
     manifest: entityPanel3DManifest as unknown as WidgetManifest,
@@ -468,6 +470,7 @@ export {
   TeleportSpotsWidget,
   BubbleWandWidget,
   TargetPracticeGameWidget,
+  FrisbeeGolfGameWidget,
   RealWorldPortalWidget,
   HomeBuilderWidget,
   EntityPanel3DWidget,

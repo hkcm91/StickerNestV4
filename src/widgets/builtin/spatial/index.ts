@@ -45,6 +45,12 @@ export {
 } from './TargetPracticeGameWidget';
 
 export {
+  FrisbeeGolfGameWidget,
+  frisbeeGolfGameManifest,
+  FrisbeeGolfGameWidgetExport,
+} from './FrisbeeGolfGameWidget';
+
+export {
   RealWorldPortalWidget,
   RealWorldPortalWidgetManifest,
   RealWorldPortal3D,
