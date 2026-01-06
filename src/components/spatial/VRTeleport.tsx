@@ -7,8 +7,8 @@
  * - IWSDK physics-based movement (optional)
  */
 
-import React, { useCallback, useRef } from 'react';
-import { XROrigin, TeleportTarget, useXR } from '@react-three/xr';
+import React, { useState, useCallback, useRef } from 'react';
+import { XROrigin, TeleportTarget, useXR, useXRInputSourceState } from '@react-three/xr';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { Vector3 } from 'three';
@@ -50,20 +50,23 @@ interface TeleportFloorProps {
 }
 
 function TeleportFloor({ size, onTeleport }: TeleportFloorProps) {
+  const [hovered, setHovered] = useState(false);
+
   return (
     <TeleportTarget onTeleport={onTeleport}>
       <mesh
         rotation-x={-Math.PI / 2}
-        position={[0, 0.01, 0]}
+        position={[0, 0.005, 0]}
+        onPointerEnter={() => setHovered(true)}
+        onPointerLeave={() => setHovered(false)}
       >
         <planeGeometry args={size} />
-        {/* Completely invisible floor for teleport interaction only - VRFloor provides visuals */}
+        {/* Invisible floor for teleport interaction - VRFloor provides visuals */}
         <meshBasicMaterial
           transparent
-          opacity={0}
-          visible={false}
+          opacity={hovered ? 0.15 : 0}
+          color="#6366f1"
           depthWrite={false}
-          depthTest={false}
         />
       </mesh>
     </TeleportTarget>
@@ -89,38 +92,24 @@ const quaternionHelper = new THREE.Quaternion();
  * Moves a player rig group that contains the XROrigin.
  */
 function ThumbstickLocomotion({ playerRef, speed = 2.5 }: { playerRef: React.RefObject<THREE.Group>; speed?: number }) {
-  const { camera, gl } = useThree();
+  const { camera } = useThree();
+  const leftController = useXRInputSourceState('controller', 'left');
+  const rightController = useXRInputSourceState('controller', 'right');
   const canSnapTurn = useRef(true);
 
   useFrame((_, delta) => {
     if (!playerRef.current) return;
 
-    // Get XR session and input sources directly from WebXR API
-    const xrSession = gl.xr?.getSession?.();
-    if (!xrSession) return;
+    // Get gamepad from input source (WebXR standard)
+    const leftGamepad = leftController?.inputSource?.gamepad;
+    const rightGamepad = rightController?.inputSource?.gamepad;
 
-    const inputSources = xrSession.inputSources;
-    if (!inputSources || inputSources.length === 0) return;
+    // Left thumbstick = movement (axes[0] = X, axes[1] = Y)
+    const moveX = leftGamepad?.axes[0] ?? 0;
+    const moveZ = leftGamepad?.axes[1] ?? 0;
 
-    // Find left and right controllers
-    let leftGamepad: Gamepad | null = null;
-    let rightGamepad: Gamepad | null = null;
-
-    for (const source of inputSources) {
-      if (source.handedness === 'left' && source.gamepad) {
-        leftGamepad = source.gamepad;
-      } else if (source.handedness === 'right' && source.gamepad) {
-        rightGamepad = source.gamepad;
-      }
-    }
-
-    // Left thumbstick = movement (axes[2] and axes[3] for thumbstick on Quest)
-    // Note: Quest controllers use axes[2] and axes[3] for thumbstick, not axes[0] and axes[1]
-    const moveX = leftGamepad?.axes[2] ?? leftGamepad?.axes[0] ?? 0;
-    const moveZ = leftGamepad?.axes[3] ?? leftGamepad?.axes[1] ?? 0;
-
-    // Right thumbstick = rotation
-    const rotateX = rightGamepad?.axes[2] ?? rightGamepad?.axes[0] ?? 0;
+    // Right thumbstick = rotation (axes[0] = X for snap turn)
+    const rotateX = rightGamepad?.axes[0] ?? 0;
 
     // Apply movement relative to camera direction
     if (Math.abs(moveX) > 0.1 || Math.abs(moveZ) > 0.1) {
