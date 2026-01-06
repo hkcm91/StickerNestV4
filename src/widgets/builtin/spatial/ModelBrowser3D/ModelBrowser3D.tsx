@@ -15,7 +15,7 @@
 import React, { useRef, useState, useCallback, useEffect, useMemo, Suspense } from 'react';
 import { useFrame, useThree, useLoader } from '@react-three/fiber';
 import { useXR, useXRInputSourceState, useXREvent } from '@react-three/xr';
-import { Text, RoundedBox, Image, useGLTF } from '@react-three/drei';
+import { Text, RoundedBox, Image, useGLTF, Clone } from '@react-three/drei';
 import { ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
@@ -268,10 +268,11 @@ function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererP
 
           if (mat.map) {
             texturedMeshCount++;
+            const img = mat.map.image as HTMLImageElement | HTMLVideoElement | undefined;
             console.log(`[PlacedModel ${model.id.slice(-6)}]   -> map:`, {
               hasImage: !!mat.map.image,
               imageType: mat.map.image?.constructor?.name,
-              imageSize: mat.map.image ? `${mat.map.image.width || mat.map.image.videoWidth}x${mat.map.image.height || mat.map.image.videoHeight}` : 'N/A',
+              imageSize: img ? `${(img as HTMLImageElement).width || (img as HTMLVideoElement).videoWidth}x${(img as HTMLImageElement).height || (img as HTMLVideoElement).videoHeight}` : 'N/A',
               colorSpace: mat.map.colorSpace,
               format: mat.map.format,
               encoding: (mat.map as any).encoding, // Legacy check
@@ -331,58 +332,33 @@ function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererP
     };
   }, [model.id]);
 
-  // Clone scene for this instance - DO NOT modify colorSpace as GLTFLoader handles it automatically
-  const clonedScene = useMemo(() => {
-    // Deep clone the scene
-    const clone = scene.clone(true);
-    let meshCount = 0;
-    let texturedMeshCount = 0;
-
-    // Clone materials to avoid shared state between instances
-    // IMPORTANT: Do NOT modify texture colorSpace - GLTFLoader already set it correctly
-    clone.traverse((child) => {
-      if (child instanceof THREE.Mesh) {
-        meshCount++;
-
-        if (Array.isArray(child.material)) {
-          // Clone multi-materials
-          child.material = child.material.map((mat) => {
-            const cloned = mat.clone();
-            if ((cloned as THREE.MeshStandardMaterial).map) texturedMeshCount++;
-            return cloned;
-          });
-        } else if (child.material) {
-          // Clone single material
-          const cloned = child.material.clone();
-          if ((cloned as THREE.MeshStandardMaterial).map) texturedMeshCount++;
-          child.material = cloned;
-
-          // Only apply fallback for truly untextured white materials
-          const mat = cloned as THREE.MeshStandardMaterial;
-          if (!mat.map && mat.color) {
-            const isWhite = mat.color.r > 0.95 && mat.color.g > 0.95 && mat.color.b > 0.95;
-            if (isWhite) {
-              mat.color.setHex(0xccbbff); // Light purple tint for visibility
-              mat.metalness = 0.1;
-              mat.roughness = 0.7;
-            }
-          }
-        }
-
-        // Clone geometry to avoid sharing
-        if (child.geometry) {
-          child.geometry = child.geometry.clone();
-        }
+  // Force texture updates on first render - ensures GPU uploads textures
+  useEffect(() => {
+    scene.traverse((child) => {
+      if (child instanceof THREE.Mesh && child.material) {
+        const mats = Array.isArray(child.material) ? child.material : [child.material];
+        mats.forEach((mat) => {
+          const stdMat = mat as THREE.MeshStandardMaterial;
+          // Mark all textures as needing update for GPU upload
+          if (stdMat.map) stdMat.map.needsUpdate = true;
+          if (stdMat.normalMap) stdMat.normalMap.needsUpdate = true;
+          if (stdMat.roughnessMap) stdMat.roughnessMap.needsUpdate = true;
+          if (stdMat.metalnessMap) stdMat.metalnessMap.needsUpdate = true;
+          if (stdMat.aoMap) stdMat.aoMap.needsUpdate = true;
+          if (stdMat.emissiveMap) stdMat.emissiveMap.needsUpdate = true;
+          // Mark material as needing update
+          stdMat.needsUpdate = true;
+        });
       }
     });
+  }, [scene]);
 
-    console.log(`[PlacedModel ${model.id.slice(-6)}] Cloned: ${meshCount} meshes, ${texturedMeshCount} with textures`);
-    return clone;
-  }, [scene, model.id]);
+  // NOTE: Using drei's Clone component instead of manual scene.clone()
+  // Clone properly handles materials, textures, and geometry cloning
 
   // Calculate bounding box for selection indicator
   const boundingBox = useMemo(() => {
-    const box = new THREE.Box3().setFromObject(clonedScene);
+    const box = new THREE.Box3().setFromObject(scene);
     const size = new THREE.Vector3();
     box.getSize(size);
     // Ensure minimum size
@@ -391,7 +367,7 @@ function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererP
       Math.max(size.y, 0.3),
       Math.max(size.z, 0.3)
     );
-  }, [clonedScene]);
+  }, [scene]);
 
   // Handle pointer down - start grab or resize
   const handlePointerDown = useCallback((e: ThreeEvent<PointerEvent>) => {
@@ -510,7 +486,8 @@ function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererP
         }
       }}
     >
-      <primitive object={clonedScene} />
+      {/* Use Clone from drei for proper deep cloning with textures */}
+      <Clone object={scene as unknown as THREE.Object3D} deep />
 
       {/* Selection indicator - sized to model bounds */}
       {selected && (
