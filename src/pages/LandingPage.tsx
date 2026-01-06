@@ -447,7 +447,10 @@ const LandingPage: React.FC = () => {
     // They should NOT be removed during sync because they exist only in the store
     const NATIVE_3D_WIDGET_IDS = new Set([
       'stickernest.target-practice-game',
-      // Add more native 3D widget IDs here as they're created
+      'stickernest.real-world-portal',
+      'stickernest.ar-portal',
+      'stickernest.teleport-spots',
+      'stickernest.bubble-wand',
     ]);
 
     const syncWidgets = () => {
