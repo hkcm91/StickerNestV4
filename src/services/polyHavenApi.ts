@@ -67,7 +67,11 @@ export interface PolyHavenSearchResult {
 
 export interface PolyHavenModelFiles {
   glb?: { url: string; size: number };
-  gltf?: { url: string; size: number };
+  gltf?: {
+    url: string;
+    size: number;
+    include?: Record<string, { url: string; size: number }>;
+  };
 }
 
 // ============================================================================
@@ -222,45 +226,130 @@ export async function getModelFiles(
 
   return {
     glb: resolutionFiles?.glb,
-    gltf: resolutionFiles?.gltf,
+    gltf: resolutionFiles?.gltf ? {
+      url: resolutionFiles.gltf.url,
+      size: resolutionFiles.gltf.size,
+      include: (resolutionFiles.gltf as { include?: Record<string, { url: string; size: number }> }).include,
+    } : undefined,
   };
 }
 
 /**
- * Get the best download URL for a model
- * Try direct CDN URL construction first, then fall back to API response
+ * Fetch GLTF and modify texture paths to use absolute URLs.
+ * Poly Haven GLTF files reference textures at relative paths like "textures/...",
+ * but the actual textures are at different CDN paths. This function fixes that.
+ */
+async function createFixedGltfBlobUrl(
+  gltfUrl: string,
+  includes: Record<string, { url: string; size: number }>
+): Promise<string> {
+  console.log(`[PolyHaven] Fetching GLTF: ${gltfUrl}`);
+
+  // Fetch the GLTF JSON
+  const response = await fetch(gltfUrl);
+  if (!response.ok) {
+    throw new Error(`Failed to fetch GLTF: ${response.statusText}`);
+  }
+
+  const gltfJson = await response.json();
+  console.log(`[PolyHaven] GLTF loaded, images:`, gltfJson.images?.length || 0);
+
+  // Build a map from relative path to absolute URL
+  const pathToUrl: Record<string, string> = {};
+  for (const [relativePath, info] of Object.entries(includes)) {
+    // The relative path in 'include' might be like "textures/foo.jpg" or "Model.bin"
+    pathToUrl[relativePath] = info.url;
+    // Also map just the filename in case GLTF uses that
+    const filename = relativePath.split('/').pop() || relativePath;
+    pathToUrl[filename] = info.url;
+  }
+
+  console.log(`[PolyHaven] Texture URL mapping:`, pathToUrl);
+
+  // Fix image URIs in the GLTF
+  if (gltfJson.images && Array.isArray(gltfJson.images)) {
+    for (const image of gltfJson.images) {
+      if (image.uri && !image.uri.startsWith('data:')) {
+        const originalUri = image.uri;
+
+        // Try to find matching URL
+        let fixedUrl = pathToUrl[originalUri];
+        if (!fixedUrl) {
+          // Try just the filename
+          const filename = originalUri.split('/').pop() || originalUri;
+          fixedUrl = pathToUrl[filename];
+        }
+        if (!fixedUrl) {
+          // Try with 'textures/' prefix
+          fixedUrl = pathToUrl[`textures/${originalUri.split('/').pop()}`];
+        }
+
+        if (fixedUrl) {
+          image.uri = fixedUrl;
+          console.log(`[PolyHaven] Fixed image URI: ${originalUri} -> ${fixedUrl}`);
+        } else {
+          console.warn(`[PolyHaven] Could not find URL for image: ${originalUri}`);
+        }
+      }
+    }
+  }
+
+  // Fix buffer URIs (the .bin file)
+  if (gltfJson.buffers && Array.isArray(gltfJson.buffers)) {
+    for (const buffer of gltfJson.buffers) {
+      if (buffer.uri && !buffer.uri.startsWith('data:')) {
+        const originalUri = buffer.uri;
+        let fixedUrl = pathToUrl[originalUri];
+        if (!fixedUrl) {
+          const filename = originalUri.split('/').pop() || originalUri;
+          fixedUrl = pathToUrl[filename];
+        }
+
+        if (fixedUrl) {
+          buffer.uri = fixedUrl;
+          console.log(`[PolyHaven] Fixed buffer URI: ${originalUri} -> ${fixedUrl}`);
+        } else {
+          console.warn(`[PolyHaven] Could not find URL for buffer: ${originalUri}`);
+        }
+      }
+    }
+  }
+
+  // Create a blob URL from the modified GLTF
+  const modifiedGltf = JSON.stringify(gltfJson);
+  const blob = new Blob([modifiedGltf], { type: 'model/gltf+json' });
+  const blobUrl = URL.createObjectURL(blob);
+
+  console.log(`[PolyHaven] Created fixed GLTF blob URL: ${blobUrl}`);
+  return blobUrl;
+}
+
+/**
+ * Get the best download URL for a model.
+ * For Poly Haven, we need to fix GLTF texture paths since they reference
+ * relative paths that don't match the actual CDN structure.
  */
 export async function getModelDownloadUrl(
   modelId: string
 ): Promise<string | null> {
-  // Try direct CDN URL first - this format should have embedded textures
-  const directUrl = `https://dl.polyhaven.org/file/ph-assets/Models/${modelId}/${modelId}_2k.glb`;
-  console.log(`[PolyHaven] Trying direct CDN URL: ${directUrl}`);
+  console.log(`[PolyHaven] Getting download URL for: ${modelId}`);
 
-  // Verify the URL works with a HEAD request
-  try {
-    const headResponse = await fetch(directUrl, { method: 'HEAD' });
-    if (headResponse.ok) {
-      const contentLength = headResponse.headers.get('content-length');
-      const sizeMB = contentLength ? parseInt(contentLength) / 1024 / 1024 : 0;
-      console.log(`[PolyHaven] Direct URL works! Size: ${sizeMB.toFixed(2)}MB`);
-      return directUrl;
-    }
-  } catch (e) {
-    console.log(`[PolyHaven] Direct URL failed, trying API...`);
-  }
-
-  // Fall back to API response
+  // Fetch model files from API
   const files = await getModelFiles(modelId);
 
-  if (files.glb?.url) {
-    const sizeMB = files.glb.size / 1024 / 1024;
-    console.log(`[PolyHaven] Using API GLB: ${files.glb.url} (${sizeMB.toFixed(2)}MB)`);
-    return files.glb.url;
+  // Use GLTF with fixed texture URLs (Poly Haven doesn't provide GLB with embedded textures)
+  if (files.gltf?.url && files.gltf.include) {
+    try {
+      const blobUrl = await createFixedGltfBlobUrl(files.gltf.url, files.gltf.include);
+      return blobUrl;
+    } catch (err) {
+      console.error(`[PolyHaven] Failed to create fixed GLTF:`, err);
+    }
   }
 
+  // Fallback: use raw GLTF URL (textures may not load)
   if (files.gltf?.url) {
-    console.log(`[PolyHaven] Using API GLTF: ${files.gltf.url}`);
+    console.warn(`[PolyHaven] Using raw GLTF URL without texture fixes: ${files.gltf.url}`);
     return files.gltf.url;
   }
 

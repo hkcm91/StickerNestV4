@@ -366,45 +366,23 @@ function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererP
     // Type assertion needed due to Three.js type definitions mismatch between modules
     const clone = SkeletonUtils.clone(scene as unknown as THREE.Object3D) as unknown as THREE.Group;
 
-    // Apply fallback materials for untextured/white meshes
-    let untexturedCount = 0;
+    // Log material info for debugging - preserve original materials (no purple fallback)
+    let meshCount = 0;
+    let texturedCount = 0;
     clone.traverse((child) => {
       if (child instanceof THREE.Mesh && child.material) {
+        meshCount++;
         const mats = Array.isArray(child.material) ? child.material : [child.material];
-        const newMats = mats.map((material, idx) => {
+        mats.forEach((material) => {
           const mat = material as THREE.MeshStandardMaterial;
-
-          // Check if this material has ANY texture at all
           const hasAnyTexture = mat.map || mat.normalMap || mat.roughnessMap ||
                                 mat.metalnessMap || mat.aoMap || mat.emissiveMap;
-
-          // Only apply fallback if NO textures at all AND color is pure white (0.99+)
-          const isPureWhite = mat.color && mat.color.r > 0.99 && mat.color.g > 0.99 && mat.color.b > 0.99;
-
-          if (!hasAnyTexture && isPureWhite) {
-            untexturedCount++;
-            // Create a visible colored material as fallback
-            const fallbackMat = mat.clone();
-            // Use a purple/violet color that fits StickerNest theme
-            fallbackMat.color.setHex(0x9b87f5);
-            fallbackMat.metalness = 0.1;
-            fallbackMat.roughness = 0.6;
-            console.log(`[PlacedModel ${model.id.slice(-6)}] Applied fallback material to "${child.name}" mat[${idx}]`);
-            return fallbackMat;
-          }
-
-          // Keep original material - it has color or textures
-          return mat;
+          if (hasAnyTexture) texturedCount++;
         });
-
-        child.material = Array.isArray(child.material) ? newMats : newMats[0];
       }
     });
 
-    if (untexturedCount > 0) {
-      console.log(`[PlacedModel ${model.id.slice(-6)}] Applied ${untexturedCount} fallback materials (no texture + white)`);
-    }
-    console.log(`[PlacedModel ${model.id.slice(-6)}] Cloned scene using SkeletonUtils`);
+    console.log(`[PlacedModel ${model.id.slice(-6)}] Cloned scene: ${texturedCount}/${meshCount} meshes have textures`);
     return clone;
   }, [scene, model.id]);
 
