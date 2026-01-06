@@ -13,6 +13,26 @@ import { SpatialWidget } from './SpatialWidget';
 import { vrLog } from '../xr/VRDebugPanel';
 
 // ============================================================================
+// Native 3D Widgets (rendered by Native3DWidgetManager, not as 2D panels)
+// ============================================================================
+
+/**
+ * Widget IDs that have native 3D implementations.
+ * These are rendered directly in Three.js by Native3DWidgetManager,
+ * so they should NOT be rendered as 2D iframe panels.
+ */
+const NATIVE_3D_WIDGET_IDS = new Set([
+  'stickernest.target-practice-game',
+  'stickernest.frisbee-golf-game',
+  'stickernest.real-world-portal',
+  'stickernest.ar-portal',
+  'stickernest.teleport-spots',
+  'stickernest.bubble-wand',
+  'stickernest.home-builder',
+  'stickernest.model-browser-3d',
+]);
+
+// ============================================================================
 // Types
 // ============================================================================
 
@@ -59,9 +79,16 @@ export function SpatialWidgetContainer({
 }: SpatialWidgetContainerProps) {
   const spatialMode = useActiveSpatialMode();
 
-  // Filter to visible widgets only
+  // Filter to visible widgets only, excluding native 3D widgets
+  // Native 3D widgets are rendered by Native3DWidgetManager directly in Three.js
   const visibleWidgets = useMemo(() => {
-    return widgets.filter((w) => w.visible !== false);
+    return widgets.filter((w) => {
+      // Skip hidden widgets
+      if (w.visible === false) return false;
+      // Skip native 3D widgets - they render directly in Three.js
+      if (NATIVE_3D_WIDGET_IDS.has(w.widgetDefId)) return false;
+      return true;
+    });
   }, [widgets]);
 
   // Handle widget click

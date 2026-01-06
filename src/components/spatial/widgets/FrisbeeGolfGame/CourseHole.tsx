@@ -36,14 +36,14 @@ interface TeePadProps {
 function TeePad({ position }: TeePadProps) {
   return (
     <group position={position}>
-      {/* Concrete pad */}
-      <mesh position={[0, 0.005, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+      {/* Concrete pad - raised to avoid z-fighting */}
+      <mesh position={[0, 0.025, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[TEE_PAD_SIZE.width, TEE_PAD_SIZE.depth]} />
         <meshStandardMaterial color={TEE_PAD_COLOR} roughness={0.9} />
       </mesh>
 
       {/* Pad border */}
-      <mesh position={[0, 0.01, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+      <mesh position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[
           Math.max(TEE_PAD_SIZE.width, TEE_PAD_SIZE.depth) / 2 * 0.9,
           Math.max(TEE_PAD_SIZE.width, TEE_PAD_SIZE.depth) / 2,
@@ -54,7 +54,7 @@ function TeePad({ position }: TeePadProps) {
 
       {/* Tee markers */}
       {[-0.5, 0.5].map((x, i) => (
-        <mesh key={i} position={[x, 0.02, TEE_PAD_SIZE.depth / 2 - 0.2]}>
+        <mesh key={i} position={[x, 0.04, TEE_PAD_SIZE.depth / 2 - 0.2]}>
           <cylinderGeometry args={[0.03, 0.03, 0.04, 8]} />
           <meshStandardMaterial color="#fbbf24" />
         </mesh>
@@ -135,8 +135,8 @@ function Tree({
         </mesh>
       </group>
 
-      {/* Shadow on ground */}
-      <mesh position={[0, 0.01, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+      {/* Shadow on ground - raised to avoid z-fighting */}
+      <mesh position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <circleGeometry args={[foliageRadius * 1.2, 16]} />
         <meshBasicMaterial color="#000000" transparent opacity={0.2} />
       </mesh>
@@ -190,7 +190,7 @@ function Obstacle({ config }: ObstacleProps) {
 
     case 'water':
       return (
-        <mesh position={[pos[0], 0.02, pos[2]]} rotation={[-Math.PI / 2, 0, 0]}>
+        <mesh position={[pos[0], 0.04, pos[2]]} rotation={[-Math.PI / 2, 0, 0]}>
           <circleGeometry args={[radius, 32]} />
           <meshStandardMaterial
             color="#1e40af"
@@ -243,12 +243,12 @@ interface DistanceMarkerProps {
 function DistanceMarker({ distance, position }: DistanceMarkerProps) {
   return (
     <group position={position}>
-      <mesh position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+      <mesh position={[0, 0.04, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[0.08, 0.12, 16]} />
         <meshStandardMaterial color="#fbbf24" roughness={0.8} />
       </mesh>
       <Text
-        position={[0, 0.03, 0]}
+        position={[0, 0.05, 0]}
         rotation={[-Math.PI / 2, 0, 0]}
         fontSize={0.08}
         color="#ffffff"
@@ -281,8 +281,8 @@ function Fairway({ teePosition, basketPosition }: FairwayProps) {
 
   return (
     <group position={[center.x, 0, center.z]} rotation={[0, angle, 0]}>
-      {/* Main fairway */}
-      <mesh position={[0, 0.005, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+      {/* Main fairway - raised to avoid z-fighting */}
+      <mesh position={[0, 0.025, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[FAIRWAY_WIDTH, length]} />
         <meshStandardMaterial color={FAIRWAY_COLOR} roughness={0.9} />
       </mesh>
@@ -291,7 +291,7 @@ function Fairway({ teePosition, basketPosition }: FairwayProps) {
       {Array.from({ length: Math.floor(length / 3) }).map((_, i) => (
         <mesh
           key={i}
-          position={[0, 0.006, -length / 2 + i * 3 + 1.5]}
+          position={[0, 0.026, -length / 2 + i * 3 + 1.5]}
           rotation={[-Math.PI / 2, 0, 0]}
         >
           <planeGeometry args={[FAIRWAY_WIDTH - 1, 1.4]} />
@@ -373,8 +373,8 @@ export function CourseHole({ hole, worldOffset = [0, 0, 0] }: CourseHoleProps) {
 
   return (
     <group position={worldOffset}>
-      {/* Ground plane */}
-      <mesh position={[0, 0, -distance / 2]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+      {/* Ground plane - raised to y=0.02 to avoid z-fighting with scene floor */}
+      <mesh position={[0, 0.02, -distance / 2]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[100, distance + 40]} />
         <meshStandardMaterial color={GRASS_COLOR} roughness={0.9} />
       </mesh>
