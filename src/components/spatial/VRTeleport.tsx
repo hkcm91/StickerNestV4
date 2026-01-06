@@ -106,7 +106,7 @@ export function VRTeleport({
   floorColor = '#1f2937',
   enabled = true,
   onTeleport,
-  useIWSDK = true,
+  useIWSDK = false, // Disabled by default - IWSDK may conflict with standard locomotion
   enableSlide = false,
   enableJump = true,
   enableWalking = true,

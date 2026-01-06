@@ -83,16 +83,25 @@ interface WidgetCard3DProps {
   widget: SpatialWidgetDef;
   position: [number, number, number];
   onAdd: () => void;
+  onRemove?: () => void;
+  isOnCanvas?: boolean;
 }
 
-function WidgetCard3D({ widget, position, onAdd }: WidgetCard3DProps) {
+function WidgetCard3D({ widget, position, onAdd, onRemove, isOnCanvas }: WidgetCard3DProps) {
   const [hovered, setHovered] = useState(false);
+  const [removeHovered, setRemoveHovered] = useState(false);
 
-  const handleClick = useCallback((e: ThreeEvent<MouseEvent>) => {
+  const handleAddClick = useCallback((e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
-    console.log('[WidgetCard3D] Click detected for widget:', widget.name);
+    console.log('[WidgetCard3D] Add clicked for widget:', widget.name);
     onAdd();
   }, [onAdd, widget.name]);
+
+  const handleRemoveClick = useCallback((e: ThreeEvent<MouseEvent>) => {
+    e.stopPropagation();
+    console.log('[WidgetCard3D] Remove clicked for widget:', widget.name);
+    onRemove?.();
+  }, [onRemove, widget.name]);
 
   return (
     <group position={position}>
@@ -101,7 +110,7 @@ function WidgetCard3D({ widget, position, onAdd }: WidgetCard3DProps) {
         args={[0.28, 0.12, 0.01]}
         radius={0.015}
         smoothness={4}
-        onClick={handleClick}
+        onClick={handleAddClick}
         onPointerEnter={() => setHovered(true)}
         onPointerLeave={() => setHovered(false)}
       >
@@ -113,6 +122,14 @@ function WidgetCard3D({ widget, position, onAdd }: WidgetCard3DProps) {
           emissiveIntensity={hovered ? 0.15 : 0}
         />
       </RoundedBox>
+
+      {/* On canvas indicator - green dot */}
+      {isOnCanvas && (
+        <mesh position={[-0.12, 0.04, 0.01]}>
+          <circleGeometry args={[0.008, 16]} />
+          <meshBasicMaterial color="#22c55e" />
+        </mesh>
+      )}
 
       {/* Border glow when hovered */}
       {hovered && (
@@ -166,8 +183,8 @@ function WidgetCard3D({ widget, position, onAdd }: WidgetCard3DProps) {
         args={[0.035, 0.035, 0.008]}
         radius={0.006}
         smoothness={4}
-        position={[0.11, 0, 0.01]}
-        onClick={handleClick}
+        position={[isOnCanvas ? 0.09 : 0.11, 0, 0.01]}
+        onClick={handleAddClick}
         onPointerEnter={() => setHovered(true)}
         onPointerLeave={() => setHovered(false)}
       >
@@ -178,7 +195,7 @@ function WidgetCard3D({ widget, position, onAdd }: WidgetCard3DProps) {
         />
       </RoundedBox>
       <Text
-        position={[0.11, 0, 0.02]}
+        position={[isOnCanvas ? 0.09 : 0.11, 0, 0.02]}
         fontSize={0.022}
         color="white"
         anchorX="center"
@@ -187,6 +204,37 @@ function WidgetCard3D({ widget, position, onAdd }: WidgetCard3DProps) {
       >
         +
       </Text>
+
+      {/* Remove button - only shown when widget is on canvas */}
+      {isOnCanvas && (
+        <>
+          <RoundedBox
+            args={[0.035, 0.035, 0.008]}
+            radius={0.006}
+            smoothness={4}
+            position={[0.13, 0, 0.01]}
+            onClick={handleRemoveClick}
+            onPointerEnter={() => setRemoveHovered(true)}
+            onPointerLeave={() => setRemoveHovered(false)}
+          >
+            <meshStandardMaterial
+              color={removeHovered ? '#ef4444' : '#6b7280'}
+              emissive={removeHovered ? '#ef4444' : '#6b7280'}
+              emissiveIntensity={removeHovered ? 0.5 : 0.2}
+            />
+          </RoundedBox>
+          <Text
+            position={[0.13, 0, 0.02]}
+            fontSize={0.018}
+            color="white"
+            anchorX="center"
+            anchorY="middle"
+            fontWeight="bold"
+          >
+            ✕
+          </Text>
+        </>
+      )}
     </group>
   );
 }
@@ -203,14 +251,28 @@ export function Spatial3DWidgetLibrary({
   const groupRef = React.useRef<THREE.Group>(null);
   const { camera } = useThree();
   const addWidget = useCanvasStore((s) => s.addWidget);
+  const removeWidget = useCanvasStore((s) => s.removeWidget);
   const canvasId = useCanvasStore((s) => s.canvasId);
+  const widgetsMap = useCanvasStore((s) => s.widgets);
+
+  // Track which widget types are currently on canvas
+  const widgetsOnCanvas = React.useMemo(() => {
+    const onCanvas = new Map<string, string[]>(); // widgetDefId -> [instanceIds]
+    widgetsMap.forEach((widget) => {
+      const existing = onCanvas.get(widget.widgetDefId) || [];
+      existing.push(widget.id);
+      onCanvas.set(widget.widgetDefId, existing);
+    });
+    return onCanvas;
+  }, [widgetsMap]);
 
   // Debug: Log when library becomes visible
   useEffect(() => {
     if (visible) {
       console.log('[Spatial3DWidgetLibrary] Library opened, available widgets:', SPATIAL_WIDGETS.map(w => w.name));
+      console.log('[Spatial3DWidgetLibrary] Widgets on canvas:', Object.fromEntries(widgetsOnCanvas));
     }
-  }, [visible]);
+  }, [visible, widgetsOnCanvas]);
 
   // Billboard - face camera
   useFrame(() => {
@@ -285,6 +347,20 @@ export function Spatial3DWidgetLibrary({
       }, 50);
     });
   }, [addWidget, onClose, canvasId]);
+
+  // Handle removing a widget from canvas
+  const handleRemoveWidget = useCallback((widgetDef: SpatialWidgetDef) => {
+    const instanceIds = widgetsOnCanvas.get(widgetDef.id);
+    if (!instanceIds || instanceIds.length === 0) {
+      console.log('[Spatial3DWidgetLibrary] No instances to remove for:', widgetDef.name);
+      return;
+    }
+
+    // Remove the most recent instance (last in array)
+    const widgetIdToRemove = instanceIds[instanceIds.length - 1];
+    console.log('[Spatial3DWidgetLibrary] Removing widget:', widgetDef.name, widgetIdToRemove);
+    removeWidget(widgetIdToRemove);
+  }, [widgetsOnCanvas, removeWidget]);
 
   if (!visible) return null;
 
@@ -362,6 +438,8 @@ export function Spatial3DWidgetLibrary({
           widget={widget}
           position={[0, panelHeight / 2 - 0.12 - index * 0.14, 0.01]}
           onAdd={() => handleAddWidget(widget)}
+          onRemove={() => handleRemoveWidget(widget)}
+          isOnCanvas={widgetsOnCanvas.has(widget.id)}
         />
       ))}
 
@@ -373,7 +451,7 @@ export function Spatial3DWidgetLibrary({
         anchorX="center"
         anchorY="middle"
       >
-        Tap + to add to scene
+        + add | ✕ remove
       </Text>
     </group>
   );
