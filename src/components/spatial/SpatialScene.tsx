@@ -151,6 +151,8 @@ export function SpatialScene() {
     'stickernest.ar-portal',
     'stickernest.teleport-spots',
     'stickernest.bubble-wand',
+    'stickernest.home-builder',
+    'stickernest.model-browser-3d',
   ]), []);
 
   // Filter widgets for SpatialWidgetContainer (exclude native 3D widgets)
