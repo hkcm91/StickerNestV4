@@ -21,6 +21,8 @@
  * - stickernest.bubble-wand -> BubbleWand3D
  * - stickernest.home-builder -> HomeBuilder3D
  * - stickernest.model-browser-3d -> ModelBrowser3D
+ * - stickernest.snare-drum -> SnareDrum3D
+ * - stickernest.environment-theme-selector -> EnvironmentThemeSelector3D
  */
 
 import { useEffect, useMemo, useRef, useCallback } from 'react';
@@ -34,6 +36,8 @@ import { TeleportSpots3D } from '../../../widgets/builtin/spatial/TeleportSpotsW
 import { BubbleWand3D } from '../../../widgets/builtin/spatial/BubbleWand';
 import { HomeBuilder3D } from '../../../widgets/builtin/spatial/HomeBuilder';
 import { ModelBrowser3D } from '../../../widgets/builtin/spatial/ModelBrowser3D';
+import { SnareDrum3D } from '../../../widgets/builtin/spatial/SnareDrum';
+import { EnvironmentThemeSelector3D } from './EnvironmentThemeSelector3D';
 import { Spatial3DProvider } from './Spatial3DContext';
 import {
   useActiveSpatialMode,
@@ -188,6 +192,16 @@ export function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DW
 
   const frisbeeGolfWidgets = useMemo(
     () => widgets.filter((w) => w.widgetDefId === 'stickernest.frisbee-golf-game'),
+    [widgets]
+  );
+
+  const snareDrumWidgets = useMemo(
+    () => widgets.filter((w) => w.widgetDefId === 'stickernest.snare-drum'),
+    [widgets]
+  );
+
+  const environmentThemeSelectorWidgets = useMemo(
+    () => widgets.filter((w) => w.widgetDefId === 'stickernest.environment-theme-selector'),
     [widgets]
   );
 
@@ -354,6 +368,27 @@ export function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DW
             />
           );
         })}
+
+        {/* Snare Drum instances */}
+        {snareDrumWidgets.map((widget, index) => (
+          <SnareDrum3D
+            key={widget.id}
+            position={[0.5 + index * 0.5, 0.8, -1]}
+            volume={0.8}
+            onHit={(velocity, isRimshot) => {
+              console.log(`[SnareDrum ${widget.id}] Hit! velocity=${velocity}, rimshot=${isRimshot}`);
+            }}
+          />
+        ))}
+
+        {/* Environment Theme Selector instances */}
+        {environmentThemeSelectorWidgets.map((widget, index) => (
+          <EnvironmentThemeSelector3D
+            key={widget.id}
+            position={[0.8 + index * 0.5, 1.5, -1.2]}
+            visible={true}
+          />
+        ))}
       </group>
     </Spatial3DProvider>
   );

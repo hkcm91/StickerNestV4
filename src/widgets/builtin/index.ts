@@ -98,6 +98,7 @@ import { TargetPracticeGameWidget, TargetPracticeGameWidgetExport } from './spat
 import { FrisbeeGolfGameWidget, FrisbeeGolfGameWidgetExport } from './spatial/FrisbeeGolfGameWidget';
 import { RealWorldPortalWidget } from './spatial/RealWorldPortalWidget';
 import { HomeBuilderWidget, HomeBuilderManifest } from './spatial/HomeBuilder';
+import { SnareDrumWidget, SnareDrumManifest } from './spatial/SnareDrum';
 
 // Collaboration Widgets
 import { ViewSwitcherWidget } from './ViewSwitcherWidget';
@@ -314,6 +315,10 @@ export const BUILTIN_WIDGETS: Record<string, BuiltinWidget> = {
   'stickernest.model-browser-3d': {
     manifest: modelBrowser3DManifest as unknown as WidgetManifest,
     component: ModelBrowser3DWidget
+  },
+  'stickernest.snare-drum': {
+    manifest: SnareDrumManifest,
+    component: SnareDrumWidget
   },
 
   // Collaboration Widgets

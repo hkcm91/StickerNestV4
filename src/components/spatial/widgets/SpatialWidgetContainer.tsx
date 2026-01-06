@@ -30,6 +30,8 @@ const NATIVE_3D_WIDGET_IDS = new Set([
   'stickernest.bubble-wand',
   'stickernest.home-builder',
   'stickernest.model-browser-3d',
+  'stickernest.snare-drum',
+  'stickernest.environment-theme-selector',
 ]);
 
 // ============================================================================

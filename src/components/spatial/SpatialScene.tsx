@@ -147,12 +147,15 @@ export function SpatialScene() {
   // They should be excluded from SpatialWidgetContainer to avoid double rendering
   const NATIVE_3D_WIDGET_IDS = useMemo(() => new Set([
     'stickernest.target-practice-game',
+    'stickernest.frisbee-golf-game',
     'stickernest.real-world-portal',
     'stickernest.ar-portal',
     'stickernest.teleport-spots',
     'stickernest.bubble-wand',
     'stickernest.home-builder',
     'stickernest.model-browser-3d',
+    'stickernest.snare-drum',
+    'stickernest.environment-theme-selector',
   ]), []);
 
   // Filter widgets for SpatialWidgetContainer (exclude native 3D widgets)

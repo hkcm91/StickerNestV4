@@ -62,7 +62,21 @@ const SPATIAL_WIDGETS: SpatialWidgetDef[] = [
     icon: '🥏',
     category: 'games',
   },
+  {
+    id: 'stickernest.snare-drum',
+    name: 'Snare Drum',
+    description: 'Play a drum in 3D space!',
+    icon: '🥁',
+    category: 'games',
+  },
   // Tools
+  {
+    id: 'stickernest.environment-theme-selector',
+    name: 'Environment Themes',
+    description: 'Switch 3D environment scenes',
+    icon: '🌌',
+    category: 'effects',
+  },
   {
     id: 'stickernest.real-world-portal',
     name: 'Real World Portal',
