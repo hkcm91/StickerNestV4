@@ -17,10 +17,13 @@
 import {
   useSpatialEnvironmentStore,
   ENVIRONMENT_PRESETS,
+  SCENE_PRESETS,
   type SpatialEnvironmentState,
   type BackgroundConfig,
   type FloorConfig,
   type LightingConfig,
+  type AmbientSceneType,
+  type AmbientSceneConfig,
 } from '../../../stores/useSpatialEnvironmentStore';
 
 export interface EnvironmentRequest {
@@ -42,6 +45,7 @@ export type EnvironmentCapability =
   | 'environment:floor'     // Can modify floor
   | 'environment:filters'   // Can toggle effects
   | 'environment:preset'    // Can apply presets
+  | 'environment:scene'     // Can change ambient scene
   | 'environment:full';     // Full access
 
 /**
@@ -123,6 +127,85 @@ export function handleEnvironmentMessage(
 
       store.applyPreset(payload.name as keyof typeof ENVIRONMENT_PRESETS);
       return { success: true, data: { applied: payload.name } };
+    }
+
+    // ========== Scene Operations ==========
+
+    case 'environment:scene': {
+      if (!hasCapability(widgetCapabilities, 'environment:scene')) {
+        return { success: false, error: 'Permission denied: environment:scene required' };
+      }
+
+      const { payload } = message as { payload?: { type: AmbientSceneType; applyEnvironment?: boolean } };
+      if (!payload?.type || !(payload.type in SCENE_PRESETS)) {
+        return {
+          success: false,
+          error: `Invalid scene type. Available: ${Object.keys(SCENE_PRESETS).join(', ')}`,
+        };
+      }
+
+      store.setAmbientScene(payload.type, payload.applyEnvironment ?? true);
+      return { success: true, data: { scene: payload.type } };
+    }
+
+    case 'environment:scene:get': {
+      if (!hasCapability(widgetCapabilities, 'environment:read')) {
+        return { success: false, error: 'Permission denied' };
+      }
+
+      return {
+        success: true,
+        data: {
+          scene: store.ambientScene,
+          availableScenes: Object.keys(SCENE_PRESETS),
+        },
+      };
+    }
+
+    case 'environment:scene:intensity': {
+      if (!hasCapability(widgetCapabilities, 'environment:scene')) {
+        return { success: false, error: 'Permission denied' };
+      }
+
+      const { payload } = message as { payload?: { intensity: number } };
+      if (payload?.intensity !== undefined) {
+        store.setSceneIntensity(payload.intensity);
+      }
+      return { success: true };
+    }
+
+    case 'environment:scene:animate': {
+      if (!hasCapability(widgetCapabilities, 'environment:scene')) {
+        return { success: false, error: 'Permission denied' };
+      }
+
+      const { payload } = message as { payload?: { animate: boolean } };
+      if (payload?.animate !== undefined) {
+        store.setSceneAnimate(payload.animate);
+      }
+      return { success: true };
+    }
+
+    case 'environment:scene:options': {
+      if (!hasCapability(widgetCapabilities, 'environment:scene')) {
+        return { success: false, error: 'Permission denied' };
+      }
+
+      const { payload } = message as { payload?: Partial<AmbientSceneConfig['options']> };
+      if (payload) {
+        store.setSceneOptions(payload);
+      }
+      return { success: true };
+    }
+
+    case 'environment:scenes': {
+      if (!hasCapability(widgetCapabilities, 'environment:read')) {
+        return { success: false, error: 'Permission denied' };
+      }
+      return {
+        success: true,
+        data: Object.keys(SCENE_PRESETS),
+      };
     }
 
     // ========== Lighting Operations ==========
@@ -376,10 +459,34 @@ export function handleEnvironmentMessage(
 export const EnvironmentMessages = {
   getState: () => ({ type: 'environment:get' }),
   getPresets: () => ({ type: 'environment:presets' }),
+  getScenes: () => ({ type: 'environment:scenes' }),
 
   applyPreset: (name: string) => ({
     type: 'environment:preset',
     payload: { name },
+  }),
+
+  // Scene operations
+  setScene: (type: AmbientSceneType, applyEnvironment = true) => ({
+    type: 'environment:scene',
+    payload: { type, applyEnvironment },
+  }),
+
+  getScene: () => ({ type: 'environment:scene:get' }),
+
+  setSceneIntensity: (intensity: number) => ({
+    type: 'environment:scene:intensity',
+    payload: { intensity },
+  }),
+
+  setSceneAnimate: (animate: boolean) => ({
+    type: 'environment:scene:animate',
+    payload: { animate },
+  }),
+
+  setSceneOptions: (options: Partial<AmbientSceneConfig['options']>) => ({
+    type: 'environment:scene:options',
+    payload: options,
   }),
 
   setBackgroundColor: (color: string) => ({

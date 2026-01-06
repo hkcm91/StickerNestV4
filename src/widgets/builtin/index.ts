@@ -90,6 +90,7 @@ import { GreenScreenPlaneWidget } from './GreenScreenPlaneWidget';
 import { PanoramicOverlayWidget } from './PanoramicOverlayWidget';
 import { SpatialMediaControllerWidget } from './spatial/SpatialMediaControllerWidget';
 import { EnvironmentControlWidget } from './spatial/EnvironmentControlWidget';
+import { EnvironmentThemeSelectorWidget } from './spatial/EnvironmentThemeSelectorWidget';
 import { ARPortalWidget } from './spatial/ARPortalWidget';
 import { TeleportSpotsWidget } from './spatial/TeleportSpotsWidget';
 import { BubbleWandWidget } from './spatial/BubbleWand';
@@ -295,6 +296,7 @@ export const BUILTIN_WIDGETS: Record<string, BuiltinWidget> = {
   'stickernest.panoramic-overlay': PanoramicOverlayWidget,
   'stickernest.spatial-media-controller': SpatialMediaControllerWidget,
   'stickernest.environment-control': EnvironmentControlWidget,
+  'stickernest.environment-theme-selector': EnvironmentThemeSelectorWidget,
   'stickernest.ar-portal': ARPortalWidget,
   'stickernest.teleport-spots': TeleportSpotsWidget,
   'stickernest.bubble-wand': BubbleWandWidget,

@@ -1,17 +1,23 @@
 /**
  * AmbientEnvironment - Visual elements that make VR space feel alive
  *
- * Adds depth and atmosphere to the VR environment without cluttering workspace:
- * - Floating particles (dust motes drifting through space)
- * - Nebula clouds (soft colorful volumes in the distance)
- * - Distant geometric structures (abstract shapes for spatial reference)
- * - Enhanced aurora/ribbon effects
+ * Now supports multiple environment themes via the AmbientSceneRenderer:
+ * - cosmos: Purple geometric meshes, aurora, nebulae (default)
+ * - forest: Procedural trees, grass, fireflies
+ * - galaxy: Deep space milky way, cosmic dust, shooting stars
+ * - interior: Cozy room with furniture silhouettes
+ *
+ * Legacy mode (useSceneRenderer=false) preserves original behavior.
  */
 
 import React, { useRef, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useSpatialModeStore, useActiveSpatialMode } from '../../state/useSpatialModeStore';
+import { AmbientSceneRenderer } from './environments';
+
+// Re-export the scene renderer for convenience
+export { AmbientSceneRenderer } from './environments';
 
 // ============================================================================
 // Floating Particles - Dust motes that drift slowly through space
@@ -600,6 +606,8 @@ function OrbitalRings() {
 // ============================================================================
 
 export interface AmbientEnvironmentProps {
+  /** Use the new scene renderer that supports multiple environment themes */
+  useSceneRenderer?: boolean;
   /** Show floating particles */
   particles?: boolean;
   /** Number of particles */
@@ -616,7 +624,14 @@ export interface AmbientEnvironmentProps {
   intensity?: number;
 }
 
+/**
+ * Main AmbientEnvironment component
+ *
+ * When useSceneRenderer=true (default), renders the active scene from the store.
+ * When useSceneRenderer=false, renders the legacy cosmos environment directly.
+ */
 export function AmbientEnvironment({
+  useSceneRenderer = true,
   particles = true,
   particleCount = 150,
   nebulae = true,
@@ -642,6 +657,12 @@ export function AmbientEnvironment({
 
   if (!shouldShow) return null;
 
+  // Use the new scene renderer that respects store state
+  if (useSceneRenderer) {
+    return <AmbientSceneRenderer />;
+  }
+
+  // Legacy mode - render cosmos environment directly with props
   return (
     <group name="ambient-environment">
       {/* Floating dust particles */}

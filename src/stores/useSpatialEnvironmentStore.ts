@@ -170,6 +170,43 @@ export interface FogConfig {
 }
 
 // ============================================================================
+// Ambient Scene Types - Immersive 3D environment themes
+// ============================================================================
+
+export type AmbientSceneType = 'cosmos' | 'forest' | 'galaxy' | 'interior';
+
+export interface AmbientSceneConfig {
+  /** The active ambient scene */
+  type: AmbientSceneType;
+  /** Scene element density (0-1) */
+  intensity: number;
+  /** Enable animations */
+  animate: boolean;
+  /** Scene-specific options */
+  options: {
+    // Cosmos options
+    showParticles?: boolean;
+    showNebulae?: boolean;
+    showStructures?: boolean;
+    showAurora?: boolean;
+    showRings?: boolean;
+    // Forest options
+    treeDensity?: number;
+    showGrass?: boolean;
+    showFireflies?: boolean;
+    timeOfDay?: 'day' | 'sunset' | 'night';
+    // Galaxy options
+    showMilkyWay?: boolean;
+    showShootingStars?: boolean;
+    nebulaIntensity?: number;
+    // Interior options
+    roomStyle?: 'modern' | 'cozy' | 'minimal';
+    showWindowLight?: boolean;
+    showDustMotes?: boolean;
+  };
+}
+
+// ============================================================================
 // Complete Environment State
 // ============================================================================
 
@@ -179,10 +216,136 @@ export interface SpatialEnvironmentState {
   floor: FloorConfig;
   filters: FiltersConfig;
   fog: FogConfig;
+  /** Ambient 3D scene configuration */
+  ambientScene: AmbientSceneConfig;
 }
 
 // ============================================================================
-// Presets
+// Scene Presets - Complete environment configurations for each scene type
+// ============================================================================
+
+export const SCENE_PRESETS: Record<AmbientSceneType, { scene: AmbientSceneConfig; environment: Partial<SpatialEnvironmentState> }> = {
+  cosmos: {
+    scene: {
+      type: 'cosmos',
+      intensity: 1.0,
+      animate: true,
+      options: {
+        showParticles: true,
+        showNebulae: true,
+        showStructures: true,
+        showAurora: true,
+        showRings: true,
+      },
+    },
+    environment: {
+      lighting: {
+        ambient: { intensity: 0.3, color: '#6366f1' },
+        directional: { intensity: 0.5, color: '#8b5cf6', position: [5, 10, 5], castShadow: true },
+        points: [],
+        environmentMap: null,
+        environmentIntensity: 0.8,
+      },
+      background: { type: 'solid', color: '#0a0a15' },
+      floor: { type: 'grid', height: -1, color: '#0a0a15', gridColor: '#1a1a3e', gridSize: 1, reflectivity: 0.2, opacity: 0.8, size: 50, shape: 'infinite' },
+      fog: { enabled: true, type: 'exponential', color: '#0a0015', near: 20, far: 60, density: 0.015 },
+    },
+  },
+  forest: {
+    scene: {
+      type: 'forest',
+      intensity: 1.0,
+      animate: true,
+      options: {
+        treeDensity: 0.7,
+        showGrass: true,
+        showFireflies: true,
+        timeOfDay: 'day',
+      },
+    },
+    environment: {
+      lighting: {
+        ambient: { intensity: 0.6, color: '#fffaf0' },
+        directional: { intensity: 1.4, color: '#ffeedd', position: [10, 15, 5], castShadow: true },
+        points: [],
+        environmentMap: null,
+        environmentIntensity: 1.0,
+      },
+      background: { type: 'gradient', topColor: '#87ceeb', bottomColor: '#98d8c8', angle: 0 },
+      floor: { type: 'solid', height: -1, color: '#2d5a27', gridColor: '#3d6a37', gridSize: 1, reflectivity: 0, opacity: 1, size: 100, shape: 'infinite' },
+      fog: { enabled: true, type: 'exponential', color: '#c8e6c0', near: 15, far: 45, density: 0.025 },
+      filters: {
+        bloom: { enabled: false, intensity: 0.3, threshold: 0.8, radius: 0.5 },
+        vignette: { enabled: true, offset: 0.5, darkness: 0.3 },
+        colorGrading: { enabled: true, saturation: 1.15, contrast: 1.05, brightness: 1.0, tint: '#ffffff' },
+        depthOfField: { enabled: false, focusDistance: 2, focalLength: 0.05, bokehScale: 2 },
+      },
+    },
+  },
+  galaxy: {
+    scene: {
+      type: 'galaxy',
+      intensity: 1.0,
+      animate: true,
+      options: {
+        showMilkyWay: true,
+        showShootingStars: true,
+        nebulaIntensity: 0.8,
+      },
+    },
+    environment: {
+      lighting: {
+        ambient: { intensity: 0.15, color: '#ffffff' },
+        directional: { intensity: 0.3, color: '#aaaaff', position: [0, 10, 0], castShadow: false },
+        points: [],
+        environmentMap: null,
+        environmentIntensity: 0.5,
+      },
+      background: { type: 'solid', color: '#000005' },
+      floor: { type: 'none', height: -1, color: '#000000', gridColor: '#000000', gridSize: 1, reflectivity: 0, opacity: 0, size: 0, shape: 'infinite' },
+      fog: { enabled: false, type: 'exponential', color: '#000010', near: 30, far: 80, density: 0.008 },
+      filters: {
+        bloom: { enabled: true, intensity: 0.8, threshold: 0.4, radius: 0.6 },
+        vignette: { enabled: true, offset: 0.4, darkness: 0.6 },
+        colorGrading: { enabled: false, saturation: 1, contrast: 1, brightness: 1, tint: '#ffffff' },
+        depthOfField: { enabled: false, focusDistance: 2, focalLength: 0.05, bokehScale: 2 },
+      },
+    },
+  },
+  interior: {
+    scene: {
+      type: 'interior',
+      intensity: 1.0,
+      animate: true,
+      options: {
+        roomStyle: 'cozy',
+        showWindowLight: true,
+        showDustMotes: true,
+      },
+    },
+    environment: {
+      lighting: {
+        ambient: { intensity: 0.4, color: '#fff5e6' },
+        directional: { intensity: 0.8, color: '#ffd699', position: [8, 12, 3], castShadow: true },
+        points: [],
+        environmentMap: null,
+        environmentIntensity: 0.6,
+      },
+      background: { type: 'solid', color: '#1a1510' },
+      floor: { type: 'solid', height: -1, color: '#3d2b1f', gridColor: '#4d3b2f', gridSize: 1, reflectivity: 0.1, opacity: 1, size: 20, shape: 'square' },
+      fog: { enabled: true, type: 'linear', color: '#2a2015', near: 8, far: 25, density: 0.02 },
+      filters: {
+        bloom: { enabled: true, intensity: 0.4, threshold: 0.7, radius: 0.4 },
+        vignette: { enabled: true, offset: 0.6, darkness: 0.5 },
+        colorGrading: { enabled: true, saturation: 0.95, contrast: 1.1, brightness: 0.95, tint: '#fff8f0' },
+        depthOfField: { enabled: false, focusDistance: 2, focalLength: 0.05, bokehScale: 2 },
+      },
+    },
+  },
+};
+
+// ============================================================================
+// Presets (Legacy - lighting/background only)
 // ============================================================================
 
 export const ENVIRONMENT_PRESETS: Record<string, Partial<SpatialEnvironmentState>> = {
@@ -372,6 +535,19 @@ export const ENVIRONMENT_PRESETS: Record<string, Partial<SpatialEnvironmentState
 // Default State
 // ============================================================================
 
+const DEFAULT_AMBIENT_SCENE: AmbientSceneConfig = {
+  type: 'cosmos',
+  intensity: 1.0,
+  animate: true,
+  options: {
+    showParticles: true,
+    showNebulae: true,
+    showStructures: true,
+    showAurora: true,
+    showRings: true,
+  },
+};
+
 const DEFAULT_STATE: SpatialEnvironmentState = {
   lighting: ENVIRONMENT_PRESETS.default.lighting!,
   background: ENVIRONMENT_PRESETS.default.background!,
@@ -390,6 +566,7 @@ const DEFAULT_STATE: SpatialEnvironmentState = {
     far: 50,
     density: 0.01,
   },
+  ambientScene: DEFAULT_AMBIENT_SCENE,
 };
 
 // ============================================================================
@@ -399,6 +576,13 @@ const DEFAULT_STATE: SpatialEnvironmentState = {
 export interface SpatialEnvironmentStore extends SpatialEnvironmentState {
   // Preset actions
   applyPreset: (presetName: keyof typeof ENVIRONMENT_PRESETS) => void;
+
+  // Scene actions - control ambient 3D scene
+  setAmbientScene: (sceneType: AmbientSceneType, applyEnvironment?: boolean) => void;
+  setSceneIntensity: (intensity: number) => void;
+  setSceneAnimate: (animate: boolean) => void;
+  setSceneOptions: (options: Partial<AmbientSceneConfig['options']>) => void;
+  applyScenePreset: (sceneType: AmbientSceneType) => void;
 
   // Lighting actions
   setAmbientLight: (config: Partial<AmbientLightConfig>) => void;
@@ -450,6 +634,65 @@ export const useSpatialEnvironmentStore = create<SpatialEnvironmentStore>()(
               ...preset,
             }));
           }
+        },
+
+        // Scene actions
+        setAmbientScene: (sceneType, applyEnvironment = true) => {
+          const scenePreset = SCENE_PRESETS[sceneType];
+          if (!scenePreset) return;
+
+          if (applyEnvironment) {
+            // Apply both scene and its environment settings
+            set((state) => ({
+              ...state,
+              ...scenePreset.environment,
+              ambientScene: scenePreset.scene,
+            }));
+          } else {
+            // Only change the scene type, keep current environment
+            set((state) => ({
+              ambientScene: {
+                ...state.ambientScene,
+                type: sceneType,
+                options: scenePreset.scene.options,
+              },
+            }));
+          }
+        },
+
+        setSceneIntensity: (intensity) =>
+          set((state) => ({
+            ambientScene: {
+              ...state.ambientScene,
+              intensity: Math.max(0, Math.min(1, intensity)),
+            },
+          })),
+
+        setSceneAnimate: (animate) =>
+          set((state) => ({
+            ambientScene: {
+              ...state.ambientScene,
+              animate,
+            },
+          })),
+
+        setSceneOptions: (options) =>
+          set((state) => ({
+            ambientScene: {
+              ...state.ambientScene,
+              options: { ...state.ambientScene.options, ...options },
+            },
+          })),
+
+        applyScenePreset: (sceneType) => {
+          const scenePreset = SCENE_PRESETS[sceneType];
+          if (!scenePreset) return;
+
+          set((state) => ({
+            ...state,
+            ...scenePreset.environment,
+            ambientScene: scenePreset.scene,
+          }));
         },
 
         setAmbientLight: (config) =>
@@ -590,3 +833,5 @@ export const useBackground = () => useSpatialEnvironmentStore((s) => s.backgroun
 export const useFloor = () => useSpatialEnvironmentStore((s) => s.floor);
 export const useFilters = () => useSpatialEnvironmentStore((s) => s.filters);
 export const useFog = () => useSpatialEnvironmentStore((s) => s.fog);
+export const useAmbientScene = () => useSpatialEnvironmentStore((s) => s.ambientScene);
+export const useAmbientSceneType = () => useSpatialEnvironmentStore((s) => s.ambientScene.type);
