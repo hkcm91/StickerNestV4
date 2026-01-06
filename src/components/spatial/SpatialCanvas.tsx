@@ -243,17 +243,13 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
       data-xr-ready={canvasReady}
     >
       <Canvas
+        flat
         gl={{
           antialias: true,
           alpha: true,
           powerPreference: 'high-performance',
           preserveDrawingBuffer: true,
           precision: 'highp',
-          // Use sRGB output for proper color display
-          outputColorSpace: THREE.SRGBColorSpace,
-          // Use NoToneMapping to preserve original GLTF texture colors
-          // LinearToneMapping can cause washed out/white appearance
-          toneMapping: THREE.NoToneMapping,
         }}
         dpr={Math.min(window.devicePixelRatio || 1, 2)}
         camera={{
@@ -264,10 +260,7 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
         }}
         frameloop="always"
         onCreated={({ gl }) => {
-          // Confirm renderer settings
-          gl.outputColorSpace = THREE.SRGBColorSpace;
-          gl.toneMapping = THREE.NoToneMapping;
-          console.log('[SpatialCanvas] WebGL renderer created:', {
+          console.log('[SpatialCanvas] WebGL renderer created (flat mode):', {
             outputColorSpace: gl.outputColorSpace,
             toneMapping: gl.toneMapping,
           });

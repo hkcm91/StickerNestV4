@@ -220,11 +220,30 @@ function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererP
 
   // Use useGLTF from drei - it handles DRACO, colorSpace, and textures automatically
   // IMPORTANT: Do NOT manually set colorSpace on textures - GLTFLoader handles this
-  const { scene } = useGLTF(model.url);
+  const gltf = useGLTF(model.url);
+  const scene = gltf.scene;
 
-  // Debug: Log loaded GLTF data
+  // Debug: Log FULL loaded GLTF data including raw parser info
   useEffect(() => {
-    console.log(`[PlacedModel ${model.id.slice(-6)}] GLTF loaded from: ${model.url}`);
+    console.log(`[PlacedModel ${model.id.slice(-6)}] ======= GLTF DEBUG START =======`);
+    console.log(`[PlacedModel ${model.id.slice(-6)}] URL: ${model.url}`);
+    console.log(`[PlacedModel ${model.id.slice(-6)}] GLTF object keys:`, Object.keys(gltf));
+
+    // Check parser for embedded data
+    if (gltf.parser) {
+      const json = gltf.parser.json;
+      console.log(`[PlacedModel ${model.id.slice(-6)}] GLTF JSON:`, {
+        textures: json?.textures?.length || 0,
+        images: json?.images?.length || 0,
+        materials: json?.materials?.length || 0,
+        meshes: json?.meshes?.length || 0,
+      });
+
+      // Log first material's texture reference
+      if (json?.materials?.[0]) {
+        console.log(`[PlacedModel ${model.id.slice(-6)}] First material raw:`, JSON.stringify(json.materials[0], null, 2));
+      }
+    }
 
     // Traverse scene to check materials and textures
     let meshCount = 0;
@@ -232,24 +251,39 @@ function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererP
     scene.traverse((child) => {
       if (child instanceof THREE.Mesh && child.material) {
         meshCount++;
-        const mat = child.material as THREE.MeshStandardMaterial;
-        if (mat.map) {
-          texturedMeshCount++;
-          console.log(`[PlacedModel ${model.id.slice(-6)}] Mesh "${child.name}" texture:`, {
-            hasImage: !!mat.map.image,
-            imageSize: mat.map.image ? `${mat.map.image.width}x${mat.map.image.height}` : 'N/A',
-            colorSpace: mat.map.colorSpace,
-            uuid: mat.map.uuid,
+        const mats = Array.isArray(child.material) ? child.material : [child.material];
+
+        mats.forEach((material, idx) => {
+          const mat = material as THREE.MeshStandardMaterial;
+          console.log(`[PlacedModel ${model.id.slice(-6)}] Mesh "${child.name}" mat[${idx}]:`, {
+            type: mat.type,
+            color: mat.color ? `#${mat.color.getHexString()}` : 'none',
+            hasMap: !!mat.map,
+            hasNormalMap: !!mat.normalMap,
+            hasRoughnessMap: !!mat.roughnessMap,
+            hasMetalnessMap: !!mat.metalnessMap,
+            metalness: mat.metalness,
+            roughness: mat.roughness,
           });
-        } else {
-          console.log(`[PlacedModel ${model.id.slice(-6)}] Mesh "${child.name}" NO texture, color:`,
-            mat.color ? `rgb(${mat.color.r.toFixed(2)}, ${mat.color.g.toFixed(2)}, ${mat.color.b.toFixed(2)})` : 'none'
-          );
-        }
+
+          if (mat.map) {
+            texturedMeshCount++;
+            console.log(`[PlacedModel ${model.id.slice(-6)}]   -> map:`, {
+              hasImage: !!mat.map.image,
+              imageType: mat.map.image?.constructor?.name,
+              imageSize: mat.map.image ? `${mat.map.image.width || mat.map.image.videoWidth}x${mat.map.image.height || mat.map.image.videoHeight}` : 'N/A',
+              colorSpace: mat.map.colorSpace,
+              format: mat.map.format,
+              encoding: (mat.map as any).encoding, // Legacy check
+            });
+          }
+        });
       }
     });
+
     console.log(`[PlacedModel ${model.id.slice(-6)}] Summary: ${texturedMeshCount}/${meshCount} meshes have textures`);
-  }, [scene, model.id, model.url]);
+    console.log(`[PlacedModel ${model.id.slice(-6)}] ======= GLTF DEBUG END =======`);
+  }, [gltf, scene, model.id, model.url]);
 
   const { camera, raycaster, pointer, gl } = useThree();
   const xrSession = useXR((state) => state.session);
