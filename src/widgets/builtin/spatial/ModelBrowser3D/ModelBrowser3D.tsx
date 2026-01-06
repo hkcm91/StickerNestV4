@@ -202,9 +202,141 @@ interface PlacedModelRendererProps {
 function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererProps) {
   const groupRef = useRef<THREE.Group>(null);
   const { scene } = useGLTF(model.url);
+  const { camera, raycaster, pointer, gl } = useThree();
+  const xrSession = useXR((state) => state.session);
 
-  // Clone the scene to avoid sharing issues
-  const clonedScene = useMemo(() => scene.clone(), [scene]);
+  // Grab state for dragging
+  const [grabbed, setGrabbed] = useState(false);
+  const grabbedRef = useRef(false);
+  const grabOffsetRef = useRef<THREE.Vector3 | null>(null);
+  const grabDistanceRef = useRef(2);
+
+  // Resize state
+  const [resizing, setResizing] = useState(false);
+  const resizingRef = useRef(false);
+  const initialScaleRef = useRef(1);
+  const initialPointerYRef = useRef(0);
+
+  // Store actions
+  const updateModel = usePlacedModelsStore((s) => s.updateModel);
+
+  // Keep refs in sync
+  useEffect(() => {
+    grabbedRef.current = grabbed;
+  }, [grabbed]);
+
+  useEffect(() => {
+    resizingRef.current = resizing;
+  }, [resizing]);
+
+  // Deep clone scene with materials to preserve textures
+  const clonedScene = useMemo(() => {
+    const clone = scene.clone(true);
+
+    // Traverse and clone materials to ensure textures are preserved
+    clone.traverse((child) => {
+      if (child instanceof THREE.Mesh) {
+        if (Array.isArray(child.material)) {
+          child.material = child.material.map((mat) => mat.clone());
+        } else if (child.material) {
+          child.material = child.material.clone();
+        }
+
+        // Ensure geometry is also cloned to avoid sharing
+        if (child.geometry) {
+          child.geometry = child.geometry.clone();
+        }
+      }
+    });
+
+    return clone;
+  }, [scene]);
+
+  // Calculate bounding box for selection indicator
+  const boundingBox = useMemo(() => {
+    const box = new THREE.Box3().setFromObject(clonedScene);
+    const size = new THREE.Vector3();
+    box.getSize(size);
+    return size;
+  }, [clonedScene]);
+
+  // Handle pointer down - start grab or resize
+  const handlePointerDown = useCallback((e: ThreeEvent<PointerEvent>) => {
+    e.stopPropagation();
+
+    if (model.locked) return;
+
+    // Select the model first
+    onSelect();
+
+    // Check for resize handle hit (shift key or specific handles)
+    if (e.nativeEvent.shiftKey && selected) {
+      setResizing(true);
+      initialScaleRef.current = model.scale.x;
+      initialPointerYRef.current = e.nativeEvent.clientY;
+      (e.target as HTMLElement)?.setPointerCapture?.(e.nativeEvent.pointerId);
+      return;
+    }
+
+    // Start grabbing for drag
+    if (selected && groupRef.current) {
+      const worldPos = new THREE.Vector3();
+      groupRef.current.getWorldPosition(worldPos);
+
+      // Calculate grab offset
+      grabOffsetRef.current = e.point.clone().sub(worldPos);
+      grabDistanceRef.current = camera.position.distanceTo(worldPos);
+
+      setGrabbed(true);
+      (e.target as HTMLElement)?.setPointerCapture?.(e.nativeEvent.pointerId);
+    }
+  }, [model.locked, model.scale.x, selected, onSelect, camera]);
+
+  // Handle pointer up - end grab or resize
+  const handlePointerUp = useCallback((e: ThreeEvent<PointerEvent>) => {
+    if (grabbedRef.current && groupRef.current) {
+      // Save final position to store
+      const pos = groupRef.current.position;
+      updateModel(model.id, {
+        position: { x: pos.x, y: pos.y, z: pos.z },
+      });
+    }
+
+    setGrabbed(false);
+    setResizing(false);
+    grabOffsetRef.current = null;
+    (e.target as HTMLElement)?.releasePointerCapture?.(e.nativeEvent.pointerId);
+  }, [model.id, updateModel]);
+
+  // Handle pointer move for resize
+  const handlePointerMove = useCallback((e: ThreeEvent<PointerEvent>) => {
+    if (resizingRef.current) {
+      const deltaY = initialPointerYRef.current - e.nativeEvent.clientY;
+      const scaleFactor = 1 + deltaY * 0.005;
+      const newScale = Math.max(0.1, Math.min(10, initialScaleRef.current * scaleFactor));
+
+      updateModel(model.id, {
+        scale: { x: newScale, y: newScale, z: newScale },
+      });
+    }
+  }, [model.id, updateModel]);
+
+  // Update position during grab in useFrame
+  useFrame(() => {
+    if (!grabbedRef.current || !groupRef.current || !grabOffsetRef.current) return;
+    if (xrSession) return; // VR has different handling
+
+    // Desktop mode - raycast from mouse
+    raycaster.setFromCamera(pointer, camera);
+
+    // Project to grab distance
+    const direction = raycaster.ray.direction.clone();
+    const newPosition = camera.position.clone()
+      .add(direction.multiplyScalar(grabDistanceRef.current))
+      .sub(grabOffsetRef.current);
+
+    groupRef.current.position.copy(newPosition);
+  });
 
   if (!model.visible) return null;
 
@@ -218,20 +350,64 @@ function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererP
         e.stopPropagation();
         if (!model.locked) onSelect();
       }}
+      onPointerDown={handlePointerDown}
+      onPointerUp={handlePointerUp}
+      onPointerMove={handlePointerMove}
     >
       <primitive object={clonedScene} />
 
-      {/* Selection indicator */}
+      {/* Selection indicator - sized to model bounds */}
       {selected && (
         <mesh>
-          <boxGeometry args={[1.2, 1.2, 1.2]} />
+          <boxGeometry args={[
+            boundingBox.x * 1.1 || 1.2,
+            boundingBox.y * 1.1 || 1.2,
+            boundingBox.z * 1.1 || 1.2,
+          ]} />
           <meshBasicMaterial color="#8b5cf6" wireframe transparent opacity={0.5} />
+        </mesh>
+      )}
+
+      {/* Resize handles when selected */}
+      {selected && !model.locked && (
+        <>
+          {/* Top resize handle */}
+          <mesh
+            position={[0, (boundingBox.y || 1) * 0.6, 0]}
+            onPointerDown={(e: ThreeEvent<PointerEvent>) => {
+              e.stopPropagation();
+              setResizing(true);
+              initialScaleRef.current = model.scale.x;
+              initialPointerYRef.current = e.nativeEvent.clientY;
+            }}
+          >
+            <sphereGeometry args={[0.05, 8, 8]} />
+            <meshBasicMaterial color="#22c55e" />
+          </mesh>
+
+          {/* Scale indicator text */}
+          <Text
+            position={[0, (boundingBox.y || 1) * 0.6 + 0.1, 0]}
+            fontSize={0.04}
+            color="#22c55e"
+            anchorX="center"
+          >
+            {model.scale.x.toFixed(2)}x
+          </Text>
+        </>
+      )}
+
+      {/* Grab indicator when grabbed */}
+      {grabbed && (
+        <mesh position={[0, -0.1, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <ringGeometry args={[0.1, 0.15, 16]} />
+          <meshBasicMaterial color="#8b5cf6" transparent opacity={0.7} />
         </mesh>
       )}
 
       {/* Lock indicator */}
       {model.locked && (
-        <mesh position={[0, 1.5, 0]}>
+        <mesh position={[0, (boundingBox.y || 1) * 0.5 + 0.1, 0]}>
           <sphereGeometry args={[0.05, 8, 8]} />
           <meshBasicMaterial color="#ef4444" />
         </mesh>
