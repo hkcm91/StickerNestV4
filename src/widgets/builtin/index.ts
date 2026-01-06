@@ -90,6 +90,7 @@ import { GreenScreenPlaneWidget } from './GreenScreenPlaneWidget';
 import { PanoramicOverlayWidget } from './PanoramicOverlayWidget';
 import { SpatialMediaControllerWidget } from './spatial/SpatialMediaControllerWidget';
 import { EnvironmentControlWidget } from './spatial/EnvironmentControlWidget';
+import { EnvironmentThemeSelectorWidget } from './spatial/EnvironmentThemeSelectorWidget';
 import { ARPortalWidget } from './spatial/ARPortalWidget';
 import { TeleportSpotsWidget } from './spatial/TeleportSpotsWidget';
 import { BubbleWandWidget } from './spatial/BubbleWand';
@@ -97,6 +98,7 @@ import { TargetPracticeGameWidget, TargetPracticeGameWidgetExport } from './spat
 import { FrisbeeGolfGameWidget, FrisbeeGolfGameWidgetExport } from './spatial/FrisbeeGolfGameWidget';
 import { RealWorldPortalWidget } from './spatial/RealWorldPortalWidget';
 import { HomeBuilderWidget, HomeBuilderManifest } from './spatial/HomeBuilder';
+import { SnareDrumWidget, SnareDrumManifest } from './spatial/SnareDrum';
 
 // Collaboration Widgets
 import { ViewSwitcherWidget } from './ViewSwitcherWidget';
@@ -295,6 +297,7 @@ export const BUILTIN_WIDGETS: Record<string, BuiltinWidget> = {
   'stickernest.panoramic-overlay': PanoramicOverlayWidget,
   'stickernest.spatial-media-controller': SpatialMediaControllerWidget,
   'stickernest.environment-control': EnvironmentControlWidget,
+  'stickernest.environment-theme-selector': EnvironmentThemeSelectorWidget,
   'stickernest.ar-portal': ARPortalWidget,
   'stickernest.teleport-spots': TeleportSpotsWidget,
   'stickernest.bubble-wand': BubbleWandWidget,
@@ -312,6 +315,10 @@ export const BUILTIN_WIDGETS: Record<string, BuiltinWidget> = {
   'stickernest.model-browser-3d': {
     manifest: modelBrowser3DManifest as unknown as WidgetManifest,
     component: ModelBrowser3DWidget
+  },
+  'stickernest.snare-drum': {
+    manifest: SnareDrumManifest,
+    component: SnareDrumWidget
   },
 
   // Collaboration Widgets

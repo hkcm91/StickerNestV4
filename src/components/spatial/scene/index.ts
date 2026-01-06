@@ -9,6 +9,10 @@
 export { Native3DWidgetManager } from './Native3DWidgetManager';
 export type { Native3DWidgetManagerProps } from './Native3DWidgetManager';
 
+// Environment theme selector 3D UI
+export { EnvironmentThemeSelector3D } from './EnvironmentThemeSelector3D';
+export type { EnvironmentThemeSelector3DProps } from './EnvironmentThemeSelector3D';
+
 // Floating UI elements
 export { FloatingWidgetButton } from './FloatingWidgetButton';
 export type { FloatingWidgetButtonProps } from './FloatingWidgetButton';

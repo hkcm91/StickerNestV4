@@ -18,6 +18,12 @@ export {
 } from './EnvironmentControlWidget';
 
 export {
+  EnvironmentThemeSelectorWidget,
+  EnvironmentThemeSelectorWidgetManifest,
+  EnvironmentThemeSelectorWidgetHTML,
+} from './EnvironmentThemeSelectorWidget';
+
+export {
   ARPortalWidget,
   ARPortalWidgetManifest,
   ARPortal3D,
