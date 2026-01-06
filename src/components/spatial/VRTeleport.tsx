@@ -103,16 +103,16 @@ function ThumbstickLocomotion({ playerRef, speed = 2.5 }: { playerRef: React.Ref
   useFrame((_, delta) => {
     if (!playerRef.current) return;
 
-    // Get thumbstick values from controllers
-    const leftThumbstick = leftController?.gamepad?.['xr-standard-thumbstick'];
-    const rightThumbstick = rightController?.gamepad?.['xr-standard-thumbstick'];
+    // Get gamepad from input source (WebXR standard)
+    const leftGamepad = leftController?.inputSource?.gamepad;
+    const rightGamepad = rightController?.inputSource?.gamepad;
 
-    // Left thumbstick = movement
-    const moveX = leftThumbstick?.xAxis ?? 0;
-    const moveZ = leftThumbstick?.yAxis ?? 0;
+    // Left thumbstick = movement (axes[0] = X, axes[1] = Y)
+    const moveX = leftGamepad?.axes[0] ?? 0;
+    const moveZ = leftGamepad?.axes[1] ?? 0;
 
-    // Right thumbstick = rotation (snap turn)
-    const rotateX = rightThumbstick?.xAxis ?? 0;
+    // Right thumbstick = rotation (axes[0] = X for snap turn)
+    const rotateX = rightGamepad?.axes[0] ?? 0;
 
     // Apply movement relative to camera direction
     if (Math.abs(moveX) > 0.1 || Math.abs(moveZ) > 0.1) {
