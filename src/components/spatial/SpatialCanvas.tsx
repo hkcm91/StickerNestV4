@@ -28,6 +28,7 @@ import { WebGLPerformanceMonitor } from '../dev/WebGLPerformanceMonitor';
 import { SpaceEnvironment, VRFloor } from './xr/XREnvironment';
 import {
   XRBackgroundController,
+  XRSessionStateTracker,
   DeviceOrientationControls,
 } from './xr/XRSessionManager';
 
@@ -272,8 +273,6 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
           powerPreference: 'high-performance',
           preserveDrawingBuffer: true,
           precision: 'highp',
-          // IMPORTANT: XR requires specific WebGL settings
-          xr: { enabled: true },
         }}
         dpr={Math.min(window.devicePixelRatio || 1, 2)}
         camera={{
@@ -283,21 +282,20 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
           far: 1000,
         }}
         // CRITICAL: Always use 'always' frameloop - XR sessions need continuous rendering
-        // The previous conditional frameloop could prevent XR from rendering
         frameloop="always"
         onCreated={({ gl }) => {
           console.log('[SpatialCanvas] WebGL renderer created:', {
             outputColorSpace: gl.outputColorSpace,
             toneMapping: gl.toneMapping,
-            xrEnabled: gl.xr?.enabled,
           });
-          // Ensure XR is enabled on the renderer
-          gl.xr.enabled = true;
           setCanvasReady(true);
         }}
       >
         <XRErrorBoundary>
           <XR store={xrStore}>
+            {/* Session state tracker - syncs XR session state to our store */}
+            <XRSessionStateTracker />
+
             {/* XROrigin is provided by VRTeleport in SpatialScene for locomotion support */}
 
             {/* Lighting */}
