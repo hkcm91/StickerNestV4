@@ -9,7 +9,7 @@
  */
 
 import React, { useEffect, useState, Component, ReactNode } from 'react';
-import { Canvas } from '@react-three/fiber';
+import { Canvas, useThree } from '@react-three/fiber';
 import { XR } from '@react-three/xr';
 import { OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
@@ -63,6 +63,47 @@ class XRErrorBoundary extends Component<
     }
     return this.props.children;
   }
+}
+
+// ============================================================================
+// XR Renderer Setup - Ensures WebGL renderer is configured for XR
+// ============================================================================
+
+/**
+ * Ensures the WebGL renderer has XR enabled.
+ * This runs inside the R3F context and verifies XR is ready.
+ * Must be placed inside the <XR> component to have proper context.
+ */
+function XRRendererSetup() {
+  const { gl } = useThree();
+  const sessionState = useSpatialModeStore((s) => s.sessionState);
+
+  useEffect(() => {
+    // Ensure XR is enabled on the renderer
+    if (gl.xr && !gl.xr.enabled) {
+      gl.xr.enabled = true;
+      console.log('[XRRendererSetup] Enabled XR on renderer');
+    }
+
+    // Log renderer XR state for debugging
+    console.log('[XRRendererSetup] Renderer XR state:', {
+      xrEnabled: gl.xr?.enabled,
+      xrIsPresenting: gl.xr?.isPresenting,
+      sessionState,
+    });
+  }, [gl, sessionState]);
+
+  // Also check when sessionState changes to 'requesting' or 'active'
+  useEffect(() => {
+    if (sessionState === 'requesting' || sessionState === 'active') {
+      if (gl.xr && !gl.xr.enabled) {
+        console.warn('[XRRendererSetup] XR not enabled during session! Enabling now...');
+        gl.xr.enabled = true;
+      }
+    }
+  }, [gl, sessionState]);
+
+  return null;
 }
 
 // ============================================================================
@@ -283,15 +324,28 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
         // CRITICAL: Always use 'always' frameloop - XR sessions need continuous rendering
         frameloop="always"
         onCreated={({ gl }) => {
+          // CRITICAL: Enable XR on the WebGL renderer
+          // This is required for WebXR to work on Quest browsers
+          // @react-three/xr may also set this, but doing it explicitly ensures it's enabled
+          if (gl.xr) {
+            gl.xr.enabled = true;
+            console.log('[SpatialCanvas] WebGL XR explicitly enabled');
+          }
+
           console.log('[SpatialCanvas] WebGL renderer created:', {
             outputColorSpace: gl.outputColorSpace,
             toneMapping: gl.toneMapping,
+            xrEnabled: gl.xr?.enabled,
+            xrIsPresenting: gl.xr?.isPresenting,
           });
           setCanvasReady(true);
         }}
       >
         <XRErrorBoundary>
           <XR store={xrStore}>
+            {/* Ensure XR is enabled on the renderer */}
+            <XRRendererSetup />
+
             {/* XROrigin is provided by VRTeleport in SpatialScene for locomotion support */}
 
             {/* Lighting */}
