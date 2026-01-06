@@ -55,6 +55,13 @@ const SPATIAL_WIDGETS: SpatialWidgetDef[] = [
     icon: '🎯',
     category: 'games',
   },
+  {
+    id: 'stickernest.frisbee-golf-game',
+    name: 'Frisbee Golf',
+    description: 'Throw discs into baskets!',
+    icon: '🥏',
+    category: 'games',
+  },
   // Tools
   {
     id: 'stickernest.real-world-portal',
