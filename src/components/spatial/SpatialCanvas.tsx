@@ -22,6 +22,7 @@ import { xrStore } from './xrStore';
 import { initializeBVH, isBVHInitialized } from '../../utils/bvhSetup';
 import { AmbientEnvironment } from './AmbientEnvironment';
 import { XRControllerDebug } from './xr/XRControllerDebug';
+import { WebGLPerformanceMonitor } from '../dev/WebGLPerformanceMonitor';
 
 // Environment components (locomotion is handled by VRTeleport in SpatialScene)
 import { SpaceEnvironment, VRFloor } from './xr/XREnvironment';
@@ -257,7 +258,7 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
           near: 0.1,
           far: 1000,
         }}
-        frameloop="always"
+        frameloop={shouldShowCanvas ? 'always' : 'never'}
         onCreated={({ gl }) => {
           console.log('[SpatialCanvas] WebGL renderer created (flat mode):', {
             outputColorSpace: gl.outputColorSpace,
@@ -334,6 +335,15 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
 
             {/* Scene content: widgets, stickers, toolbars, etc. */}
             <SpatialScene />
+
+            {/* WebGL Performance Monitor - shows GPU stats in dev mode */}
+            {import.meta.env.DEV && (
+              <WebGLPerformanceMonitor
+                position={[1.5, 1.8, -1.5]}
+                overlayMode={sessionState !== 'active'}
+                enableWarnings={true}
+              />
+            )}
           </XR>
         </XRErrorBoundary>
       </Canvas>
