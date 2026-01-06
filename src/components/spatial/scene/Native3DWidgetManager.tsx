@@ -12,6 +12,7 @@
  * - stickernest.teleport-spots -> TeleportSpots3D
  * - stickernest.bubble-wand -> BubbleWand3D
  * - stickernest.home-builder -> HomeBuilder3D
+ * - stickernest.model-browser-3d -> ModelBrowser3D
  */
 
 import { useEffect, useMemo, useRef } from 'react';
@@ -23,6 +24,7 @@ import { ARPortal3D } from '../../../widgets/builtin/spatial/ARPortalWidget';
 import { TeleportSpots3D } from '../../../widgets/builtin/spatial/TeleportSpotsWidget';
 import { BubbleWand3D } from '../../../widgets/builtin/spatial/BubbleWand';
 import { HomeBuilder3D } from '../../../widgets/builtin/spatial/HomeBuilder';
+import { ModelBrowser3D } from '../../../widgets/builtin/spatial/ModelBrowser3D';
 
 // ============================================================================
 // Types
@@ -114,6 +116,11 @@ export function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DW
 
   const homeBuilderWidgets = useMemo(
     () => widgets.filter((w) => w.widgetDefId === 'stickernest.home-builder'),
+    [widgets]
+  );
+
+  const modelBrowserWidgets = useMemo(
+    () => widgets.filter((w) => w.widgetDefId === 'stickernest.model-browser-3d'),
     [widgets]
   );
 
@@ -251,6 +258,15 @@ export function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DW
           />
         );
       })}
+
+      {/* Model Browser instances */}
+      {modelBrowserWidgets.map((widget, index) => (
+        <ModelBrowser3D
+          key={widget.id}
+          position={[-1.5 - index * 0.8, 1.5, -1]}
+          visible={true}
+        />
+      ))}
     </group>
   );
 }

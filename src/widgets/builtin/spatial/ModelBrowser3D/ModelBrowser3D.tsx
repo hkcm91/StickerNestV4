@@ -1,0 +1,607 @@
+/**
+ * ModelBrowser3D - Native 3D Widget Component
+ *
+ * A floating 3D panel for browsing and placing free 3D models.
+ * Works natively in the Three.js context (no iframe).
+ *
+ * Features:
+ * - Search free models from Poly Haven
+ * - Category filtering
+ * - VR controller support
+ * - Place models by pointing and clicking
+ * - Transform placed models (move, scale, rotate)
+ */
+
+import React, { useRef, useState, useCallback, useEffect, useMemo, Suspense } from 'react';
+import { useFrame, useThree, useLoader } from '@react-three/fiber';
+import { useXR, useXRInputSourceState, useXREvent } from '@react-three/xr';
+import { Text, RoundedBox, Image, useGLTF } from '@react-three/drei';
+import { ThreeEvent } from '@react-three/fiber';
+import * as THREE from 'three';
+import { usePlacedModelsStore, usePlacedModels, useIsPlacing } from './store/usePlacedModelsStore';
+import { MODEL_CATEGORIES, type Model3DEntry, type PlacedModel } from './types';
+import {
+  searchModelsCached,
+  getModelDownloadUrl,
+  type PolyHavenModel,
+} from '../../../../services/polyHavenApi';
+
+// ============================================================================
+// Types
+// ============================================================================
+
+export interface ModelBrowser3DProps {
+  position?: [number, number, number];
+  visible?: boolean;
+  onClose?: () => void;
+}
+
+// ============================================================================
+// Model Thumbnail Card (3D)
+// ============================================================================
+
+interface ModelCard3DProps {
+  model: Model3DEntry;
+  position: [number, number, number];
+  onSelect: () => void;
+  isLoading?: boolean;
+}
+
+function ModelCard3D({ model, position, onSelect, isLoading }: ModelCard3DProps) {
+  const [hovered, setHovered] = useState(false);
+  const meshRef = useRef<THREE.Mesh>(null);
+
+  return (
+    <group position={position}>
+      {/* Card background */}
+      <RoundedBox
+        args={[0.12, 0.12, 0.008]}
+        radius={0.008}
+        smoothness={4}
+        onClick={(e: ThreeEvent<MouseEvent>) => {
+          e.stopPropagation();
+          onSelect();
+        }}
+        onPointerEnter={() => setHovered(true)}
+        onPointerLeave={() => setHovered(false)}
+      >
+        <meshStandardMaterial
+          color={hovered ? '#3b3b5c' : '#252538'}
+          emissive={hovered ? '#8b5cf6' : '#000000'}
+          emissiveIntensity={hovered ? 0.2 : 0}
+        />
+      </RoundedBox>
+
+      {/* Thumbnail image */}
+      {model.thumbnailUrl && (
+        <Suspense fallback={null}>
+          <Image
+            url={model.thumbnailUrl}
+            position={[0, 0.01, 0.005]}
+            scale={[0.10, 0.08, 1]}
+            transparent
+          />
+        </Suspense>
+      )}
+
+      {/* Model name */}
+      <Text
+        position={[0, -0.045, 0.01]}
+        fontSize={0.012}
+        color="#e2e8f0"
+        anchorX="center"
+        anchorY="middle"
+        maxWidth={0.11}
+      >
+        {model.name.length > 12 ? model.name.slice(0, 12) + '...' : model.name}
+      </Text>
+
+      {/* Loading indicator */}
+      {isLoading && (
+        <mesh position={[0, 0, 0.02]}>
+          <circleGeometry args={[0.015, 16]} />
+          <meshBasicMaterial color="#8b5cf6" transparent opacity={0.8} />
+        </mesh>
+      )}
+
+      {/* Hover glow */}
+      {hovered && (
+        <RoundedBox
+          args={[0.125, 0.125, 0.005]}
+          radius={0.01}
+          smoothness={4}
+          position={[0, 0, -0.003]}
+        >
+          <meshBasicMaterial color="#8b5cf6" transparent opacity={0.3} />
+        </RoundedBox>
+      )}
+    </group>
+  );
+}
+
+// ============================================================================
+// Category Tab (3D)
+// ============================================================================
+
+interface CategoryTab3DProps {
+  category: { id: string; name: string };
+  position: [number, number, number];
+  active: boolean;
+  onSelect: () => void;
+}
+
+function CategoryTab3D({ category, position, active, onSelect }: CategoryTab3DProps) {
+  const [hovered, setHovered] = useState(false);
+
+  return (
+    <group position={position}>
+      <RoundedBox
+        args={[0.08, 0.025, 0.006]}
+        radius={0.008}
+        smoothness={4}
+        onClick={(e: ThreeEvent<MouseEvent>) => {
+          e.stopPropagation();
+          onSelect();
+        }}
+        onPointerEnter={() => setHovered(true)}
+        onPointerLeave={() => setHovered(false)}
+      >
+        <meshStandardMaterial
+          color={active ? '#8b5cf6' : hovered ? '#3b3b5c' : '#252538'}
+          emissive={active ? '#8b5cf6' : '#000000'}
+          emissiveIntensity={active ? 0.3 : 0}
+        />
+      </RoundedBox>
+
+      <Text
+        position={[0, 0, 0.005]}
+        fontSize={0.012}
+        color={active ? '#ffffff' : '#9ca3af'}
+        anchorX="center"
+        anchorY="middle"
+      >
+        {category.name}
+      </Text>
+    </group>
+  );
+}
+
+// ============================================================================
+// Placed Model Component (renders a GLTF)
+// ============================================================================
+
+interface PlacedModelRendererProps {
+  model: PlacedModel;
+  selected: boolean;
+  onSelect: () => void;
+}
+
+function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererProps) {
+  const groupRef = useRef<THREE.Group>(null);
+  const { scene } = useGLTF(model.url);
+
+  // Clone the scene to avoid sharing issues
+  const clonedScene = useMemo(() => scene.clone(), [scene]);
+
+  if (!model.visible) return null;
+
+  return (
+    <group
+      ref={groupRef}
+      position={[model.position.x, model.position.y, model.position.z]}
+      rotation={[model.rotation.x, model.rotation.y, model.rotation.z]}
+      scale={[model.scale.x, model.scale.y, model.scale.z]}
+      onClick={(e: ThreeEvent<MouseEvent>) => {
+        e.stopPropagation();
+        if (!model.locked) onSelect();
+      }}
+    >
+      <primitive object={clonedScene} />
+
+      {/* Selection indicator */}
+      {selected && (
+        <mesh>
+          <boxGeometry args={[1.2, 1.2, 1.2]} />
+          <meshBasicMaterial color="#8b5cf6" wireframe transparent opacity={0.5} />
+        </mesh>
+      )}
+
+      {/* Lock indicator */}
+      {model.locked && (
+        <mesh position={[0, 1.5, 0]}>
+          <sphereGeometry args={[0.05, 8, 8]} />
+          <meshBasicMaterial color="#ef4444" />
+        </mesh>
+      )}
+    </group>
+  );
+}
+
+// ============================================================================
+// Placement Preview (ghost of model being placed)
+// ============================================================================
+
+function PlacementPreview() {
+  const isPlacing = useIsPlacing();
+  const placingUrl = usePlacedModelsStore((s) => s.placingModelUrl);
+  const previewRef = useRef<THREE.Group>(null);
+
+  const rightController = useXRInputSourceState('controller', 'right');
+  const { camera, raycaster, pointer } = useThree();
+  const xrSession = useXR((state) => state.session);
+
+  const groundPlane = useRef(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0));
+  const intersectionPoint = useRef(new THREE.Vector3());
+  const localRaycaster = useRef(new THREE.Raycaster());
+
+  useFrame(() => {
+    if (!isPlacing || !previewRef.current) return;
+
+    let hitPoint: THREE.Vector3 | null = null;
+
+    if (xrSession && rightController?.object) {
+      // VR mode - raycast from controller
+      const position = new THREE.Vector3();
+      const direction = new THREE.Vector3(0, 0, -1);
+      const quaternion = new THREE.Quaternion();
+
+      rightController.object.getWorldPosition(position);
+      rightController.object.getWorldQuaternion(quaternion);
+      direction.applyQuaternion(quaternion);
+
+      localRaycaster.current.set(position, direction);
+
+      if (localRaycaster.current.ray.intersectPlane(groundPlane.current, intersectionPoint.current)) {
+        hitPoint = intersectionPoint.current;
+      }
+    } else {
+      // Desktop mode - raycast from mouse
+      raycaster.setFromCamera(pointer, camera);
+      if (raycaster.ray.intersectPlane(groundPlane.current, intersectionPoint.current)) {
+        hitPoint = intersectionPoint.current;
+      }
+    }
+
+    if (hitPoint) {
+      previewRef.current.position.copy(hitPoint);
+      previewRef.current.visible = true;
+    } else {
+      previewRef.current.visible = false;
+    }
+  });
+
+  if (!isPlacing || !placingUrl) return null;
+
+  return (
+    <group ref={previewRef}>
+      {/* Ghost preview box */}
+      <mesh>
+        <boxGeometry args={[0.5, 0.5, 0.5]} />
+        <meshBasicMaterial color="#8b5cf6" transparent opacity={0.3} wireframe />
+      </mesh>
+
+      {/* Placement marker */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, 0]}>
+        <ringGeometry args={[0.2, 0.3, 32]} />
+        <meshBasicMaterial color="#22c55e" transparent opacity={0.5} />
+      </mesh>
+    </group>
+  );
+}
+
+// ============================================================================
+// Main ModelBrowser3D Component
+// ============================================================================
+
+export function ModelBrowser3D({
+  position = [-1.5, 1.5, -1],
+  visible = true,
+  onClose,
+}: ModelBrowser3DProps) {
+  const groupRef = useRef<THREE.Group>(null);
+  const { camera } = useThree();
+  const xrSession = useXR((state) => state.session);
+
+  // State
+  const [category, setCategory] = useState('all');
+  const [models, setModels] = useState<Model3DEntry[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [loadingModelId, setLoadingModelId] = useState<string | null>(null);
+  const [page, setPage] = useState(0);
+  const modelsPerPage = 9;
+
+  // Store
+  const placedModels = usePlacedModels();
+  const isPlacing = useIsPlacing();
+  const selectedModelId = usePlacedModelsStore((s) => s.selectedModelId);
+  const startPlacing = usePlacedModelsStore((s) => s.startPlacing);
+  const confirmPlacing = usePlacedModelsStore((s) => s.confirmPlacing);
+  const cancelPlacing = usePlacedModelsStore((s) => s.cancelPlacing);
+  const selectModel = usePlacedModelsStore((s) => s.selectModel);
+  const removeModel = usePlacedModelsStore((s) => s.removeModel);
+
+  // VR controller
+  const rightController = useXRInputSourceState('controller', 'right');
+
+  // Load models on category change
+  useEffect(() => {
+    async function loadModels() {
+      setLoading(true);
+      try {
+        const result = await searchModelsCached({
+          categories: category === 'all' ? [] : [category],
+          limit: 50,
+        });
+
+        const converted: Model3DEntry[] = result.models.map((m: PolyHavenModel) => ({
+          id: m.id,
+          name: m.name,
+          thumbnailUrl: m.thumbnailUrl,
+          previewUrl: m.previewUrl,
+          modelUrl: '', // Fetched on demand
+          format: 'glb' as const,
+          source: 'polyhaven' as const,
+          category: m.categories[0] || 'props',
+          author: m.authors.join(', '),
+          license: 'CC0',
+        }));
+
+        setModels(converted);
+        setPage(0);
+      } catch (err) {
+        console.error('Failed to load models:', err);
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    loadModels();
+  }, [category]);
+
+  // Handle model selection (start placing)
+  const handleSelectModel = useCallback(async (model: Model3DEntry) => {
+    setLoadingModelId(model.id);
+
+    try {
+      // Get the actual model URL
+      const url = await getModelDownloadUrl(model.id);
+      if (url) {
+        startPlacing(url, model.name);
+      }
+    } catch (err) {
+      console.error('Failed to get model URL:', err);
+    } finally {
+      setLoadingModelId(null);
+    }
+  }, [startPlacing]);
+
+  // Handle placement confirmation
+  useXREvent('selectstart', (event) => {
+    if (event.inputSource.handedness !== 'right') return;
+
+    if (isPlacing && rightController?.object) {
+      const position = new THREE.Vector3();
+      const direction = new THREE.Vector3(0, 0, -1);
+      const quaternion = new THREE.Quaternion();
+
+      rightController.object.getWorldPosition(position);
+      rightController.object.getWorldQuaternion(quaternion);
+      direction.applyQuaternion(quaternion);
+
+      const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+      const intersectionPoint = new THREE.Vector3();
+      const raycaster = new THREE.Raycaster(position, direction);
+
+      if (raycaster.ray.intersectPlane(groundPlane, intersectionPoint)) {
+        confirmPlacing({
+          x: intersectionPoint.x,
+          y: intersectionPoint.y,
+          z: intersectionPoint.z,
+        });
+      }
+    }
+  });
+
+  // Handle placement cancellation
+  useXREvent('squeeze', (event) => {
+    if (event.inputSource.handedness === 'right' && isPlacing) {
+      cancelPlacing();
+    }
+  });
+
+  // Billboard effect - face camera
+  useFrame(() => {
+    if (!groupRef.current || !visible) return;
+
+    const toCamera = camera.position.clone().sub(groupRef.current.position).normalize();
+    const angle = Math.atan2(toCamera.x, toCamera.z);
+    groupRef.current.rotation.y = angle;
+  });
+
+  // Paginate models
+  const displayedModels = useMemo(() => {
+    const start = page * modelsPerPage;
+    return models.slice(start, start + modelsPerPage);
+  }, [models, page]);
+
+  const totalPages = Math.ceil(models.length / modelsPerPage);
+
+  if (!visible) return null;
+
+  const panelWidth = 0.5;
+  const panelHeight = 0.55;
+
+  return (
+    <>
+      {/* Main Panel */}
+      <group ref={groupRef} position={position}>
+        {/* Panel background */}
+        <RoundedBox
+          args={[panelWidth, panelHeight, 0.02]}
+          radius={0.02}
+          smoothness={4}
+          position={[0, 0, -0.01]}
+        >
+          <meshStandardMaterial color="#14142a" transparent opacity={0.95} />
+        </RoundedBox>
+
+        {/* Glow border */}
+        <RoundedBox
+          args={[panelWidth + 0.01, panelHeight + 0.01, 0.01]}
+          radius={0.025}
+          smoothness={4}
+          position={[0, 0, -0.015]}
+        >
+          <meshBasicMaterial color="#8b5cf6" transparent opacity={0.25} />
+        </RoundedBox>
+
+        {/* Header */}
+        <Text
+          position={[-panelWidth / 2 + 0.03, panelHeight / 2 - 0.03, 0.01]}
+          fontSize={0.025}
+          color="#8b5cf6"
+          anchorX="left"
+          anchorY="middle"
+          fontWeight="bold"
+        >
+          3D Models
+        </Text>
+
+        {/* Close button */}
+        {onClose && (
+          <RoundedBox
+            args={[0.035, 0.035, 0.008]}
+            radius={0.008}
+            smoothness={4}
+            position={[panelWidth / 2 - 0.03, panelHeight / 2 - 0.03, 0.01]}
+            onClick={(e: ThreeEvent<MouseEvent>) => {
+              e.stopPropagation();
+              onClose();
+            }}
+          >
+            <meshStandardMaterial color="#374151" />
+          </RoundedBox>
+        )}
+
+        {/* Category tabs */}
+        {MODEL_CATEGORIES.slice(0, 5).map((cat, i) => (
+          <CategoryTab3D
+            key={cat.id}
+            category={cat}
+            position={[-panelWidth / 2 + 0.06 + i * 0.09, panelHeight / 2 - 0.075, 0.01]}
+            active={category === cat.id}
+            onSelect={() => setCategory(cat.id)}
+          />
+        ))}
+
+        {/* Divider */}
+        <mesh position={[0, panelHeight / 2 - 0.10, 0.01]}>
+          <planeGeometry args={[panelWidth - 0.04, 0.002]} />
+          <meshBasicMaterial color="#ffffff" transparent opacity={0.1} />
+        </mesh>
+
+        {/* Model Grid */}
+        {loading ? (
+          <Text
+            position={[0, 0, 0.01]}
+            fontSize={0.02}
+            color="#9ca3af"
+            anchorX="center"
+            anchorY="middle"
+          >
+            Loading models...
+          </Text>
+        ) : (
+          displayedModels.map((model, i) => {
+            const row = Math.floor(i / 3);
+            const col = i % 3;
+            const x = -0.14 + col * 0.14;
+            const y = panelHeight / 2 - 0.19 - row * 0.14;
+
+            return (
+              <ModelCard3D
+                key={model.id}
+                model={model}
+                position={[x, y, 0.01]}
+                onSelect={() => handleSelectModel(model)}
+                isLoading={loadingModelId === model.id}
+              />
+            );
+          })
+        )}
+
+        {/* Pagination */}
+        {totalPages > 1 && (
+          <group position={[0, -panelHeight / 2 + 0.04, 0.01]}>
+            {/* Prev button */}
+            <RoundedBox
+              args={[0.05, 0.025, 0.006]}
+              radius={0.006}
+              smoothness={4}
+              position={[-0.08, 0, 0]}
+              onClick={(e: ThreeEvent<MouseEvent>) => {
+                e.stopPropagation();
+                if (page > 0) setPage(page - 1);
+              }}
+            >
+              <meshStandardMaterial color={page > 0 ? '#8b5cf6' : '#374151'} />
+            </RoundedBox>
+            <Text position={[-0.08, 0, 0.005]} fontSize={0.012} color="#ffffff" anchorX="center">
+              {'<'}
+            </Text>
+
+            {/* Page indicator */}
+            <Text position={[0, 0, 0]} fontSize={0.012} color="#9ca3af" anchorX="center">
+              {page + 1} / {totalPages}
+            </Text>
+
+            {/* Next button */}
+            <RoundedBox
+              args={[0.05, 0.025, 0.006]}
+              radius={0.006}
+              smoothness={4}
+              position={[0.08, 0, 0]}
+              onClick={(e: ThreeEvent<MouseEvent>) => {
+                e.stopPropagation();
+                if (page < totalPages - 1) setPage(page + 1);
+              }}
+            >
+              <meshStandardMaterial color={page < totalPages - 1 ? '#8b5cf6' : '#374151'} />
+            </RoundedBox>
+            <Text position={[0.08, 0, 0.005]} fontSize={0.012} color="#ffffff" anchorX="center">
+              {'>'}
+            </Text>
+          </group>
+        )}
+
+        {/* Placing indicator */}
+        {isPlacing && (
+          <Text
+            position={[0, -panelHeight / 2 + 0.015, 0.01]}
+            fontSize={0.012}
+            color="#22c55e"
+            anchorX="center"
+          >
+            Point and click to place | Squeeze to cancel
+          </Text>
+        )}
+      </group>
+
+      {/* Placement Preview */}
+      <PlacementPreview />
+
+      {/* Placed Models */}
+      {placedModels.map((model) => (
+        <Suspense key={model.id} fallback={null}>
+          <PlacedModelRenderer
+            model={model}
+            selected={selectedModelId === model.id}
+            onSelect={() => selectModel(model.id)}
+          />
+        </Suspense>
+      ))}
+    </>
+  );
+}
+
+export default ModelBrowser3D;

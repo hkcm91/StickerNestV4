@@ -59,3 +59,14 @@ export {
   BuildingScene,
   BuildingControls,
 } from './HomeBuilder';
+
+export {
+  ModelBrowser3D,
+  ModelBrowser3DManifest,
+  usePlacedModelsStore,
+  usePlacedModels,
+  useSelectedModel,
+  useIsPlacing,
+  MODEL_CATEGORIES,
+} from './ModelBrowser3D';
+export type { Model3DEntry, PlacedModel, ModelCategory, ModelBrowser3DProps } from './ModelBrowser3D';

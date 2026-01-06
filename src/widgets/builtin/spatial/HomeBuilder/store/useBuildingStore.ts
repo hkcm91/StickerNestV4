@@ -7,6 +7,8 @@
 
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { shallow } from 'zustand/shallow';
+import { useMemo } from 'react';
 import type {
   WallSegment,
   FloorSection,
@@ -436,12 +438,32 @@ export const useBuildingStore = create<BuildingState>()(
 );
 
 // ============================================================================
-// Selector Hooks
+// Selector Hooks (use shallow comparison to prevent infinite re-renders)
 // ============================================================================
 
-export const useWalls = () => useBuildingStore((s) => Array.from(s.walls.values()));
-export const useFloors = () => useBuildingStore((s) => Array.from(s.floors.values()));
+/** Get walls as array - stable reference via useMemo */
+export function useWalls(): WallSegment[] {
+  const wallsMap = useBuildingStore((s) => s.walls);
+  return useMemo(() => Array.from(wallsMap.values()), [wallsMap]);
+}
+
+/** Get floors as array - stable reference via useMemo */
+export function useFloors(): FloorSection[] {
+  const floorsMap = useBuildingStore((s) => s.floors);
+  return useMemo(() => Array.from(floorsMap.values()), [floorsMap]);
+}
+
+/** Get current building mode (primitive, no memoization needed) */
 export const useBuildingMode = () => useBuildingStore((s) => s.mode);
-export const usePlacementState = () => useBuildingStore((s) => s.placement);
-export const useSelectionState = () => useBuildingStore((s) => s.selection);
-export const useGridConfig = () => useBuildingStore((s) => s.grid);
+
+/** Get placement state with shallow equality */
+export const usePlacementState = () =>
+  useBuildingStore((s) => s.placement, shallow);
+
+/** Get selection state with shallow equality */
+export const useSelectionState = () =>
+  useBuildingStore((s) => s.selection, shallow);
+
+/** Get grid config with shallow equality */
+export const useGridConfig = () =>
+  useBuildingStore((s) => s.grid, shallow);
