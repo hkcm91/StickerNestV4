@@ -215,9 +215,22 @@ export function SpaceEnvironment({ radius = 50 }: SpaceEnvironmentProps) {
     (sessionState === 'active' && !isARSession) ||
     (sessionState === 'requesting' && targetMode === 'vr');
 
+  // Debug logging for VR black screen issues
+  console.log('[SpaceEnvironment] Render check:', {
+    spatialMode,
+    sessionState,
+    targetMode,
+    isARSession,
+    shouldShow,
+    willRender: !isARSession && shouldShow,
+  });
+
   if (isARSession || !shouldShow) {
+    console.log('[SpaceEnvironment] NOT RENDERING - hidden');
     return null;
   }
+
+  console.log('[SpaceEnvironment] RENDERING environment sphere');
 
   return (
     <group name="space-environment">
@@ -313,7 +326,21 @@ export function VRFloor() {
   const isARMode =
     spatialMode === 'ar' || (sessionState === 'requesting' && targetMode === 'ar');
 
-  if (isARMode) return null;
+  // Debug logging for VR black screen issues
+  console.log('[VRFloor] Render check:', {
+    spatialMode,
+    sessionState,
+    targetMode,
+    isARMode,
+    willRender: !isARMode,
+  });
+
+  if (isARMode) {
+    console.log('[VRFloor] NOT RENDERING - AR mode');
+    return null;
+  }
+
+  console.log('[VRFloor] RENDERING floor');
 
   return (
     <group name="vr-floor">

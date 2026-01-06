@@ -321,13 +321,16 @@ export const SpatialModeToggle = memo(function SpatialModeToggle({
       title: '3D preview - test widgets in spatial view (no headset needed)',
       preview: true, // Flag to indicate this should use preview mode directly
     },
-    // VR - only if device supports immersive VR (headset)
-    ...(capabilities.vrSupported ? [{
+    // VR - always show for debugging, but indicate support status
+    {
       mode: 'vr' as SpatialMode,
       icon: Glasses,
       label: 'VR',
-      title: 'VR mode - immersive virtual reality (requires headset)',
-    }] : []),
+      title: capabilities.vrSupported
+        ? 'VR mode - immersive virtual reality (requires headset)'
+        : 'VR mode - WebXR not supported on this device (will use 3D preview)',
+      preview: !capabilities.vrSupported, // Fall back to preview if VR not supported
+    },
     // AR Preview - always available, simulates AR mode with transparent background
     // Uses passthrough-like experience for testing AR features on any device
     {
