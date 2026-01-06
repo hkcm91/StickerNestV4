@@ -217,6 +217,9 @@ interface PlacedModelRendererProps {
   onSelect: () => void;
 }
 
+// Track which model is currently being manipulated (global to prevent multiple models moving)
+let activeModelId: string | null = null;
+
 function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererProps) {
   const groupRef = useRef<THREE.Group>(null);
 
@@ -227,7 +230,7 @@ function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererP
   const { camera, raycaster, pointer, gl } = useThree();
   const xrSession = useXR((state) => state.session);
 
-  // Grab state for dragging
+  // Grab state for dragging - use model.id to track THIS specific model
   const [grabbed, setGrabbed] = useState(false);
   const grabbedRef = useRef(false);
   const grabOffsetRef = useRef<THREE.Vector3 | null>(null);
@@ -242,20 +245,46 @@ function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererP
   // Store actions
   const updateModel = usePlacedModelsStore((s) => s.updateModel);
 
-  // Keep refs in sync
+  // Keep refs in sync and manage global active model
   useEffect(() => {
     grabbedRef.current = grabbed;
-  }, [grabbed]);
+    if (grabbed) {
+      activeModelId = model.id;
+    } else if (activeModelId === model.id) {
+      activeModelId = null;
+    }
+  }, [grabbed, model.id]);
 
   useEffect(() => {
     resizingRef.current = resizing;
-  }, [resizing]);
+    if (resizing) {
+      activeModelId = model.id;
+    } else if (activeModelId === model.id && !grabbed) {
+      activeModelId = null;
+    }
+  }, [resizing, grabbed, model.id]);
 
-  // Deep clone scene with materials to preserve textures
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => {
+      if (activeModelId === model.id) {
+        activeModelId = null;
+      }
+    };
+  }, [model.id]);
+
+  // Deep clone scene with materials - add fallback material if no textures
   const clonedScene = useMemo(() => {
     const clone = scene.clone(true);
     let meshCount = 0;
     let texturedMeshCount = 0;
+
+    // Fallback material for models without textures
+    const fallbackMaterial = new THREE.MeshStandardMaterial({
+      color: 0x8b5cf6, // Purple tint
+      metalness: 0.1,
+      roughness: 0.8,
+    });
 
     // Traverse and clone materials to ensure textures are preserved
     clone.traverse((child) => {
@@ -265,10 +294,8 @@ function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererP
         if (Array.isArray(child.material)) {
           child.material = child.material.map((mat) => {
             const clonedMat = mat.clone();
-            // Log texture status for debugging
             if (clonedMat.map) {
               texturedMeshCount++;
-              console.log('[PlacedModel] Cloned material with texture map');
             }
             return clonedMat;
           });
@@ -276,14 +303,24 @@ function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererP
           const clonedMat = child.material.clone();
           child.material = clonedMat;
 
-          // Check and log texture status
           const mat = clonedMat as THREE.MeshStandardMaterial;
           if (mat.map) {
             texturedMeshCount++;
-            // Ensure texture encoding is correct for proper rendering
             mat.map.colorSpace = THREE.SRGBColorSpace;
             mat.needsUpdate = true;
+          } else {
+            // No texture - check if material has any color
+            const isWhite = mat.color &&
+              mat.color.r > 0.95 && mat.color.g > 0.95 && mat.color.b > 0.95;
+
+            // Apply fallback tint to pure white materials without textures
+            if (isWhite) {
+              mat.color.setHex(0xccbbff); // Light purple tint
+              mat.metalness = 0.1;
+              mat.roughness = 0.7;
+            }
           }
+
           if (mat.normalMap) {
             mat.normalMap.colorSpace = THREE.LinearSRGBColorSpace;
           }
@@ -302,23 +339,33 @@ function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererP
       }
     });
 
-    console.log(`[PlacedModel] Cloned scene: ${meshCount} meshes, ${texturedMeshCount} with textures`);
+    console.log(`[PlacedModel ${model.id.slice(-6)}] Cloned: ${meshCount} meshes, ${texturedMeshCount} textured`);
     return clone;
-  }, [scene]);
+  }, [scene, model.id]);
 
   // Calculate bounding box for selection indicator
   const boundingBox = useMemo(() => {
     const box = new THREE.Box3().setFromObject(clonedScene);
     const size = new THREE.Vector3();
     box.getSize(size);
-    return size;
+    // Ensure minimum size
+    return new THREE.Vector3(
+      Math.max(size.x, 0.3),
+      Math.max(size.y, 0.3),
+      Math.max(size.z, 0.3)
+    );
   }, [clonedScene]);
 
   // Handle pointer down - start grab or resize
   const handlePointerDown = useCallback((e: ThreeEvent<PointerEvent>) => {
     e.stopPropagation();
+    // Prevent orbit controls from taking over
+    e.nativeEvent.stopImmediatePropagation();
 
     if (model.locked) return;
+
+    // Prevent other models from being manipulated
+    if (activeModelId !== null && activeModelId !== model.id) return;
 
     // Select the model first
     onSelect();
@@ -328,28 +375,30 @@ function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererP
       setResizing(true);
       initialScaleRef.current = model.scale.x;
       initialPointerYRef.current = e.nativeEvent.clientY;
-      (e.target as HTMLElement)?.setPointerCapture?.(e.nativeEvent.pointerId);
       return;
     }
 
-    // Start grabbing for drag
+    // Start grabbing for drag (requires being selected first)
     if (selected && groupRef.current) {
       const worldPos = new THREE.Vector3();
       groupRef.current.getWorldPosition(worldPos);
 
-      // Calculate grab offset
       grabOffsetRef.current = e.point.clone().sub(worldPos);
       grabDistanceRef.current = camera.position.distanceTo(worldPos);
 
       setGrabbed(true);
-      (e.target as HTMLElement)?.setPointerCapture?.(e.nativeEvent.pointerId);
+
+      // Disable orbit controls while dragging
+      const controls = (gl.domElement as any).__orbitControls;
+      if (controls) controls.enabled = false;
     }
-  }, [model.locked, model.scale.x, selected, onSelect, camera]);
+  }, [model.locked, model.scale.x, model.id, selected, onSelect, camera, gl]);
 
   // Handle pointer up - end grab or resize
   const handlePointerUp = useCallback((e: ThreeEvent<PointerEvent>) => {
-    if (grabbedRef.current && groupRef.current) {
-      // Save final position to store
+    e.stopPropagation();
+
+    if (grabbedRef.current && groupRef.current && activeModelId === model.id) {
       const pos = groupRef.current.position;
       updateModel(model.id, {
         position: { x: pos.x, y: pos.y, z: pos.z },
@@ -359,14 +408,18 @@ function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererP
     setGrabbed(false);
     setResizing(false);
     grabOffsetRef.current = null;
-    (e.target as HTMLElement)?.releasePointerCapture?.(e.nativeEvent.pointerId);
-  }, [model.id, updateModel]);
+
+    // Re-enable orbit controls
+    const controls = (gl.domElement as any).__orbitControls;
+    if (controls) controls.enabled = true;
+  }, [model.id, updateModel, gl]);
 
   // Handle pointer move for resize
   const handlePointerMove = useCallback((e: ThreeEvent<PointerEvent>) => {
-    if (resizingRef.current) {
+    if (resizingRef.current && activeModelId === model.id) {
+      e.stopPropagation();
       const deltaY = initialPointerYRef.current - e.nativeEvent.clientY;
-      const scaleFactor = 1 + deltaY * 0.005;
+      const scaleFactor = 1 + deltaY * 0.01; // More sensitive for mobile
       const newScale = Math.max(0.1, Math.min(10, initialScaleRef.current * scaleFactor));
 
       updateModel(model.id, {
@@ -375,15 +428,15 @@ function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererP
     }
   }, [model.id, updateModel]);
 
-  // Update position during grab in useFrame
+  // Update position during grab in useFrame - ONLY for THIS model
   useFrame(() => {
+    // Critical: only update if THIS model is the active one being grabbed
     if (!grabbedRef.current || !groupRef.current || !grabOffsetRef.current) return;
-    if (xrSession) return; // VR has different handling
+    if (activeModelId !== model.id) return; // Don't move if another model is active
+    if (xrSession) return;
 
-    // Desktop mode - raycast from mouse
     raycaster.setFromCamera(pointer, camera);
 
-    // Project to grab distance
     const direction = raycaster.ray.direction.clone();
     const newPosition = camera.position.clone()
       .add(direction.multiplyScalar(grabDistanceRef.current))
@@ -394,6 +447,9 @@ function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererP
 
   if (!model.visible) return null;
 
+  // Calculate handle size based on bounding box (larger for mobile)
+  const handleSize = Math.max(0.08, boundingBox.y * 0.1);
+
   return (
     <group
       ref={groupRef}
@@ -402,11 +458,20 @@ function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererP
       scale={[model.scale.x, model.scale.y, model.scale.z]}
       onClick={(e: ThreeEvent<MouseEvent>) => {
         e.stopPropagation();
-        if (!model.locked) onSelect();
+        if (!model.locked && activeModelId === null) onSelect();
       }}
       onPointerDown={handlePointerDown}
       onPointerUp={handlePointerUp}
       onPointerMove={handlePointerMove}
+      onPointerMissed={() => {
+        // Release if pointer leaves the model while dragging
+        if (activeModelId === model.id) {
+          setGrabbed(false);
+          setResizing(false);
+          const controls = (gl.domElement as any).__orbitControls;
+          if (controls) controls.enabled = true;
+        }
+      }}
     >
       <primitive object={clonedScene} />
 
@@ -414,55 +479,77 @@ function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererP
       {selected && (
         <mesh>
           <boxGeometry args={[
-            boundingBox.x * 1.1 || 1.2,
-            boundingBox.y * 1.1 || 1.2,
-            boundingBox.z * 1.1 || 1.2,
+            boundingBox.x * 1.1,
+            boundingBox.y * 1.1,
+            boundingBox.z * 1.1,
           ]} />
           <meshBasicMaterial color="#8b5cf6" wireframe transparent opacity={0.5} />
         </mesh>
       )}
 
-      {/* Resize handles when selected */}
+      {/* Resize handles when selected - LARGER for mobile */}
       {selected && !model.locked && (
         <>
-          {/* Top resize handle */}
+          {/* Top resize handle - bigger for touch */}
           <mesh
-            position={[0, (boundingBox.y || 1) * 0.6, 0]}
+            position={[0, boundingBox.y * 0.6, 0]}
             onPointerDown={(e: ThreeEvent<PointerEvent>) => {
               e.stopPropagation();
+              e.nativeEvent.stopImmediatePropagation();
+              if (activeModelId !== null && activeModelId !== model.id) return;
               setResizing(true);
               initialScaleRef.current = model.scale.x;
               initialPointerYRef.current = e.nativeEvent.clientY;
+              const controls = (gl.domElement as any).__orbitControls;
+              if (controls) controls.enabled = false;
             }}
           >
-            <sphereGeometry args={[0.05, 8, 8]} />
+            <sphereGeometry args={[handleSize, 12, 12]} />
             <meshBasicMaterial color="#22c55e" />
           </mesh>
 
           {/* Scale indicator text */}
           <Text
-            position={[0, (boundingBox.y || 1) * 0.6 + 0.1, 0]}
-            fontSize={0.04}
+            position={[0, boundingBox.y * 0.6 + handleSize + 0.05, 0]}
+            fontSize={0.06}
             color="#22c55e"
             anchorX="center"
           >
             {model.scale.x.toFixed(2)}x
           </Text>
+
+          {/* Side handle for easier mobile access */}
+          <mesh
+            position={[boundingBox.x * 0.6, boundingBox.y * 0.3, 0]}
+            onPointerDown={(e: ThreeEvent<PointerEvent>) => {
+              e.stopPropagation();
+              e.nativeEvent.stopImmediatePropagation();
+              if (activeModelId !== null && activeModelId !== model.id) return;
+              setResizing(true);
+              initialScaleRef.current = model.scale.x;
+              initialPointerYRef.current = e.nativeEvent.clientY;
+              const controls = (gl.domElement as any).__orbitControls;
+              if (controls) controls.enabled = false;
+            }}
+          >
+            <sphereGeometry args={[handleSize * 0.8, 12, 12]} />
+            <meshBasicMaterial color="#22c55e" transparent opacity={0.7} />
+          </mesh>
         </>
       )}
 
       {/* Grab indicator when grabbed */}
       {grabbed && (
-        <mesh position={[0, -0.1, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <ringGeometry args={[0.1, 0.15, 16]} />
+        <mesh position={[0, -boundingBox.y * 0.1, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <ringGeometry args={[boundingBox.x * 0.3, boundingBox.x * 0.4, 16]} />
           <meshBasicMaterial color="#8b5cf6" transparent opacity={0.7} />
         </mesh>
       )}
 
       {/* Lock indicator */}
       {model.locked && (
-        <mesh position={[0, (boundingBox.y || 1) * 0.5 + 0.1, 0]}>
-          <sphereGeometry args={[0.05, 8, 8]} />
+        <mesh position={[0, boundingBox.y * 0.6, 0]}>
+          <sphereGeometry args={[handleSize, 8, 8]} />
           <meshBasicMaterial color="#ef4444" />
         </mesh>
       )}
