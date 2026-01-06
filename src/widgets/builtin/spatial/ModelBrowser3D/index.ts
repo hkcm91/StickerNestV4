@@ -6,6 +6,7 @@
 
 export { ModelBrowser3D } from './ModelBrowser3D';
 export type { ModelBrowser3DProps } from './ModelBrowser3D';
+export { ModelBrowser3DManifest } from './manifest';
 export type { Model3DEntry, PlacedModel, ModelCategory } from './types';
 export { MODEL_CATEGORIES } from './types';
-export { usePlacedModelsStore, usePlacedModels, useSelectedModel, useIsPlacing } from './store/usePlacedModelsStore';
+export { usePlacedModelsStore, usePlacedModels, useSelectedModel, useSelectedModelId, useIsPlacing } from './store/usePlacedModelsStore';

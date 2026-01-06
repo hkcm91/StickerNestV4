@@ -85,6 +85,14 @@ const SPATIAL_WIDGETS: SpatialWidgetDef[] = [
     icon: '🫧',
     category: 'effects',
   },
+  // Media/Content
+  {
+    id: 'stickernest.model-browser-3d',
+    name: '3D Model Browser',
+    description: 'Browse & place free 3D models',
+    icon: '🎨',
+    category: 'media',
+  },
 ];
 
 // ============================================================================

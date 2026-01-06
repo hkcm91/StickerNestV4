@@ -243,16 +243,19 @@ export async function getModelDownloadUrl(
 
 /**
  * Get thumbnail URL for a model
+ * Uses the new Poly Haven API thumbnail endpoint
  */
 export function getModelThumbnailUrl(modelId: string): string {
-  return `${CDN_BASE}/Models/${modelId}/Renders/thumb.png`;
+  // New Poly Haven thumbnail API (returns webp)
+  return `https://cdn.polyhaven.com/asset_img/thumbs/${modelId}.png?width=256`;
 }
 
 /**
  * Get preview render URL for a model
  */
 export function getModelPreviewUrl(modelId: string): string {
-  return `${CDN_BASE}/Models/${modelId}/Renders/clay.png`;
+  // Use the same thumbnail endpoint with larger size for preview
+  return `https://cdn.polyhaven.com/asset_img/primary/${modelId}.png?width=512`;
 }
 
 /**
