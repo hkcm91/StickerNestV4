@@ -14,6 +14,10 @@ import { XR } from '@react-three/xr';
 import { OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 
+// Enable THREE.js color management globally - CRITICAL for proper texture rendering
+// This must be set before any textures are loaded
+THREE.ColorManagement.enabled = true;
+
 import { useSpatialModeStore, useActiveSpatialMode } from '../../state/useSpatialModeStore';
 import { xrStore } from './xrStore';
 import { initializeBVH, isBVHInitialized } from '../../utils/bvhSetup';
@@ -248,7 +252,8 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
           precision: 'highp',
           // Enable proper color management for textures
           outputColorSpace: THREE.SRGBColorSpace,
-          toneMapping: THREE.ACESFilmicToneMapping,
+          // Use linear tone mapping for accurate texture colors - ACES can wash out colors
+          toneMapping: THREE.LinearToneMapping,
           toneMappingExposure: 1.0,
         }}
         dpr={Math.min(window.devicePixelRatio || 1, 2)}
@@ -262,8 +267,9 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
         onCreated={({ gl }) => {
           // Ensure color management is properly set up for GLTF textures
           gl.outputColorSpace = THREE.SRGBColorSpace;
-          gl.toneMapping = THREE.ACESFilmicToneMapping;
+          gl.toneMapping = THREE.LinearToneMapping;
           gl.toneMappingExposure = 1.0;
+          console.log('[SpatialCanvas] WebGL renderer created with color management enabled');
           setCanvasReady(true);
         }}
       >
