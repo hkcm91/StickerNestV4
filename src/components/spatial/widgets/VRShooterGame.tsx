@@ -698,6 +698,15 @@ export function VRShooterGame({
     return base;
   }, [gameState.difficulty, gameState.wave]);
 
+  // Track mount/unmount for debugging widget lifecycle issues
+  useEffect(() => {
+    console.log('[VRShooterGame] MOUNTED at position:', position);
+    return () => {
+      console.log('[VRShooterGame] UNMOUNTED from position:', position);
+      console.trace('[VRShooterGame] Unmount stack trace');
+    };
+  }, [position]);
+
   // Initialize audio on mount
   useEffect(() => {
     initGameAudio();

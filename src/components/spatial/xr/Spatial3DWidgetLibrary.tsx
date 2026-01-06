@@ -232,15 +232,31 @@ export function Spatial3DWidgetLibrary({
 
     addWidget(widgetInstance);
 
-    // Verify the widget was added by checking the store
-    setTimeout(() => {
-      const storeWidgets = useCanvasStore.getState().widgets;
-      console.log('[Spatial3DWidgetLibrary] After addWidget - store has', storeWidgets.size, 'widgets');
-      console.log('[Spatial3DWidgetLibrary] Widget IDs in store:', Array.from(storeWidgets.keys()));
-    }, 100);
-
     console.log('[Spatial3DWidgetLibrary] Widget added successfully:', widgetDef.name, widgetInstance.id);
-    onClose(); // Close library after adding
+
+    // Verify the widget was added and delay close to ensure React processes the widget add first
+    // Using requestAnimationFrame + setTimeout ensures we wait for:
+    // 1. The next frame (requestAnimationFrame)
+    // 2. A small delay for React to flush updates (setTimeout)
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        const storeWidgets = useCanvasStore.getState().widgets;
+        const widgetExists = storeWidgets.has(widgetInstance.id);
+        console.log('[Spatial3DWidgetLibrary] Verification check:', {
+          widgetId: widgetInstance.id,
+          widgetExists,
+          totalWidgets: storeWidgets.size,
+          allIds: Array.from(storeWidgets.keys()),
+        });
+
+        if (widgetExists) {
+          console.log('[Spatial3DWidgetLibrary] Widget confirmed in store, closing library');
+          onClose();
+        } else {
+          console.error('[Spatial3DWidgetLibrary] Widget NOT found in store after add! Not closing.');
+        }
+      }, 50);
+    });
   }, [addWidget, onClose, canvasId]);
 
   if (!visible) return null;
