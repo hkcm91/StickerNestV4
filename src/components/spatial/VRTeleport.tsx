@@ -83,11 +83,6 @@ function TeleportFloor({ size, color, onTeleport }: TeleportFloorProps) {
 // Thumbstick Locomotion Component
 // ============================================================================
 
-interface ThumbstickLocomotionProps {
-  originRef: React.RefObject<THREE.Group>;
-  speed?: number;
-}
-
 // Helpers for locomotion calculation
 const moveVector = new THREE.Vector3();
 const quaternionHelper = new THREE.Quaternion();
@@ -96,31 +91,16 @@ const quaternionHelper = new THREE.Quaternion();
  * Enables thumbstick walking for VR controllers.
  * Left stick = movement, Right stick = rotation
  *
- * Manual implementation that directly reads gamepad and moves XROrigin.
+ * Moves a player rig group that contains the XROrigin.
  */
-function ThumbstickLocomotion({ originRef, speed = 2.5 }: ThumbstickLocomotionProps) {
+function ThumbstickLocomotion({ playerRef, speed = 2.5 }: { playerRef: React.RefObject<THREE.Group>; speed?: number }) {
   const { camera } = useThree();
   const leftController = useXRInputSourceState('controller', 'left');
   const rightController = useXRInputSourceState('controller', 'right');
   const canSnapTurn = useRef(true);
-  const debugLogTimer = useRef(0);
 
   useFrame((_, delta) => {
-    if (!originRef.current) return;
-
-    // Debug logging every 2 seconds
-    debugLogTimer.current += delta;
-    if (debugLogTimer.current > 2) {
-      debugLogTimer.current = 0;
-      console.log('[VR Locomotion] Debug:', {
-        hasOriginRef: !!originRef.current,
-        leftController: !!leftController,
-        rightController: !!rightController,
-        leftGamepad: leftController?.gamepad ? Object.keys(leftController.gamepad) : 'none',
-        rightGamepad: rightController?.gamepad ? Object.keys(rightController.gamepad) : 'none',
-        originPos: originRef.current?.position.toArray(),
-      });
-    }
+    if (!playerRef.current) return;
 
     // Get thumbstick values from controllers
     const leftThumbstick = leftController?.gamepad?.['xr-standard-thumbstick'];
@@ -132,11 +112,6 @@ function ThumbstickLocomotion({ originRef, speed = 2.5 }: ThumbstickLocomotionPr
 
     // Right thumbstick = rotation (snap turn)
     const rotateX = rightThumbstick?.xAxis ?? 0;
-
-    // Log when thumbstick is being used
-    if (Math.abs(moveX) > 0.1 || Math.abs(moveZ) > 0.1 || Math.abs(rotateX) > 0.5) {
-      console.log('[VR Locomotion] Input:', { moveX, moveZ, rotateX });
-    }
 
     // Apply movement relative to camera direction
     if (Math.abs(moveX) > 0.1 || Math.abs(moveZ) > 0.1) {
@@ -151,15 +126,15 @@ function ThumbstickLocomotion({ originRef, speed = 2.5 }: ThumbstickLocomotionPr
       const yawOnly = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, euler.y, 0));
       moveVector.applyQuaternion(yawOnly);
 
-      // Move the origin
-      originRef.current.position.add(moveVector);
+      // Move the player rig
+      playerRef.current.position.add(moveVector);
     }
 
     // Snap turn with right thumbstick
     if (Math.abs(rotateX) > 0.7) {
       if (canSnapTurn.current) {
         const snapAngle = rotateX > 0 ? -Math.PI / 6 : Math.PI / 6; // 30 degree snap
-        originRef.current.rotation.y += snapAngle;
+        playerRef.current.rotation.y += snapAngle;
         canSnapTurn.current = false;
       }
     } else {
@@ -188,7 +163,7 @@ export function VRTeleport({
 }: VRTeleportProps) {
   const spatialMode = useActiveSpatialMode();
   const { isPresenting } = useXR();
-  const originRef = useRef<THREE.Group>(null);
+  const playerRef = useRef<THREE.Group>(null);
   const hasInitialized = useRef(false);
 
   // Only active in VR mode
@@ -207,8 +182,8 @@ export function VRTeleport({
 
   // Set initial position once when entering VR
   React.useEffect(() => {
-    if (isPresenting && originRef.current && !hasInitialized.current) {
-      originRef.current.position.set(...initialPosition);
+    if (isPresenting && playerRef.current && !hasInitialized.current) {
+      playerRef.current.position.set(...initialPosition);
       hasInitialized.current = true;
     }
     if (!isPresenting) {
@@ -219,14 +194,14 @@ export function VRTeleport({
   // Standard teleport handler (non-IWSDK)
   const handleTeleport = useCallback(
     (point: { x: number; y: number; z: number }) => {
-      if (!enabled || !originRef.current) return;
+      if (!enabled || !playerRef.current) return;
 
       if (useIWSDK && locomotor.isReady) {
         // Use IWSDK locomotor
         locomotor.teleport(new Vector3(point.x, point.y, point.z));
       } else {
-        // Standard teleport - directly set position on the ref
-        originRef.current.position.set(point.x, 0, point.z);
+        // Standard teleport - directly set position on the player rig
+        playerRef.current.position.set(point.x, 0, point.z);
         onTeleport?.([point.x, 0, point.z]);
       }
     },
@@ -235,17 +210,23 @@ export function VRTeleport({
 
   // Don't render teleport floor if not in VR mode
   if (!isVRMode) {
-    return <XROrigin ref={originRef} />;
+    return (
+      <group ref={playerRef}>
+        <XROrigin />
+      </group>
+    );
   }
 
   return (
     <>
-      {/* User position (feet) - position controlled by locomotion hook, not React state */}
-      <XROrigin ref={originRef} />
+      {/* Player rig - this group moves with locomotion, XROrigin is inside */}
+      <group ref={playerRef}>
+        <XROrigin />
+      </group>
 
-      {/* Thumbstick walking - smooth locomotion */}
+      {/* Thumbstick walking - moves the player rig */}
       {enableWalking && isPresenting && (
-        <ThumbstickLocomotion originRef={originRef} speed={walkSpeed} />
+        <ThumbstickLocomotion playerRef={playerRef} speed={walkSpeed} />
       )}
 
       {/* Teleportable floor */}
