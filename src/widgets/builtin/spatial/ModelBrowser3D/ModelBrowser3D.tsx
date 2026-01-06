@@ -224,7 +224,10 @@ function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererP
 function PlacementPreview() {
   const isPlacing = useIsPlacing();
   const placingUrl = usePlacedModelsStore((s) => s.placingModelUrl);
+  const confirmPlacing = usePlacedModelsStore((s) => s.confirmPlacing);
+  const cancelPlacing = usePlacedModelsStore((s) => s.cancelPlacing);
   const previewRef = useRef<THREE.Group>(null);
+  const currentPositionRef = useRef<THREE.Vector3>(new THREE.Vector3());
 
   const rightController = useXRInputSourceState('controller', 'right');
   const { camera, raycaster, pointer } = useThree();
@@ -265,27 +268,61 @@ function PlacementPreview() {
     if (hitPoint) {
       previewRef.current.position.copy(hitPoint);
       previewRef.current.visible = true;
+      currentPositionRef.current.copy(hitPoint);
     } else {
       previewRef.current.visible = false;
     }
   });
 
+  // Desktop click handler - place model on click
+  const handleFloorClick = useCallback((e: ThreeEvent<MouseEvent>) => {
+    if (!isPlacing || xrSession) return; // Only handle desktop clicks
+    e.stopPropagation();
+
+    const pos = currentPositionRef.current;
+    console.log('[PlacementPreview] Desktop click to place at:', pos.x, pos.y, pos.z);
+    confirmPlacing({ x: pos.x, y: pos.y, z: pos.z });
+  }, [isPlacing, xrSession, confirmPlacing]);
+
+  // Right-click to cancel placement
+  const handleContextMenu = useCallback((e: ThreeEvent<MouseEvent>) => {
+    if (!isPlacing) return;
+    e.stopPropagation();
+    console.log('[PlacementPreview] Right-click to cancel placement');
+    cancelPlacing();
+  }, [isPlacing, cancelPlacing]);
+
   if (!isPlacing || !placingUrl) return null;
 
   return (
-    <group ref={previewRef}>
-      {/* Ghost preview box */}
-      <mesh>
-        <boxGeometry args={[0.5, 0.5, 0.5]} />
-        <meshBasicMaterial color="#8b5cf6" transparent opacity={0.3} wireframe />
-      </mesh>
+    <>
+      {/* Invisible floor plane for click capture in desktop mode */}
+      {!xrSession && (
+        <mesh
+          rotation={[-Math.PI / 2, 0, 0]}
+          position={[0, 0, 0]}
+          onClick={handleFloorClick}
+          onContextMenu={handleContextMenu}
+        >
+          <planeGeometry args={[100, 100]} />
+          <meshBasicMaterial visible={false} />
+        </mesh>
+      )}
 
-      {/* Placement marker */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, 0]}>
-        <ringGeometry args={[0.2, 0.3, 32]} />
-        <meshBasicMaterial color="#22c55e" transparent opacity={0.5} />
-      </mesh>
-    </group>
+      <group ref={previewRef}>
+        {/* Ghost preview box */}
+        <mesh>
+          <boxGeometry args={[0.5, 0.5, 0.5]} />
+          <meshBasicMaterial color="#8b5cf6" transparent opacity={0.3} wireframe />
+        </mesh>
+
+        {/* Placement marker */}
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, 0]}>
+          <ringGeometry args={[0.2, 0.3, 32]} />
+          <meshBasicMaterial color="#22c55e" transparent opacity={0.5} />
+        </mesh>
+      </group>
+    </>
   );
 }
 
@@ -582,7 +619,7 @@ export function ModelBrowser3D({
             color="#22c55e"
             anchorX="center"
           >
-            Point and click to place | Squeeze to cancel
+            {xrSession ? 'Point and trigger to place | Squeeze to cancel' : 'Click to place | Right-click to cancel'}
           </Text>
         )}
       </group>
