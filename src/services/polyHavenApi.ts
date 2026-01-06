@@ -35,6 +35,8 @@ export interface PolyHavenFiles {
   };
   blend?: { url: string; size: number };
   fbx?: { url: string; size: number };
+  // Raw API response may have additional fields
+  [key: string]: unknown;
 }
 
 export interface PolyHavenModel {
@@ -181,6 +183,9 @@ export async function getModelFiles(
   }
 
   const files: PolyHavenFiles = await response.json();
+
+  // Log full API response to debug texture issues
+  console.log(`[PolyHaven] Full API response for ${modelId}:`, JSON.stringify(files, null, 2));
 
   // Extract GLB/GLTF files
   // Note: Higher resolutions (2k, 4k) have better embedded textures
