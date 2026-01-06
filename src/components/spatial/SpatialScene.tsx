@@ -143,11 +143,26 @@ export function SpatialScene() {
   // Primary selected widget (for single selection operations)
   const primarySelectedWidgetId = selectedWidgetIds.length > 0 ? selectedWidgetIds[0] : undefined;
 
+  // Native 3D widget IDs - these render directly in Three.js, not as iframes
+  // They should be excluded from SpatialWidgetContainer to avoid double rendering
+  const NATIVE_3D_WIDGET_IDS = useMemo(() => new Set([
+    'stickernest.target-practice-game',
+    // Add more native 3D widget IDs here as they're created
+  ]), []);
+
+  // Filter widgets for SpatialWidgetContainer (exclude native 3D widgets)
+  const iframeWidgets = useMemo(
+    () => canvasWidgets.filter(w => !NATIVE_3D_WIDGET_IDS.has(w.widgetDefId)),
+    [canvasWidgets, NATIVE_3D_WIDGET_IDS]
+  );
+
   // Debug: Log widget data
   useEffect(() => {
     console.log('[SpatialScene] Canvas widgets:', {
       widgetsMapSize: widgetsMap.size,
       canvasWidgetsCount: canvasWidgets.length,
+      iframeWidgetsCount: iframeWidgets.length,
+      native3DWidgetsCount: canvasWidgets.length - iframeWidgets.length,
       effectiveMode,
       shouldRenderWidgets: effectiveMode !== 'desktop',
       widgets: canvasWidgets.map(w => ({
@@ -156,9 +171,10 @@ export function SpatialScene() {
         widgetDefId: w.widgetDefId,
         visible: w.visible,
         position: w.position,
+        isNative3D: NATIVE_3D_WIDGET_IDS.has(w.widgetDefId),
       })),
     });
-  }, [widgetsMap, canvasWidgets, effectiveMode]);
+  }, [widgetsMap, canvasWidgets, iframeWidgets, effectiveMode, NATIVE_3D_WIDGET_IDS]);
 
   // Spatial sticker state
   // IMPORTANT: Don't call functions inside Zustand selectors - it creates new references every render!
@@ -423,9 +439,9 @@ export function SpatialScene() {
         />
       </group>
 
-      {/* Canvas widgets rendered in 3D space */}
+      {/* Canvas widgets rendered in 3D space (excludes native 3D widgets like games) */}
       <SpatialWidgetContainer
-        widgets={canvasWidgets}
+        widgets={iframeWidgets}
         selectedWidgetId={primarySelectedWidgetId}
         onWidgetSelect={handleWidgetSelect}
         onWidgetTransformChange={handleWidgetTransformChange}
