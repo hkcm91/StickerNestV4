@@ -15,9 +15,11 @@
 import React, { useRef, useState, useCallback, useEffect, useMemo, Suspense } from 'react';
 import { useFrame, useThree, useLoader } from '@react-three/fiber';
 import { useXR, useXRInputSourceState, useXREvent } from '@react-three/xr';
-import { Text, RoundedBox, Image, useGLTF } from '@react-three/drei';
+import { Text, RoundedBox, Image } from '@react-three/drei';
 import { ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { usePlacedModelsStore, usePlacedModels, useIsPlacing } from './store/usePlacedModelsStore';
 import { MODEL_CATEGORIES, type Model3DEntry, type PlacedModel } from './types';
 import {
@@ -26,6 +28,22 @@ import {
   type PolyHavenModel,
 } from '../../../../services/polyHavenApi';
 import { useSpatialFeedback } from '../../../../hooks/useSpatialFeedback';
+
+// ============================================================================
+// GLTF Loader with DRACO support
+// ============================================================================
+
+// Create a shared DRACO loader instance
+const dracoLoader = new DRACOLoader();
+dracoLoader.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.6/');
+dracoLoader.setDecoderConfig({ type: 'js' }); // Use JS decoder for better compatibility
+
+// Configure GLTFLoader extension for useLoader
+function configureGLTFLoader(loader: GLTFLoader) {
+  loader.setDRACOLoader(dracoLoader);
+  // Set cross-origin for texture loading
+  loader.setCrossOrigin('anonymous');
+}
 
 // ============================================================================
 // Types
@@ -92,7 +110,7 @@ function ModelCard3D({ model, position, onSelect, isLoading, feedback }: ModelCa
           <Image
             url={model.thumbnailUrl}
             position={[0, 0.01, 0.005]}
-            scale={[0.10, 0.08, 1]}
+            scale={[0.10, 0.08]}
             transparent
           />
         </Suspense>
@@ -201,7 +219,11 @@ interface PlacedModelRendererProps {
 
 function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererProps) {
   const groupRef = useRef<THREE.Group>(null);
-  const { scene } = useGLTF(model.url);
+
+  // Use useLoader with properly configured GLTFLoader for DRACO support
+  const gltf = useLoader(GLTFLoader, model.url, configureGLTFLoader);
+  const scene = gltf.scene;
+
   const { camera, raycaster, pointer, gl } = useThree();
   const xrSession = useXR((state) => state.session);
 
@@ -232,14 +254,45 @@ function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererP
   // Deep clone scene with materials to preserve textures
   const clonedScene = useMemo(() => {
     const clone = scene.clone(true);
+    let meshCount = 0;
+    let texturedMeshCount = 0;
 
     // Traverse and clone materials to ensure textures are preserved
     clone.traverse((child) => {
       if (child instanceof THREE.Mesh) {
+        meshCount++;
+
         if (Array.isArray(child.material)) {
-          child.material = child.material.map((mat) => mat.clone());
+          child.material = child.material.map((mat) => {
+            const clonedMat = mat.clone();
+            // Log texture status for debugging
+            if (clonedMat.map) {
+              texturedMeshCount++;
+              console.log('[PlacedModel] Cloned material with texture map');
+            }
+            return clonedMat;
+          });
         } else if (child.material) {
-          child.material = child.material.clone();
+          const clonedMat = child.material.clone();
+          child.material = clonedMat;
+
+          // Check and log texture status
+          const mat = clonedMat as THREE.MeshStandardMaterial;
+          if (mat.map) {
+            texturedMeshCount++;
+            // Ensure texture encoding is correct for proper rendering
+            mat.map.colorSpace = THREE.SRGBColorSpace;
+            mat.needsUpdate = true;
+          }
+          if (mat.normalMap) {
+            mat.normalMap.colorSpace = THREE.LinearSRGBColorSpace;
+          }
+          if (mat.roughnessMap) {
+            mat.roughnessMap.colorSpace = THREE.LinearSRGBColorSpace;
+          }
+          if (mat.metalnessMap) {
+            mat.metalnessMap.colorSpace = THREE.LinearSRGBColorSpace;
+          }
         }
 
         // Ensure geometry is also cloned to avoid sharing
@@ -249,6 +302,7 @@ function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererP
       }
     });
 
+    console.log(`[PlacedModel] Cloned scene: ${meshCount} meshes, ${texturedMeshCount} with textures`);
     return clone;
   }, [scene]);
 
@@ -636,7 +690,7 @@ export function ModelBrowser3D({
 
   // Handle placement confirmation (VR controller)
   useXREvent('selectstart', (event) => {
-    if (event.inputSource.handedness !== 'right') return;
+    if (event.data.handedness !== 'right') return;
 
     if (isPlacing && rightController?.object) {
       const position = new THREE.Vector3();
@@ -665,7 +719,7 @@ export function ModelBrowser3D({
 
   // Handle placement cancellation (VR controller squeeze)
   useXREvent('squeeze', (event) => {
-    if (event.inputSource.handedness === 'right' && isPlacing) {
+    if (event.data.handedness === 'right' && isPlacing) {
       feedback.cancel();
       cancelPlacing();
     }
