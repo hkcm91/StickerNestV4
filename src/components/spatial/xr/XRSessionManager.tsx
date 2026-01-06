@@ -9,6 +9,7 @@ import { useThree, useFrame } from '@react-three/fiber';
 import { useXR } from '@react-three/xr';
 import * as THREE from 'three';
 import { useSpatialModeStore, useActiveSpatialMode } from '../../../state/useSpatialModeStore';
+import type { SpatialMode } from '../../../state/useSpatialModeStore';
 import { xrStore } from '../xrStore';
 
 // ============================================================================
@@ -61,6 +62,7 @@ export function XRSessionStateTracker() {
   const session = useXR((state) => state.session);
   const setActiveMode = useSpatialModeStore((s) => s.setActiveMode);
   const setSessionState = useSpatialModeStore((s) => s.setSessionState);
+  const activateSession = useSpatialModeStore((s) => s.activateSession);
 
   // Track previous session to detect actual session changes (not React re-renders)
   const prevSessionRef = useRef<typeof session>(null);
@@ -108,18 +110,14 @@ export function XRSessionStateTracker() {
         environmentBlendMode: blendMode,
       });
 
-      setSessionState('active');
-
       // Use environmentBlendMode as primary detection, fall back to session.mode
       const isARSession = blendMode === 'additive' || blendMode === 'alpha-blend' || sessionMode === 'immersive-ar';
+      const targetMode: SpatialMode = isARSession ? 'ar' : 'vr';
 
-      if (isARSession) {
-        console.log('[XRSessionStateTracker] Detected AR session');
-        setActiveMode('ar');
-      } else {
-        console.log('[XRSessionStateTracker] Detected VR session');
-        setActiveMode('vr');
-      }
+      // Use atomic activateSession to prevent race conditions where environment
+      // doesn't render because sessionState is 'active' but activeMode is still 'desktop'
+      console.log(`[XRSessionStateTracker] Activating ${targetMode} session atomically`);
+      activateSession(targetMode);
     }
     // Session ended (only if we previously had a session)
     else if (!session && prevSession && hadSessionRef.current) {
@@ -141,7 +139,7 @@ export function XRSessionStateTracker() {
     }
 
     prevSessionRef.current = session;
-  }, [session, setActiveMode, setSessionState]);
+  }, [session, setActiveMode, setSessionState, activateSession]);
 
   return null;
 }

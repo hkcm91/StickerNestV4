@@ -152,6 +152,18 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
     sessionState === 'requesting' && (targetMode === 'vr' || targetMode === 'ar');
   const shouldShowCanvas = active || isXRActive || isTransitioningToXR;
 
+  // Debug logging for VR black screen issues
+  console.log('[SpatialCanvas] Visibility state:', {
+    active,
+    spatialMode,
+    sessionState,
+    targetMode,
+    isXRActive,
+    isTransitioningToXR,
+    shouldShowCanvas,
+    frameloop: shouldShowCanvas ? 'always' : 'never',
+  });
+
   // Track actual XR session via native event listener for reliable session end detection
   // This is more reliable than relying on React state updates
   useEffect(() => {
