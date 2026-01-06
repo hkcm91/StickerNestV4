@@ -57,12 +57,13 @@ export const xrStore = createXRStore({
   // Core features
   handTracking: true,
 
-  // AR/Mixed Reality features - ENABLED for true mixed reality experience
-  // These allow detecting and using real-world surfaces as colliders
-  hitTest: true,        // Raycast against real-world surfaces
-  anchors: true,        // Persistent world anchors
-  planeDetection: true, // Detect walls, floors, tables, etc.
-  meshDetection: true,  // Room mesh (Quest 3+ / Vision Pro)
+  // AR/Mixed Reality features - DISABLED by default to avoid Quest 2 issues
+  // These can cause session failures on headsets that don't support them
+  // Quest 3+ supports meshDetection, Quest 2 does NOT
+  hitTest: false,       // Raycast against real-world surfaces (AR only)
+  anchors: false,       // Persistent world anchors (AR only)
+  planeDetection: false, // Detect walls, floors, tables, etc. (AR only)
+  meshDetection: false,  // Room mesh - Quest 3+ only, breaks Quest 2
   depthSensing: false,  // Depth API - disabled for performance
 });
 
