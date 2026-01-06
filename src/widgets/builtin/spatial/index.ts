@@ -31,9 +31,12 @@ export {
 
 export {
   BubbleWandWidget,
-  BubbleWandWidgetManifest,
+  BubbleWandManifest,
+  BubbleWandManifest as BubbleWandWidgetManifest, // Backwards compatibility
   BubbleWand3D,
-} from './BubbleWandWidget';
+  BubbleSounds,
+  useXRGrab,
+} from './BubbleWand';
 
 export {
   TargetPracticeGameWidget,
@@ -50,6 +53,7 @@ export {
 export {
   HomeBuilderWidget,
   HomeBuilderManifest,
+  HomeBuilder3D,
   useBuildingStore,
   BuildingRenderer,
   BuildingScene,

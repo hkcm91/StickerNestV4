@@ -30,14 +30,24 @@ interface SpatialWidgetDef {
   name: string;
   description: string;
   icon: string;
-  category: 'games' | 'tools' | 'effects';
+  category: 'games' | 'tools' | 'effects' | 'building' | 'media';
 }
 
 // ============================================================================
 // Available Spatial Widgets (native 3D implementations only)
 // ============================================================================
 
+// Only widgets with native 3D implementations (registered in Native3DWidgetManager)
 const SPATIAL_WIDGETS: SpatialWidgetDef[] = [
+  // Building
+  {
+    id: 'stickernest.home-builder',
+    name: 'Home Builder',
+    description: 'Build walls & floors with physics',
+    icon: '🏠',
+    category: 'building',
+  },
+  // Games
   {
     id: 'stickernest.target-practice-game',
     name: 'Target Practice',
@@ -45,6 +55,7 @@ const SPATIAL_WIDGETS: SpatialWidgetDef[] = [
     icon: '🎯',
     category: 'games',
   },
+  // Tools
   {
     id: 'stickernest.real-world-portal',
     name: 'Real World Portal',
@@ -66,6 +77,7 @@ const SPATIAL_WIDGETS: SpatialWidgetDef[] = [
     icon: '📍',
     category: 'tools',
   },
+  // Effects
   {
     id: 'stickernest.bubble-wand',
     name: 'Bubble Wand',
@@ -107,8 +119,8 @@ function WidgetCard3D({ widget, position, onAdd, onRemove, isOnCanvas }: WidgetC
     <group position={position}>
       {/* Card background - RoundedBox receives events directly */}
       <RoundedBox
-        args={[0.28, 0.12, 0.01]}
-        radius={0.015}
+        args={[0.32, 0.09, 0.01]}
+        radius={0.012}
         smoothness={4}
         onClick={handleAddClick}
         onPointerEnter={() => setHovered(true)}
@@ -125,8 +137,8 @@ function WidgetCard3D({ widget, position, onAdd, onRemove, isOnCanvas }: WidgetC
 
       {/* On canvas indicator - green dot */}
       {isOnCanvas && (
-        <mesh position={[-0.12, 0.04, 0.01]}>
-          <circleGeometry args={[0.008, 16]} />
+        <mesh position={[-0.14, 0.03, 0.01]}>
+          <circleGeometry args={[0.006, 16]} />
           <meshBasicMaterial color="#22c55e" />
         </mesh>
       )}
@@ -134,8 +146,8 @@ function WidgetCard3D({ widget, position, onAdd, onRemove, isOnCanvas }: WidgetC
       {/* Border glow when hovered */}
       {hovered && (
         <RoundedBox
-          args={[0.29, 0.13, 0.005]}
-          radius={0.018}
+          args={[0.33, 0.10, 0.005]}
+          radius={0.015}
           smoothness={4}
           position={[0, 0, -0.005]}
         >
@@ -145,8 +157,8 @@ function WidgetCard3D({ widget, position, onAdd, onRemove, isOnCanvas }: WidgetC
 
       {/* Icon */}
       <Text
-        position={[-0.09, 0, 0.01]}
-        fontSize={0.045}
+        position={[-0.12, 0, 0.01]}
+        fontSize={0.035}
         color="white"
         anchorX="center"
         anchorY="middle"
@@ -156,8 +168,8 @@ function WidgetCard3D({ widget, position, onAdd, onRemove, isOnCanvas }: WidgetC
 
       {/* Name */}
       <Text
-        position={[0.03, 0.015, 0.01]}
-        fontSize={0.022}
+        position={[-0.03, 0.012, 0.01]}
+        fontSize={0.018}
         color="white"
         anchorX="left"
         anchorY="middle"
@@ -168,22 +180,22 @@ function WidgetCard3D({ widget, position, onAdd, onRemove, isOnCanvas }: WidgetC
 
       {/* Description */}
       <Text
-        position={[0.03, -0.02, 0.01]}
-        fontSize={0.014}
+        position={[-0.03, -0.015, 0.01]}
+        fontSize={0.011}
         color="#9ca3af"
         anchorX="left"
         anchorY="middle"
-        maxWidth={0.15}
+        maxWidth={0.18}
       >
         {widget.description}
       </Text>
 
       {/* Add button - RoundedBox receives events directly */}
       <RoundedBox
-        args={[0.035, 0.035, 0.008]}
-        radius={0.006}
+        args={[0.03, 0.03, 0.008]}
+        radius={0.005}
         smoothness={4}
-        position={[isOnCanvas ? 0.09 : 0.11, 0, 0.01]}
+        position={[isOnCanvas ? 0.11 : 0.13, 0, 0.01]}
         onClick={handleAddClick}
         onPointerEnter={() => setHovered(true)}
         onPointerLeave={() => setHovered(false)}
@@ -195,8 +207,8 @@ function WidgetCard3D({ widget, position, onAdd, onRemove, isOnCanvas }: WidgetC
         />
       </RoundedBox>
       <Text
-        position={[isOnCanvas ? 0.09 : 0.11, 0, 0.02]}
-        fontSize={0.022}
+        position={[isOnCanvas ? 0.11 : 0.13, 0, 0.02]}
+        fontSize={0.018}
         color="white"
         anchorX="center"
         anchorY="middle"
@@ -209,10 +221,10 @@ function WidgetCard3D({ widget, position, onAdd, onRemove, isOnCanvas }: WidgetC
       {isOnCanvas && (
         <>
           <RoundedBox
-            args={[0.035, 0.035, 0.008]}
-            radius={0.006}
+            args={[0.03, 0.03, 0.008]}
+            radius={0.005}
             smoothness={4}
-            position={[0.13, 0, 0.01]}
+            position={[0.145, 0, 0.01]}
             onClick={handleRemoveClick}
             onPointerEnter={() => setRemoveHovered(true)}
             onPointerLeave={() => setRemoveHovered(false)}
@@ -224,8 +236,8 @@ function WidgetCard3D({ widget, position, onAdd, onRemove, isOnCanvas }: WidgetC
             />
           </RoundedBox>
           <Text
-            position={[0.13, 0, 0.02]}
-            fontSize={0.018}
+            position={[0.145, 0, 0.02]}
+            fontSize={0.015}
             color="white"
             anchorX="center"
             anchorY="middle"
@@ -364,8 +376,8 @@ export function Spatial3DWidgetLibrary({
 
   if (!visible) return null;
 
-  const panelWidth = 0.35;
-  const panelHeight = 0.28;
+  const panelWidth = 0.38;
+  const panelHeight = 0.50; // Height for 6 native widgets
 
   return (
     <group ref={groupRef} position={position}>
@@ -431,12 +443,12 @@ export function Spatial3DWidgetLibrary({
         <meshBasicMaterial color="#ffffff" transparent opacity={0.1} />
       </mesh>
 
-      {/* Widget cards */}
+      {/* Widget cards - scrollable area */}
       {SPATIAL_WIDGETS.map((widget, index) => (
         <WidgetCard3D
           key={widget.id}
           widget={widget}
-          position={[0, panelHeight / 2 - 0.12 - index * 0.14, 0.01]}
+          position={[0, panelHeight / 2 - 0.10 - index * 0.11, 0.01]}
           onAdd={() => handleAddWidget(widget)}
           onRemove={() => handleRemoveWidget(widget)}
           isOnCanvas={widgetsOnCanvas.has(widget.id)}

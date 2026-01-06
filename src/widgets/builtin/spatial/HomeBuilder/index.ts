@@ -15,6 +15,9 @@
 // Main widget component
 export { HomeBuilderWidget, default } from './HomeBuilderWidget';
 
+// Native 3D component (for use in spatial scene without separate Canvas)
+export { HomeBuilder3D } from './HomeBuilder3D';
+
 // Manifest
 export { HomeBuilderManifest } from './manifest';
 

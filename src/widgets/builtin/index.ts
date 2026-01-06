@@ -92,7 +92,7 @@ import { SpatialMediaControllerWidget } from './spatial/SpatialMediaControllerWi
 import { EnvironmentControlWidget } from './spatial/EnvironmentControlWidget';
 import { ARPortalWidget } from './spatial/ARPortalWidget';
 import { TeleportSpotsWidget } from './spatial/TeleportSpotsWidget';
-import { BubbleWandWidget } from './spatial/BubbleWandWidget';
+import { BubbleWandWidget } from './spatial/BubbleWand';
 import { TargetPracticeGameWidget, TargetPracticeGameWidgetExport } from './spatial/TargetPracticeGameWidget';
 import { RealWorldPortalWidget } from './spatial/RealWorldPortalWidget';
 import { HomeBuilderWidget, HomeBuilderManifest } from './spatial/HomeBuilder';

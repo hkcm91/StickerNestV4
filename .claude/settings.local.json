@@ -88,7 +88,9 @@
       "Bash(npm view:*)",
       "WebFetch(domain:pmnd.rs)",
       "Bash(timeout 90 npm run build:*)",
-      "Skill(debugging-stickernest)"
+      "Skill(debugging-stickernest)",
+      "Skill(collision-points-3d)",
+      "Bash(git merge:*)"
     ],
     "deny": [],
     "ask": []

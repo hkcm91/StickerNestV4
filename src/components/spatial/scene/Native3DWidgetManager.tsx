@@ -11,6 +11,7 @@
  * - stickernest.ar-portal -> ARPortal3D
  * - stickernest.teleport-spots -> TeleportSpots3D
  * - stickernest.bubble-wand -> BubbleWand3D
+ * - stickernest.home-builder -> HomeBuilder3D
  */
 
 import { useEffect, useMemo, useRef } from 'react';
@@ -20,7 +21,8 @@ import { useCanvasStore } from '../../../state/useCanvasStore';
 import { RealWorldPortal3D } from '../../../widgets/builtin/spatial/RealWorldPortalWidget';
 import { ARPortal3D } from '../../../widgets/builtin/spatial/ARPortalWidget';
 import { TeleportSpots3D } from '../../../widgets/builtin/spatial/TeleportSpotsWidget';
-import { BubbleWand3D } from '../../../widgets/builtin/spatial/BubbleWandWidget';
+import { BubbleWand3D } from '../../../widgets/builtin/spatial/BubbleWand';
+import { HomeBuilder3D } from '../../../widgets/builtin/spatial/HomeBuilder';
 
 // ============================================================================
 // Types
@@ -107,6 +109,11 @@ export function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DW
 
   const bubbleWandWidgets = useMemo(
     () => widgets.filter((w) => w.widgetDefId === 'stickernest.bubble-wand'),
+    [widgets]
+  );
+
+  const homeBuilderWidgets = useMemo(
+    () => widgets.filter((w) => w.widgetDefId === 'stickernest.home-builder'),
     [widgets]
   );
 
@@ -230,6 +237,20 @@ export function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DW
           <BubbleWand3D />
         </group>
       ))}
+
+      {/* Home Builder instances */}
+      {homeBuilderWidgets.map((widget, index) => {
+        // Place each builder instance spread out
+        const xOffset = index * 20; // 20 meters apart for building areas
+        return (
+          <HomeBuilder3D
+            key={widget.id}
+            position={[xOffset, 0, 0]}
+            showGrid={true}
+            initialMode="wall"
+          />
+        );
+      })}
     </group>
   );
 }
