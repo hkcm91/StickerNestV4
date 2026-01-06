@@ -397,6 +397,141 @@ export function playDifficultyUpSound(): void {
 }
 
 // =============================================================================
+// UI Interaction Sounds (for 3D spatial interfaces)
+// =============================================================================
+
+/**
+ * Play hover sound - subtle tick when hovering over interactive elements
+ * Industry standard: soft, non-intrusive feedback
+ */
+export function playHoverSound(): void {
+  const ctx = getAudioContext();
+  if (!ctx || !soundEnabled) return;
+
+  const now = ctx.currentTime;
+
+  // Soft tick - high frequency click
+  const osc = ctx.createOscillator();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(2400, now);
+  osc.frequency.exponentialRampToValueAtTime(1800, now + 0.02);
+
+  const gainNode = ctx.createGain();
+  gainNode.gain.setValueAtTime(masterVolume * 0.08, now);
+  gainNode.gain.exponentialRampToValueAtTime(0.001, now + 0.03);
+
+  osc.connect(gainNode);
+  gainNode.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.03);
+}
+
+/**
+ * Play select/grab sound - satisfying click when selecting an item
+ * Industry standard: confirms user action with audio feedback
+ */
+export function playSelectSound(): void {
+  const ctx = getAudioContext();
+  if (!ctx || !soundEnabled) return;
+
+  const now = ctx.currentTime;
+
+  // Two-tone click (like Quest menu selection)
+  const osc1 = ctx.createOscillator();
+  osc1.type = 'sine';
+  osc1.frequency.setValueAtTime(800, now);
+
+  const osc2 = ctx.createOscillator();
+  osc2.type = 'sine';
+  osc2.frequency.setValueAtTime(1200, now + 0.03);
+
+  const gainNode1 = ctx.createGain();
+  gainNode1.gain.setValueAtTime(masterVolume * 0.15, now);
+  gainNode1.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+
+  const gainNode2 = ctx.createGain();
+  gainNode2.gain.setValueAtTime(0, now);
+  gainNode2.gain.setValueAtTime(masterVolume * 0.12, now + 0.03);
+  gainNode2.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+
+  osc1.connect(gainNode1);
+  osc2.connect(gainNode2);
+  gainNode1.connect(ctx.destination);
+  gainNode2.connect(ctx.destination);
+
+  osc1.start(now);
+  osc1.stop(now + 0.05);
+  osc2.start(now + 0.03);
+  osc2.stop(now + 0.08);
+}
+
+/**
+ * Play place/drop sound - confirmation when placing an object
+ * Industry standard: satisfying "thunk" that confirms placement
+ */
+export function playPlaceSound(): void {
+  const ctx = getAudioContext();
+  if (!ctx || !soundEnabled) return;
+
+  const now = ctx.currentTime;
+
+  // Soft thump with resonance (like placing object on surface)
+  const osc = ctx.createOscillator();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(180, now);
+  osc.frequency.exponentialRampToValueAtTime(80, now + 0.12);
+
+  // Add subtle "pop" overtone
+  const osc2 = ctx.createOscillator();
+  osc2.type = 'triangle';
+  osc2.frequency.setValueAtTime(600, now);
+  osc2.frequency.exponentialRampToValueAtTime(200, now + 0.06);
+
+  const gainNode = ctx.createGain();
+  gainNode.gain.setValueAtTime(masterVolume * 0.25, now);
+  gainNode.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+
+  const gainNode2 = ctx.createGain();
+  gainNode2.gain.setValueAtTime(masterVolume * 0.1, now);
+  gainNode2.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+
+  osc.connect(gainNode);
+  osc2.connect(gainNode2);
+  gainNode.connect(ctx.destination);
+  gainNode2.connect(ctx.destination);
+
+  osc.start(now);
+  osc.stop(now + 0.15);
+  osc2.start(now);
+  osc2.stop(now + 0.08);
+}
+
+/**
+ * Play cancel sound - feedback when canceling an action
+ */
+export function playCancelSound(): void {
+  const ctx = getAudioContext();
+  if (!ctx || !soundEnabled) return;
+
+  const now = ctx.currentTime;
+
+  // Descending tone (opposite of select)
+  const osc = ctx.createOscillator();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(600, now);
+  osc.frequency.exponentialRampToValueAtTime(300, now + 0.08);
+
+  const gainNode = ctx.createGain();
+  gainNode.gain.setValueAtTime(masterVolume * 0.12, now);
+  gainNode.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+
+  osc.connect(gainNode);
+  gainNode.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.1);
+}
+
+// =============================================================================
 // Helper Functions
 // =============================================================================
 
@@ -429,6 +564,7 @@ export function initGameAudio(): void {
 
 // Export all sounds as a convenient object
 export const GameSounds = {
+  // Game sounds
   shoot: playShootSound,
   hit: playHitSound,
   destroy: playDestroySound,
@@ -440,6 +576,12 @@ export const GameSounds = {
   bonusAppear: playBonusAppearSound,
   penalty: playPenaltySound,
   difficultyUp: playDifficultyUpSound,
+  // UI interaction sounds
+  hover: playHoverSound,
+  select: playSelectSound,
+  place: playPlaceSound,
+  cancel: playCancelSound,
+  // Controls
   setVolume: setMasterVolume,
   setEnabled: setSoundEnabled,
   isEnabled: isSoundEnabled,

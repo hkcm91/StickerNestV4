@@ -25,6 +25,7 @@ import {
   getModelDownloadUrl,
   type PolyHavenModel,
 } from '../../../../services/polyHavenApi';
+import { useSpatialFeedback } from '../../../../hooks/useSpatialFeedback';
 
 // ============================================================================
 // Types
@@ -45,11 +46,27 @@ interface ModelCard3DProps {
   position: [number, number, number];
   onSelect: () => void;
   isLoading?: boolean;
+  feedback: ReturnType<typeof useSpatialFeedback>;
 }
 
-function ModelCard3D({ model, position, onSelect, isLoading }: ModelCard3DProps) {
+function ModelCard3D({ model, position, onSelect, isLoading, feedback }: ModelCard3DProps) {
   const [hovered, setHovered] = useState(false);
   const meshRef = useRef<THREE.Mesh>(null);
+
+  const handlePointerEnter = useCallback(() => {
+    setHovered(true);
+    feedback.hover();
+  }, [feedback]);
+
+  const handlePointerLeave = useCallback(() => {
+    setHovered(false);
+  }, []);
+
+  const handleClick = useCallback((e: ThreeEvent<MouseEvent>) => {
+    e.stopPropagation();
+    feedback.select();
+    onSelect();
+  }, [feedback, onSelect]);
 
   return (
     <group position={position}>
@@ -58,12 +75,9 @@ function ModelCard3D({ model, position, onSelect, isLoading }: ModelCard3DProps)
         args={[0.12, 0.12, 0.008]}
         radius={0.008}
         smoothness={4}
-        onClick={(e: ThreeEvent<MouseEvent>) => {
-          e.stopPropagation();
-          onSelect();
-        }}
-        onPointerEnter={() => setHovered(true)}
-        onPointerLeave={() => setHovered(false)}
+        onClick={handleClick}
+        onPointerEnter={handlePointerEnter}
+        onPointerLeave={handlePointerLeave}
       >
         <meshStandardMaterial
           color={hovered ? '#3b3b5c' : '#252538'}
@@ -128,10 +142,22 @@ interface CategoryTab3DProps {
   position: [number, number, number];
   active: boolean;
   onSelect: () => void;
+  feedback: ReturnType<typeof useSpatialFeedback>;
 }
 
-function CategoryTab3D({ category, position, active, onSelect }: CategoryTab3DProps) {
+function CategoryTab3D({ category, position, active, onSelect, feedback }: CategoryTab3DProps) {
   const [hovered, setHovered] = useState(false);
+
+  const handlePointerEnter = useCallback(() => {
+    setHovered(true);
+    feedback.hover();
+  }, [feedback]);
+
+  const handleClick = useCallback((e: ThreeEvent<MouseEvent>) => {
+    e.stopPropagation();
+    feedback.select();
+    onSelect();
+  }, [feedback, onSelect]);
 
   return (
     <group position={position}>
@@ -139,11 +165,8 @@ function CategoryTab3D({ category, position, active, onSelect }: CategoryTab3DPr
         args={[0.08, 0.025, 0.006]}
         radius={0.008}
         smoothness={4}
-        onClick={(e: ThreeEvent<MouseEvent>) => {
-          e.stopPropagation();
-          onSelect();
-        }}
-        onPointerEnter={() => setHovered(true)}
+        onClick={handleClick}
+        onPointerEnter={handlePointerEnter}
         onPointerLeave={() => setHovered(false)}
       >
         <meshStandardMaterial
@@ -221,11 +244,26 @@ function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererP
 // Placement Preview (ghost of model being placed)
 // ============================================================================
 
-function PlacementPreview() {
+interface PlacementPreviewProps {
+  feedback: ReturnType<typeof useSpatialFeedback>;
+}
+
+function PlacementPreview({ feedback }: PlacementPreviewProps) {
   const isPlacing = useIsPlacing();
   const placingUrl = usePlacedModelsStore((s) => s.placingModelUrl);
-  const confirmPlacing = usePlacedModelsStore((s) => s.confirmPlacing);
-  const cancelPlacing = usePlacedModelsStore((s) => s.cancelPlacing);
+  const confirmPlacingStore = usePlacedModelsStore((s) => s.confirmPlacing);
+  const cancelPlacingStore = usePlacedModelsStore((s) => s.cancelPlacing);
+
+  // Wrap store actions with feedback
+  const confirmPlacing = useCallback((position: { x: number; y: number; z: number }) => {
+    feedback.place();
+    confirmPlacingStore(position);
+  }, [feedback, confirmPlacingStore]);
+
+  const cancelPlacing = useCallback(() => {
+    feedback.cancel();
+    cancelPlacingStore();
+  }, [feedback, cancelPlacingStore]);
   const previewRef = useRef<THREE.Group>(null);
   const currentPositionRef = useRef<THREE.Vector3>(new THREE.Vector3());
 
@@ -339,6 +377,14 @@ export function ModelBrowser3D({
   const { camera } = useThree();
   const xrSession = useXR((state) => state.session);
 
+  // Spatial feedback (sound + haptics)
+  const feedback = useSpatialFeedback();
+
+  // Initialize audio on first render
+  useEffect(() => {
+    feedback.init();
+  }, [feedback]);
+
   // State
   const [category, setCategory] = useState('all');
   const [models, setModels] = useState<Model3DEntry[]>([]);
@@ -412,7 +458,7 @@ export function ModelBrowser3D({
     }
   }, [startPlacing]);
 
-  // Handle placement confirmation
+  // Handle placement confirmation (VR controller)
   useXREvent('selectstart', (event) => {
     if (event.inputSource.handedness !== 'right') return;
 
@@ -430,6 +476,8 @@ export function ModelBrowser3D({
       const raycaster = new THREE.Raycaster(position, direction);
 
       if (raycaster.ray.intersectPlane(groundPlane, intersectionPoint)) {
+        // Play place feedback before confirming
+        feedback.place();
         confirmPlacing({
           x: intersectionPoint.x,
           y: intersectionPoint.y,
@@ -439,9 +487,10 @@ export function ModelBrowser3D({
     }
   });
 
-  // Handle placement cancellation
+  // Handle placement cancellation (VR controller squeeze)
   useXREvent('squeeze', (event) => {
     if (event.inputSource.handedness === 'right' && isPlacing) {
+      feedback.cancel();
       cancelPlacing();
     }
   });
@@ -513,8 +562,10 @@ export function ModelBrowser3D({
             position={[panelWidth / 2 - 0.03, panelHeight / 2 - 0.03, 0.01]}
             onClick={(e: ThreeEvent<MouseEvent>) => {
               e.stopPropagation();
+              feedback.select();
               onClose();
             }}
+            onPointerEnter={() => feedback.hover()}
           >
             <meshStandardMaterial color="#374151" />
           </RoundedBox>
@@ -528,6 +579,7 @@ export function ModelBrowser3D({
             position={[-panelWidth / 2 + 0.06 + i * 0.09, panelHeight / 2 - 0.075, 0.01]}
             active={category === cat.id}
             onSelect={() => setCategory(cat.id)}
+            feedback={feedback}
           />
         ))}
 
@@ -562,6 +614,7 @@ export function ModelBrowser3D({
                 position={[x, y, 0.01]}
                 onSelect={() => handleSelectModel(model)}
                 isLoading={loadingModelId === model.id}
+                feedback={feedback}
               />
             );
           })
@@ -578,8 +631,12 @@ export function ModelBrowser3D({
               position={[-0.08, 0, 0]}
               onClick={(e: ThreeEvent<MouseEvent>) => {
                 e.stopPropagation();
-                if (page > 0) setPage(page - 1);
+                if (page > 0) {
+                  feedback.select();
+                  setPage(page - 1);
+                }
               }}
+              onPointerEnter={() => page > 0 && feedback.hover()}
             >
               <meshStandardMaterial color={page > 0 ? '#8b5cf6' : '#374151'} />
             </RoundedBox>
@@ -600,8 +657,12 @@ export function ModelBrowser3D({
               position={[0.08, 0, 0]}
               onClick={(e: ThreeEvent<MouseEvent>) => {
                 e.stopPropagation();
-                if (page < totalPages - 1) setPage(page + 1);
+                if (page < totalPages - 1) {
+                  feedback.select();
+                  setPage(page + 1);
+                }
               }}
+              onPointerEnter={() => page < totalPages - 1 && feedback.hover()}
             >
               <meshStandardMaterial color={page < totalPages - 1 ? '#8b5cf6' : '#374151'} />
             </RoundedBox>
@@ -625,7 +686,7 @@ export function ModelBrowser3D({
       </group>
 
       {/* Placement Preview */}
-      <PlacementPreview />
+      <PlacementPreview feedback={feedback} />
 
       {/* Placed Models */}
       {placedModels.map((model) => (
