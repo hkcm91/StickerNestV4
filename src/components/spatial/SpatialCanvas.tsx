@@ -8,9 +8,9 @@
  * to work. The `active` prop controls visibility, NOT mounting.
  */
 
-import React, { useEffect, useState, useRef, Component, ReactNode } from 'react';
-import { Canvas, useThree, useFrame } from '@react-three/fiber';
-import { XR, useXR } from '@react-three/xr';
+import React, { useEffect, useState, Component, ReactNode } from 'react';
+import { Canvas, useThree } from '@react-three/fiber';
+import { XR } from '@react-three/xr';
 import { OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 
@@ -102,50 +102,6 @@ function XRRendererSetup() {
       }
     }
   }, [gl, sessionState]);
-
-  return null;
-}
-
-// ============================================================================
-// XR Frame Debug - Logs frame rendering during XR sessions
-// ============================================================================
-
-/**
- * Debug component that verifies frames are being rendered in XR mode.
- * Logs frame count every second when XR is presenting.
- */
-function XRFrameDebug() {
-  const { gl } = useThree();
-  const { isPresenting } = useXR();
-  const frameCountRef = useRef(0);
-  const lastLogRef = useRef(0);
-
-  useFrame((state, delta) => {
-    if (isPresenting) {
-      frameCountRef.current++;
-      const now = state.clock.elapsedTime;
-
-      // Log every second
-      if (now - lastLogRef.current >= 1) {
-        console.log('[XRFrameDebug] XR FRAMES:', {
-          framesThisSecond: frameCountRef.current,
-          isPresenting: gl.xr?.isPresenting,
-          xrEnabled: gl.xr?.enabled,
-          clock: now.toFixed(2),
-        });
-        frameCountRef.current = 0;
-        lastLogRef.current = now;
-      }
-    }
-  });
-
-  // Log when presenting state changes
-  useEffect(() => {
-    console.log('[XRFrameDebug] isPresenting changed:', isPresenting, {
-      xrEnabled: gl.xr?.enabled,
-      xrIsPresenting: gl.xr?.isPresenting,
-    });
-  }, [isPresenting, gl]);
 
   return null;
 }
@@ -389,8 +345,6 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
           <XR store={xrStore}>
             {/* Ensure XR is enabled on the renderer */}
             <XRRendererSetup />
-            {/* Debug: Log frame rendering during XR */}
-            <XRFrameDebug />
 
             {/* XROrigin is provided by VRTeleport in SpatialScene for locomotion support */}
 
@@ -403,25 +357,15 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
             <XRBackgroundController />
 
             {/* DEBUG: Always visible cube at eye level to diagnose VR black screen */}
-            {/* Uses meshBasicMaterial - no lighting needed, should ALWAYS be visible */}
+            {/* If you can see this red cube in VR, rendering is working */}
             <mesh position={[0, 1.5, -2]}>
-              <boxGeometry args={[0.5, 0.5, 0.5]} />
-              <meshBasicMaterial color="#ff0000" />
-            </mesh>
-            {/* DEBUG: Second cube closer - if black screen, nothing will show */}
-            <mesh position={[0, 1.5, -1]}>
               <boxGeometry args={[0.3, 0.3, 0.3]} />
-              <meshBasicMaterial color="#00ff00" />
-            </mesh>
-            {/* DEBUG: Cube behind user - tests if camera is working */}
-            <mesh position={[0, 1.5, 2]}>
-              <boxGeometry args={[0.3, 0.3, 0.3]} />
-              <meshBasicMaterial color="#0000ff" />
+              <meshStandardMaterial color="#ff0000" emissive="#ff0000" emissiveIntensity={0.5} />
             </mesh>
             {/* DEBUG: Ground reference plane */}
             <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, 0]}>
-              <planeGeometry args={[10, 10]} />
-              <meshBasicMaterial color="#333333" />
+              <planeGeometry args={[4, 4]} />
+              <meshStandardMaterial color="#00ff00" emissive="#00ff00" emissiveIntensity={0.3} />
             </mesh>
 
             {/* Controller rays */}
