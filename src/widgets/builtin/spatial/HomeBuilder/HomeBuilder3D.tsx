@@ -13,15 +13,15 @@
  * - AR surface detection integration
  */
 
-import { useRef, useState, useCallback, useEffect, Suspense } from 'react';
+import { useRef, useCallback, useEffect, Suspense } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useXR, useXRInputSourceState, useXREvent } from '@react-three/xr';
 import { Physics } from '@react-three/rapier';
 import { Text, Line } from '@react-three/drei';
 import * as THREE from 'three';
 import { BuildingScene } from './components/BuildingRenderer';
-import { useBuildingStore, useBuildingMode, usePlacementState, useGridConfig } from './store/useBuildingStore';
-import { snapToGrid, WALL_HEIGHT } from './types';
+import { useBuildingStore, useBuildingMode, usePlacementState } from './store/useBuildingStore';
+import { WALL_HEIGHT } from './types';
 import { useSpatial3DContext } from '../../../../components/spatial/scene/Spatial3DContext';
 
 // ============================================================================
@@ -46,10 +46,10 @@ export interface HomeBuilder3DProps {
 function VRPlacementHandler() {
   const mode = useBuildingMode();
   const placement = usePlacementState();
-  const grid = useGridConfig();
+  const { gl } = useThree();
 
-  // Get spatial context for edit mode checking and AR surface detection
-  const { canEdit, isARMode, floorSurfaces, emitEvent } = useSpatial3DContext();
+  // Get spatial context for edit mode checking, AR surface detection, and grid
+  const { canEdit, isARMode, floorSurfaces, emitEvent, snapToGridXZ } = useSpatial3DContext();
 
   const startPlacement = useBuildingStore((s) => s.startPlacement);
   const updatePreview = useBuildingStore((s) => s.updatePreview);
@@ -60,10 +60,25 @@ function VRPlacementHandler() {
 
   // VR controller states
   const rightController = useXRInputSourceState('controller', 'right');
-  const leftController = useXRInputSourceState('controller', 'left');
 
-  const lastTriggerRef = useRef<number>(0);
-  const pointerPositionRef = useRef(new THREE.Vector3());
+  // Refs for robust state tracking across event handlers
+  const currentPointRef = useRef<[number, number, number] | null>(null);
+  const modeRef = useRef(mode);
+  const placementRef = useRef(placement);
+  const canEditRef = useRef(canEdit);
+
+  // Keep refs in sync with state
+  useEffect(() => {
+    modeRef.current = mode;
+  }, [mode]);
+
+  useEffect(() => {
+    placementRef.current = placement;
+  }, [placement]);
+
+  useEffect(() => {
+    canEditRef.current = canEdit;
+  }, [canEdit]);
 
   // Ground plane for raycasting (fallback when no AR surfaces detected)
   const groundPlane = useRef(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0));
@@ -73,7 +88,10 @@ function VRPlacementHandler() {
   // Get controller ray intersection with ground (or AR floor surfaces)
   const getControllerGroundPosition = useCallback(
     (controller: typeof rightController): [number, number, number] | null => {
-      if (!controller?.object) return null;
+      if (!controller?.object) {
+        console.log('[HomeBuilder3D] No controller object available');
+        return null;
+      }
 
       // Get controller world position and direction
       const position = new THREE.Vector3();
@@ -89,12 +107,10 @@ function VRPlacementHandler() {
 
       // In AR mode, try to raycast against detected floor surfaces first
       if (isARMode && floorSurfaces.length > 0) {
-        // Use AR surface centroids as snap targets
         let closestDistance = Infinity;
         let closestPoint: [number, number, number] | null = null;
 
         for (const surface of floorSurfaces) {
-          // Create a plane at the surface centroid with the surface normal
           const surfacePlane = new THREE.Plane();
           surfacePlane.setFromNormalAndCoplanarPoint(
             surface.normal,
@@ -103,8 +119,7 @@ function VRPlacementHandler() {
 
           const testPoint = new THREE.Vector3();
           if (raycaster.current.ray.intersectPlane(surfacePlane, testPoint)) {
-            // Check if point is within the surface bounding box (with margin)
-            const margin = 0.5; // 50cm margin
+            const margin = 0.5;
             const expandedBox = surface.boundingBox.clone().expandByScalar(margin);
             if (expandedBox.containsPoint(testPoint)) {
               const dist = position.distanceTo(testPoint);
@@ -117,61 +132,74 @@ function VRPlacementHandler() {
         }
 
         if (closestPoint) {
-          // Snap to grid if enabled
-          if (grid.enabled) {
-            closestPoint = snapToGrid(closestPoint, grid.cellSize);
-          }
-          return closestPoint;
+          return snapToGridXZ(closestPoint);
         }
       }
 
       // Fallback: raycast to Y=0 ground plane (for VR/desktop)
       if (raycaster.current.ray.intersectPlane(groundPlane.current, intersectionPoint.current)) {
-        let point: [number, number, number] = [
+        const point: [number, number, number] = [
           intersectionPoint.current.x,
           0,
           intersectionPoint.current.z,
         ];
-
-        // Snap to grid if enabled
-        if (grid.enabled) {
-          point = snapToGrid(point, grid.cellSize);
-        }
-
-        return point;
+        return snapToGridXZ(point);
       }
 
       return null;
     },
-    [grid, isARMode, floorSurfaces]
+    [isARMode, floorSurfaces, snapToGridXZ]
   );
 
   // Handle trigger press (right controller for primary actions)
+  // Use refs to ensure we have the latest state values in the callback
   useXREvent('selectstart', (event) => {
     if (event.inputSource.handedness !== 'right') return;
-    if (mode !== 'wall' && mode !== 'floor') return;
 
-    // Check if editing is allowed (interaction mode)
-    if (!canEdit) {
+    const currentMode = modeRef.current;
+    const currentPlacement = placementRef.current;
+    const currentCanEdit = canEditRef.current;
+
+    console.log('[HomeBuilder3D] selectstart triggered', {
+      mode: currentMode,
+      isPlacing: currentPlacement.isPlacing,
+      canEdit: currentCanEdit
+    });
+
+    if (currentMode !== 'wall' && currentMode !== 'floor') {
+      console.log('[HomeBuilder3D] Not in wall/floor mode, ignoring trigger');
+      return;
+    }
+
+    if (!currentCanEdit) {
       console.log('[HomeBuilder3D] Editing disabled - interaction mode is view');
       return;
     }
 
-    const point = getControllerGroundPosition(rightController);
-    if (!point) return;
+    // Use the cached point from the last frame update
+    const point = currentPointRef.current;
+    if (!point) {
+      console.log('[HomeBuilder3D] No valid point from controller raycast');
+      return;
+    }
 
-    if (mode === 'wall') {
-      if (!placement.isPlacing) {
+    console.log('[HomeBuilder3D] Processing placement at', point);
+
+    if (currentMode === 'wall') {
+      if (!currentPlacement.isPlacing) {
+        console.log('[HomeBuilder3D] Starting wall placement at', point);
         startPlacement(point);
       } else {
+        console.log('[HomeBuilder3D] Confirming wall placement');
         confirmPlacement();
-        // Emit event for other widgets/systems to react
         emitEvent('element-placed', { type: 'wall', position: point }, 'home-builder');
       }
-    } else if (mode === 'floor') {
-      if (!placement.isPlacing) {
+    } else if (currentMode === 'floor') {
+      if (!currentPlacement.isPlacing) {
+        console.log('[HomeBuilder3D] Starting floor placement at', point);
         startPlacement(point);
       } else {
+        console.log('[HomeBuilder3D] Adding floor point at', point);
         addFloorPoint(point);
       }
     }
@@ -179,36 +207,46 @@ function VRPlacementHandler() {
 
   // Handle squeeze (grip) for secondary actions
   useXREvent('squeeze', (event) => {
+    const currentMode = modeRef.current;
+    const currentPlacement = placementRef.current;
+    const currentCanEdit = canEditRef.current;
+
+    console.log('[HomeBuilder3D] squeeze triggered', {
+      handedness: event.inputSource.handedness,
+      mode: currentMode
+    });
+
     if (event.inputSource.handedness === 'right') {
       // Right squeeze: confirm floor / cancel placement
-      if (mode === 'floor' && placement.isPlacing && placement.points.length >= 3) {
-        if (!canEdit) {
+      if (currentMode === 'floor' && currentPlacement.isPlacing && currentPlacement.points.length >= 3) {
+        if (!currentCanEdit) {
           console.log('[HomeBuilder3D] Cannot confirm floor - interaction mode is view');
           return;
         }
+        console.log('[HomeBuilder3D] Confirming floor with', currentPlacement.points.length, 'points');
         confirmPlacement();
-        // Emit event for floor placement
-        emitEvent('element-placed', { type: 'floor', points: placement.points }, 'home-builder');
-      } else if (placement.isPlacing) {
+        emitEvent('element-placed', { type: 'floor', points: currentPlacement.points }, 'home-builder');
+      } else if (currentPlacement.isPlacing) {
+        console.log('[HomeBuilder3D] Canceling placement');
         cancelPlacement();
       }
     } else if (event.inputSource.handedness === 'left') {
-      // Left squeeze: cycle through modes (allowed even in view mode for switching tools)
+      // Left squeeze: cycle through modes
       const modes: Array<'select' | 'wall' | 'floor' | 'erase'> = ['select', 'wall', 'floor', 'erase'];
-      const currentIndex = modes.indexOf(mode);
+      const currentIndex = modes.indexOf(currentMode);
       const nextMode = modes[(currentIndex + 1) % modes.length];
+      console.log('[HomeBuilder3D] Switching mode from', currentMode, 'to', nextMode);
       setMode(nextMode);
     }
   });
 
-  // Update preview position based on right controller
+  // Update preview position and cache controller position every frame
   useFrame(() => {
-    if (!placement.isPlacing) return;
-
     const point = getControllerGroundPosition(rightController);
-    if (point) {
+    currentPointRef.current = point;
+
+    if (placement.isPlacing && point) {
       updatePreview(point);
-      pointerPositionRef.current.set(point[0], 0.01, point[2]);
     }
   });
 
@@ -225,10 +263,9 @@ function DesktopPlacementHandler() {
 
   const mode = useBuildingMode();
   const placement = usePlacementState();
-  const grid = useGridConfig();
 
-  // Get spatial context for AR mode and floor surfaces
-  const { isARMode, floorSurfaces } = useSpatial3DContext();
+  // Get spatial context for AR mode, floor surfaces, and grid
+  const { isARMode, floorSurfaces, snapToGridXZ } = useSpatial3DContext();
 
   const startPlacement = useBuildingStore((s) => s.startPlacement);
   const updatePreview = useBuildingStore((s) => s.updatePreview);
@@ -269,10 +306,8 @@ function DesktopPlacementHandler() {
       }
 
       if (closestPoint) {
-        if (grid.enabled) {
-          closestPoint = snapToGrid(closestPoint, grid.cellSize);
-        }
-        return closestPoint;
+        // Snap to grid using context function
+        return snapToGridXZ(closestPoint);
       }
     }
 
@@ -284,15 +319,12 @@ function DesktopPlacementHandler() {
         intersectionPoint.current.z,
       ];
 
-      if (grid.enabled) {
-        point = snapToGrid(point, grid.cellSize);
-      }
-
-      return point;
+      // Snap to grid using context function
+      return snapToGridXZ(point);
     }
 
     return null;
-  }, [camera, threeRaycaster, pointer, grid, isARMode, floorSurfaces]);
+  }, [camera, threeRaycaster, pointer, isARMode, floorSurfaces, snapToGridXZ]);
 
   // Update preview on mouse move
   useFrame(() => {
