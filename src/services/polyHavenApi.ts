@@ -192,8 +192,8 @@ export async function getModelFiles(
   console.log(`[PolyHaven] Full API response for ${modelId}:`, JSON.stringify(files, null, 2));
 
   // Extract GLB/GLTF files
-  // Note: Higher resolutions (2k, 4k) have better embedded textures
-  // 1k variants sometimes have lower quality or missing textures
+  // Note: 4k textures removed for VR performance - max 2k now
+  // 1k preferred for fastest loading, 2k fallback for quality
   const gltfFiles = files.gltf;
   if (!gltfFiles) {
     console.log(`[PolyHaven] No GLTF files found for model`);
@@ -202,8 +202,8 @@ export async function getModelFiles(
 
   console.log(`[PolyHaven] Available resolutions:`, Object.keys(gltfFiles));
 
-  // Prefer 1k for faster loading (smaller textures), fall back to 2k if needed
-  const preferredResolutions = ['1k', '2k', '4k'];
+  // Prefer 1k for VR performance, fall back to 2k only (no 4k)
+  const preferredResolutions = ['1k', '2k'];
   let resolution: string | undefined;
 
   for (const res of preferredResolutions) {

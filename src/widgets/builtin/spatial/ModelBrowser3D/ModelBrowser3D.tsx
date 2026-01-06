@@ -32,6 +32,7 @@ import {
   type PolyHavenModel,
 } from '../../../../services/polyHavenApi';
 import { useSpatialFeedback } from '../../../../hooks/useSpatialFeedback';
+import { OptimizedModelRenderer } from './OptimizedModelRenderer';
 
 // ============================================================================
 // GLTF Loader Configuration
@@ -216,7 +217,11 @@ interface PlacedModelRendererProps {
 // Track which model is currently being manipulated (global to prevent multiple models moving)
 let activeModelId: string | null = null;
 
-function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererProps) {
+/**
+ * @deprecated Use OptimizedModelRenderer instead for better VR performance.
+ * This version is kept for reference but is no longer used.
+ */
+function _LegacyPlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererProps) {
   const groupRef = useRef<THREE.Group>(null);
 
   // Use useGLTF from drei - it handles DRACO, colorSpace, and textures automatically
@@ -1050,10 +1055,10 @@ export function ModelBrowser3D({
       {/* Placement Preview */}
       <PlacementPreview feedback={feedback} />
 
-      {/* Placed Models */}
+      {/* Placed Models - Using OptimizedModelRenderer for VR performance */}
       {placedModels.map((model) => (
         <Suspense key={model.id} fallback={null}>
-          <PlacedModelRenderer
+          <OptimizedModelRenderer
             model={model}
             selected={selectedModelId === model.id}
             onSelect={() => selectModel(model.id)}
