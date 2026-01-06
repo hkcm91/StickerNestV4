@@ -108,6 +108,10 @@ export function useGrabInteraction(config: UseGrabInteractionConfig = {}): GrabI
   const [rightGrab, setRightGrab] = useState<GrabbedObject | null>(null);
   const [twoHandGrab, setTwoHandGrab] = useState<TwoHandGrab | null>(null);
 
+  // Refs for frame-accurate grab state (useState is async and causes race conditions in useFrame)
+  const leftGrabRef = useRef<GrabbedObject | null>(null);
+  const rightGrabRef = useRef<GrabbedObject | null>(null);
+
   const grabbableObjects = useRef<Set<Object3D>>(new Set());
   const lastPositions = useRef<Map<string, Vector3>>(new Map());
 
@@ -186,9 +190,12 @@ export function useGrabInteraction(config: UseGrabInteractionConfig = {}): GrabI
       grabOffset: target.getWorldPosition(new Vector3()).sub(controllerPos),
     };
 
+    // Update both ref (for frame-accurate reads) and state (for external consumers)
     if (hand === 'left') {
+      leftGrabRef.current = grabbed;
       setLeftGrab(grabbed);
     } else {
+      rightGrabRef.current = grabbed;
       setRightGrab(grabbed);
     }
 
@@ -210,9 +217,12 @@ export function useGrabInteraction(config: UseGrabInteractionConfig = {}): GrabI
     const lastPos = lastPositions.current.get(hand) ?? currentPos;
     const velocity = currentPos.clone().sub(lastPos).multiplyScalar(60); // Assume 60fps
 
+    // Update both ref (for frame-accurate reads) and state (for external consumers)
     if (hand === 'left') {
+      leftGrabRef.current = null;
       setLeftGrab(null);
     } else {
+      rightGrabRef.current = null;
       setRightGrab(null);
     }
 
@@ -233,11 +243,11 @@ export function useGrabInteraction(config: UseGrabInteractionConfig = {}): GrabI
   useFrame(() => {
     if (!enabled || !isPresenting) return;
 
-    // Check for grab start/end
+    // Check for grab start/end (use refs for frame-accurate state)
     ['left', 'right'].forEach((hand) => {
       const h = hand as 'left' | 'right';
       const isPressed = isSqueezePressed(h);
-      const hasGrab = h === 'left' ? leftGrab : rightGrab;
+      const hasGrab = h === 'left' ? leftGrabRef.current : rightGrabRef.current;
 
       if (isPressed && !hasGrab) {
         startGrab(h);
@@ -246,23 +256,31 @@ export function useGrabInteraction(config: UseGrabInteractionConfig = {}): GrabI
       }
     });
 
-    // Update grabbed object positions
-    [leftGrab, rightGrab].forEach((grab) => {
+    // Update grabbed object positions (use refs for frame-accurate state)
+    [leftGrabRef.current, rightGrabRef.current].forEach((grab) => {
       if (!grab) return;
 
       const controllerPos = getControllerPosition(grab.hand);
       if (!controllerPos) return;
 
       // Simple follow - object follows controller + offset
-      const newPos = controllerPos.clone().add(grab.grabOffset);
-      grab.object.position.copy(newPos);
+      // Calculate new position in world space
+      const newWorldPos = controllerPos.clone().add(grab.grabOffset);
+
+      // Convert world position to local space relative to parent
+      if (grab.object.parent) {
+        grab.object.parent.worldToLocal(newWorldPos);
+      }
+      grab.object.position.copy(newWorldPos);
 
       // Store for velocity calculation
       lastPositions.current.set(grab.hand, controllerPos.clone());
     });
 
-    // Check for two-hand manipulation
-    if (twoHandManipulation && leftGrab && rightGrab && leftGrab.object === rightGrab.object) {
+    // Check for two-hand manipulation (use refs for frame-accurate state)
+    const leftGrabCurrent = leftGrabRef.current;
+    const rightGrabCurrent = rightGrabRef.current;
+    if (twoHandManipulation && leftGrabCurrent && rightGrabCurrent && leftGrabCurrent.object === rightGrabCurrent.object) {
       if (!twoHandGrab) {
         // Start two-hand grab
         const leftPos = getControllerPosition('left')!;
@@ -270,10 +288,10 @@ export function useGrabInteraction(config: UseGrabInteractionConfig = {}): GrabI
         const initialDistance = leftPos.distanceTo(rightPos);
 
         setTwoHandGrab({
-          object: leftGrab.object,
+          object: leftGrabCurrent.object,
           initialDistance,
-          initialScale: leftGrab.object.scale.clone(),
-          initialRotation: leftGrab.object.quaternion.clone(),
+          initialScale: leftGrabCurrent.object.scale.clone(),
+          initialRotation: leftGrabCurrent.object.quaternion.clone(),
         });
 
         setState('two-hand');
@@ -291,8 +309,11 @@ export function useGrabInteraction(config: UseGrabInteractionConfig = {}): GrabI
         const scaleFactor = currentDistance / twoHandGrab.initialDistance;
         twoHandGrab.object.scale.copy(twoHandGrab.initialScale).multiplyScalar(scaleFactor);
 
-        // Position at midpoint
+        // Position at midpoint (convert world to local)
         const midpoint = leftPos.clone().add(rightPos).multiplyScalar(0.5);
+        if (twoHandGrab.object.parent) {
+          twoHandGrab.object.parent.worldToLocal(midpoint);
+        }
         twoHandGrab.object.position.copy(midpoint);
 
         onManipulate?.(twoHandGrab.object, {
@@ -304,11 +325,11 @@ export function useGrabInteraction(config: UseGrabInteractionConfig = {}): GrabI
     } else if (twoHandGrab) {
       // End two-hand grab
       setTwoHandGrab(null);
-      setState(leftGrab || rightGrab ? 'grabbing' : 'idle');
+      setState(leftGrabCurrent || rightGrabCurrent ? 'grabbing' : 'idle');
     }
 
-    // Update state
-    if (leftGrab || rightGrab) {
+    // Update state (use refs for frame-accurate check)
+    if (leftGrabCurrent || rightGrabCurrent) {
       if (!twoHandGrab) {
         setState('grabbing');
       }
