@@ -9,6 +9,8 @@
  * - Physics-enabled walls and floors
  * - Grid snapping
  * - Works alongside other spatial widgets
+ * - Spatial context awareness (AR/VR mode, interaction mode)
+ * - AR surface detection integration
  */
 
 import { useRef, useState, useCallback, useEffect, Suspense } from 'react';
@@ -20,6 +22,7 @@ import * as THREE from 'three';
 import { BuildingScene } from './components/BuildingRenderer';
 import { useBuildingStore, useBuildingMode, usePlacementState, useGridConfig } from './store/useBuildingStore';
 import { snapToGrid, WALL_HEIGHT } from './types';
+import { useSpatial3DContext } from '../../../../components/spatial/scene/Spatial3DContext';
 
 // ============================================================================
 // Types
@@ -45,6 +48,9 @@ function VRPlacementHandler() {
   const placement = usePlacementState();
   const grid = useGridConfig();
 
+  // Get spatial context for edit mode checking and AR surface detection
+  const { canEdit, isARMode, floorSurfaces, emitEvent } = useSpatial3DContext();
+
   const startPlacement = useBuildingStore((s) => s.startPlacement);
   const updatePreview = useBuildingStore((s) => s.updatePreview);
   const addFloorPoint = useBuildingStore((s) => s.addFloorPoint);
@@ -59,12 +65,12 @@ function VRPlacementHandler() {
   const lastTriggerRef = useRef<number>(0);
   const pointerPositionRef = useRef(new THREE.Vector3());
 
-  // Ground plane for raycasting
+  // Ground plane for raycasting (fallback when no AR surfaces detected)
   const groundPlane = useRef(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0));
   const raycaster = useRef(new THREE.Raycaster());
   const intersectionPoint = useRef(new THREE.Vector3());
 
-  // Get controller ray intersection with ground
+  // Get controller ray intersection with ground (or AR floor surfaces)
   const getControllerGroundPosition = useCallback(
     (controller: typeof rightController): [number, number, number] | null => {
       if (!controller?.object) return null;
@@ -78,9 +84,48 @@ function VRPlacementHandler() {
       controller.object.getWorldQuaternion(quaternion);
       direction.applyQuaternion(quaternion);
 
-      // Raycast to ground
+      // Set up raycaster
       raycaster.current.set(position, direction);
 
+      // In AR mode, try to raycast against detected floor surfaces first
+      if (isARMode && floorSurfaces.length > 0) {
+        // Use AR surface centroids as snap targets
+        let closestDistance = Infinity;
+        let closestPoint: [number, number, number] | null = null;
+
+        for (const surface of floorSurfaces) {
+          // Create a plane at the surface centroid with the surface normal
+          const surfacePlane = new THREE.Plane();
+          surfacePlane.setFromNormalAndCoplanarPoint(
+            surface.normal,
+            surface.centroid
+          );
+
+          const testPoint = new THREE.Vector3();
+          if (raycaster.current.ray.intersectPlane(surfacePlane, testPoint)) {
+            // Check if point is within the surface bounding box (with margin)
+            const margin = 0.5; // 50cm margin
+            const expandedBox = surface.boundingBox.clone().expandByScalar(margin);
+            if (expandedBox.containsPoint(testPoint)) {
+              const dist = position.distanceTo(testPoint);
+              if (dist < closestDistance) {
+                closestDistance = dist;
+                closestPoint = [testPoint.x, testPoint.y, testPoint.z];
+              }
+            }
+          }
+        }
+
+        if (closestPoint) {
+          // Snap to grid if enabled
+          if (grid.enabled) {
+            closestPoint = snapToGrid(closestPoint, grid.cellSize);
+          }
+          return closestPoint;
+        }
+      }
+
+      // Fallback: raycast to Y=0 ground plane (for VR/desktop)
       if (raycaster.current.ray.intersectPlane(groundPlane.current, intersectionPoint.current)) {
         let point: [number, number, number] = [
           intersectionPoint.current.x,
@@ -98,13 +143,19 @@ function VRPlacementHandler() {
 
       return null;
     },
-    [grid]
+    [grid, isARMode, floorSurfaces]
   );
 
   // Handle trigger press (right controller for primary actions)
   useXREvent('selectstart', (event) => {
     if (event.inputSource.handedness !== 'right') return;
     if (mode !== 'wall' && mode !== 'floor') return;
+
+    // Check if editing is allowed (interaction mode)
+    if (!canEdit) {
+      console.log('[HomeBuilder3D] Editing disabled - interaction mode is view');
+      return;
+    }
 
     const point = getControllerGroundPosition(rightController);
     if (!point) return;
@@ -114,6 +165,8 @@ function VRPlacementHandler() {
         startPlacement(point);
       } else {
         confirmPlacement();
+        // Emit event for other widgets/systems to react
+        emitEvent('element-placed', { type: 'wall', position: point }, 'home-builder');
       }
     } else if (mode === 'floor') {
       if (!placement.isPlacing) {
@@ -129,12 +182,18 @@ function VRPlacementHandler() {
     if (event.inputSource.handedness === 'right') {
       // Right squeeze: confirm floor / cancel placement
       if (mode === 'floor' && placement.isPlacing && placement.points.length >= 3) {
+        if (!canEdit) {
+          console.log('[HomeBuilder3D] Cannot confirm floor - interaction mode is view');
+          return;
+        }
         confirmPlacement();
+        // Emit event for floor placement
+        emitEvent('element-placed', { type: 'floor', points: placement.points }, 'home-builder');
       } else if (placement.isPlacing) {
         cancelPlacement();
       }
     } else if (event.inputSource.handedness === 'left') {
-      // Left squeeze: cycle through modes
+      // Left squeeze: cycle through modes (allowed even in view mode for switching tools)
       const modes: Array<'select' | 'wall' | 'floor' | 'erase'> = ['select', 'wall', 'floor', 'erase'];
       const currentIndex = modes.indexOf(mode);
       const nextMode = modes[(currentIndex + 1) % modes.length];
@@ -168,6 +227,9 @@ function DesktopPlacementHandler() {
   const placement = usePlacementState();
   const grid = useGridConfig();
 
+  // Get spatial context for AR mode and floor surfaces
+  const { isARMode, floorSurfaces } = useSpatial3DContext();
+
   const startPlacement = useBuildingStore((s) => s.startPlacement);
   const updatePreview = useBuildingStore((s) => s.updatePreview);
   const addFloorPoint = useBuildingStore((s) => s.addFloorPoint);
@@ -183,6 +245,38 @@ function DesktopPlacementHandler() {
   const getGroundPosition = useCallback((): [number, number, number] | null => {
     threeRaycaster.setFromCamera(pointer, camera);
 
+    // In AR mode with passthrough, try AR floor surfaces first
+    if (isARMode && floorSurfaces.length > 0) {
+      let closestDistance = Infinity;
+      let closestPoint: [number, number, number] | null = null;
+
+      for (const surface of floorSurfaces) {
+        const surfacePlane = new THREE.Plane();
+        surfacePlane.setFromNormalAndCoplanarPoint(surface.normal, surface.centroid);
+
+        const testPoint = new THREE.Vector3();
+        if (threeRaycaster.ray.intersectPlane(surfacePlane, testPoint)) {
+          const margin = 0.5;
+          const expandedBox = surface.boundingBox.clone().expandByScalar(margin);
+          if (expandedBox.containsPoint(testPoint)) {
+            const dist = camera.position.distanceTo(testPoint);
+            if (dist < closestDistance) {
+              closestDistance = dist;
+              closestPoint = [testPoint.x, testPoint.y, testPoint.z];
+            }
+          }
+        }
+      }
+
+      if (closestPoint) {
+        if (grid.enabled) {
+          closestPoint = snapToGrid(closestPoint, grid.cellSize);
+        }
+        return closestPoint;
+      }
+    }
+
+    // Fallback to Y=0 ground plane
     if (threeRaycaster.ray.intersectPlane(groundPlane.current, intersectionPoint.current)) {
       let point: [number, number, number] = [
         intersectionPoint.current.x,
@@ -198,7 +292,7 @@ function DesktopPlacementHandler() {
     }
 
     return null;
-  }, [camera, threeRaycaster, pointer, grid]);
+  }, [camera, threeRaycaster, pointer, grid, isARMode, floorSurfaces]);
 
   // Update preview on mouse move
   useFrame(() => {
@@ -222,6 +316,9 @@ function VRModeIndicator() {
   const { camera } = useThree();
   const textRef = useRef<THREE.Group>(null);
 
+  // Get spatial context for edit/view mode display
+  const { canEdit, isARMode, interactionMode } = useSpatial3DContext();
+
   // Position text in front of user's view
   useFrame(() => {
     if (!textRef.current) return;
@@ -233,6 +330,11 @@ function VRModeIndicator() {
   });
 
   const getModeText = () => {
+    // Show view mode warning if not in edit mode
+    if (!canEdit) {
+      return 'VIEW MODE - Switch to Edit to build';
+    }
+
     switch (mode) {
       case 'wall':
         return placement.isPlacing ? 'Wall: Click end point' : 'Wall: Click start point';
@@ -250,17 +352,24 @@ function VRModeIndicator() {
   };
 
   const modeColors: Record<string, string> = {
+    view: '#f59e0b', // Amber for view mode warning
     wall: '#8b5cf6',
     floor: '#22c55e',
     erase: '#ef4444',
     select: '#3b82f6',
   };
 
+  // Additional info line showing AR mode and controls
+  const getInfoText = () => {
+    const arIndicator = isARMode ? '[AR] ' : '';
+    return `${arIndicator}L-Squeeze: Switch mode | R-Squeeze: Confirm/Cancel`;
+  };
+
   return (
     <group ref={textRef}>
       <Text
         fontSize={0.04}
-        color={modeColors[mode] || '#ffffff'}
+        color={!canEdit ? modeColors.view : (modeColors[mode] || '#ffffff')}
         anchorX="center"
         anchorY="middle"
         outlineWidth={0.002}
@@ -275,7 +384,7 @@ function VRModeIndicator() {
         anchorX="center"
         anchorY="middle"
       >
-        L-Squeeze: Switch mode | R-Squeeze: Confirm/Cancel
+        {getInfoText()}
       </Text>
     </group>
   );

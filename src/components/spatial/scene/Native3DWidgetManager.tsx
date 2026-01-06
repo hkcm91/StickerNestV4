@@ -5,6 +5,13 @@
  * When a widget with a native 3D implementation is added to the canvas,
  * this manager renders the corresponding 3D component in the spatial scene.
  *
+ * Provides Spatial3DContext to all child widgets with:
+ * - Current spatial mode (desktop/vr/ar)
+ * - Passthrough state
+ * - Interaction mode (edit/view)
+ * - Detected AR surfaces
+ * - EventBus bridge for widget communication
+ *
  * Currently supports:
  * - stickernest.target-practice-game -> VRShooterGame
  * - stickernest.real-world-portal -> RealWorldPortal3D
@@ -15,7 +22,7 @@
  * - stickernest.model-browser-3d -> ModelBrowser3D
  */
 
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useCallback } from 'react';
 import { VRShooterGame } from '../widgets';
 import { toSpatialPosition } from '../../../utils/spatialCoordinates';
 import { useCanvasStore } from '../../../state/useCanvasStore';
@@ -25,6 +32,14 @@ import { TeleportSpots3D } from '../../../widgets/builtin/spatial/TeleportSpotsW
 import { BubbleWand3D } from '../../../widgets/builtin/spatial/BubbleWand';
 import { HomeBuilder3D } from '../../../widgets/builtin/spatial/HomeBuilder';
 import { ModelBrowser3D } from '../../../widgets/builtin/spatial/ModelBrowser3D';
+import { Spatial3DProvider } from './Spatial3DContext';
+import {
+  useActiveSpatialMode,
+  usePassthroughEnabled,
+  useSpatialInteractionMode,
+} from '../../../state/useSpatialModeStore';
+import { useCollisionStore } from '../../../state/useCollisionStore';
+import { useEventBus } from '../../../hooks/useEventBus';
 
 // ============================================================================
 // Types
@@ -46,6 +61,45 @@ export function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DW
   const prevTargetCountRef = useRef(0);
   const renderCountRef = useRef(0);
   renderCountRef.current++;
+
+  // ============================================================================
+  // Spatial Context State
+  // ============================================================================
+
+  // Get spatial mode state from store
+  const spatialMode = useActiveSpatialMode();
+  const passthroughEnabled = usePassthroughEnabled();
+  const interactionMode = useSpatialInteractionMode();
+
+  // Get detected surfaces from collision store (populated by XR surface bridge)
+  const detectedSurfaces = useCollisionStore((s) => s.surfaces);
+
+  // Get EventBus for widget communication
+  const eventBus = useEventBus();
+
+  // Event emitter callback for widgets
+  const handleEmitEvent = useCallback(
+    (type: string, payload: unknown, sourceWidgetId?: string) => {
+      eventBus.emit({
+        type,
+        scope: 'spatial-widget',
+        sourceWidgetId: sourceWidgetId || 'native-3d-widget-manager',
+        payload,
+        timestamp: Date.now(),
+      });
+    },
+    [eventBus]
+  );
+
+  // Log spatial context changes for debugging
+  useEffect(() => {
+    console.log('[Native3DWidgetManager] Spatial context updated:', {
+      spatialMode,
+      passthroughEnabled,
+      interactionMode,
+      detectedSurfaceCount: detectedSurfaces.length,
+    });
+  }, [spatialMode, passthroughEnabled, interactionMode, detectedSurfaces.length]);
 
   // Subscribe directly to the store to track any changes
   useEffect(() => {
@@ -179,95 +233,103 @@ export function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DW
   }, [widgets, targetPracticeWidgets, widgetPositionMap, enabled]);
 
   return (
-    <group name="native-3d-widget-manager">
-      {/* Target Practice Game instances - spawned from widget library */}
-      {targetPracticeWidgets.map((widget) => {
-        const position = widgetPositionMap.get(widget.id) || [0, 1.6, -2];
-        return (
-          <VRShooterGame
-            key={widget.id}
-            enabled={enabled}
-            initialDifficulty="medium"
-            position={position}
-            onGameEnd={(score, stats) => onGameEnd?.(widget.id, score, stats)}
-          />
-        );
-      })}
-
-      {/* Real World Portal instances - passthrough windows to reality */}
-      {realWorldPortalWidgets.map((widget, index) => {
-        const position = widgetPositionMap.get(widget.id) || [-1 - index * 1.5, 1.5, -1.5];
-        return (
-          <group key={widget.id} position={position}>
-            <RealWorldPortal3D
-              id={widget.id}
-              width={0.5}
-              height={0.6}
-              shape="rounded"
-              label="Reality Portal"
-              enableShimmer={true}
-              showHandles={true}
+    <Spatial3DProvider
+      spatialMode={spatialMode}
+      passthroughEnabled={passthroughEnabled}
+      interactionMode={interactionMode}
+      detectedSurfaces={detectedSurfaces}
+      onEmitEvent={handleEmitEvent}
+    >
+      <group name="native-3d-widget-manager">
+        {/* Target Practice Game instances - spawned from widget library */}
+        {targetPracticeWidgets.map((widget) => {
+          const position = widgetPositionMap.get(widget.id) || [0, 1.6, -2];
+          return (
+            <VRShooterGame
+              key={widget.id}
+              enabled={enabled}
+              initialDifficulty="medium"
+              position={position}
+              onGameEnd={(score, stats) => onGameEnd?.(widget.id, score, stats)}
             />
-          </group>
-        );
-      })}
+          );
+        })}
 
-      {/* AR Portal instances - basic passthrough portals */}
-      {arPortalWidgets.map((widget, index) => {
-        const position = widgetPositionMap.get(widget.id) || [1 + index * 1.5, 1.5, -1.5];
-        return (
-          <group key={widget.id} position={position}>
-            <ARPortal3D
-              width={0.5}
-              height={0.4}
-              shape="rounded"
-              label="AR Portal"
-            />
-          </group>
-        );
-      })}
+        {/* Real World Portal instances - passthrough windows to reality */}
+        {realWorldPortalWidgets.map((widget, index) => {
+          const position = widgetPositionMap.get(widget.id) || [-1 - index * 1.5, 1.5, -1.5];
+          return (
+            <group key={widget.id} position={position}>
+              <RealWorldPortal3D
+                id={widget.id}
+                width={0.5}
+                height={0.6}
+                shape="rounded"
+                label="Reality Portal"
+                enableShimmer={true}
+                showHandles={true}
+              />
+            </group>
+          );
+        })}
 
-      {/* Teleport Spots - only render once (it manages multiple spots internally) */}
-      {teleportSpotsWidgets.length > 0 && (
-        <TeleportSpots3D
-          accentColor="#8b5cf6"
-          spotSize={0.4}
-          enableFade={true}
-          showLabels={true}
-          allowAdd={true}
-        />
-      )}
+        {/* AR Portal instances - basic passthrough portals */}
+        {arPortalWidgets.map((widget, index) => {
+          const position = widgetPositionMap.get(widget.id) || [1 + index * 1.5, 1.5, -1.5];
+          return (
+            <group key={widget.id} position={position}>
+              <ARPortal3D
+                width={0.5}
+                height={0.4}
+                shape="rounded"
+                label="AR Portal"
+              />
+            </group>
+          );
+        })}
 
-      {/* Bubble Wand instances */}
-      {bubbleWandWidgets.map((widget, index) => (
-        <group key={widget.id} position={[0 + index * 0.5, 1.2, -0.8]}>
-          <BubbleWand3D />
-        </group>
-      ))}
-
-      {/* Home Builder instances */}
-      {homeBuilderWidgets.map((widget, index) => {
-        // Place each builder instance spread out
-        const xOffset = index * 20; // 20 meters apart for building areas
-        return (
-          <HomeBuilder3D
-            key={widget.id}
-            position={[xOffset, 0, 0]}
-            showGrid={true}
-            initialMode="wall"
+        {/* Teleport Spots - only render once (it manages multiple spots internally) */}
+        {teleportSpotsWidgets.length > 0 && (
+          <TeleportSpots3D
+            accentColor="#8b5cf6"
+            spotSize={0.4}
+            enableFade={true}
+            showLabels={true}
+            allowAdd={true}
           />
-        );
-      })}
+        )}
 
-      {/* Model Browser instances */}
-      {modelBrowserWidgets.map((widget, index) => (
-        <ModelBrowser3D
-          key={widget.id}
-          position={[-1.5 - index * 0.8, 1.5, -1]}
-          visible={true}
-        />
-      ))}
-    </group>
+        {/* Bubble Wand instances */}
+        {bubbleWandWidgets.map((widget, index) => (
+          <group key={widget.id} position={[0 + index * 0.5, 1.2, -0.8]}>
+            <BubbleWand3D />
+          </group>
+        ))}
+
+        {/* Home Builder instances */}
+        {homeBuilderWidgets.map((widget, index) => {
+          // Place each builder instance spread out
+          const xOffset = index * 20; // 20 meters apart for building areas
+          return (
+            <HomeBuilder3D
+              key={widget.id}
+              position={[xOffset, 0, 0]}
+              showGrid={true}
+              initialMode="wall"
+            />
+          );
+        })}
+
+        {/* Model Browser instances */}
+        {modelBrowserWidgets.map((widget, index) => (
+          <ModelBrowser3D
+            key={widget.id}
+            position={[-1.5 - index * 0.8, 1.5, -1]}
+            visible={true}
+          />
+        ))}
+      </group>
+    </Spatial3DProvider>
   );
 }
 

@@ -194,8 +194,7 @@ import previewManifest from '../PreviewExport/manifest.json';
 import { ModularToolbarWidget } from '../DashboardBuilder/widget';
 import { EntityPanel3DWidget } from '../EntityPanel3D';
 import entityPanel3DManifest from '../EntityPanel3D/manifest.json';
-import { ModelBrowser3DWidget } from '../ModelBrowser3D';
-import modelBrowser3DManifest from '../ModelBrowser3D/manifest.json';
+import { ModelBrowser3D as ModelBrowser3DWidget, ModelBrowser3DManifest as modelBrowser3DManifest } from './spatial/ModelBrowser3D';
 
 import type { WidgetManifest } from '../../types/manifest';
 
