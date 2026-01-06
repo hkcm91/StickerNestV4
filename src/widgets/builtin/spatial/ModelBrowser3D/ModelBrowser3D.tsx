@@ -24,7 +24,7 @@ import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 // NOTE: Do NOT set ColorManagement.enabled here - let GLTFLoader handle it automatically
 // Setting it can cause double-conversion issues with textures
 
-import { usePlacedModelsStore, usePlacedModels, useIsPlacing } from './store/usePlacedModelsStore';
+import { usePlacedModelsStore, usePlacedModels, useIsPlacing, useModelCountStatus, MAX_MODELS_LIMIT } from './store/usePlacedModelsStore';
 import { MODEL_CATEGORIES, type Model3DEntry, type PlacedModel } from './types';
 import {
   searchModelsCached,
@@ -768,6 +768,7 @@ export function ModelBrowser3D({
   const cancelPlacing = usePlacedModelsStore((s) => s.cancelPlacing);
   const selectModel = usePlacedModelsStore((s) => s.selectModel);
   const removeModel = usePlacedModelsStore((s) => s.removeModel);
+  const { count: modelCount, status: modelCountStatus, canAdd } = useModelCountStatus();
 
   // VR controller
   const rightController = useXRInputSourceState('controller', 'right');
@@ -809,6 +810,12 @@ export function ModelBrowser3D({
 
   // Handle model selection (start placing)
   const handleSelectModel = useCallback(async (model: Model3DEntry) => {
+    // Check if we can add more models
+    if (!canAdd) {
+      console.warn(`[ModelBrowser3D] Cannot add model: limit of ${MAX_MODELS_LIMIT} reached`);
+      return;
+    }
+
     setLoadingModelId(model.id);
 
     try {
@@ -823,7 +830,7 @@ export function ModelBrowser3D({
     } finally {
       setLoadingModelId(null);
     }
-  }, [startPlacing]);
+  }, [startPlacing, canAdd]);
 
   // Handle placement confirmation (VR controller)
   useXREvent('selectstart', (event) => {
@@ -918,6 +925,17 @@ export function ModelBrowser3D({
           fontWeight="bold"
         >
           3D Models
+        </Text>
+
+        {/* Model count indicator */}
+        <Text
+          position={[panelWidth / 2 - 0.1, panelHeight / 2 - 0.03, 0.01]}
+          fontSize={0.018}
+          color={modelCountStatus === 'critical' ? '#ef4444' : modelCountStatus === 'warning' ? '#f59e0b' : '#9ca3af'}
+          anchorX="right"
+          anchorY="middle"
+        >
+          {modelCount}/{MAX_MODELS_LIMIT}
         </Text>
 
         {/* Close button */}

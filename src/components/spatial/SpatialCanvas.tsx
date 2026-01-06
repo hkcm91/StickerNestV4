@@ -8,6 +8,11 @@
  * to work. The `active` prop controls visibility, NOT mounting.
  */
 
+// CRITICAL: Import WebXR polyfills FIRST, before any XR-related code
+// This fixes missing XRWebGLLayer.getNativeFramebufferScaleFactor which causes
+// black screen on Quest 2 and other headsets
+import '../../utils/webxrPolyfills';
+
 import React, { useEffect, useState, Component, ReactNode } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
 import { XR } from '@react-three/xr';

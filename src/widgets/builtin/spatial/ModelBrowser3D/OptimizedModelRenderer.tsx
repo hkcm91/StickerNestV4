@@ -165,6 +165,29 @@ export function OptimizedModelRenderer({
     return clone;
   }, [scene]);
 
+  // CRITICAL: Dispose geometry and materials on unmount to prevent memory leaks
+  useEffect(() => {
+    return () => {
+      if (clonedScene) {
+        clonedScene.traverse((child) => {
+          if (child instanceof THREE.Mesh) {
+            // Dispose geometry
+            if (child.geometry) {
+              child.geometry.dispose();
+            }
+            // Dispose materials (cloned materials only, not shared textures)
+            const materials = Array.isArray(child.material) ? child.material : [child.material];
+            materials.forEach((mat) => {
+              if (mat && typeof mat.dispose === 'function') {
+                mat.dispose();
+              }
+            });
+          }
+        });
+      }
+    };
+  }, [clonedScene]);
+
   // Grab state
   const [grabbed, setGrabbed] = useState(false);
   const grabbedRef = useRef(false);

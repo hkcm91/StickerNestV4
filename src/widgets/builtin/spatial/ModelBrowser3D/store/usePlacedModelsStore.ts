@@ -9,6 +9,25 @@
 import { create } from 'zustand';
 import type { PlacedModel } from '../types';
 
+// ============================================================================
+// Performance Limits
+// ============================================================================
+
+/** Maximum recommended models for stable VR performance */
+export const MAX_MODELS_WARNING = 10;
+
+/** Hard limit - beyond this, performance is severely impacted */
+export const MAX_MODELS_LIMIT = 20;
+
+/** Get current model count status */
+export type ModelCountStatus = 'ok' | 'warning' | 'critical';
+
+export function getModelCountStatus(count: number): ModelCountStatus {
+  if (count >= MAX_MODELS_LIMIT) return 'critical';
+  if (count >= MAX_MODELS_WARNING) return 'warning';
+  return 'ok';
+}
+
 interface PlacedModelsState {
   // State
   models: Map<string, PlacedModel>;
@@ -53,6 +72,23 @@ export const usePlacedModelsStore = create<PlacedModelsState>()((set, get) => ({
 
   addModel: (model) => {
     set((state) => {
+      // Enforce model count limit
+      if (state.models.size >= MAX_MODELS_LIMIT) {
+        console.warn(
+          `[ModelBrowser3D] Cannot add model: limit of ${MAX_MODELS_LIMIT} models reached. ` +
+          `Remove some models to improve performance.`
+        );
+        return state;
+      }
+
+      // Warn if approaching limit
+      if (state.models.size >= MAX_MODELS_WARNING) {
+        console.warn(
+          `[ModelBrowser3D] Performance warning: ${state.models.size + 1} models in scene. ` +
+          `Consider removing unused models for better VR performance.`
+        );
+      }
+
       const newModels = new Map(state.models);
       newModels.set(model.id, model);
       return updateModelsState(newModels);
@@ -157,6 +193,17 @@ export const usePlacedModelsStore = create<PlacedModelsState>()((set, get) => ({
 export const usePlacedModels = () => usePlacedModelsStore((s) => s.modelsArray);
 export const useIsPlacing = () => usePlacedModelsStore((s) => s.isPlacing);
 export const useSelectedModelId = () => usePlacedModelsStore((s) => s.selectedModelId);
+export const useModelCount = () => usePlacedModelsStore((s) => s.models.size);
+
+/** Get model count status for UI warnings */
+export function useModelCountStatus(): { count: number; status: ModelCountStatus; canAdd: boolean } {
+  const count = usePlacedModelsStore((s) => s.models.size);
+  return {
+    count,
+    status: getModelCountStatus(count),
+    canAdd: count < MAX_MODELS_LIMIT,
+  };
+}
 
 // Get selected model - use modelsArray to find it (stable reference)
 export function useSelectedModel(): PlacedModel | null {

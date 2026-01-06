@@ -1,3 +1,8 @@
+// CRITICAL: Import WebXR polyfills FIRST, before any other code
+// This fixes missing XRWebGLLayer.getNativeFramebufferScaleFactor which causes
+// black screen on Quest 2 VR sessions
+import './utils/webxrPolyfills';
+
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { AuthProvider } from './contexts/AuthContext'
@@ -35,14 +40,14 @@ if (import.meta.env.DEV) {
 }
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
-    <React.StrictMode>
-        <ErrorBoundary>
-            <AuthProvider>
-                <ToastProvider position="bottom-right">
-                    <AppRouter />
-                    <DevToolbar />
-                </ToastProvider>
-            </AuthProvider>
-        </ErrorBoundary>
-    </React.StrictMode>,
+  <React.StrictMode>
+    <ErrorBoundary>
+      <AuthProvider>
+        <ToastProvider position="bottom-right">
+          <AppRouter />
+          <DevToolbar />
+        </ToastProvider>
+      </AuthProvider>
+    </ErrorBoundary>
+  </React.StrictMode>,
 )
