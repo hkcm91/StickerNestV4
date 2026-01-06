@@ -40,3 +40,9 @@ export {
   targetPracticeGameManifest,
   TargetPracticeGameWidgetExport,
 } from './TargetPracticeGameWidget';
+
+export {
+  RealWorldPortalWidget,
+  RealWorldPortalWidgetManifest,
+  RealWorldPortal3D,
+} from './RealWorldPortalWidget';

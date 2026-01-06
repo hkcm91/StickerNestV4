@@ -45,7 +45,34 @@ const SPATIAL_WIDGETS: SpatialWidgetDef[] = [
     icon: '🎯',
     category: 'games',
   },
-  // Add more native 3D widgets here as they're created
+  {
+    id: 'stickernest.real-world-portal',
+    name: 'Real World Portal',
+    description: 'Window to reality via passthrough',
+    icon: '🌀',
+    category: 'tools',
+  },
+  {
+    id: 'stickernest.ar-portal',
+    name: 'AR Portal',
+    description: 'Basic passthrough portal',
+    icon: '🚪',
+    category: 'tools',
+  },
+  {
+    id: 'stickernest.teleport-spots',
+    name: 'Teleport Spots',
+    description: 'Jump to locations in VR',
+    icon: '📍',
+    category: 'tools',
+  },
+  {
+    id: 'stickernest.bubble-wand',
+    name: 'Bubble Wand',
+    description: 'Create floating bubbles',
+    icon: '🫧',
+    category: 'effects',
+  },
 ];
 
 // ============================================================================

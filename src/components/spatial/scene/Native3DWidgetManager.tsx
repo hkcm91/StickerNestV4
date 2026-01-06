@@ -7,12 +7,20 @@
  *
  * Currently supports:
  * - stickernest.target-practice-game -> VRShooterGame
+ * - stickernest.real-world-portal -> RealWorldPortal3D
+ * - stickernest.ar-portal -> ARPortal3D
+ * - stickernest.teleport-spots -> TeleportSpots3D
+ * - stickernest.bubble-wand -> BubbleWand3D
  */
 
 import { useEffect, useMemo, useRef } from 'react';
 import { VRShooterGame } from '../widgets';
 import { toSpatialPosition } from '../../../utils/spatialCoordinates';
 import { useCanvasStore } from '../../../state/useCanvasStore';
+import { RealWorldPortal3D } from '../../../widgets/builtin/spatial/RealWorldPortalWidget';
+import { ARPortal3D } from '../../../widgets/builtin/spatial/ARPortalWidget';
+import { TeleportSpots3D } from '../../../widgets/builtin/spatial/TeleportSpotsWidget';
+import { BubbleWand3D } from '../../../widgets/builtin/spatial/BubbleWandWidget';
 
 // ============================================================================
 // Types
@@ -82,6 +90,26 @@ export function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DW
     [widgets]
   );
 
+  const realWorldPortalWidgets = useMemo(
+    () => widgets.filter((w) => w.widgetDefId === 'stickernest.real-world-portal'),
+    [widgets]
+  );
+
+  const arPortalWidgets = useMemo(
+    () => widgets.filter((w) => w.widgetDefId === 'stickernest.ar-portal'),
+    [widgets]
+  );
+
+  const teleportSpotsWidgets = useMemo(
+    () => widgets.filter((w) => w.widgetDefId === 'stickernest.teleport-spots'),
+    [widgets]
+  );
+
+  const bubbleWandWidgets = useMemo(
+    () => widgets.filter((w) => w.widgetDefId === 'stickernest.bubble-wand'),
+    [widgets]
+  );
+
   // Track changes in target practice widgets specifically
   useEffect(() => {
     const prevCount = prevTargetCountRef.current;
@@ -106,8 +134,15 @@ export function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DW
       const xOffset = index * 8;
       map.set(widget.id, [basePosition[0] + xOffset, basePosition[1], basePosition[2]]);
     });
+    // Add positions for portal widgets (spread them out)
+    realWorldPortalWidgets.forEach((widget, index) => {
+      map.set(widget.id, [-1 - index * 1.5, 1.5, -1.5]);
+    });
+    arPortalWidgets.forEach((widget, index) => {
+      map.set(widget.id, [1 + index * 1.5, 1.5, -1.5]);
+    });
     return map;
-  }, [targetPracticeWidgets]);
+  }, [targetPracticeWidgets, realWorldPortalWidgets, arPortalWidgets]);
 
   // Debug: Log on every render to track widget count changes
   console.log('[Native3DWidgetManager] RENDER:', {
@@ -145,7 +180,56 @@ export function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DW
         );
       })}
 
-      {/* No default game - must add via widget library */}
+      {/* Real World Portal instances - passthrough windows to reality */}
+      {realWorldPortalWidgets.map((widget, index) => {
+        const position = widgetPositionMap.get(widget.id) || [-1 - index * 1.5, 1.5, -1.5];
+        return (
+          <group key={widget.id} position={position}>
+            <RealWorldPortal3D
+              id={widget.id}
+              width={0.5}
+              height={0.6}
+              shape="rounded"
+              label="Reality Portal"
+              enableShimmer={true}
+              showHandles={true}
+            />
+          </group>
+        );
+      })}
+
+      {/* AR Portal instances - basic passthrough portals */}
+      {arPortalWidgets.map((widget, index) => {
+        const position = widgetPositionMap.get(widget.id) || [1 + index * 1.5, 1.5, -1.5];
+        return (
+          <group key={widget.id} position={position}>
+            <ARPortal3D
+              width={0.5}
+              height={0.4}
+              shape="rounded"
+              label="AR Portal"
+            />
+          </group>
+        );
+      })}
+
+      {/* Teleport Spots - only render once (it manages multiple spots internally) */}
+      {teleportSpotsWidgets.length > 0 && (
+        <TeleportSpots3D
+          accentColor="#8b5cf6"
+          spotSize={0.4}
+          enableFade={true}
+          showLabels={true}
+          allowAdd={true}
+        />
+      )}
+
+      {/* Bubble Wand instances */}
+      {bubbleWandWidgets.map((widget, index) => (
+        <group key={widget.id} position={[0 + index * 0.5, 1.2, -0.8]}>
+          <BubbleWand3D />
+        </group>
+      ))}
     </group>
   );
 }
