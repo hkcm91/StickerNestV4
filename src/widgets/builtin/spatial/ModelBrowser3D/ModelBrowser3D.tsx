@@ -15,10 +15,11 @@
 import React, { useRef, useState, useCallback, useEffect, useMemo, Suspense } from 'react';
 import { useFrame, useThree, useLoader } from '@react-three/fiber';
 import { useXR, useXRInputSourceState, useXREvent } from '@react-three/xr';
-import { Text, RoundedBox, Image, useGLTF, Clone } from '@react-three/drei';
+import { Text, RoundedBox, Image, useGLTF } from '@react-three/drei';
 import { ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 
 // NOTE: Do NOT set ColorManagement.enabled here - let GLTFLoader handle it automatically
 // Setting it can cause double-conversion issues with textures
@@ -220,6 +221,11 @@ function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererP
 
   // Use useGLTF from drei - it handles DRACO, colorSpace, and textures automatically
   // IMPORTANT: Do NOT manually set colorSpace on textures - GLTFLoader handles this
+  //
+  // DEBUG: To test with a known-good textured model from Khronos, uncomment:
+  // const testUrl = 'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models/main/2.0/DamagedHelmet/glTF-Binary/DamagedHelmet.glb';
+  // const gltf = useGLTF(testUrl);
+  //
   const gltf = useGLTF(model.url);
   const scene = gltf.scene;
 
@@ -353,12 +359,18 @@ function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererP
     });
   }, [scene]);
 
-  // NOTE: Using drei's Clone component instead of manual scene.clone()
-  // Clone properly handles materials, textures, and geometry cloning
+  // Clone scene using SkeletonUtils which properly handles materials, bones, and textures
+  // This is the recommended way to clone GLTF models in Three.js
+  const clonedScene = useMemo(() => {
+    // Type assertion needed due to Three.js type definitions mismatch between modules
+    const clone = SkeletonUtils.clone(scene as unknown as THREE.Object3D) as unknown as THREE.Group;
+    console.log(`[PlacedModel ${model.id.slice(-6)}] Cloned scene using SkeletonUtils`);
+    return clone;
+  }, [scene, model.id]);
 
   // Calculate bounding box for selection indicator
   const boundingBox = useMemo(() => {
-    const box = new THREE.Box3().setFromObject(scene);
+    const box = new THREE.Box3().setFromObject(clonedScene);
     const size = new THREE.Vector3();
     box.getSize(size);
     // Ensure minimum size
@@ -367,7 +379,7 @@ function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererP
       Math.max(size.y, 0.3),
       Math.max(size.z, 0.3)
     );
-  }, [scene]);
+  }, [clonedScene]);
 
   // Handle pointer down - start grab or resize
   const handlePointerDown = useCallback((e: ThreeEvent<PointerEvent>) => {
@@ -486,8 +498,8 @@ function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererP
         }
       }}
     >
-      {/* Use Clone from drei for proper deep cloning with textures */}
-      <Clone object={scene as unknown as THREE.Object3D} deep />
+      {/* Render cloned scene using SkeletonUtils - preserves materials and textures */}
+      <primitive object={clonedScene} />
 
       {/* Selection indicator - sized to model bounds */}
       {selected && (
