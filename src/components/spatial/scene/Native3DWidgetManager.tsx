@@ -14,6 +14,7 @@
  *
  * Currently supports:
  * - stickernest.target-practice-game -> VRShooterGame
+ * - stickernest.frisbee-golf-game -> FrisbeeGolfGame
  * - stickernest.real-world-portal -> RealWorldPortal3D
  * - stickernest.ar-portal -> ARPortal3D
  * - stickernest.teleport-spots -> TeleportSpots3D
@@ -24,6 +25,7 @@
 
 import { useEffect, useMemo, useRef, useCallback } from 'react';
 import { VRShooterGame } from '../widgets';
+import { FrisbeeGolfGame } from '../widgets/FrisbeeGolfGame';
 import { toSpatialPosition } from '../../../utils/spatialCoordinates';
 import { useCanvasStore } from '../../../state/useCanvasStore';
 import { RealWorldPortal3D } from '../../../widgets/builtin/spatial/RealWorldPortalWidget';
@@ -184,6 +186,11 @@ export function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DW
     [widgets]
   );
 
+  const frisbeeGolfWidgets = useMemo(
+    () => widgets.filter((w) => w.widgetDefId === 'stickernest.frisbee-golf-game'),
+    [widgets]
+  );
+
   // Track changes in target practice widgets specifically
   useEffect(() => {
     const prevCount = prevTargetCountRef.current;
@@ -334,6 +341,19 @@ export function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DW
             visible={true}
           />
         ))}
+
+        {/* Frisbee Golf Game instances */}
+        {frisbeeGolfWidgets.map((widget, index) => {
+          // Place each frisbee golf instance spread out
+          const xOffset = index * 30; // 30 meters apart for course space
+          return (
+            <FrisbeeGolfGame
+              key={widget.id}
+              enabled={enabled}
+              position={[xOffset, 0, -5]}
+            />
+          );
+        })}
       </group>
     </Spatial3DProvider>
   );
