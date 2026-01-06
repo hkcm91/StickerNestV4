@@ -150,6 +150,8 @@ export interface SpatialModeActions {
   togglePassthrough: () => void;
   /** Set passthrough mode explicitly */
   setPassthrough: (enabled: boolean) => void;
+  /** Atomically activate a VR/AR session (prevents race conditions) */
+  activateSession: (mode: 'vr' | 'ar') => void;
   /** Reset to default state */
   reset: () => void;
 }
@@ -432,6 +434,19 @@ export const useSpatialModeStore = create<SpatialModeStore>()(
       setPassthrough: (enabled: boolean) => {
         console.log(`[SpatialModeStore] setPassthrough: ${enabled}`);
         set({ passthroughEnabled: enabled });
+      },
+
+      activateSession: (mode: 'vr' | 'ar') => {
+        // Atomically set both activeMode and sessionState together
+        // This prevents race conditions where the environment doesn't render
+        // because sessionState is 'active' but activeMode is still 'desktop'
+        console.log(`[SpatialModeStore] activateSession: ${mode}`);
+        set({
+          activeMode: mode,
+          targetMode: null,
+          sessionState: 'active',
+          errorMessage: null,
+        });
       },
 
       reset: () => set(DEFAULT_STATE),

@@ -74,6 +74,7 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
   const setActiveMode = useSpatialModeStore((s) => s.setActiveMode);
   const setSessionState = useSpatialModeStore((s) => s.setSessionState);
   const setCapabilities = useSpatialModeStore((s) => s.setCapabilities);
+  const activateSession = useSpatialModeStore((s) => s.activateSession);
   const sessionState = useSpatialModeStore((s) => s.sessionState);
   const targetMode = useSpatialModeStore((s) => s.targetMode);
   const spatialMode = useActiveSpatialMode();
@@ -183,8 +184,6 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
         };
         currentSession.addEventListener('end', currentSessionEndHandler);
 
-        setSessionState('active');
-
         // Detect session mode - use environmentBlendMode as it's more reliable
         const xrSession = state.session as unknown as XRSession;
         const blendMode = xrSession?.environmentBlendMode;
@@ -194,7 +193,10 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
 
         // Use environmentBlendMode as primary detection ('opaque' = VR, 'additive'/'alpha-blend' = AR)
         const isARSession = blendMode === 'additive' || blendMode === 'alpha-blend' || sessionMode === 'immersive-ar';
-        setActiveMode(isARSession ? 'ar' : 'vr');
+
+        // Use atomic activateSession to prevent race condition where environment
+        // doesn't render because sessionState is 'active' but activeMode is still 'desktop'
+        activateSession(isARSession ? 'ar' : 'vr');
       }
 
       // Session ended (via xrStore) - only log, don't act since we have native listener
