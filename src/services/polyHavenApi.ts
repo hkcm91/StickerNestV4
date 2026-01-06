@@ -228,28 +228,39 @@ export async function getModelFiles(
 
 /**
  * Get the best download URL for a model
- * Use GLB format which has embedded textures
+ * Try direct CDN URL construction first, then fall back to API response
  */
 export async function getModelDownloadUrl(
   modelId: string
 ): Promise<string | null> {
+  // Try direct CDN URL first - this format should have embedded textures
+  const directUrl = `https://dl.polyhaven.org/file/ph-assets/Models/${modelId}/${modelId}_2k.glb`;
+  console.log(`[PolyHaven] Trying direct CDN URL: ${directUrl}`);
+
+  // Verify the URL works with a HEAD request
+  try {
+    const headResponse = await fetch(directUrl, { method: 'HEAD' });
+    if (headResponse.ok) {
+      const contentLength = headResponse.headers.get('content-length');
+      const sizeMB = contentLength ? parseInt(contentLength) / 1024 / 1024 : 0;
+      console.log(`[PolyHaven] Direct URL works! Size: ${sizeMB.toFixed(2)}MB`);
+      return directUrl;
+    }
+  } catch (e) {
+    console.log(`[PolyHaven] Direct URL failed, trying API...`);
+  }
+
+  // Fall back to API response
   const files = await getModelFiles(modelId);
 
-  // Use GLB which has embedded textures (GLTF references external files that may not load)
   if (files.glb?.url) {
     const sizeMB = files.glb.size / 1024 / 1024;
-    console.log(`[PolyHaven] Using GLB for ${modelId}: ${files.glb.url} (${sizeMB.toFixed(2)}MB)`);
-
-    // Warn if file is suspiciously small (likely no textures)
-    if (sizeMB < 1) {
-      console.warn(`[PolyHaven] WARNING: GLB file is only ${sizeMB.toFixed(2)}MB - may not have embedded textures`);
-    }
+    console.log(`[PolyHaven] Using API GLB: ${files.glb.url} (${sizeMB.toFixed(2)}MB)`);
     return files.glb.url;
   }
 
-  // Fallback to GLTF
   if (files.gltf?.url) {
-    console.log(`[PolyHaven] Using GLTF for ${modelId}: ${files.gltf.url}`);
+    console.log(`[PolyHaven] Using API GLTF: ${files.gltf.url}`);
     return files.gltf.url;
   }
 
