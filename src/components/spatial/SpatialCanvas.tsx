@@ -186,6 +186,16 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
       if (state.session && !prevState.session) {
         console.log('[SpatialCanvas] XR session STARTED via xrStore subscription');
 
+        // DEBUG: Log comprehensive session info
+        const debugSession = state.session as unknown as XRSession;
+        console.log('[SpatialCanvas] Session details:', {
+          visibilityState: debugSession?.visibilityState,
+          environmentBlendMode: debugSession?.environmentBlendMode,
+          renderState: debugSession?.renderState,
+          frameRate: debugSession?.frameRate,
+          supportedFrameRates: debugSession?.supportedFrameRates,
+        });
+
         // Clean up previous session listener if any
         if (currentSession && currentSessionEndHandler) {
           currentSession.removeEventListener('end', currentSessionEndHandler);
@@ -290,6 +300,18 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
 
             {/* Background controller */}
             <XRBackgroundController />
+
+            {/* DEBUG: Always visible cube at eye level to diagnose VR black screen */}
+            {/* If you can see this red cube in VR, rendering is working */}
+            <mesh position={[0, 1.5, -2]}>
+              <boxGeometry args={[0.3, 0.3, 0.3]} />
+              <meshStandardMaterial color="#ff0000" emissive="#ff0000" emissiveIntensity={0.5} />
+            </mesh>
+            {/* DEBUG: Ground reference plane */}
+            <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, 0]}>
+              <planeGeometry args={[4, 4]} />
+              <meshStandardMaterial color="#00ff00" emissive="#00ff00" emissiveIntensity={0.3} />
+            </mesh>
 
             {/* Controller rays */}
             <XRControllerDebug
