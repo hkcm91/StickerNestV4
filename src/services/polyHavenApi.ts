@@ -229,23 +229,29 @@ export async function getModelFiles(
 
 /**
  * Get the best download URL for a model
- * Try GLTF first (loads textures separately) then GLB
+ * Use GLB format which has embedded textures
  */
 export async function getModelDownloadUrl(
   modelId: string
 ): Promise<string | null> {
   const files = await getModelFiles(modelId);
 
-  // Try GLTF first - it references external textures which may load better
+  // Use GLB which has embedded textures (GLTF references external files that may not load)
+  if (files.glb?.url) {
+    const sizeMB = files.glb.size / 1024 / 1024;
+    console.log(`[PolyHaven] Using GLB for ${modelId}: ${files.glb.url} (${sizeMB.toFixed(2)}MB)`);
+
+    // Warn if file is suspiciously small (likely no textures)
+    if (sizeMB < 1) {
+      console.warn(`[PolyHaven] WARNING: GLB file is only ${sizeMB.toFixed(2)}MB - may not have embedded textures`);
+    }
+    return files.glb.url;
+  }
+
+  // Fallback to GLTF
   if (files.gltf?.url) {
     console.log(`[PolyHaven] Using GLTF for ${modelId}: ${files.gltf.url}`);
     return files.gltf.url;
-  }
-
-  // Fallback to GLB
-  if (files.glb?.url) {
-    console.log(`[PolyHaven] Using GLB for ${modelId}: ${files.glb.url} (${(files.glb.size / 1024 / 1024).toFixed(2)}MB)`);
-    return files.glb.url;
   }
 
   console.warn(`[PolyHaven] No model files found for ${modelId}`);
