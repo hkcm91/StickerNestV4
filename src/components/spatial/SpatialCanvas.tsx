@@ -28,7 +28,6 @@ import { WebGLPerformanceMonitor } from '../dev/WebGLPerformanceMonitor';
 import { SpaceEnvironment, VRFloor } from './xr/XREnvironment';
 import {
   XRBackgroundController,
-  XRSessionStateTracker,
   DeviceOrientationControls,
 } from './xr/XRSessionManager';
 
@@ -293,9 +292,6 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
       >
         <XRErrorBoundary>
           <XR store={xrStore}>
-            {/* Session state tracker - syncs XR session state to our store */}
-            <XRSessionStateTracker />
-
             {/* XROrigin is provided by VRTeleport in SpatialScene for locomotion support */}
 
             {/* Lighting */}
