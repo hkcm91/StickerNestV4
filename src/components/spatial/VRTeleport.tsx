@@ -8,7 +8,8 @@
  */
 
 import React, { useState, useCallback, useRef } from 'react';
-import { XROrigin, TeleportTarget, useXR, useXRControllerLocomotion } from '@react-three/xr';
+import { XROrigin, TeleportTarget, useXR, useXRInputSourceState } from '@react-three/xr';
+import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { Vector3 } from 'three';
 import { useActiveSpatialMode } from '../../state/useSpatialModeStore';
@@ -87,12 +88,65 @@ interface ThumbstickLocomotionProps {
   speed?: number;
 }
 
+// Helpers for locomotion calculation
+const moveVector = new THREE.Vector3();
+const quaternionHelper = new THREE.Quaternion();
+
 /**
  * Enables thumbstick walking for VR controllers.
  * Left stick = movement, Right stick = rotation
+ *
+ * Manual implementation that directly reads gamepad and moves XROrigin.
  */
 function ThumbstickLocomotion({ originRef, speed = 2.5 }: ThumbstickLocomotionProps) {
-  useXRControllerLocomotion(originRef, { speed });
+  const { camera } = useThree();
+  const leftController = useXRInputSourceState('controller', 'left');
+  const rightController = useXRInputSourceState('controller', 'right');
+  const canSnapTurn = useRef(true);
+
+  useFrame((_, delta) => {
+    if (!originRef.current) return;
+
+    // Get thumbstick values from controllers
+    const leftThumbstick = leftController?.gamepad?.['xr-standard-thumbstick'];
+    const rightThumbstick = rightController?.gamepad?.['xr-standard-thumbstick'];
+
+    // Left thumbstick = movement
+    const moveX = leftThumbstick?.xAxis ?? 0;
+    const moveZ = leftThumbstick?.yAxis ?? 0;
+
+    // Right thumbstick = rotation (snap turn)
+    const rotateX = rightThumbstick?.xAxis ?? 0;
+
+    // Apply movement relative to camera direction
+    if (Math.abs(moveX) > 0.1 || Math.abs(moveZ) > 0.1) {
+      // Get camera's forward direction (but only Y rotation)
+      camera.getWorldQuaternion(quaternionHelper);
+
+      // Create movement vector
+      moveVector.set(moveX * speed * delta, 0, moveZ * speed * delta);
+
+      // Apply camera rotation to movement (only yaw)
+      const euler = new THREE.Euler().setFromQuaternion(quaternionHelper, 'YXZ');
+      const yawOnly = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, euler.y, 0));
+      moveVector.applyQuaternion(yawOnly);
+
+      // Move the origin
+      originRef.current.position.add(moveVector);
+    }
+
+    // Snap turn with right thumbstick
+    if (Math.abs(rotateX) > 0.7) {
+      if (canSnapTurn.current) {
+        const snapAngle = rotateX > 0 ? -Math.PI / 6 : Math.PI / 6; // 30 degree snap
+        originRef.current.rotation.y += snapAngle;
+        canSnapTurn.current = false;
+      }
+    } else {
+      canSnapTurn.current = true;
+    }
+  });
+
   return null;
 }
 
