@@ -9,6 +9,7 @@ import { useEffect, useRef, useCallback } from 'react';
 import { Canvas, useThree, useFrame } from '@react-three/fiber';
 import { OrbitControls, PerspectiveCamera } from '@react-three/drei';
 import { Physics } from '@react-three/rapier';
+import * as THREE from 'three';
 import { Vector3, Raycaster, Plane } from 'three';
 import { BuildingRenderer, BuildingScene } from './components/BuildingRenderer';
 import { BuildingControls } from './components/BuildingControls';
@@ -173,7 +174,20 @@ export function HomeBuilderWidget() {
 
       {/* 3D Canvas */}
       <div style={{ flex: 1, position: 'relative' }}>
-        <Canvas shadows>
+        <Canvas
+          shadows
+          gl={{
+            antialias: true,
+            outputColorSpace: THREE.SRGBColorSpace,
+            toneMapping: THREE.ACESFilmicToneMapping,
+            toneMappingExposure: 1.0,
+          }}
+          onCreated={({ gl }) => {
+            gl.outputColorSpace = THREE.SRGBColorSpace;
+            gl.toneMapping = THREE.ACESFilmicToneMapping;
+            gl.toneMappingExposure = 1.0;
+          }}
+        >
           <PerspectiveCamera makeDefault position={[10, 10, 10]} fov={50} />
           <OrbitControls
             makeDefault
