@@ -99,6 +99,7 @@ function ThumbstickLocomotion({ playerRef, speed = 2.5 }: { playerRef: React.Ref
   const leftController = useXRInputSourceState('controller', 'left');
   const rightController = useXRInputSourceState('controller', 'right');
   const canSnapTurn = useRef(true);
+  const debugLogRef = useRef(0);
 
   useFrame((_, delta) => {
     if (!playerRef.current) return;
@@ -106,6 +107,20 @@ function ThumbstickLocomotion({ playerRef, speed = 2.5 }: { playerRef: React.Ref
     // Get gamepad from input source (WebXR standard)
     const leftGamepad = leftController?.inputSource?.gamepad;
     const rightGamepad = rightController?.inputSource?.gamepad;
+
+    // Debug logging (every 60 frames = ~1 second)
+    debugLogRef.current++;
+    if (debugLogRef.current % 60 === 0) {
+      console.log('[ThumbstickLocomotion] Controller state:', {
+        hasLeftController: !!leftController,
+        hasRightController: !!rightController,
+        hasLeftGamepad: !!leftGamepad,
+        hasRightGamepad: !!rightGamepad,
+        leftAxes: leftGamepad?.axes ? Array.from(leftGamepad.axes) : null,
+        rightAxes: rightGamepad?.axes ? Array.from(rightGamepad.axes) : null,
+        playerPos: playerRef.current?.position.toArray(),
+      });
+    }
 
     // Left thumbstick = movement (axes[0] = X, axes[1] = Y)
     const moveX = leftGamepad?.axes[0] ?? 0;
@@ -163,12 +178,25 @@ export function VRTeleport({
   walkSpeed = 2.5,
 }: VRTeleportProps) {
   const spatialMode = useActiveSpatialMode();
-  const { isPresenting } = useXR();
+  // In @react-three/xr v6, derive isPresenting from session existence
+  const session = useXR((state) => state.session);
+  const isPresenting = !!session;
   const playerRef = useRef<THREE.Group>(null);
   const hasInitialized = useRef(false);
 
   // Only active in VR mode
   const isVRMode = spatialMode === 'vr';
+
+  // Debug: Log VR state
+  React.useEffect(() => {
+    console.log('[VRTeleport] State:', {
+      spatialMode,
+      isVRMode,
+      isPresenting,
+      enableWalking,
+      willRenderLocomotion: enableWalking && isPresenting,
+    });
+  }, [spatialMode, isVRMode, isPresenting, enableWalking]);
 
   // IWSDK Locomotor (physics-based movement)
   const locomotor = useLocomotor({
