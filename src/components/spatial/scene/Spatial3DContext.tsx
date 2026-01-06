@@ -87,15 +87,27 @@ export function Spatial3DProvider({
   const canEdit = interactionMode === 'edit';
   const isARMode = spatialMode === 'ar' || passthroughEnabled;
 
+  // Ensure detectedSurfaces is always an array (defensive coding)
+  const surfacesArray = useMemo(() => {
+    if (Array.isArray(detectedSurfaces)) {
+      return detectedSurfaces;
+    }
+    // Handle Map or other iterables
+    if (detectedSurfaces && typeof (detectedSurfaces as Iterable<unknown>)[Symbol.iterator] === 'function') {
+      return Array.from(detectedSurfaces as Iterable<CollisionSurface>);
+    }
+    return [];
+  }, [detectedSurfaces]);
+
   // Filter surfaces by type
   const floorSurfaces = useMemo(
-    () => detectedSurfaces.filter((s) => s.type === 'floor' || s.type === 'table'),
-    [detectedSurfaces]
+    () => surfacesArray.filter((s) => s.type === 'floor' || s.type === 'table'),
+    [surfacesArray]
   );
 
   const wallSurfaces = useMemo(
-    () => detectedSurfaces.filter((s) => s.type === 'wall'),
-    [detectedSurfaces]
+    () => surfacesArray.filter((s) => s.type === 'wall'),
+    [surfacesArray]
   );
 
   // Event emitter
@@ -113,7 +125,7 @@ export function Spatial3DProvider({
   // Snap point getter
   const getSnapPointsForType = useCallback(
     (type: 'floor' | 'wall' | 'table' | 'ceiling') => {
-      const surfaces = detectedSurfaces.filter((s) => s.type === type);
+      const surfaces = surfacesArray.filter((s) => s.type === type);
       const snapPoints: SnapPoint[] = [];
       for (const surface of surfaces) {
         if (surface.snapPoints) {
@@ -122,7 +134,7 @@ export function Spatial3DProvider({
       }
       return snapPoints;
     },
-    [detectedSurfaces]
+    [surfacesArray]
   );
 
   // Memoize context value
@@ -133,7 +145,7 @@ export function Spatial3DProvider({
       interactionMode,
       canEdit,
       isARMode,
-      detectedSurfaces,
+      detectedSurfaces: surfacesArray,
       floorSurfaces,
       wallSurfaces,
       emitEvent,
@@ -145,7 +157,7 @@ export function Spatial3DProvider({
       interactionMode,
       canEdit,
       isARMode,
-      detectedSurfaces,
+      surfacesArray,
       floorSurfaces,
       wallSurfaces,
       emitEvent,
