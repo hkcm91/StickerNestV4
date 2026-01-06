@@ -230,6 +230,8 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
         opacity: shouldShowCanvas ? 1 : 0,
         pointerEvents: shouldShowCanvas ? 'auto' : 'none',
         transition: 'opacity 0.3s ease-in-out',
+        // Prevent browser gestures from interfering with canvas touch
+        touchAction: shouldShowCanvas ? 'none' : 'auto',
         ...style,
       }}
       data-spatial-canvas="true"
@@ -296,10 +298,8 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
               </>
             )}
 
-            {/* Desktop/Preview controls - show OrbitControls when:
-                1. In desktop mode (regular 3D view)
-                2. In VR/AR preview mode (no active XR session) on a non-mobile device
-                This allows users to orbit around the 3D scene with mouse */}
+            {/* Desktop/Preview controls - OrbitControls for mouse and touch navigation
+                Works in any mode when not in active XR session */}
             {shouldShowCanvas && sessionState !== 'active' && (
               <OrbitControls
                 enablePan
@@ -307,13 +307,17 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
                 enableRotate
                 target={[0, 1.5, 0]}
                 maxPolarAngle={Math.PI * 0.85}
+                // Touch support - explicit for mobile
+                touches={{
+                  ONE: 1, // TOUCH.ROTATE
+                  TWO: 2, // TOUCH.DOLLY_PAN
+                }}
               />
             )}
 
-            {/* Mobile gyroscope controls - only for mobile devices in VR/AR preview */}
-            {(spatialMode === 'vr' || spatialMode === 'ar') &&
+            {/* Mobile gyroscope controls - for mobile devices in 3D preview (any mode) */}
+            {shouldShowCanvas &&
               sessionState !== 'active' &&
-              shouldShowCanvas &&
               /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) && (
                 <DeviceOrientationControls enabled={true} />
               )}
