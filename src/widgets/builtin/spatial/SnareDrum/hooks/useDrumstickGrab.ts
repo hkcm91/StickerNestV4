@@ -220,7 +220,7 @@ export function useDrumstickGrab(options: UseDrumstickGrabOptions = {}): UseDrum
   // Calculate tip position from stick position and rotation
   const calculateTipPosition = useCallback(
     (position: THREE.Vector3, rotation: THREE.Quaternion): THREE.Vector3 => {
-      const tipOffset = new THREE.Vector3(0, 0, -DRUMSTICK_DIMENSIONS.length + DRUMSTICK_DIMENSIONS.tipLength);
+      const tipOffset = new THREE.Vector3(0, 0, -DRUMSTICK_DIMENSIONS.length / 2);
       tipOffset.applyQuaternion(rotation);
       return position.clone().add(tipOffset);
     },

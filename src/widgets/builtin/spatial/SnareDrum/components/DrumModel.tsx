@@ -117,12 +117,12 @@ export function DrumModel({
       </mesh>
 
       {/* Top hoop (batter side) */}
-      <mesh position={[0, depth / 2, 0]} material={chromeMaterial}>
+      <mesh position={[0, depth / 2, 0]} rotation={[Math.PI / 2, 0, 0]} material={chromeMaterial}>
         <torusGeometry args={[radius + hoopWidth / 2, hoopWidth / 2, 16, 64]} />
       </mesh>
 
       {/* Bottom hoop (snare side) */}
-      <mesh position={[0, -depth / 2, 0]} material={chromeMaterial}>
+      <mesh position={[0, -depth / 2, 0]} rotation={[Math.PI / 2, 0, 0]} material={chromeMaterial}>
         <torusGeometry args={[radius + hoopWidth / 2, hoopWidth / 2, 16, 64]} />
       </mesh>
 

@@ -62,7 +62,7 @@ export const DrumstickModel = forwardRef<THREE.Group, DrumstickModelProps>(
     return (
       <group ref={ref}>
         {/* Butt end (back of stick, thickest part) */}
-        <mesh position={[0, 0, buttCenter]}>
+        <mesh position={[0, 0, buttCenter]} rotation={[Math.PI / 2, 0, 0]}>
           <cylinderGeometry
             args={[
               shoulderDiameter / 2,      // Top radius (shoulder)
@@ -76,7 +76,7 @@ export const DrumstickModel = forwardRef<THREE.Group, DrumstickModelProps>(
         </mesh>
 
         {/* Taper section (shoulder to tip taper) */}
-        <mesh position={[0, 0, taperCenter]}>
+        <mesh position={[0, 0, taperCenter]} rotation={[Math.PI / 2, 0, 0]}>
           <cylinderGeometry
             args={[
               tipDiameter / 2 * 1.2,    // Top (near tip)
@@ -92,7 +92,7 @@ export const DrumstickModel = forwardRef<THREE.Group, DrumstickModelProps>(
         {/* Tip section (acorn/barrel tip) */}
         <group position={[0, 0, tipCenter]}>
           {/* Tip neck */}
-          <mesh position={[0, 0, tipLength / 4]}>
+          <mesh position={[0, 0, tipLength / 4]} rotation={[Math.PI / 2, 0, 0]}>
             <cylinderGeometry
               args={[
                 tipDiameter / 2,
