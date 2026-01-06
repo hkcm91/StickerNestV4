@@ -103,9 +103,24 @@ function ThumbstickLocomotion({ originRef, speed = 2.5 }: ThumbstickLocomotionPr
   const leftController = useXRInputSourceState('controller', 'left');
   const rightController = useXRInputSourceState('controller', 'right');
   const canSnapTurn = useRef(true);
+  const debugLogTimer = useRef(0);
 
   useFrame((_, delta) => {
     if (!originRef.current) return;
+
+    // Debug logging every 2 seconds
+    debugLogTimer.current += delta;
+    if (debugLogTimer.current > 2) {
+      debugLogTimer.current = 0;
+      console.log('[VR Locomotion] Debug:', {
+        hasOriginRef: !!originRef.current,
+        leftController: !!leftController,
+        rightController: !!rightController,
+        leftGamepad: leftController?.gamepad ? Object.keys(leftController.gamepad) : 'none',
+        rightGamepad: rightController?.gamepad ? Object.keys(rightController.gamepad) : 'none',
+        originPos: originRef.current?.position.toArray(),
+      });
+    }
 
     // Get thumbstick values from controllers
     const leftThumbstick = leftController?.gamepad?.['xr-standard-thumbstick'];
@@ -117,6 +132,11 @@ function ThumbstickLocomotion({ originRef, speed = 2.5 }: ThumbstickLocomotionPr
 
     // Right thumbstick = rotation (snap turn)
     const rotateX = rightThumbstick?.xAxis ?? 0;
+
+    // Log when thumbstick is being used
+    if (Math.abs(moveX) > 0.1 || Math.abs(moveZ) > 0.1 || Math.abs(rotateX) > 0.5) {
+      console.log('[VR Locomotion] Input:', { moveX, moveZ, rotateX });
+    }
 
     // Apply movement relative to camera direction
     if (Math.abs(moveX) > 0.1 || Math.abs(moveZ) > 0.1) {
