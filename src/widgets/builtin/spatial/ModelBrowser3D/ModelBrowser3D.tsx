@@ -19,6 +19,7 @@ import { Text, RoundedBox, Image, useGLTF } from '@react-three/drei';
 import { ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 
 // NOTE: Do NOT set ColorManagement.enabled here - let GLTFLoader handle it automatically
 // Setting it can cause double-conversion issues with textures
@@ -220,11 +221,35 @@ function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererP
 
   // Use useGLTF from drei - it handles DRACO, colorSpace, and textures automatically
   // IMPORTANT: Do NOT manually set colorSpace on textures - GLTFLoader handles this
-  const { scene } = useGLTF(model.url);
+  //
+  // DEBUG: To test with a known-good textured model from Khronos, uncomment:
+  // const testUrl = 'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models/main/2.0/DamagedHelmet/glTF-Binary/DamagedHelmet.glb';
+  // const gltf = useGLTF(testUrl);
+  //
+  const gltf = useGLTF(model.url);
+  const scene = gltf.scene;
 
-  // Debug: Log loaded GLTF data
+  // Debug: Log FULL loaded GLTF data including raw parser info
   useEffect(() => {
-    console.log(`[PlacedModel ${model.id.slice(-6)}] GLTF loaded from: ${model.url}`);
+    console.log(`[PlacedModel ${model.id.slice(-6)}] ======= GLTF DEBUG START =======`);
+    console.log(`[PlacedModel ${model.id.slice(-6)}] URL: ${model.url}`);
+    console.log(`[PlacedModel ${model.id.slice(-6)}] GLTF object keys:`, Object.keys(gltf));
+
+    // Check parser for embedded data
+    if (gltf.parser) {
+      const json = gltf.parser.json;
+      console.log(`[PlacedModel ${model.id.slice(-6)}] GLTF JSON:`, {
+        textures: json?.textures?.length || 0,
+        images: json?.images?.length || 0,
+        materials: json?.materials?.length || 0,
+        meshes: json?.meshes?.length || 0,
+      });
+
+      // Log first material's texture reference
+      if (json?.materials?.[0]) {
+        console.log(`[PlacedModel ${model.id.slice(-6)}] First material raw:`, JSON.stringify(json.materials[0], null, 2));
+      }
+    }
 
     // Traverse scene to check materials and textures
     let meshCount = 0;
@@ -232,24 +257,47 @@ function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererP
     scene.traverse((child) => {
       if (child instanceof THREE.Mesh && child.material) {
         meshCount++;
-        const mat = child.material as THREE.MeshStandardMaterial;
-        if (mat.map) {
-          texturedMeshCount++;
-          console.log(`[PlacedModel ${model.id.slice(-6)}] Mesh "${child.name}" texture:`, {
-            hasImage: !!mat.map.image,
-            imageSize: mat.map.image ? `${mat.map.image.width}x${mat.map.image.height}` : 'N/A',
-            colorSpace: mat.map.colorSpace,
-            uuid: mat.map.uuid,
+        const mats = Array.isArray(child.material) ? child.material : [child.material];
+
+        mats.forEach((material, idx) => {
+          const mat = material as THREE.MeshStandardMaterial;
+          console.log(`[PlacedModel ${model.id.slice(-6)}] Mesh "${child.name}" mat[${idx}]:`, {
+            type: mat.type,
+            color: mat.color ? `#${mat.color.getHexString()}` : 'none',
+            hasMap: !!mat.map,
+            hasNormalMap: !!mat.normalMap,
+            hasRoughnessMap: !!mat.roughnessMap,
+            hasMetalnessMap: !!mat.metalnessMap,
+            metalness: mat.metalness,
+            roughness: mat.roughness,
+            // Additional diagnostics for white model issues
+            side: mat.side === THREE.FrontSide ? 'Front' : mat.side === THREE.BackSide ? 'Back' : 'Double',
+            transparent: mat.transparent,
+            opacity: mat.opacity,
+            visible: mat.visible,
+            depthTest: mat.depthTest,
+            depthWrite: mat.depthWrite,
           });
-        } else {
-          console.log(`[PlacedModel ${model.id.slice(-6)}] Mesh "${child.name}" NO texture, color:`,
-            mat.color ? `rgb(${mat.color.r.toFixed(2)}, ${mat.color.g.toFixed(2)}, ${mat.color.b.toFixed(2)})` : 'none'
-          );
-        }
+
+          if (mat.map) {
+            texturedMeshCount++;
+            const img = mat.map.image as HTMLImageElement | HTMLVideoElement | undefined;
+            console.log(`[PlacedModel ${model.id.slice(-6)}]   -> map:`, {
+              hasImage: !!mat.map.image,
+              imageType: mat.map.image?.constructor?.name,
+              imageSize: img ? `${(img as HTMLImageElement).width || (img as HTMLVideoElement).videoWidth}x${(img as HTMLImageElement).height || (img as HTMLVideoElement).videoHeight}` : 'N/A',
+              colorSpace: mat.map.colorSpace,
+              format: mat.map.format,
+              encoding: (mat.map as any).encoding, // Legacy check
+            });
+          }
+        });
       }
     });
+
     console.log(`[PlacedModel ${model.id.slice(-6)}] Summary: ${texturedMeshCount}/${meshCount} meshes have textures`);
-  }, [scene, model.id, model.url]);
+    console.log(`[PlacedModel ${model.id.slice(-6)}] ======= GLTF DEBUG END =======`);
+  }, [gltf, scene, model.id, model.url]);
 
   const { camera, raycaster, pointer, gl } = useThree();
   const xrSession = useXR((state) => state.session);
@@ -297,52 +345,67 @@ function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererP
     };
   }, [model.id]);
 
-  // Clone scene for this instance - DO NOT modify colorSpace as GLTFLoader handles it automatically
+  // Force texture updates on first render - ensures GPU uploads textures
+  useEffect(() => {
+    scene.traverse((child) => {
+      if (child instanceof THREE.Mesh && child.material) {
+        const mats = Array.isArray(child.material) ? child.material : [child.material];
+        mats.forEach((mat) => {
+          const stdMat = mat as THREE.MeshStandardMaterial;
+          // Mark all textures as needing update for GPU upload
+          if (stdMat.map) stdMat.map.needsUpdate = true;
+          if (stdMat.normalMap) stdMat.normalMap.needsUpdate = true;
+          if (stdMat.roughnessMap) stdMat.roughnessMap.needsUpdate = true;
+          if (stdMat.metalnessMap) stdMat.metalnessMap.needsUpdate = true;
+          if (stdMat.aoMap) stdMat.aoMap.needsUpdate = true;
+          if (stdMat.emissiveMap) stdMat.emissiveMap.needsUpdate = true;
+          // Mark material as needing update
+          stdMat.needsUpdate = true;
+        });
+      }
+    });
+  }, [scene]);
+
+  // Clone scene using SkeletonUtils which properly handles materials, bones, and textures
+  // This is the recommended way to clone GLTF models in Three.js
   const clonedScene = useMemo(() => {
-    // Deep clone the scene
-    const clone = scene.clone(true);
-    let meshCount = 0;
-    let texturedMeshCount = 0;
+    // Type assertion needed due to Three.js type definitions mismatch between modules
+    const clone = SkeletonUtils.clone(scene as unknown as THREE.Object3D) as unknown as THREE.Group;
 
-    // Clone materials to avoid shared state between instances
-    // IMPORTANT: Do NOT modify texture colorSpace - GLTFLoader already set it correctly
+    // Apply fallback materials for untextured/white meshes
+    let untexturedCount = 0;
     clone.traverse((child) => {
-      if (child instanceof THREE.Mesh) {
-        meshCount++;
+      if (child instanceof THREE.Mesh && child.material) {
+        const mats = Array.isArray(child.material) ? child.material : [child.material];
+        const newMats = mats.map((material, idx) => {
+          const mat = material as THREE.MeshStandardMaterial;
 
-        if (Array.isArray(child.material)) {
-          // Clone multi-materials
-          child.material = child.material.map((mat) => {
-            const cloned = mat.clone();
-            if ((cloned as THREE.MeshStandardMaterial).map) texturedMeshCount++;
-            return cloned;
-          });
-        } else if (child.material) {
-          // Clone single material
-          const cloned = child.material.clone();
-          if ((cloned as THREE.MeshStandardMaterial).map) texturedMeshCount++;
-          child.material = cloned;
+          // Check if this material has no texture and appears white
+          const hasNoTexture = !mat.map;
+          const isWhite = mat.color && mat.color.r > 0.9 && mat.color.g > 0.9 && mat.color.b > 0.9;
 
-          // Only apply fallback for truly untextured white materials
-          const mat = cloned as THREE.MeshStandardMaterial;
-          if (!mat.map && mat.color) {
-            const isWhite = mat.color.r > 0.95 && mat.color.g > 0.95 && mat.color.b > 0.95;
-            if (isWhite) {
-              mat.color.setHex(0xccbbff); // Light purple tint for visibility
-              mat.metalness = 0.1;
-              mat.roughness = 0.7;
-            }
+          if (hasNoTexture && isWhite) {
+            untexturedCount++;
+            // Create a visible colored material as fallback
+            const fallbackMat = mat.clone();
+            // Use a purple/violet color that fits StickerNest theme
+            fallbackMat.color.setHex(0x9b87f5);
+            fallbackMat.metalness = 0.1;
+            fallbackMat.roughness = 0.6;
+            console.log(`[PlacedModel ${model.id.slice(-6)}] Applied fallback material to "${child.name}" mat[${idx}]`);
+            return fallbackMat;
           }
-        }
+          return mat;
+        });
 
-        // Clone geometry to avoid sharing
-        if (child.geometry) {
-          child.geometry = child.geometry.clone();
-        }
+        child.material = Array.isArray(child.material) ? newMats : newMats[0];
       }
     });
 
-    console.log(`[PlacedModel ${model.id.slice(-6)}] Cloned: ${meshCount} meshes, ${texturedMeshCount} with textures`);
+    if (untexturedCount > 0) {
+      console.log(`[PlacedModel ${model.id.slice(-6)}] Applied ${untexturedCount} fallback materials (no texture + white)`);
+    }
+    console.log(`[PlacedModel ${model.id.slice(-6)}] Cloned scene using SkeletonUtils`);
     return clone;
   }, [scene, model.id]);
 
@@ -476,6 +539,7 @@ function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererP
         }
       }}
     >
+      {/* Render cloned scene using SkeletonUtils - preserves materials and textures */}
       <primitive object={clonedScene} />
 
       {/* Selection indicator - sized to model bounds */}
