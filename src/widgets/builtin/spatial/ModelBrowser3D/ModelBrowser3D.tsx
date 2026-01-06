@@ -338,12 +338,12 @@ function PlacementPreview({ feedback }: PlacementPreviewProps) {
       {!xrSession && (
         <mesh
           rotation={[-Math.PI / 2, 0, 0]}
-          position={[0, 0, 0]}
+          position={[0, 0.001, 0]}
           onClick={handleFloorClick}
           onContextMenu={handleContextMenu}
         >
           <planeGeometry args={[100, 100]} />
-          <meshBasicMaterial visible={false} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
         </mesh>
       )}
 
