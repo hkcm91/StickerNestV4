@@ -65,10 +65,11 @@ function TeleportFloor({ size, color, onTeleport }: TeleportFloorProps) {
       >
         <planeGeometry args={size} />
         <meshStandardMaterial
-          color={hovered ? '#4c1d95' : color}
+          color={hovered ? '#6366f1' : color}
           transparent
-          opacity={hovered ? 0.3 : 0.1}
-          roughness={0.8}
+          opacity={hovered ? 0.4 : 0.25}
+          roughness={0.55}
+          metalness={0.15}
         />
       </mesh>
     </TeleportTarget>
@@ -152,7 +153,7 @@ function ThumbstickLocomotion({ playerRef, speed = 2.5 }: { playerRef: React.Ref
 export function VRTeleport({
   initialPosition = [0, 0, 0],
   floorSize = [20, 20],
-  floorColor = '#1f2937',
+  floorColor = '#374151', // Charcoal gray
   enabled = true,
   onTeleport,
   useIWSDK = false, // Disabled by default - IWSDK may conflict with standard locomotion
