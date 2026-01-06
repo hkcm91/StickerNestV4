@@ -15,14 +15,14 @@
 import React, { useRef, useState, useCallback, useEffect, useMemo, Suspense } from 'react';
 import { useFrame, useThree, useLoader } from '@react-three/fiber';
 import { useXR, useXRInputSourceState, useXREvent } from '@react-three/xr';
-import { Text, RoundedBox, Image } from '@react-three/drei';
+import { Text, RoundedBox, Image, useGLTF } from '@react-three/drei';
 import { ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 
-// Enable THREE.js color management globally - CRITICAL for proper texture rendering
-THREE.ColorManagement.enabled = true;
+// NOTE: Do NOT set ColorManagement.enabled here - let GLTFLoader handle it automatically
+// Setting it can cause double-conversion issues with textures
+
 import { usePlacedModelsStore, usePlacedModels, useIsPlacing } from './store/usePlacedModelsStore';
 import { MODEL_CATEGORIES, type Model3DEntry, type PlacedModel } from './types';
 import {
@@ -33,20 +33,12 @@ import {
 import { useSpatialFeedback } from '../../../../hooks/useSpatialFeedback';
 
 // ============================================================================
-// GLTF Loader with DRACO support
+// GLTF Loader Configuration
 // ============================================================================
 
-// Create a shared DRACO loader instance
-const dracoLoader = new DRACOLoader();
-dracoLoader.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.6/');
-dracoLoader.setDecoderConfig({ type: 'js' }); // Use JS decoder for better compatibility
-
-// Configure GLTFLoader extension for useLoader
-function configureGLTFLoader(loader: GLTFLoader) {
-  loader.setDRACOLoader(dracoLoader);
-  // Set cross-origin for texture loading
-  loader.setCrossOrigin('anonymous');
-}
+// Configure DRACO decoder path for useGLTF (drei handles the rest automatically)
+// This path hosts Google's DRACO decoder WASM files
+useGLTF.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.6/');
 
 // ============================================================================
 // Types
@@ -226,34 +218,38 @@ let activeModelId: string | null = null;
 function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererProps) {
   const groupRef = useRef<THREE.Group>(null);
 
-  // Use useLoader with properly configured GLTFLoader for DRACO support
-  const gltf = useLoader(GLTFLoader, model.url, configureGLTFLoader);
-  const scene = gltf.scene;
+  // Use useGLTF from drei - it handles DRACO, colorSpace, and textures automatically
+  // IMPORTANT: Do NOT manually set colorSpace on textures - GLTFLoader handles this
+  const { scene } = useGLTF(model.url);
 
   // Debug: Log loaded GLTF data
   useEffect(() => {
     console.log(`[PlacedModel ${model.id.slice(-6)}] GLTF loaded from: ${model.url}`);
-    console.log(`[PlacedModel ${model.id.slice(-6)}] Textures in GLTF:`, gltf.parser?.json?.textures?.length || 0);
-    console.log(`[PlacedModel ${model.id.slice(-6)}] Images in GLTF:`, gltf.parser?.json?.images?.length || 0);
-    console.log(`[PlacedModel ${model.id.slice(-6)}] Materials in GLTF:`, gltf.parser?.json?.materials?.length || 0);
 
-    // Traverse scene to check materials
-    let textureCount = 0;
+    // Traverse scene to check materials and textures
+    let meshCount = 0;
+    let texturedMeshCount = 0;
     scene.traverse((child) => {
       if (child instanceof THREE.Mesh && child.material) {
+        meshCount++;
         const mat = child.material as THREE.MeshStandardMaterial;
         if (mat.map) {
-          textureCount++;
-          console.log(`[PlacedModel ${model.id.slice(-6)}] Mesh "${child.name}" has map:`, {
+          texturedMeshCount++;
+          console.log(`[PlacedModel ${model.id.slice(-6)}] Mesh "${child.name}" texture:`, {
             hasImage: !!mat.map.image,
             imageSize: mat.map.image ? `${mat.map.image.width}x${mat.map.image.height}` : 'N/A',
             colorSpace: mat.map.colorSpace,
+            uuid: mat.map.uuid,
           });
+        } else {
+          console.log(`[PlacedModel ${model.id.slice(-6)}] Mesh "${child.name}" NO texture, color:`,
+            mat.color ? `rgb(${mat.color.r.toFixed(2)}, ${mat.color.g.toFixed(2)}, ${mat.color.b.toFixed(2)})` : 'none'
+          );
         }
       }
     });
-    console.log(`[PlacedModel ${model.id.slice(-6)}] Total meshes with textures: ${textureCount}`);
-  }, [gltf, scene, model.id, model.url]);
+    console.log(`[PlacedModel ${model.id.slice(-6)}] Summary: ${texturedMeshCount}/${meshCount} meshes have textures`);
+  }, [scene, model.id, model.url]);
 
   const { camera, raycaster, pointer, gl } = useThree();
   const xrSession = useXR((state) => state.session);
@@ -301,149 +297,45 @@ function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererP
     };
   }, [model.id]);
 
-  // Deep clone scene with materials and textures - ensure proper texture rendering
+  // Clone scene for this instance - DO NOT modify colorSpace as GLTFLoader handles it automatically
   const clonedScene = useMemo(() => {
+    // Deep clone the scene
     const clone = scene.clone(true);
     let meshCount = 0;
     let texturedMeshCount = 0;
 
-    /**
-     * Process a material to set correct color spaces on textures.
-     * IMPORTANT: Don't clone textures - just set colorSpace on originals.
-     * Cloning textures breaks WebGL texture references in GLB files.
-     */
-    const processMaterial = (material: THREE.Material): THREE.Material => {
-      const clonedMat = material.clone();
-
-      // Only process MeshStandardMaterial or MeshPhysicalMaterial (PBR materials)
-      if (clonedMat instanceof THREE.MeshStandardMaterial || clonedMat instanceof THREE.MeshPhysicalMaterial) {
-        const mat = clonedMat;
-        let hasTexture = false;
-
-        // Configure diffuse/albedo map (sRGB color space) - DON'T clone, just set colorSpace
-        if (mat.map) {
-          mat.map.colorSpace = THREE.SRGBColorSpace;
-          mat.map.needsUpdate = true;
-          hasTexture = true;
-          console.log(`[PlacedModel] Found diffuse map, image: ${mat.map.image ? 'loaded' : 'missing'}`);
-        }
-
-        // Configure emissive map (sRGB color space)
-        if (mat.emissiveMap) {
-          mat.emissiveMap.colorSpace = THREE.SRGBColorSpace;
-          mat.emissiveMap.needsUpdate = true;
-          hasTexture = true;
-        }
-
-        // Configure normal map (Linear color space - non-color data)
-        if (mat.normalMap) {
-          mat.normalMap.colorSpace = THREE.LinearSRGBColorSpace;
-          mat.normalMap.needsUpdate = true;
-          hasTexture = true;
-        }
-
-        // Configure roughness map (Linear color space - non-color data)
-        if (mat.roughnessMap) {
-          mat.roughnessMap.colorSpace = THREE.LinearSRGBColorSpace;
-          mat.roughnessMap.needsUpdate = true;
-          hasTexture = true;
-        }
-
-        // Configure metalness map (Linear color space - non-color data)
-        if (mat.metalnessMap) {
-          mat.metalnessMap.colorSpace = THREE.LinearSRGBColorSpace;
-          mat.metalnessMap.needsUpdate = true;
-          hasTexture = true;
-        }
-
-        // Configure AO map (Linear color space - non-color data)
-        if (mat.aoMap) {
-          mat.aoMap.colorSpace = THREE.LinearSRGBColorSpace;
-          mat.aoMap.needsUpdate = true;
-          hasTexture = true;
-        }
-
-        // Configure light map (sRGB color space)
-        if (mat.lightMap) {
-          mat.lightMap.colorSpace = THREE.SRGBColorSpace;
-          mat.lightMap.needsUpdate = true;
-          hasTexture = true;
-        }
-
-        // Configure alpha map (Linear color space - non-color data)
-        if (mat.alphaMap) {
-          mat.alphaMap.colorSpace = THREE.LinearSRGBColorSpace;
-          mat.alphaMap.needsUpdate = true;
-        }
-
-        // Configure displacement map (Linear color space - non-color data)
-        if (mat.displacementMap) {
-          mat.displacementMap.colorSpace = THREE.LinearSRGBColorSpace;
-          mat.displacementMap.needsUpdate = true;
-        }
-
-        // Configure bump map (Linear color space - non-color data)
-        if (mat.bumpMap) {
-          mat.bumpMap.colorSpace = THREE.LinearSRGBColorSpace;
-          mat.bumpMap.needsUpdate = true;
-        }
-
-        // Environment map - just mark for update
-        if (mat.envMap) {
-          mat.envMap.needsUpdate = true;
-        }
-
-        if (hasTexture) {
-          texturedMeshCount++;
-        } else {
-          // No textures - check if material is pure white (likely missing textures)
-          // Log material properties for debugging
-          console.log(`[PlacedModel] Material without textures:`, {
-            color: mat.color ? `rgb(${mat.color.r.toFixed(2)}, ${mat.color.g.toFixed(2)}, ${mat.color.b.toFixed(2)})` : 'none',
-            metalness: mat.metalness,
-            roughness: mat.roughness,
-          });
-
-          const isWhite = mat.color &&
-            mat.color.r > 0.95 && mat.color.g > 0.95 && mat.color.b > 0.95;
-
-          // Apply fallback tint to pure white materials without textures
-          if (isWhite) {
-            mat.color.setHex(0xccbbff); // Light purple tint
-            mat.metalness = 0.1;
-            mat.roughness = 0.7;
-          }
-        }
-
-        // Force material update
-        mat.needsUpdate = true;
-      } else if (clonedMat instanceof THREE.MeshBasicMaterial) {
-        // Handle basic materials - set colorSpace without cloning texture
-        if (clonedMat.map) {
-          clonedMat.map.colorSpace = THREE.SRGBColorSpace;
-          clonedMat.map.needsUpdate = true;
-          texturedMeshCount++;
-        }
-        clonedMat.needsUpdate = true;
-      }
-
-      return clonedMat;
-    };
-
-    // Traverse and process all meshes
+    // Clone materials to avoid shared state between instances
+    // IMPORTANT: Do NOT modify texture colorSpace - GLTFLoader already set it correctly
     clone.traverse((child) => {
       if (child instanceof THREE.Mesh) {
         meshCount++;
 
         if (Array.isArray(child.material)) {
-          // Handle multi-material meshes
-          child.material = child.material.map(processMaterial);
+          // Clone multi-materials
+          child.material = child.material.map((mat) => {
+            const cloned = mat.clone();
+            if ((cloned as THREE.MeshStandardMaterial).map) texturedMeshCount++;
+            return cloned;
+          });
         } else if (child.material) {
-          // Handle single material meshes
-          child.material = processMaterial(child.material);
+          // Clone single material
+          const cloned = child.material.clone();
+          if ((cloned as THREE.MeshStandardMaterial).map) texturedMeshCount++;
+          child.material = cloned;
+
+          // Only apply fallback for truly untextured white materials
+          const mat = cloned as THREE.MeshStandardMaterial;
+          if (!mat.map && mat.color) {
+            const isWhite = mat.color.r > 0.95 && mat.color.g > 0.95 && mat.color.b > 0.95;
+            if (isWhite) {
+              mat.color.setHex(0xccbbff); // Light purple tint for visibility
+              mat.metalness = 0.1;
+              mat.roughness = 0.7;
+            }
+          }
         }
 
-        // Ensure geometry is also cloned to avoid sharing
+        // Clone geometry to avoid sharing
         if (child.geometry) {
           child.geometry = child.geometry.clone();
         }

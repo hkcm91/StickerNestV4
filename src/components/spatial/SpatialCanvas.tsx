@@ -14,9 +14,8 @@ import { XR } from '@react-three/xr';
 import { OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 
-// Enable THREE.js color management globally - CRITICAL for proper texture rendering
-// This must be set before any textures are loaded
-THREE.ColorManagement.enabled = true;
+// NOTE: Do NOT manually set THREE.ColorManagement.enabled
+// GLTFLoader handles colorSpace automatically - manual setting can cause double-conversion
 
 import { useSpatialModeStore, useActiveSpatialMode } from '../../state/useSpatialModeStore';
 import { xrStore } from './xrStore';
@@ -250,11 +249,11 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
           powerPreference: 'high-performance',
           preserveDrawingBuffer: true,
           precision: 'highp',
-          // Enable proper color management for textures
+          // Use sRGB output for proper color display
           outputColorSpace: THREE.SRGBColorSpace,
-          // Use linear tone mapping for accurate texture colors - ACES can wash out colors
-          toneMapping: THREE.LinearToneMapping,
-          toneMappingExposure: 1.0,
+          // Use NoToneMapping to preserve original GLTF texture colors
+          // LinearToneMapping can cause washed out/white appearance
+          toneMapping: THREE.NoToneMapping,
         }}
         dpr={Math.min(window.devicePixelRatio || 1, 2)}
         camera={{
@@ -265,11 +264,13 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
         }}
         frameloop="always"
         onCreated={({ gl }) => {
-          // Ensure color management is properly set up for GLTF textures
+          // Confirm renderer settings
           gl.outputColorSpace = THREE.SRGBColorSpace;
-          gl.toneMapping = THREE.LinearToneMapping;
-          gl.toneMappingExposure = 1.0;
-          console.log('[SpatialCanvas] WebGL renderer created with color management enabled');
+          gl.toneMapping = THREE.NoToneMapping;
+          console.log('[SpatialCanvas] WebGL renderer created:', {
+            outputColorSpace: gl.outputColorSpace,
+            toneMapping: gl.toneMapping,
+          });
           setCanvasReady(true);
         }}
       >

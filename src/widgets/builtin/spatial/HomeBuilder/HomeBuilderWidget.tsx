@@ -179,13 +179,12 @@ export function HomeBuilderWidget() {
           gl={{
             antialias: true,
             outputColorSpace: THREE.SRGBColorSpace,
-            toneMapping: THREE.ACESFilmicToneMapping,
-            toneMappingExposure: 1.0,
+            // Use NoToneMapping to preserve original GLTF texture colors
+            toneMapping: THREE.NoToneMapping,
           }}
           onCreated={({ gl }) => {
             gl.outputColorSpace = THREE.SRGBColorSpace;
-            gl.toneMapping = THREE.ACESFilmicToneMapping;
-            gl.toneMappingExposure = 1.0;
+            gl.toneMapping = THREE.NoToneMapping;
           }}
         >
           <PerspectiveCamera makeDefault position={[10, 10, 10]} fov={50} />
