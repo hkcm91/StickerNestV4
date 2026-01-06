@@ -220,12 +220,7 @@ function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererP
   const groupRef = useRef<THREE.Group>(null);
 
   // Use useGLTF from drei - it handles DRACO, colorSpace, and textures automatically
-  // IMPORTANT: Do NOT manually set colorSpace on textures - GLTFLoader handles this
-  //
-  // DEBUG: Testing with known-good textured model from Khronos
-  const testUrl = 'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models/main/2.0/DamagedHelmet/glTF-Binary/DamagedHelmet.glb';
-  const gltf = useGLTF(testUrl);
-  // const gltf = useGLTF(model.url); // Original Poly Haven URL
+  const gltf = useGLTF(model.url);
   const scene = gltf.scene;
 
   // Debug: Log FULL loaded GLTF data including raw parser info
