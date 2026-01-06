@@ -202,8 +202,8 @@ export async function getModelFiles(
 
   console.log(`[PolyHaven] Available resolutions:`, Object.keys(gltfFiles));
 
-  // Prefer 2k for good balance of quality and file size
-  const preferredResolutions = ['2k', '1k', '4k'];
+  // Prefer 1k for faster loading (smaller textures), fall back to 2k if needed
+  const preferredResolutions = ['1k', '2k', '4k'];
   let resolution: string | undefined;
 
   for (const res of preferredResolutions) {
@@ -234,6 +234,9 @@ export async function getModelFiles(
   };
 }
 
+// Cache for fixed GLTF blob URLs to avoid re-processing
+const gltfBlobCache = new Map<string, string>();
+
 /**
  * Fetch GLTF and modify texture paths to use absolute URLs.
  * Poly Haven GLTF files reference textures at relative paths like "textures/...",
@@ -243,6 +246,13 @@ async function createFixedGltfBlobUrl(
   gltfUrl: string,
   includes: Record<string, { url: string; size: number }>
 ): Promise<string> {
+  // Check cache first
+  const cached = gltfBlobCache.get(gltfUrl);
+  if (cached) {
+    console.log(`[PolyHaven] Using cached GLTF blob URL`);
+    return cached;
+  }
+
   console.log(`[PolyHaven] Fetching GLTF: ${gltfUrl}`);
 
   // Fetch the GLTF JSON
@@ -319,6 +329,9 @@ async function createFixedGltfBlobUrl(
   const modifiedGltf = JSON.stringify(gltfJson);
   const blob = new Blob([modifiedGltf], { type: 'model/gltf+json' });
   const blobUrl = URL.createObjectURL(blob);
+
+  // Cache for future use
+  gltfBlobCache.set(gltfUrl, blobUrl);
 
   console.log(`[PolyHaven] Created fixed GLTF blob URL: ${blobUrl}`);
   return blobUrl;
