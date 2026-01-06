@@ -12,6 +12,7 @@ import React, { useEffect, useState, Component, ReactNode } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { XR } from '@react-three/xr';
 import { OrbitControls } from '@react-three/drei';
+import * as THREE from 'three';
 
 import { useSpatialModeStore, useActiveSpatialMode } from '../../state/useSpatialModeStore';
 import { xrStore } from './xrStore';
@@ -245,6 +246,10 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
           powerPreference: 'high-performance',
           preserveDrawingBuffer: true,
           precision: 'highp',
+          // Enable proper color management for textures
+          outputColorSpace: THREE.SRGBColorSpace,
+          toneMapping: THREE.ACESFilmicToneMapping,
+          toneMappingExposure: 1.0,
         }}
         dpr={Math.min(window.devicePixelRatio || 1, 2)}
         camera={{
@@ -254,7 +259,13 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
           far: 1000,
         }}
         frameloop="always"
-        onCreated={() => setCanvasReady(true)}
+        onCreated={({ gl }) => {
+          // Ensure color management is properly set up for GLTF textures
+          gl.outputColorSpace = THREE.SRGBColorSpace;
+          gl.toneMapping = THREE.ACESFilmicToneMapping;
+          gl.toneMappingExposure = 1.0;
+          setCanvasReady(true);
+        }}
       >
         <XRErrorBoundary>
           <XR store={xrStore}>

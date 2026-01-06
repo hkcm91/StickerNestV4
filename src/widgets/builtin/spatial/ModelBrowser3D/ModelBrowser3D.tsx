@@ -273,63 +273,149 @@ function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererP
     };
   }, [model.id]);
 
-  // Deep clone scene with materials - add fallback material if no textures
+  // Deep clone scene with materials and textures - ensure proper texture rendering
   const clonedScene = useMemo(() => {
     const clone = scene.clone(true);
     let meshCount = 0;
     let texturedMeshCount = 0;
 
-    // Fallback material for models without textures
-    const fallbackMaterial = new THREE.MeshStandardMaterial({
-      color: 0x8b5cf6, // Purple tint
-      metalness: 0.1,
-      roughness: 0.8,
-    });
+    /**
+     * Process a material to properly clone textures and set correct color spaces.
+     * This is critical for GLB models with embedded textures.
+     */
+    const processMaterial = (material: THREE.Material): THREE.Material => {
+      const clonedMat = material.clone();
 
-    // Traverse and clone materials to ensure textures are preserved
+      // Only process MeshStandardMaterial or MeshPhysicalMaterial (PBR materials)
+      if (clonedMat instanceof THREE.MeshStandardMaterial || clonedMat instanceof THREE.MeshPhysicalMaterial) {
+        const mat = clonedMat;
+        let hasTexture = false;
+
+        // Clone and configure diffuse/albedo map (sRGB color space)
+        if (mat.map) {
+          mat.map = mat.map.clone();
+          mat.map.colorSpace = THREE.SRGBColorSpace;
+          mat.map.needsUpdate = true;
+          hasTexture = true;
+        }
+
+        // Clone and configure emissive map (sRGB color space)
+        if (mat.emissiveMap) {
+          mat.emissiveMap = mat.emissiveMap.clone();
+          mat.emissiveMap.colorSpace = THREE.SRGBColorSpace;
+          mat.emissiveMap.needsUpdate = true;
+          hasTexture = true;
+        }
+
+        // Clone and configure normal map (Linear color space - non-color data)
+        if (mat.normalMap) {
+          mat.normalMap = mat.normalMap.clone();
+          mat.normalMap.colorSpace = THREE.LinearSRGBColorSpace;
+          mat.normalMap.needsUpdate = true;
+          hasTexture = true;
+        }
+
+        // Clone and configure roughness map (Linear color space - non-color data)
+        if (mat.roughnessMap) {
+          mat.roughnessMap = mat.roughnessMap.clone();
+          mat.roughnessMap.colorSpace = THREE.LinearSRGBColorSpace;
+          mat.roughnessMap.needsUpdate = true;
+          hasTexture = true;
+        }
+
+        // Clone and configure metalness map (Linear color space - non-color data)
+        if (mat.metalnessMap) {
+          mat.metalnessMap = mat.metalnessMap.clone();
+          mat.metalnessMap.colorSpace = THREE.LinearSRGBColorSpace;
+          mat.metalnessMap.needsUpdate = true;
+          hasTexture = true;
+        }
+
+        // Clone and configure AO map (Linear color space - non-color data)
+        if (mat.aoMap) {
+          mat.aoMap = mat.aoMap.clone();
+          mat.aoMap.colorSpace = THREE.LinearSRGBColorSpace;
+          mat.aoMap.needsUpdate = true;
+          hasTexture = true;
+        }
+
+        // Clone and configure light map (sRGB color space)
+        if (mat.lightMap) {
+          mat.lightMap = mat.lightMap.clone();
+          mat.lightMap.colorSpace = THREE.SRGBColorSpace;
+          mat.lightMap.needsUpdate = true;
+          hasTexture = true;
+        }
+
+        // Clone and configure alpha map (Linear color space - non-color data)
+        if (mat.alphaMap) {
+          mat.alphaMap = mat.alphaMap.clone();
+          mat.alphaMap.colorSpace = THREE.LinearSRGBColorSpace;
+          mat.alphaMap.needsUpdate = true;
+        }
+
+        // Clone and configure displacement map (Linear color space - non-color data)
+        if (mat.displacementMap) {
+          mat.displacementMap = mat.displacementMap.clone();
+          mat.displacementMap.colorSpace = THREE.LinearSRGBColorSpace;
+          mat.displacementMap.needsUpdate = true;
+        }
+
+        // Clone and configure bump map (Linear color space - non-color data)
+        if (mat.bumpMap) {
+          mat.bumpMap = mat.bumpMap.clone();
+          mat.bumpMap.colorSpace = THREE.LinearSRGBColorSpace;
+          mat.bumpMap.needsUpdate = true;
+        }
+
+        // Handle environment map if present
+        if (mat.envMap) {
+          mat.envMap = mat.envMap.clone();
+          mat.envMap.needsUpdate = true;
+        }
+
+        if (hasTexture) {
+          texturedMeshCount++;
+        } else {
+          // No textures - check if material is pure white (likely missing textures)
+          const isWhite = mat.color &&
+            mat.color.r > 0.95 && mat.color.g > 0.95 && mat.color.b > 0.95;
+
+          // Apply fallback tint to pure white materials without textures
+          if (isWhite) {
+            mat.color.setHex(0xccbbff); // Light purple tint
+            mat.metalness = 0.1;
+            mat.roughness = 0.7;
+          }
+        }
+
+        // Force material update
+        mat.needsUpdate = true;
+      } else if (clonedMat instanceof THREE.MeshBasicMaterial) {
+        // Handle basic materials
+        if (clonedMat.map) {
+          clonedMat.map = clonedMat.map.clone();
+          clonedMat.map.colorSpace = THREE.SRGBColorSpace;
+          clonedMat.map.needsUpdate = true;
+          texturedMeshCount++;
+        }
+        clonedMat.needsUpdate = true;
+      }
+
+      return clonedMat;
+    };
+
+    // Traverse and process all meshes
     clone.traverse((child) => {
       if (child instanceof THREE.Mesh) {
         meshCount++;
 
         if (Array.isArray(child.material)) {
-          child.material = child.material.map((mat) => {
-            const clonedMat = mat.clone();
-            if (clonedMat.map) {
-              texturedMeshCount++;
-            }
-            return clonedMat;
-          });
+          // Handle multi-material meshes
+          child.material = child.material.map(processMaterial);
         } else if (child.material) {
-          const clonedMat = child.material.clone();
-          child.material = clonedMat;
-
-          const mat = clonedMat as THREE.MeshStandardMaterial;
-          if (mat.map) {
-            texturedMeshCount++;
-            mat.map.colorSpace = THREE.SRGBColorSpace;
-            mat.needsUpdate = true;
-          } else {
-            // No texture - check if material has any color
-            const isWhite = mat.color &&
-              mat.color.r > 0.95 && mat.color.g > 0.95 && mat.color.b > 0.95;
-
-            // Apply fallback tint to pure white materials without textures
-            if (isWhite) {
-              mat.color.setHex(0xccbbff); // Light purple tint
-              mat.metalness = 0.1;
-              mat.roughness = 0.7;
-            }
-          }
-
-          if (mat.normalMap) {
-            mat.normalMap.colorSpace = THREE.LinearSRGBColorSpace;
-          }
-          if (mat.roughnessMap) {
-            mat.roughnessMap.colorSpace = THREE.LinearSRGBColorSpace;
-          }
-          if (mat.metalnessMap) {
-            mat.metalnessMap.colorSpace = THREE.LinearSRGBColorSpace;
-          }
+          // Handle single material meshes
+          child.material = processMaterial(child.material);
         }
 
         // Ensure geometry is also cloned to avoid sharing
@@ -339,7 +425,7 @@ function PlacedModelRenderer({ model, selected, onSelect }: PlacedModelRendererP
       }
     });
 
-    console.log(`[PlacedModel ${model.id.slice(-6)}] Cloned: ${meshCount} meshes, ${texturedMeshCount} textured`);
+    console.log(`[PlacedModel ${model.id.slice(-6)}] Cloned: ${meshCount} meshes, ${texturedMeshCount} with textures`);
     return clone;
   }, [scene, model.id]);
 
