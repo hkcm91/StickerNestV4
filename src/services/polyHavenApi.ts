@@ -35,6 +35,8 @@ export interface PolyHavenFiles {
   };
   blend?: { url: string; size: number };
   fbx?: { url: string; size: number };
+  // Raw API response may have additional fields
+  [key: string]: unknown;
 }
 
 export interface PolyHavenModel {
@@ -182,6 +184,9 @@ export async function getModelFiles(
 
   const files: PolyHavenFiles = await response.json();
 
+  // Log full API response to debug texture issues
+  console.log(`[PolyHaven] Full API response for ${modelId}:`, JSON.stringify(files, null, 2));
+
   // Extract GLB/GLTF files
   // Note: Higher resolutions (2k, 4k) have better embedded textures
   // 1k variants sometimes have lower quality or missing textures
@@ -193,9 +198,8 @@ export async function getModelFiles(
 
   console.log(`[PolyHaven] Available resolutions:`, Object.keys(gltfFiles));
 
-  // Prefer 4k for best texture quality, then 2k, then 1k
-  // Higher resolutions have more reliable embedded textures
-  const preferredResolutions = ['4k', '2k', '1k'];
+  // Prefer 2k for good balance of quality and file size
+  const preferredResolutions = ['2k', '1k', '4k'];
   let resolution: string | undefined;
 
   for (const res of preferredResolutions) {
@@ -224,23 +228,40 @@ export async function getModelFiles(
 
 /**
  * Get the best download URL for a model
- * Try GLTF first (loads textures separately) then GLB
+ * Try direct CDN URL construction first, then fall back to API response
  */
 export async function getModelDownloadUrl(
   modelId: string
 ): Promise<string | null> {
-  const files = await getModelFiles(modelId);
+  // Try direct CDN URL first - this format should have embedded textures
+  const directUrl = `https://dl.polyhaven.org/file/ph-assets/Models/${modelId}/${modelId}_2k.glb`;
+  console.log(`[PolyHaven] Trying direct CDN URL: ${directUrl}`);
 
-  // Try GLTF first - it references external textures which may load better
-  if (files.gltf?.url) {
-    console.log(`[PolyHaven] Using GLTF for ${modelId}: ${files.gltf.url}`);
-    return files.gltf.url;
+  // Verify the URL works with a HEAD request
+  try {
+    const headResponse = await fetch(directUrl, { method: 'HEAD' });
+    if (headResponse.ok) {
+      const contentLength = headResponse.headers.get('content-length');
+      const sizeMB = contentLength ? parseInt(contentLength) / 1024 / 1024 : 0;
+      console.log(`[PolyHaven] Direct URL works! Size: ${sizeMB.toFixed(2)}MB`);
+      return directUrl;
+    }
+  } catch (e) {
+    console.log(`[PolyHaven] Direct URL failed, trying API...`);
   }
 
-  // Fallback to GLB
+  // Fall back to API response
+  const files = await getModelFiles(modelId);
+
   if (files.glb?.url) {
-    console.log(`[PolyHaven] Using GLB for ${modelId}: ${files.glb.url} (${(files.glb.size / 1024 / 1024).toFixed(2)}MB)`);
+    const sizeMB = files.glb.size / 1024 / 1024;
+    console.log(`[PolyHaven] Using API GLB: ${files.glb.url} (${sizeMB.toFixed(2)}MB)`);
     return files.glb.url;
+  }
+
+  if (files.gltf?.url) {
+    console.log(`[PolyHaven] Using API GLTF: ${files.gltf.url}`);
+    return files.gltf.url;
   }
 
   console.warn(`[PolyHaven] No model files found for ${modelId}`);

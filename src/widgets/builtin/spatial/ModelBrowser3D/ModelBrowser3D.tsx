@@ -829,9 +829,10 @@ export function ModelBrowser3D({
     setLoadingModelId(model.id);
 
     try {
-      // Get the actual model URL
+      // Get the actual model URL from Poly Haven
       const url = await getModelDownloadUrl(model.id);
       if (url) {
+        console.log(`[ModelBrowser3D] Starting placement with URL: ${url}`);
         startPlacing(url, model.name);
       }
     } catch (err) {
