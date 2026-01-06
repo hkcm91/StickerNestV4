@@ -272,6 +272,8 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
           powerPreference: 'high-performance',
           preserveDrawingBuffer: true,
           precision: 'highp',
+          // IMPORTANT: XR requires specific WebGL settings
+          xr: { enabled: true },
         }}
         dpr={Math.min(window.devicePixelRatio || 1, 2)}
         camera={{
@@ -280,12 +282,17 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
           near: 0.1,
           far: 1000,
         }}
-        frameloop={shouldShowCanvas ? 'always' : 'never'}
+        // CRITICAL: Always use 'always' frameloop - XR sessions need continuous rendering
+        // The previous conditional frameloop could prevent XR from rendering
+        frameloop="always"
         onCreated={({ gl }) => {
-          console.log('[SpatialCanvas] WebGL renderer created (flat mode):', {
+          console.log('[SpatialCanvas] WebGL renderer created:', {
             outputColorSpace: gl.outputColorSpace,
             toneMapping: gl.toneMapping,
+            xrEnabled: gl.xr?.enabled,
           });
+          // Ensure XR is enabled on the renderer
+          gl.xr.enabled = true;
           setCanvasReady(true);
         }}
       >
