@@ -7,7 +7,7 @@
  * - IWSDK physics-based movement (optional)
  */
 
-import React, { useState, useCallback, useRef, useMemo } from 'react';
+import React, { useState, useCallback, useRef } from 'react';
 import { XROrigin, TeleportTarget, useXR, useXRControllerLocomotion } from '@react-three/xr';
 import * as THREE from 'three';
 import { Vector3 } from 'three';
@@ -114,8 +114,8 @@ export function VRTeleport({
 }: VRTeleportProps) {
   const spatialMode = useActiveSpatialMode();
   const { isPresenting } = useXR();
-  const [userPosition, setUserPosition] = useState<[number, number, number]>(initialPosition);
   const originRef = useRef<THREE.Group>(null);
+  const hasInitialized = useRef(false);
 
   // Only active in VR mode
   const isVRMode = spatialMode === 'vr';
@@ -126,47 +126,48 @@ export function VRTeleport({
     initialPosition,
     onPositionChange: useCallback((pos: Vector3, isGrounded: boolean) => {
       const newPos: [number, number, number] = [pos.x, pos.y, pos.z];
-      setUserPosition(newPos);
       onTeleport?.(newPos);
     }, [onTeleport]),
     debug: false,
   });
 
+  // Set initial position once when entering VR
+  React.useEffect(() => {
+    if (isPresenting && originRef.current && !hasInitialized.current) {
+      originRef.current.position.set(...initialPosition);
+      hasInitialized.current = true;
+    }
+    if (!isPresenting) {
+      hasInitialized.current = false;
+    }
+  }, [isPresenting, initialPosition]);
+
   // Standard teleport handler (non-IWSDK)
   const handleTeleport = useCallback(
     (point: { x: number; y: number; z: number }) => {
-      if (!enabled) return;
+      if (!enabled || !originRef.current) return;
 
       if (useIWSDK && locomotor.isReady) {
         // Use IWSDK locomotor
         locomotor.teleport(new Vector3(point.x, point.y, point.z));
       } else {
-        // Standard teleport
-        const newPosition: [number, number, number] = [point.x, 0, point.z];
-        setUserPosition(newPosition);
-        onTeleport?.(newPosition);
+        // Standard teleport - directly set position on the ref
+        originRef.current.position.set(point.x, 0, point.z);
+        onTeleport?.([point.x, 0, point.z]);
       }
     },
     [enabled, useIWSDK, locomotor, onTeleport]
   );
 
-  // Sync position from IWSDK
-  const currentPosition = useMemo((): [number, number, number] => {
-    if (useIWSDK && locomotor.isReady) {
-      return [locomotor.position.x, locomotor.position.y, locomotor.position.z];
-    }
-    return userPosition;
-  }, [useIWSDK, locomotor.isReady, locomotor.position, userPosition]);
-
   // Don't render teleport floor if not in VR mode
   if (!isVRMode) {
-    return <XROrigin ref={originRef} position={currentPosition} />;
+    return <XROrigin ref={originRef} />;
   }
 
   return (
     <>
-      {/* User position (feet) */}
-      <XROrigin ref={originRef} position={currentPosition} />
+      {/* User position (feet) - position controlled by locomotion hook, not React state */}
+      <XROrigin ref={originRef} />
 
       {/* Thumbstick walking - smooth locomotion */}
       {enableWalking && isPresenting && (
@@ -182,7 +183,7 @@ export function VRTeleport({
 
       {/* IWSDK status indicator (dev only) */}
       {useIWSDK && locomotor.isReady && (
-        <mesh position={[currentPosition[0], 0.01, currentPosition[2]]}>
+        <mesh position={[locomotor.position.x, 0.01, locomotor.position.z]}>
           <ringGeometry args={[0.2, 0.25, 32]} />
           <meshBasicMaterial
             color={locomotor.isGrounded ? '#22c55e' : '#f59e0b'}
