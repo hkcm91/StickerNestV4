@@ -443,16 +443,6 @@ const LandingPage: React.FC = () => {
       store.initialize(activeCanvasId, user?.id || 'demo-user');
     }
 
-    // Native 3D widget IDs - these are managed by Native3DWidgetManager, not the 2D canvas
-    // They should NOT be removed during sync because they exist only in the store
-    const NATIVE_3D_WIDGET_IDS = new Set([
-      'stickernest.target-practice-game',
-      'stickernest.real-world-portal',
-      'stickernest.ar-portal',
-      'stickernest.teleport-spots',
-      'stickernest.bubble-wand',
-    ]);
-
     const syncWidgets = () => {
       if (canvasRef.current) {
         const canvasWidgets = canvasRef.current.getWidgets();
@@ -472,12 +462,12 @@ const LandingPage: React.FC = () => {
         });
 
         // Remove widgets that are in store but not in canvas
-        // EXCEPT native 3D widgets which are managed separately
+        // EXCEPT spatial/3D widgets which are managed by Native3DWidgetManager
         storeWidgetIds.forEach(id => {
           if (!canvasWidgetIds.has(id)) {
             const widget = store.widgets.get(id);
-            const isNative3D = widget && NATIVE_3D_WIDGET_IDS.has(widget.widgetDefId);
-            if (!isNative3D) {
+            const isSpatial = widget?.metadata?.spatial === true;
+            if (!isSpatial) {
               store.removeWidget(id);
             }
           }
