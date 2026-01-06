@@ -24,8 +24,6 @@ interface VRTeleportProps {
   initialPosition?: [number, number, number];
   /** Floor size (width, depth) */
   floorSize?: [number, number];
-  /** Floor color */
-  floorColor?: string;
   /** Whether teleportation is enabled */
   enabled?: boolean;
   /** Callback when user teleports */
@@ -48,28 +46,27 @@ interface VRTeleportProps {
 
 interface TeleportFloorProps {
   size: [number, number];
-  color: string;
   onTeleport: (point: { x: number; y: number; z: number }) => void;
 }
 
-function TeleportFloor({ size, color, onTeleport }: TeleportFloorProps) {
+function TeleportFloor({ size, onTeleport }: TeleportFloorProps) {
   const [hovered, setHovered] = useState(false);
 
   return (
     <TeleportTarget onTeleport={onTeleport}>
       <mesh
         rotation-x={-Math.PI / 2}
-        position={[0, 0.001, 0]} // Slightly above 0 to avoid z-fighting
+        position={[0, 0.005, 0]}
         onPointerEnter={() => setHovered(true)}
         onPointerLeave={() => setHovered(false)}
       >
         <planeGeometry args={size} />
-        <meshStandardMaterial
-          color={hovered ? '#6366f1' : color}
+        {/* Invisible floor for teleport interaction - VRFloor provides visuals */}
+        <meshBasicMaterial
           transparent
-          opacity={hovered ? 0.4 : 0.25}
-          roughness={0.55}
-          metalness={0.15}
+          opacity={hovered ? 0.15 : 0}
+          color="#6366f1"
+          depthWrite={false}
         />
       </mesh>
     </TeleportTarget>
@@ -99,7 +96,6 @@ function ThumbstickLocomotion({ playerRef, speed = 2.5 }: { playerRef: React.Ref
   const leftController = useXRInputSourceState('controller', 'left');
   const rightController = useXRInputSourceState('controller', 'right');
   const canSnapTurn = useRef(true);
-  const debugLogRef = useRef(0);
 
   useFrame((_, delta) => {
     if (!playerRef.current) return;
@@ -107,20 +103,6 @@ function ThumbstickLocomotion({ playerRef, speed = 2.5 }: { playerRef: React.Ref
     // Get gamepad from input source (WebXR standard)
     const leftGamepad = leftController?.inputSource?.gamepad;
     const rightGamepad = rightController?.inputSource?.gamepad;
-
-    // Debug logging (every 60 frames = ~1 second)
-    debugLogRef.current++;
-    if (debugLogRef.current % 60 === 0) {
-      console.log('[ThumbstickLocomotion] Controller state:', {
-        hasLeftController: !!leftController,
-        hasRightController: !!rightController,
-        hasLeftGamepad: !!leftGamepad,
-        hasRightGamepad: !!rightGamepad,
-        leftAxes: leftGamepad?.axes ? Array.from(leftGamepad.axes) : null,
-        rightAxes: rightGamepad?.axes ? Array.from(rightGamepad.axes) : null,
-        playerPos: playerRef.current?.position.toArray(),
-      });
-    }
 
     // Left thumbstick = movement (axes[0] = X, axes[1] = Y)
     const moveX = leftGamepad?.axes[0] ?? 0;
@@ -168,7 +150,6 @@ function ThumbstickLocomotion({ playerRef, speed = 2.5 }: { playerRef: React.Ref
 export function VRTeleport({
   initialPosition = [0, 0, 0],
   floorSize = [20, 20],
-  floorColor = '#374151', // Charcoal gray
   enabled = true,
   onTeleport,
   useIWSDK = false, // Disabled by default - IWSDK may conflict with standard locomotion
@@ -186,17 +167,6 @@ export function VRTeleport({
 
   // Only active in VR mode
   const isVRMode = spatialMode === 'vr';
-
-  // Debug: Log VR state
-  React.useEffect(() => {
-    console.log('[VRTeleport] State:', {
-      spatialMode,
-      isVRMode,
-      isPresenting,
-      enableWalking,
-      willRenderLocomotion: enableWalking && isPresenting,
-    });
-  }, [spatialMode, isVRMode, isPresenting, enableWalking]);
 
   // IWSDK Locomotor (physics-based movement)
   const locomotor = useLocomotor({
@@ -258,24 +228,11 @@ export function VRTeleport({
         <ThumbstickLocomotion playerRef={playerRef} speed={walkSpeed} />
       )}
 
-      {/* Teleportable floor */}
+      {/* Teleportable floor - invisible, just for teleport interaction */}
       <TeleportFloor
         size={floorSize}
-        color={floorColor}
         onTeleport={handleTeleport}
       />
-
-      {/* IWSDK status indicator (dev only) */}
-      {useIWSDK && locomotor.isReady && (
-        <mesh position={[locomotor.position.x, 0.01, locomotor.position.z]}>
-          <ringGeometry args={[0.2, 0.25, 32]} />
-          <meshBasicMaterial
-            color={locomotor.isGrounded ? '#22c55e' : '#f59e0b'}
-            transparent
-            opacity={0.5}
-          />
-        </mesh>
-      )}
     </>
   );
 }

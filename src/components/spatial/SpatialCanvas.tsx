@@ -80,7 +80,7 @@ class XRErrorBoundary extends Component<
  * Must be placed inside the <XR> component to have proper context.
  */
 function XRRendererSetup() {
-  const { gl } = useThree();
+  const { gl, camera } = useThree();
   const sessionState = useSpatialModeStore((s) => s.sessionState);
 
   useEffect(() => {
@@ -95,8 +95,9 @@ function XRRendererSetup() {
       xrEnabled: gl.xr?.enabled,
       xrIsPresenting: gl.xr?.isPresenting,
       sessionState,
+      cameraPosition: camera.position.toArray(),
     });
-  }, [gl, sessionState]);
+  }, [gl, camera, sessionState]);
 
   // Also check when sessionState changes to 'requesting' or 'active'
   useEffect(() => {
@@ -107,6 +108,67 @@ function XRRendererSetup() {
       }
     }
   }, [gl, sessionState]);
+
+  return null;
+}
+
+/**
+ * XR Session Monitor - Tracks XR session lifecycle for Quest 2 debugging
+ * This component uses the useXR hook to monitor the actual XR session state
+ * and logs critical events that could cause black screen issues.
+ */
+function XRSessionMonitor() {
+  const { gl } = useThree();
+
+  useEffect(() => {
+    // Monitor gl.xr for session changes
+    const checkXRState = () => {
+      const xr = gl.xr;
+      console.log('[XRSessionMonitor] XR State Check:', {
+        enabled: xr?.enabled,
+        isPresenting: xr?.isPresenting,
+        referenceSpace: xr?.getReferenceSpace?.() ? 'VALID' : 'null',
+      });
+
+      // If we're presenting but no reference space, that's a problem
+      if (xr?.isPresenting && !xr?.getReferenceSpace?.()) {
+        console.error('[XRSessionMonitor] CRITICAL: Presenting but no reference space!');
+      }
+    };
+
+    // Check immediately and then periodically
+    checkXRState();
+    const interval = setInterval(checkXRState, 5000);
+
+    // Listen for XR session events on the renderer
+    const handleSessionStart = () => {
+      console.log('[XRSessionMonitor] 🟢 XR SESSION STARTED');
+      console.log('[XRSessionMonitor] isPresenting:', gl.xr?.isPresenting);
+
+      // Check render state
+      setTimeout(() => {
+        console.log('[XRSessionMonitor] Post-start check - isPresenting:', gl.xr?.isPresenting);
+      }, 1000);
+    };
+
+    const handleSessionEnd = () => {
+      console.log('[XRSessionMonitor] 🔴 XR SESSION ENDED');
+    };
+
+    // Try to attach listeners if XR session exists
+    if (gl.xr) {
+      gl.xr.addEventListener?.('sessionstart', handleSessionStart);
+      gl.xr.addEventListener?.('sessionend', handleSessionEnd);
+    }
+
+    return () => {
+      clearInterval(interval);
+      if (gl.xr) {
+        gl.xr.removeEventListener?.('sessionstart', handleSessionStart);
+        gl.xr.removeEventListener?.('sessionend', handleSessionEnd);
+      }
+    };
+  }, [gl]);
 
   return null;
 }
@@ -351,6 +413,9 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
             {/* Ensure XR is enabled on the renderer */}
             <XRRendererSetup />
 
+            {/* Monitor XR session for Quest 2 debugging */}
+            <XRSessionMonitor />
+
             {/* XROrigin is provided by VRTeleport in SpatialScene for locomotion support */}
 
             {/* Lighting */}
@@ -361,16 +426,18 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
             {/* Background controller */}
             <XRBackgroundController />
 
-            {/* DEBUG: Always visible cube at eye level to diagnose VR black screen */}
-            {/* If you can see this red cube in VR, rendering is working */}
-            <mesh position={[0, 1.5, -2]}>
-              <boxGeometry args={[0.3, 0.3, 0.3]} />
-              <meshStandardMaterial color="#ff0000" emissive="#ff0000" emissiveIntensity={0.5} />
-            </mesh>
-            {/* DEBUG: Ground reference plane */}
-            <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, 0]}>
-              <planeGeometry args={[4, 4]} />
-              <meshStandardMaterial color="#00ff00" emissive="#00ff00" emissiveIntensity={0.3} />
+            {/* === BLACK SCREEN DEBUG ELEMENTS === */}
+            {/* These should ALWAYS be visible if rendering is working */}
+
+            {/* DEBUG: Large sphere visible from INSIDE - if you see this, basic rendering works */}
+            <mesh position={[0, 1.6, 0]}>
+              <sphereGeometry args={[5, 32, 32]} />
+              <meshBasicMaterial
+                color="#1a0a30"
+                side={THREE.BackSide}  // Visible from inside
+                transparent
+                opacity={0.7}
+              />
             </mesh>
 
             {/* Controller rays */}

@@ -29,7 +29,6 @@ import {
   RoomVisualizer,
   OcclusionLayer,
   RoomSetupGuide,
-  VRDebugPanel,
   vrLog,
 } from './xr';
 import { SpatialStickerManager } from './stickers';
@@ -64,9 +63,6 @@ export function SpatialScene() {
 
   // Widget library visibility - starts visible in XR modes for discoverability
   const [showWidgetLibrary, setShowWidgetLibrary] = useState(false);
-
-  // Debug panel visibility - toggleable
-  const [showDebugPanel, setShowDebugPanel] = useState(false);
 
   // Effective mode considers transitioning states
   // When sessionState is 'requesting', use targetMode to determine what to render
@@ -270,8 +266,7 @@ export function SpatialScene() {
 
   const handleSettings = useCallback(() => {
     console.log('Settings requested from XR toolbar');
-    // Toggle debug panel visibility
-    setShowDebugPanel((prev) => !prev);
+    // TODO: Open settings panel
   }, []);
 
   // Handle spatial sticker click
@@ -355,8 +350,6 @@ export function SpatialScene() {
         />
       )}
 
-      {/* VR Debug Panel - shows console logs in VR (toggleable via settings) */}
-      <VRDebugPanel enabled={showDebugPanel} position={[-1.5, 1.6, -1.5]} />
 
       {/* Floating Widget Library Button (visible in all 3D modes) */}
       {is3DMode && (

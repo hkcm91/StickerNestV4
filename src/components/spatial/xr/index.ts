@@ -61,3 +61,6 @@ export type { RoomSetupGuideProps, RoomSetupHintProps } from './RoomSetupGuide';
 // Debug panel
 export { VRDebugPanel, vrLog, vrWarn, vrError } from './VRDebugPanel';
 export type { } from './VRDebugPanel';
+
+// XR Session Diagnostics (Quest 2 black screen debugging)
+export { XRDiagnostics, XRVisibilityMarker, HeadLockedDebugHUD } from './XRDiagnostics';

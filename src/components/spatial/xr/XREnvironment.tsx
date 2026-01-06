@@ -326,21 +326,9 @@ export function VRFloor() {
   const isARMode =
     spatialMode === 'ar' || (sessionState === 'requesting' && targetMode === 'ar');
 
-  // Debug logging for VR black screen issues
-  console.log('[VRFloor] Render check:', {
-    spatialMode,
-    sessionState,
-    targetMode,
-    isARMode,
-    willRender: !isARMode,
-  });
-
   if (isARMode) {
-    console.log('[VRFloor] NOT RENDERING - AR mode');
     return null;
   }
-
-  console.log('[VRFloor] RENDERING floor');
 
   return (
     <group name="vr-floor">
