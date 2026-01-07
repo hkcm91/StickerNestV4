@@ -106,6 +106,13 @@ const SPATIAL_WIDGETS: SpatialWidgetDef[] = [
     icon: '🫧',
     category: 'effects',
   },
+  {
+    id: 'stickernest.scene-lighting',
+    name: 'Scene Lighting',
+    description: 'Custom ambiance & lights',
+    icon: '💡',
+    category: 'effects',
+  },
   // Media/Content
   {
     id: 'stickernest.model-browser-3d',

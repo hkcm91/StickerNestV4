@@ -23,6 +23,7 @@
  * - stickernest.model-browser-3d -> ModelBrowser3D
  * - stickernest.snare-drum -> SnareDrum3D
  * - stickernest.environment-theme-selector -> EnvironmentThemeSelector3D
+ * - stickernest.scene-lighting -> SceneLighting3D
  */
 
 import { useEffect, useMemo, useRef, useCallback } from 'react';
@@ -37,6 +38,7 @@ import { BubbleWand3D } from '../../../widgets/builtin/spatial/BubbleWand';
 import { HomeBuilder3D } from '../../../widgets/builtin/spatial/HomeBuilder';
 import { ModelBrowser3D } from '../../../widgets/builtin/spatial/ModelBrowser3D';
 import { SnareDrum3D } from '../../../widgets/builtin/spatial/SnareDrum';
+import { SceneLighting3D } from '../../../widgets/builtin/spatial/SceneLighting';
 import { EnvironmentThemeSelector3D } from './EnvironmentThemeSelector3D';
 import { Spatial3DProvider } from './Spatial3DContext';
 import {
@@ -202,6 +204,11 @@ export function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DW
 
   const environmentThemeSelectorWidgets = useMemo(
     () => widgets.filter((w) => w.widgetDefId === 'stickernest.environment-theme-selector'),
+    [widgets]
+  );
+
+  const sceneLightingWidgets = useMemo(
+    () => widgets.filter((w) => w.widgetDefId === 'stickernest.scene-lighting'),
     [widgets]
   );
 
@@ -373,10 +380,10 @@ export function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DW
         {snareDrumWidgets.map((widget, index) => (
           <SnareDrum3D
             key={widget.id}
-            position={[0.5 + index * 0.5, 0.8, -1]}
+            position={[0 + index * 0.8, 0.9, -0.6]}
             volume={0.8}
-            onHit={(velocity, isRimshot) => {
-              console.log(`[SnareDrum ${widget.id}] Hit! velocity=${velocity}, rimshot=${isRimshot}`);
+            onHit={(hit) => {
+              console.log(`[SnareDrum ${widget.id}] Hit! velocity=${hit.velocity}, articulation=${hit.articulation}`);
             }}
           />
         ))}
@@ -386,6 +393,15 @@ export function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DW
           <EnvironmentThemeSelector3D
             key={widget.id}
             position={[0.8 + index * 0.5, 1.5, -1.2]}
+            visible={true}
+          />
+        ))}
+
+        {/* Scene Lighting instances */}
+        {sceneLightingWidgets.map((widget, index) => (
+          <SceneLighting3D
+            key={widget.id}
+            position={[-0.6 - index * 0.5, 1.5, -1.0]}
             visible={true}
           />
         ))}

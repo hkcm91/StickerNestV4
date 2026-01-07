@@ -105,3 +105,12 @@ export type {
   StickHand,
   DrumstickState,
 } from './SnareDrum';
+
+export {
+  SceneLightingWidget,
+  SceneLightingManifest,
+  SceneLighting3D,
+  LIGHT_PRESETS,
+  POINT_LIGHT_COLORS,
+} from './SceneLighting';
+export type { SceneLighting3DProps, LightPreset } from './SceneLighting';

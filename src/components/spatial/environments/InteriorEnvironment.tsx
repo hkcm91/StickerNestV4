@@ -1,84 +1,74 @@
 /**
- * InteriorEnvironment - A cozy explorable room
+ * InteriorEnvironment - A cozy Pinterest-style room
  *
  * Features:
- * - Room boundaries (walls, floor, ceiling)
- * - Window with light shafts
- * - Abstract furniture silhouettes
- * - Dust motes floating in light
- * - Warm ambient atmosphere
+ * - Soft, rounded furniture with pillowy cushions (RoundedBox)
+ * - Warm wood tones and cozy fabrics
+ * - Detailed bookshelf with books and decor
+ * - Potted plants with multiple variants
+ * - Cozy window with curtains
+ * - Area rug under furniture
+ * - Warm, inviting color palette
  *
- * Designed to feel intimate and comfortable.
+ * NOTE: Only "cozy" style - modern/minimal removed for focus
  */
 
 import React, { useRef, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
+import { RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
 
 // ============================================================================
-// Room Style Palettes
+// Cozy Room Palette - Warm, inviting tones
 // ============================================================================
 
-const ROOM_STYLES = {
-  modern: {
-    walls: '#2a2a35',
-    floor: '#1a1a22',
-    ceiling: '#252530',
-    furniture: '#3a3a45',
-    accent: '#8b5cf6',
-    windowLight: '#ffe4b5',
-  },
-  cozy: {
-    walls: '#3d2b1f',
-    floor: '#2d1f15',
-    ceiling: '#4d3b2f',
-    furniture: '#5d4037',
-    accent: '#ff9800',
-    windowLight: '#ffd699',
-  },
-  minimal: {
-    walls: '#f5f5f5',
-    floor: '#e0e0e0',
-    ceiling: '#fafafa',
-    furniture: '#9e9e9e',
-    accent: '#2196f3',
-    windowLight: '#ffffff',
-  },
+const COZY_PALETTE = {
+  walls: '#E8DDD0',
+  wallsAccent: '#DED3C5',
+  floor: '#B08968',
+  floorDark: '#9C6644',
+  ceiling: '#F5F0EB',
+  wood: ['#B08968', '#9C6644', '#7F5539'],
+  fabric: ['#D4A373', '#E9C46A', '#CDAA7D'],
+  accent: '#BC6C25',
+  terracotta: '#C77B58',
+  plants: ['#606C38', '#7F9172', '#4A5D35'],
+  metal: '#D4A373',
+  cream: '#F5F0E6',
+  pillow: ['#BC6C25', '#D4A373', '#8B7355', '#C9B99A'],
+  rug: ['#8B7355', '#A68A64', '#C9B99A'],
+  books: ['#8B4513', '#A0522D', '#BC6C25', '#6B4423', '#9C6644'],
+  windowLight: '#FFF8E7',
 };
 
 // ============================================================================
-// Room Structure - Walls, floor, ceiling
+// RoomStructure - Walls, floor, ceiling with baseboards
 // ============================================================================
 
 interface RoomStructureProps {
   width?: number;
   depth?: number;
   height?: number;
-  palette: typeof ROOM_STYLES.cozy;
   intensity?: number;
 }
 
 function RoomStructure({
-  width = 16,
-  depth = 16,
-  height = 6,
-  palette,
+  width = 14,
+  depth = 14,
+  height = 5,
   intensity = 1,
 }: RoomStructureProps) {
   const wallMaterial = useMemo(() => {
     return new THREE.ShaderMaterial({
       side: THREE.BackSide,
       uniforms: {
-        uColor: { value: new THREE.Color(palette.walls) },
+        uColor: { value: new THREE.Color(COZY_PALETTE.walls) },
         uIntensity: { value: intensity },
       },
       vertexShader: `
         varying vec2 vUv;
-        varying vec3 vNormal;
-
         void main() {
           vUv = uv;
-          vNormal = normalMatrix * normal;
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }
       `,
@@ -86,28 +76,23 @@ function RoomStructure({
         uniform vec3 uColor;
         uniform float uIntensity;
         varying vec2 vUv;
-        varying vec3 vNormal;
 
         void main() {
-          // Subtle gradient from top to bottom
-          float gradient = mix(0.8, 1.0, vUv.y);
+          float gradient = mix(0.92, 1.0, vUv.y);
           vec3 color = uColor * gradient;
-
-          // Very subtle noise texture
-          float noise = fract(sin(dot(vUv * 50.0, vec2(12.9898, 78.233))) * 43758.5453);
-          color += (noise - 0.5) * 0.02;
-
+          float noise = fract(sin(dot(vUv * 80.0, vec2(12.9898, 78.233))) * 43758.5453);
+          color += (noise - 0.5) * 0.015;
           gl_FragColor = vec4(color * uIntensity, 1.0);
         }
       `,
     });
-  }, [palette.walls, intensity]);
+  }, [intensity]);
 
   const floorMaterial = useMemo(() => {
     return new THREE.ShaderMaterial({
       side: THREE.DoubleSide,
       uniforms: {
-        uColor: { value: new THREE.Color(palette.floor) },
+        uColor: { value: new THREE.Color(COZY_PALETTE.floor) },
         uIntensity: { value: intensity },
       },
       vertexShader: `
@@ -124,34 +109,29 @@ function RoomStructure({
 
         void main() {
           vec3 color = uColor;
-
-          // Subtle wood grain effect
-          float grain = sin(vUv.x * 100.0 + sin(vUv.y * 20.0) * 2.0) * 0.02;
+          // Wood plank pattern
+          float plank = step(0.02, mod(vUv.x * 8.0, 1.0));
+          color = mix(color * 0.85, color, plank);
+          // Subtle grain
+          float grain = sin(vUv.x * 150.0 + sin(vUv.y * 30.0) * 3.0) * 0.02;
           color += grain;
-
-          // Darker at edges
-          float edgeDark = 1.0 - smoothstep(0.3, 0.5, abs(vUv.x - 0.5)) * 0.1;
-          edgeDark *= 1.0 - smoothstep(0.3, 0.5, abs(vUv.y - 0.5)) * 0.1;
-          color *= edgeDark;
-
           gl_FragColor = vec4(color * uIntensity, 1.0);
         }
       `,
     });
-  }, [palette.floor, intensity]);
+  }, [intensity]);
 
   return (
     <group name="room-structure">
       {/* Floor */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]}>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} material={floorMaterial}>
         <planeGeometry args={[width, depth]} />
-        <primitive object={floorMaterial} attach="material" />
       </mesh>
 
       {/* Ceiling */}
       <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, height, 0]}>
         <planeGeometry args={[width, depth]} />
-        <meshStandardMaterial color={palette.ceiling} roughness={0.9} />
+        <meshStandardMaterial color={COZY_PALETTE.ceiling} roughness={0.95} />
       </mesh>
 
       {/* Back wall */}
@@ -160,7 +140,7 @@ function RoomStructure({
         <primitive object={wallMaterial.clone()} attach="material" />
       </mesh>
 
-      {/* Front wall (with opening) */}
+      {/* Front wall */}
       <mesh position={[0, height / 2, depth / 2]} rotation={[0, Math.PI, 0]}>
         <planeGeometry args={[width, height]} />
         <primitive object={wallMaterial.clone()} attach="material" />
@@ -172,271 +152,626 @@ function RoomStructure({
         <primitive object={wallMaterial.clone()} attach="material" />
       </mesh>
 
-      {/* Right wall (with window) */}
+      {/* Right wall */}
       <mesh position={[width / 2, height / 2, 0]} rotation={[0, -Math.PI / 2, 0]}>
         <planeGeometry args={[depth, height]} />
         <primitive object={wallMaterial.clone()} attach="material" />
+      </mesh>
+
+      {/* Baseboards - all walls */}
+      <Baseboard position={[0, 0.04, -depth / 2 + 0.02]} width={width} />
+      <Baseboard position={[0, 0.04, depth / 2 - 0.02]} width={width} rotation={[0, Math.PI, 0]} />
+      <Baseboard position={[-width / 2 + 0.02, 0.04, 0]} width={depth} rotation={[0, Math.PI / 2, 0]} />
+      <Baseboard position={[width / 2 - 0.02, 0.04, 0]} width={depth} rotation={[0, -Math.PI / 2, 0]} />
+
+      {/* Crown molding - all walls */}
+      <CrownMolding position={[0, height - 0.03, -depth / 2 + 0.02]} width={width} />
+      <CrownMolding position={[0, height - 0.03, depth / 2 - 0.02]} width={width} rotation={[0, Math.PI, 0]} />
+      <CrownMolding position={[-width / 2 + 0.02, height - 0.03, 0]} width={depth} rotation={[0, Math.PI / 2, 0]} />
+      <CrownMolding position={[width / 2 - 0.02, height - 0.03, 0]} width={depth} rotation={[0, -Math.PI / 2, 0]} />
+    </group>
+  );
+}
+
+function Baseboard({ position, width, rotation = [0, 0, 0] }: { position: [number, number, number]; width: number; rotation?: [number, number, number] }) {
+  return (
+    <mesh position={position} rotation={rotation as unknown as THREE.Euler}>
+      <boxGeometry args={[width, 0.08, 0.02]} />
+      <meshStandardMaterial color={COZY_PALETTE.wood[2]} roughness={0.85} />
+    </mesh>
+  );
+}
+
+function CrownMolding({ position, width, rotation = [0, 0, 0] }: { position: [number, number, number]; width: number; rotation?: [number, number, number] }) {
+  return (
+    <group position={position} rotation={rotation as unknown as THREE.Euler}>
+      {/* Main molding strip */}
+      <mesh position={[0, 0, 0.02]}>
+        <boxGeometry args={[width, 0.06, 0.04]} />
+        <meshStandardMaterial color={COZY_PALETTE.cream} roughness={0.9} />
+      </mesh>
+      {/* Decorative lip */}
+      <mesh position={[0, -0.04, 0.03]}>
+        <boxGeometry args={[width, 0.02, 0.02]} />
+        <meshStandardMaterial color={COZY_PALETTE.cream} roughness={0.9} />
       </mesh>
     </group>
   );
 }
 
 // ============================================================================
-// Window with Light Shaft
+// CozyWindow - Rounded frame with curtains
 // ============================================================================
 
-interface WindowLightProps {
+interface CozyWindowProps {
   position: [number, number, number];
   rotation?: [number, number, number];
   width?: number;
   height?: number;
-  palette: typeof ROOM_STYLES.cozy;
   intensity?: number;
   animate?: boolean;
 }
 
-function WindowLight({
+function CozyWindow({
   position,
   rotation = [0, 0, 0],
-  width = 2,
-  height = 3,
-  palette,
+  width = 2.2,
+  height = 2.8,
   intensity = 1,
   animate = true,
-}: WindowLightProps) {
-  const shaftRef = useRef<THREE.Mesh>(null);
-
-  const lightShaftMaterial = useMemo(() => {
-    return new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-      uniforms: {
-        uTime: { value: 0 },
-        uColor: { value: new THREE.Color(palette.windowLight) },
-        uIntensity: { value: intensity },
-      },
-      vertexShader: `
-        varying vec2 vUv;
-        varying vec3 vPosition;
-
-        void main() {
-          vUv = uv;
-          vPosition = position;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }
-      `,
-      fragmentShader: `
-        uniform float uTime;
-        uniform vec3 uColor;
-        uniform float uIntensity;
-
-        varying vec2 vUv;
-        varying vec3 vPosition;
-
-        void main() {
-          // Fade based on distance from window
-          float fade = 1.0 - vUv.y;
-          fade = pow(fade, 0.5);
-
-          // Horizontal falloff
-          float xFade = 1.0 - abs(vUv.x - 0.5) * 2.0;
-          xFade = smoothstep(0.0, 0.3, xFade);
-
-          // Subtle dust/particle effect
-          float noise = fract(sin(dot(vUv * 100.0 + uTime * 0.1, vec2(12.9898, 78.233))) * 43758.5453);
-          float dust = smoothstep(0.95, 1.0, noise) * 0.5;
-
-          float alpha = fade * xFade * 0.15 * uIntensity;
-          alpha += dust * fade * 0.1;
-
-          gl_FragColor = vec4(uColor, alpha);
-        }
-      `,
-    });
-  }, [palette.windowLight, intensity]);
+}: CozyWindowProps) {
+  const curtainLeftRef = useRef<THREE.Mesh>(null);
+  const curtainRightRef = useRef<THREE.Mesh>(null);
 
   useFrame((state) => {
-    if (animate) {
-      lightShaftMaterial.uniforms.uTime.value = state.clock.elapsedTime;
+    if (!animate) return;
+    const t = state.clock.elapsedTime;
+    // Gentle curtain sway
+    if (curtainLeftRef.current) {
+      curtainLeftRef.current.rotation.y = Math.sin(t * 0.3) * 0.02;
+    }
+    if (curtainRightRef.current) {
+      curtainRightRef.current.rotation.y = -Math.sin(t * 0.3) * 0.02;
     }
   });
 
   return (
     <group position={position} rotation={rotation as unknown as THREE.Euler}>
-      {/* Window frame */}
-      <mesh position={[0, 0, 0]}>
-        <boxGeometry args={[width + 0.2, height + 0.2, 0.1]} />
-        <meshStandardMaterial color="#1a1a1a" />
-      </mesh>
+      {/* Window frame - rounded wood */}
+      <RoundedBox args={[width + 0.15, height + 0.15, 0.08]} radius={0.03} smoothness={4} position={[0, 0, 0]}>
+        <meshStandardMaterial color={COZY_PALETTE.wood[0]} roughness={0.8} />
+      </RoundedBox>
 
-      {/* Window glass (emissive) */}
+      {/* Glass pane */}
       <mesh position={[0, 0, 0.02]}>
         <planeGeometry args={[width - 0.1, height - 0.1]} />
-        <meshBasicMaterial color={palette.windowLight} transparent opacity={0.3} />
+        <meshStandardMaterial color={COZY_PALETTE.windowLight} transparent opacity={0.25} />
       </mesh>
 
-      {/* Light shaft */}
-      <mesh
-        ref={shaftRef}
-        position={[-2, -2, 2]}
-        rotation={[0.3, -0.3, 0]}
-      >
-        <planeGeometry args={[width * 2, 8]} />
-        <primitive object={lightShaftMaterial} attach="material" />
+      {/* Window sill */}
+      <RoundedBox args={[width + 0.3, 0.08, 0.15]} radius={0.02} smoothness={4} position={[0, -height / 2 - 0.04, 0.08]}>
+        <meshStandardMaterial color={COZY_PALETTE.wood[0]} roughness={0.8} />
+      </RoundedBox>
+
+      {/* Curtain rod */}
+      <mesh position={[0, height / 2 + 0.15, 0.1]}>
+        <cylinderGeometry args={[0.02, 0.02, width + 0.6, 8]} rotation={[0, 0, Math.PI / 2]} />
+        <meshStandardMaterial color={COZY_PALETTE.metal} metalness={0.5} roughness={0.4} />
       </mesh>
 
-      {/* Window dividers */}
-      <mesh position={[0, 0, 0.05]}>
-        <boxGeometry args={[0.05, height - 0.1, 0.02]} />
-        <meshStandardMaterial color="#2a2a2a" />
+      {/* Left curtain */}
+      <mesh ref={curtainLeftRef} position={[-width / 2 - 0.1, 0, 0.12]}>
+        <planeGeometry args={[0.5, height + 0.3]} />
+        <meshStandardMaterial color={COZY_PALETTE.fabric[0]} roughness={0.9} side={THREE.DoubleSide} />
       </mesh>
-      <mesh position={[0, 0, 0.05]}>
-        <boxGeometry args={[width - 0.1, 0.05, 0.02]} />
-        <meshStandardMaterial color="#2a2a2a" />
+
+      {/* Right curtain */}
+      <mesh ref={curtainRightRef} position={[width / 2 + 0.1, 0, 0.12]}>
+        <planeGeometry args={[0.5, height + 0.3]} />
+        <meshStandardMaterial color={COZY_PALETTE.fabric[0]} roughness={0.9} side={THREE.DoubleSide} />
       </mesh>
+
+      {/* Light from window */}
+      <pointLight position={[0, 0, 0.5]} color={COZY_PALETTE.windowLight} intensity={0.8 * intensity} distance={8} />
     </group>
   );
 }
 
 // ============================================================================
-// Furniture Silhouettes
+// CozyCouch - Pillowy cushions with throw pillows
 // ============================================================================
 
-interface FurnitureProps {
-  palette: typeof ROOM_STYLES.cozy;
-  intensity?: number;
+function CozyCouch({ position }: { position: [number, number, number] }) {
+  return (
+    <group position={position}>
+      {/* Base/Frame */}
+      <RoundedBox args={[3.2, 0.25, 1.3]} radius={0.06} smoothness={4} position={[0, 0.12, 0]}>
+        <meshStandardMaterial color={COZY_PALETTE.wood[1]} roughness={0.85} />
+      </RoundedBox>
+
+      {/* Feet - rounded */}
+      {[[-1.4, -0.6], [1.4, -0.6], [-1.4, 0.5], [1.4, 0.5]].map(([x, z], i) => (
+        <mesh key={i} position={[x, 0.04, z]}>
+          <sphereGeometry args={[0.06, 8, 6]} />
+          <meshStandardMaterial color={COZY_PALETTE.wood[2]} roughness={0.8} />
+        </mesh>
+      ))}
+
+      {/* Seat cushions - pillowy! */}
+      <RoundedBox args={[1.45, 0.35, 1.1]} radius={0.12} smoothness={4} position={[-0.78, 0.42, 0.05]}>
+        <meshStandardMaterial color={COZY_PALETTE.fabric[0]} roughness={0.92} />
+      </RoundedBox>
+      <RoundedBox args={[1.45, 0.35, 1.1]} radius={0.12} smoothness={4} position={[0.78, 0.42, 0.05]}>
+        <meshStandardMaterial color={COZY_PALETTE.fabric[0]} roughness={0.92} />
+      </RoundedBox>
+
+      {/* Back cushions */}
+      <RoundedBox args={[1.4, 0.55, 0.35]} radius={0.1} smoothness={4} position={[-0.78, 0.85, -0.45]}>
+        <meshStandardMaterial color={COZY_PALETTE.fabric[0]} roughness={0.92} />
+      </RoundedBox>
+      <RoundedBox args={[1.4, 0.55, 0.35]} radius={0.1} smoothness={4} position={[0.78, 0.85, -0.45]}>
+        <meshStandardMaterial color={COZY_PALETTE.fabric[0]} roughness={0.92} />
+      </RoundedBox>
+
+      {/* Armrests */}
+      <RoundedBox args={[0.25, 0.45, 1.2]} radius={0.08} smoothness={4} position={[-1.55, 0.55, 0]}>
+        <meshStandardMaterial color={COZY_PALETTE.fabric[0]} roughness={0.92} />
+      </RoundedBox>
+      <RoundedBox args={[0.25, 0.45, 1.2]} radius={0.08} smoothness={4} position={[1.55, 0.55, 0]}>
+        <meshStandardMaterial color={COZY_PALETTE.fabric[0]} roughness={0.92} />
+      </RoundedBox>
+
+      {/* Throw pillows */}
+      <ThrowPillow position={[-1.0, 0.75, 0.15]} rotation={[0.1, 0.3, 0.05]} color={COZY_PALETTE.pillow[0]} />
+      <ThrowPillow position={[0.9, 0.75, 0.1]} rotation={[0.1, -0.2, -0.05]} color={COZY_PALETTE.pillow[1]} />
+      <ThrowPillow position={[0, 0.72, 0.2]} rotation={[0.15, 0, 0]} color={COZY_PALETTE.pillow[2]} scale={0.85} />
+
+      {/* Cozy throw blanket draped over armrest */}
+      <ThrowBlanket position={[1.55, 0.7, 0.2]} rotation={[0, 0.2, 0.3]} />
+    </group>
+  );
 }
 
-function FurnitureSilhouettes({ palette, intensity = 1 }: FurnitureProps) {
-  const furnitureColor = useMemo(() => {
-    return new THREE.Color(palette.furniture).multiplyScalar(intensity);
-  }, [palette.furniture, intensity]);
+function ThrowPillow({ position, rotation, color, scale = 1 }: { position: [number, number, number]; rotation: [number, number, number]; color: string; scale?: number }) {
+  return (
+    <RoundedBox
+      args={[0.35 * scale, 0.35 * scale, 0.12 * scale]}
+      radius={0.08 * scale}
+      smoothness={4}
+      position={position}
+      rotation={rotation as unknown as THREE.Euler}
+    >
+      <meshStandardMaterial color={color} roughness={0.9} />
+    </RoundedBox>
+  );
+}
+
+function ThrowBlanket({ position, rotation }: { position: [number, number, number]; rotation: [number, number, number] }) {
+  const blanketColor = '#C9B99A'; // Warm cream/tan
+  const fringe = COZY_PALETTE.pillow[3] || '#A68A64';
 
   return (
-    <group name="furniture">
-      {/* Couch/Sofa silhouette */}
-      <group position={[-4, 0, 0]}>
-        {/* Seat */}
-        <mesh position={[0, 0.5, 0]}>
-          <boxGeometry args={[4, 0.6, 1.5]} />
-          <meshStandardMaterial color={furnitureColor} roughness={0.9} />
-        </mesh>
-        {/* Back */}
-        <mesh position={[0, 1.2, -0.6]}>
-          <boxGeometry args={[4, 1, 0.3]} />
-          <meshStandardMaterial color={furnitureColor} roughness={0.9} />
-        </mesh>
-        {/* Armrests */}
-        <mesh position={[1.85, 0.8, 0]}>
-          <boxGeometry args={[0.3, 0.8, 1.5]} />
-          <meshStandardMaterial color={furnitureColor} roughness={0.9} />
-        </mesh>
-        <mesh position={[-1.85, 0.8, 0]}>
-          <boxGeometry args={[0.3, 0.8, 1.5]} />
-          <meshStandardMaterial color={furnitureColor} roughness={0.9} />
-        </mesh>
-      </group>
+    <group position={position} rotation={rotation as unknown as THREE.Euler}>
+      {/* Main blanket body - soft draping shape */}
+      <RoundedBox args={[0.5, 0.8, 0.06]} radius={0.02} smoothness={4} position={[0, 0, 0]}>
+        <meshStandardMaterial color={blanketColor} roughness={0.95} />
+      </RoundedBox>
 
-      {/* Coffee table */}
-      <group position={[-4, 0, 2.5]}>
-        <mesh position={[0, 0.4, 0]}>
-          <boxGeometry args={[2, 0.1, 1]} />
-          <meshStandardMaterial color={furnitureColor} roughness={0.8} />
-        </mesh>
-        {/* Legs */}
-        {[[-0.8, -0.4], [0.8, -0.4], [-0.8, 0.4], [0.8, 0.4]].map(([x, z], i) => (
-          <mesh key={i} position={[x, 0.2, z]}>
-            <cylinderGeometry args={[0.05, 0.05, 0.4]} />
-            <meshStandardMaterial color={furnitureColor} />
-          </mesh>
-        ))}
-      </group>
+      {/* Draped fold over armrest */}
+      <RoundedBox args={[0.45, 0.3, 0.04]} radius={0.015} smoothness={4} position={[0.15, -0.5, 0.1]} rotation={[-0.4, 0, 0.1]}>
+        <meshStandardMaterial color={blanketColor} roughness={0.95} />
+      </RoundedBox>
 
-      {/* Bookshelf silhouette */}
-      <group position={[0, 0, -7]}>
-        {/* Frame */}
-        <mesh position={[0, 2, 0]}>
-          <boxGeometry args={[3, 4, 0.5]} />
-          <meshStandardMaterial color={furnitureColor} roughness={0.9} />
-        </mesh>
-        {/* Shelves */}
-        {[0.8, 1.6, 2.4, 3.2].map((y, i) => (
-          <mesh key={i} position={[0, y, 0.1]}>
-            <boxGeometry args={[2.8, 0.05, 0.4]} />
-            <meshStandardMaterial color={furnitureColor} roughness={0.8} />
-          </mesh>
-        ))}
-        {/* Books (abstract) */}
-        {[1.2, 2, 2.8].map((y, i) => (
-          <mesh key={i} position={[0.3 * (i - 1), y, 0.15]}>
-            <boxGeometry args={[0.8, 0.5, 0.2]} />
-            <meshStandardMaterial
-              color={new THREE.Color(palette.accent).multiplyScalar(0.6)}
-              roughness={0.8}
-            />
-          </mesh>
-        ))}
-      </group>
+      {/* Hanging tail */}
+      <RoundedBox args={[0.4, 0.35, 0.03]} radius={0.01} smoothness={4} position={[0.2, -0.75, 0.2]} rotation={[-0.6, 0, 0.15]}>
+        <meshStandardMaterial color={blanketColor} roughness={0.95} />
+      </RoundedBox>
 
-      {/* Floor lamp */}
-      <group position={[4, 0, -3]}>
-        {/* Base */}
-        <mesh position={[0, 0.05, 0]}>
-          <cylinderGeometry args={[0.3, 0.35, 0.1]} />
-          <meshStandardMaterial color={furnitureColor} />
+      {/* Fringe detail along bottom edge */}
+      {[-0.15, -0.05, 0.05, 0.15].map((x, i) => (
+        <mesh key={i} position={[x, -0.9, 0.22]} rotation={[0.2, 0, 0]}>
+          <cylinderGeometry args={[0.005, 0.005, 0.08, 4]} />
+          <meshStandardMaterial color={fringe} roughness={0.9} />
         </mesh>
-        {/* Pole */}
-        <mesh position={[0, 1, 0]}>
-          <cylinderGeometry args={[0.03, 0.03, 2]} />
-          <meshStandardMaterial color={furnitureColor} />
-        </mesh>
-        {/* Shade */}
-        <mesh position={[0, 2.1, 0]}>
-          <cylinderGeometry args={[0.15, 0.25, 0.4, 16, 1, true]} />
-          <meshStandardMaterial
-            color={palette.windowLight}
-            emissive={palette.windowLight}
-            emissiveIntensity={0.3 * intensity}
-            side={THREE.DoubleSide}
-          />
-        </mesh>
-      </group>
-
-      {/* Plant */}
-      <group position={[5, 0, 2]}>
-        {/* Pot */}
-        <mesh position={[0, 0.3, 0]}>
-          <cylinderGeometry args={[0.25, 0.2, 0.6]} />
-          <meshStandardMaterial color="#4a3728" roughness={0.9} />
-        </mesh>
-        {/* Leaves (simple cones) */}
-        {[0, 1, 2, 3, 4].map((i) => {
-          const angle = (i / 5) * Math.PI * 2;
-          const height = 0.4 + Math.random() * 0.3;
-          return (
-            <mesh
-              key={i}
-              position={[
-                Math.cos(angle) * 0.15,
-                0.7 + height / 2,
-                Math.sin(angle) * 0.15,
-              ]}
-              rotation={[Math.cos(angle) * 0.2, 0, Math.sin(angle) * 0.2]}
-            >
-              <coneGeometry args={[0.1, height, 6]} />
-              <meshStandardMaterial color="#228b22" roughness={0.8} />
-            </mesh>
-          );
-        })}
-      </group>
+      ))}
     </group>
   );
 }
 
 // ============================================================================
-// Dust Motes in Light
+// CoffeeTable - With items on top
+// ============================================================================
+
+function CoffeeTable({ position }: { position: [number, number, number] }) {
+  return (
+    <group position={position}>
+      {/* Tabletop */}
+      <RoundedBox args={[1.4, 0.06, 0.8]} radius={0.02} smoothness={4} position={[0, 0.38, 0]}>
+        <meshStandardMaterial color={COZY_PALETTE.wood[0]} roughness={0.75} />
+      </RoundedBox>
+
+      {/* Legs - tapered */}
+      {[[-0.6, -0.3], [0.6, -0.3], [-0.6, 0.3], [0.6, 0.3]].map(([x, z], i) => (
+        <mesh key={i} position={[x, 0.18, z]}>
+          <cylinderGeometry args={[0.03, 0.04, 0.36, 8]} />
+          <meshStandardMaterial color={COZY_PALETTE.wood[1]} roughness={0.8} />
+        </mesh>
+      ))}
+
+      {/* Items on table */}
+      {/* Stack of books */}
+      <RoundedBox args={[0.2, 0.04, 0.15]} radius={0.01} smoothness={2} position={[-0.35, 0.43, 0.1]}>
+        <meshStandardMaterial color={COZY_PALETTE.books[0]} roughness={0.85} />
+      </RoundedBox>
+      <RoundedBox args={[0.18, 0.03, 0.14]} radius={0.01} smoothness={2} position={[-0.35, 0.465, 0.1]} rotation={[0, 0.1, 0]}>
+        <meshStandardMaterial color={COZY_PALETTE.books[2]} roughness={0.85} />
+      </RoundedBox>
+
+      {/* Mug */}
+      <mesh position={[0.3, 0.45, -0.15]}>
+        <cylinderGeometry args={[0.04, 0.035, 0.09, 12]} />
+        <meshStandardMaterial color={COZY_PALETTE.cream} roughness={0.8} />
+      </mesh>
+
+      {/* Small plant */}
+      <SmallPlant position={[0.45, 0.41, 0.2]} scale={0.5} />
+    </group>
+  );
+}
+
+// ============================================================================
+// FloorLamp - Cozy lamp with shade
+// ============================================================================
+
+function FloorLamp({ position }: { position: [number, number, number] }) {
+  return (
+    <group position={position}>
+      {/* Base */}
+      <mesh position={[0, 0.04, 0]}>
+        <cylinderGeometry args={[0.2, 0.22, 0.08, 16]} />
+        <meshStandardMaterial color={COZY_PALETTE.metal} metalness={0.4} roughness={0.5} />
+      </mesh>
+
+      {/* Pole */}
+      <mesh position={[0, 0.85, 0]}>
+        <cylinderGeometry args={[0.02, 0.025, 1.6, 8]} />
+        <meshStandardMaterial color={COZY_PALETTE.metal} metalness={0.4} roughness={0.5} />
+      </mesh>
+
+      {/* Shade - fabric cone */}
+      <mesh position={[0, 1.75, 0]}>
+        <cylinderGeometry args={[0.12, 0.22, 0.35, 16, 1, true]} />
+        <meshStandardMaterial
+          color={COZY_PALETTE.fabric[1]}
+          emissive={COZY_PALETTE.windowLight}
+          emissiveIntensity={0.35}
+          roughness={0.9}
+          side={THREE.DoubleSide}
+        />
+      </mesh>
+
+      {/* Light bulb glow */}
+      <pointLight position={[0, 1.7, 0]} color={COZY_PALETTE.windowLight} intensity={0.6} distance={4} />
+    </group>
+  );
+}
+
+// ============================================================================
+// Bookshelf - With books and decor
+// ============================================================================
+
+function Bookshelf({ position }: { position: [number, number, number] }) {
+  const books = useMemo(() => {
+    const items: Array<{ x: number; height: number; color: string; tilt: number }> = [];
+    let x = -0.9;
+    while (x < 0.9) {
+      const width = 0.04 + Math.random() * 0.03;
+      const height = 0.2 + Math.random() * 0.1;
+      items.push({
+        x,
+        height,
+        color: COZY_PALETTE.books[Math.floor(Math.random() * COZY_PALETTE.books.length)],
+        tilt: (Math.random() - 0.5) * 0.1,
+      });
+      x += width + 0.01;
+    }
+    return items;
+  }, []);
+
+  return (
+    <group position={position}>
+      {/* Back panel */}
+      <RoundedBox args={[2.2, 2.8, 0.08]} radius={0.02} smoothness={4} position={[0, 1.4, -0.18]}>
+        <meshStandardMaterial color={COZY_PALETTE.wood[1]} roughness={0.85} />
+      </RoundedBox>
+
+      {/* Side panels */}
+      <RoundedBox args={[0.08, 2.8, 0.4]} radius={0.02} smoothness={4} position={[-1.06, 1.4, 0]}>
+        <meshStandardMaterial color={COZY_PALETTE.wood[0]} roughness={0.85} />
+      </RoundedBox>
+      <RoundedBox args={[0.08, 2.8, 0.4]} radius={0.02} smoothness={4} position={[1.06, 1.4, 0]}>
+        <meshStandardMaterial color={COZY_PALETTE.wood[0]} roughness={0.85} />
+      </RoundedBox>
+
+      {/* Shelves */}
+      {[0.02, 0.72, 1.42, 2.12, 2.78].map((y, i) => (
+        <RoundedBox key={i} args={[2.0, 0.04, 0.38]} radius={0.01} smoothness={2} position={[0, y, 0]}>
+          <meshStandardMaterial color={COZY_PALETTE.wood[0]} roughness={0.8} />
+        </RoundedBox>
+      ))}
+
+      {/* Books on middle shelves */}
+      <group position={[0, 0.8, 0]}>
+        {books.slice(0, 15).map((book, i) => (
+          <RoundedBox
+            key={i}
+            args={[0.035, book.height, 0.18]}
+            radius={0.005}
+            smoothness={2}
+            position={[book.x, book.height / 2 + 0.02, 0.05]}
+            rotation={[0, 0, book.tilt]}
+          >
+            <meshStandardMaterial color={book.color} roughness={0.85} />
+          </RoundedBox>
+        ))}
+      </group>
+
+      {/* Books on another shelf */}
+      <group position={[0, 1.5, 0]}>
+        {books.slice(5, 18).map((book, i) => (
+          <RoundedBox
+            key={i}
+            args={[0.035, book.height * 0.9, 0.18]}
+            radius={0.005}
+            smoothness={2}
+            position={[book.x, book.height / 2, 0.05]}
+            rotation={[0, 0, book.tilt * 0.5]}
+          >
+            <meshStandardMaterial color={book.color} roughness={0.85} />
+          </RoundedBox>
+        ))}
+      </group>
+
+      {/* Decor items */}
+      {/* Small plant on top shelf */}
+      <SmallPlant position={[0.6, 2.22, 0.05]} scale={0.7} />
+
+      {/* Photo frame */}
+      <RoundedBox args={[0.15, 0.18, 0.02]} radius={0.01} smoothness={2} position={[-0.5, 2.22, 0.08]}>
+        <meshStandardMaterial color={COZY_PALETTE.wood[2]} roughness={0.8} />
+      </RoundedBox>
+      <mesh position={[-0.5, 2.22, 0.095]}>
+        <planeGeometry args={[0.11, 0.14]} />
+        <meshStandardMaterial color="#E8DDD0" roughness={0.9} />
+      </mesh>
+
+      {/* Decorative sphere */}
+      <mesh position={[0.1, 2.2, 0.08]}>
+        <sphereGeometry args={[0.06, 12, 10]} />
+        <meshStandardMaterial color={COZY_PALETTE.terracotta} roughness={0.75} />
+      </mesh>
+    </group>
+  );
+}
+
+// ============================================================================
+// PottedPlant - Multiple variants
+// ============================================================================
+
+function PottedPlant({ position, variant = 'leafy' }: { position: [number, number, number]; variant?: 'leafy' | 'succulent' | 'trailing' }) {
+  return (
+    <group position={position}>
+      {/* Terracotta pot */}
+      <mesh position={[0, 0.15, 0]}>
+        <cylinderGeometry args={[0.15, 0.12, 0.3, 12]} />
+        <meshStandardMaterial color={COZY_PALETTE.terracotta} roughness={0.9} />
+      </mesh>
+      {/* Pot rim */}
+      <mesh position={[0, 0.31, 0]}>
+        <torusGeometry args={[0.15, 0.02, 8, 16]} rotation={[Math.PI / 2, 0, 0]} />
+        <meshStandardMaterial color={COZY_PALETTE.terracotta} roughness={0.9} />
+      </mesh>
+      {/* Soil */}
+      <mesh position={[0, 0.28, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <circleGeometry args={[0.13, 12]} />
+        <meshStandardMaterial color="#3D3028" roughness={0.95} />
+      </mesh>
+
+      {/* Plant based on variant */}
+      {variant === 'leafy' && <LeafyPlant />}
+      {variant === 'succulent' && <SucculentPlant />}
+      {variant === 'trailing' && <TrailingPlant />}
+    </group>
+  );
+}
+
+function LeafyPlant() {
+  const leaves = useMemo(() =>
+    Array.from({ length: 7 }).map((_, i) => ({
+      angle: (i / 7) * Math.PI * 2 + Math.random() * 0.3,
+      height: 0.35 + Math.random() * 0.15,
+      tilt: 0.3 + Math.random() * 0.2,
+      color: COZY_PALETTE.plants[i % COZY_PALETTE.plants.length],
+    })), []);
+
+  return (
+    <group position={[0, 0.3, 0]}>
+      {leaves.map((leaf, i) => (
+        <mesh
+          key={i}
+          position={[
+            Math.cos(leaf.angle) * 0.05,
+            leaf.height / 2,
+            Math.sin(leaf.angle) * 0.05,
+          ]}
+          rotation={[leaf.tilt, leaf.angle, 0]}
+          scale={[0.08, leaf.height, 0.01]}
+        >
+          <sphereGeometry args={[1, 8, 6]} />
+          <meshStandardMaterial color={leaf.color} roughness={0.85} side={THREE.DoubleSide} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+function SucculentPlant() {
+  return (
+    <group position={[0, 0.32, 0]}>
+      {/* Rosette of small spheres */}
+      {Array.from({ length: 12 }).map((_, i) => {
+        const ring = i < 5 ? 0 : 1;
+        const angle = (i / (ring === 0 ? 5 : 7)) * Math.PI * 2;
+        const dist = ring === 0 ? 0.06 : 0.03;
+        return (
+          <mesh
+            key={i}
+            position={[
+              Math.cos(angle) * dist,
+              ring * 0.03,
+              Math.sin(angle) * dist,
+            ]}
+            scale={[1, 0.5, 1]}
+          >
+            <sphereGeometry args={[0.035 - ring * 0.01, 8, 6]} />
+            <meshStandardMaterial color="#8FBC8F" roughness={0.8} />
+          </mesh>
+        );
+      })}
+      {/* Center bud */}
+      <mesh position={[0, 0.05, 0]}>
+        <sphereGeometry args={[0.02, 8, 6]} />
+        <meshStandardMaterial color="#7FB069" roughness={0.8} />
+      </mesh>
+    </group>
+  );
+}
+
+function TrailingPlant() {
+  return (
+    <group position={[0, 0.3, 0]}>
+      {/* Center leaves */}
+      {Array.from({ length: 5 }).map((_, i) => {
+        const angle = (i / 5) * Math.PI * 2;
+        return (
+          <mesh
+            key={`up-${i}`}
+            position={[Math.cos(angle) * 0.04, 0.1, Math.sin(angle) * 0.04]}
+            rotation={[0.4, angle, 0]}
+            scale={[0.06, 0.15, 0.01]}
+          >
+            <sphereGeometry args={[1, 8, 6]} />
+            <meshStandardMaterial color={COZY_PALETTE.plants[0]} roughness={0.85} />
+          </mesh>
+        );
+      })}
+      {/* Trailing stems */}
+      {[0, 2, 4].map((i) => {
+        const angle = (i / 6) * Math.PI * 2;
+        return (
+          <group key={`trail-${i}`} position={[Math.cos(angle) * 0.14, -0.1, Math.sin(angle) * 0.14]}>
+            {[0, 1, 2].map((j) => (
+              <mesh
+                key={j}
+                position={[0, -j * 0.08, 0]}
+                rotation={[0, angle, 0]}
+                scale={[0.04, 0.06, 0.01]}
+              >
+                <sphereGeometry args={[1, 6, 4]} />
+                <meshStandardMaterial color={COZY_PALETTE.plants[1]} roughness={0.85} />
+              </mesh>
+            ))}
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
+function SmallPlant({ position, scale = 1 }: { position: [number, number, number]; scale?: number }) {
+  return (
+    <group position={position} scale={scale}>
+      {/* Small pot */}
+      <mesh position={[0, 0.05, 0]}>
+        <cylinderGeometry args={[0.06, 0.05, 0.1, 10]} />
+        <meshStandardMaterial color={COZY_PALETTE.terracotta} roughness={0.9} />
+      </mesh>
+      {/* Tiny leaves */}
+      {[0, 1, 2].map((i) => {
+        const angle = (i / 3) * Math.PI * 2;
+        return (
+          <mesh
+            key={i}
+            position={[Math.cos(angle) * 0.02, 0.12, Math.sin(angle) * 0.02]}
+            rotation={[0.5, angle, 0]}
+            scale={[0.03, 0.08, 0.01]}
+          >
+            <sphereGeometry args={[1, 6, 4]} />
+            <meshStandardMaterial color={COZY_PALETTE.plants[0]} roughness={0.85} />
+          </mesh>
+        );
+      })}
+    </group>
+  );
+}
+
+// ============================================================================
+// AreaRug - Cozy rug under furniture
+// ============================================================================
+
+function AreaRug({ position }: { position: [number, number, number] }) {
+  const rugMaterial = useMemo(() => {
+    return new THREE.ShaderMaterial({
+      uniforms: {
+        uColor1: { value: new THREE.Color(COZY_PALETTE.rug[0]) },
+        uColor2: { value: new THREE.Color(COZY_PALETTE.rug[1]) },
+        uColor3: { value: new THREE.Color(COZY_PALETTE.rug[2]) },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uColor1;
+        uniform vec3 uColor2;
+        uniform vec3 uColor3;
+        varying vec2 vUv;
+
+        void main() {
+          vec3 color = uColor2;
+
+          // Border pattern
+          float border = step(0.08, vUv.x) * step(vUv.x, 0.92) * step(0.08, vUv.y) * step(vUv.y, 0.92);
+          float innerBorder = step(0.14, vUv.x) * step(vUv.x, 0.86) * step(0.14, vUv.y) * step(vUv.y, 0.86);
+
+          color = mix(uColor1, color, border);
+          color = mix(color, uColor3, innerBorder);
+
+          // Subtle texture
+          float noise = fract(sin(dot(vUv * 100.0, vec2(12.9898, 78.233))) * 43758.5453);
+          color += (noise - 0.5) * 0.03;
+
+          gl_FragColor = vec4(color, 1.0);
+        }
+      `,
+    });
+  }, []);
+
+  return (
+    <group position={position}>
+      {/* Main rug surface with slight thickness */}
+      <RoundedBox args={[4.5, 0.02, 3]} radius={0.008} smoothness={2} rotation={[0, 0, 0]} position={[0, 0.01, 0]}>
+        <primitive object={rugMaterial} attach="material" />
+      </RoundedBox>
+    </group>
+  );
+}
+
+// ============================================================================
+// DustMotes - Gentle floating particles
 // ============================================================================
 
 interface DustMotesProps {
@@ -448,9 +783,9 @@ interface DustMotesProps {
 }
 
 function DustMotes({
-  count = 100,
-  area = [4, 4, 4],
-  position = [4, 2, 0],
+  count = 60,
+  area = [3, 3, 3],
+  position = [3, 2, 0],
   intensity = 1,
   animate = true,
 }: DustMotesProps) {
@@ -466,12 +801,12 @@ function DustMotes({
       positions[i * 3 + 1] = Math.random() * area[1];
       positions[i * 3 + 2] = (Math.random() - 0.5) * area[2];
 
-      velocities[i * 3] = (Math.random() - 0.5) * 0.02;
-      velocities[i * 3 + 1] = (Math.random() - 0.5) * 0.01 + 0.005;
-      velocities[i * 3 + 2] = (Math.random() - 0.5) * 0.02;
+      velocities[i * 3] = (Math.random() - 0.5) * 0.008;
+      velocities[i * 3 + 1] = (Math.random() - 0.5) * 0.004 + 0.002;
+      velocities[i * 3 + 2] = (Math.random() - 0.5) * 0.008;
     }
 
-    return { positions, velocities, count: actualCount };
+    return { positions, velocities };
   }, [count, area, intensity]);
 
   useFrame(() => {
@@ -504,9 +839,9 @@ function DustMotes({
     const ctx = canvas.getContext('2d')!;
 
     const gradient = ctx.createRadialGradient(8, 8, 0, 8, 8, 8);
-    gradient.addColorStop(0, 'rgba(255, 255, 220, 1)');
-    gradient.addColorStop(0.5, 'rgba(255, 255, 200, 0.5)');
-    gradient.addColorStop(1, 'rgba(255, 255, 180, 0)');
+    gradient.addColorStop(0, 'rgba(255, 248, 230, 1)');
+    gradient.addColorStop(0.5, 'rgba(255, 245, 220, 0.5)');
+    gradient.addColorStop(1, 'rgba(255, 240, 200, 0)');
 
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, 16, 16);
@@ -525,10 +860,10 @@ function DustMotes({
         />
       </bufferGeometry>
       <pointsMaterial
-        size={0.03}
-        color="#fffacd"
+        size={0.025}
+        color="#FFF8E7"
         transparent
-        opacity={0.6 * intensity}
+        opacity={0.5 * intensity}
         map={texture}
         blending={THREE.AdditiveBlending}
         depthWrite={false}
@@ -545,7 +880,7 @@ function DustMotes({
 export interface InteriorEnvironmentProps {
   intensity?: number;
   animate?: boolean;
-  roomStyle?: 'modern' | 'cozy' | 'minimal';
+  roomStyle?: 'modern' | 'cozy' | 'minimal'; // Kept for API compatibility, but only cozy is used
   showWindowLight?: boolean;
   showDustMotes?: boolean;
 }
@@ -553,57 +888,59 @@ export interface InteriorEnvironmentProps {
 export function InteriorEnvironment({
   intensity = 1,
   animate = true,
-  roomStyle = 'cozy',
   showWindowLight = true,
   showDustMotes = true,
 }: InteriorEnvironmentProps) {
-  const palette = ROOM_STYLES[roomStyle];
-
   return (
     <group name="interior-environment">
       {/* Room structure */}
-      <RoomStructure
-        width={16}
-        depth={16}
-        height={6}
-        palette={palette}
-        intensity={intensity}
-      />
+      <RoomStructure width={14} depth={14} height={5} intensity={intensity} />
 
-      {/* Window with light shaft */}
+      {/* Window with light */}
       {showWindowLight && (
-        <WindowLight
-          position={[7.9, 3.5, 0]}
+        <CozyWindow
+          position={[6.9, 2.8, 0]}
           rotation={[0, -Math.PI / 2, 0]}
-          width={2.5}
-          height={3.5}
-          palette={palette}
+          width={2.2}
+          height={2.8}
           intensity={intensity}
           animate={animate}
         />
       )}
 
-      {/* Furniture */}
-      <FurnitureSilhouettes palette={palette} intensity={intensity} />
+      {/* Area rug */}
+      <AreaRug position={[-2, 0.01, 1]} />
 
-      {/* Dust motes in the light shaft area */}
+      {/* Cozy couch */}
+      <CozyCouch position={[-3, 0, -1]} />
+
+      {/* Coffee table */}
+      <CoffeeTable position={[-3, 0, 1.5]} />
+
+      {/* Floor lamp */}
+      <FloorLamp position={[3.5, 0, -2.5]} />
+
+      {/* Bookshelf */}
+      <Bookshelf position={[0, 0, -6.5]} />
+
+      {/* Potted plants */}
+      <PottedPlant position={[5, 0, 2]} variant="leafy" />
+      <PottedPlant position={[-5.5, 0, -3]} variant="trailing" />
+      <PottedPlant position={[4, 0, -5]} variant="succulent" />
+
+      {/* Dust motes in light */}
       {showDustMotes && (
         <DustMotes
-          count={80}
-          area={[5, 4, 4]}
-          position={[5, 2, 0]}
+          count={50}
+          area={[4, 3, 3]}
+          position={[4, 2.5, 0]}
           intensity={intensity}
           animate={animate}
         />
       )}
 
-      {/* Ambient lighting helpers */}
-      <pointLight
-        position={[4, 2.1, -3]}
-        color={palette.windowLight}
-        intensity={0.5 * intensity}
-        distance={6}
-      />
+      {/* Ambient lighting */}
+      <ambientLight intensity={0.4 * intensity} color={COZY_PALETTE.windowLight} />
     </group>
   );
 }

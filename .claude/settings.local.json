@@ -90,7 +90,11 @@
       "Bash(timeout 90 npm run build:*)",
       "Skill(debugging-stickernest)",
       "Skill(collision-points-3d)",
-      "Bash(git merge:*)"
+      "Bash(git merge:*)",
+      "Bash(git stash:*)",
+      "Bash(git restore:*)",
+      "Bash(git revert:*)",
+      "Bash(timeout 30 npm run dev:*)"
     ],
     "deny": [],
     "ask": []

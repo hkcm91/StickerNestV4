@@ -289,8 +289,11 @@ export function useDrumstickGrab(options: UseDrumstickGrabOptions = {}): UseDrum
       let targetRotation: THREE.Quaternion;
 
       if (isGrabbed && controllerPos && controllerRot) {
-        // Follow controller with offset for grip
-        const gripOffset = new THREE.Vector3(0, 0, DRUMSTICK_DIMENSIONS.gripOffset);
+        // Follow controller with offset for grip (hold by the end/butt)
+        // Hand should be at (Length/2 - gripOffset)
+        // So we shift stick center by -(Length/2 - gripOffset)
+        const gripDistFromCenter = DRUMSTICK_DIMENSIONS.length / 2 - DRUMSTICK_DIMENSIONS.gripOffset;
+        const gripOffset = new THREE.Vector3(0, 0, -gripDistFromCenter);
         gripOffset.applyQuaternion(controllerRot);
         targetPosition = controllerPos.clone().add(gripOffset);
 
