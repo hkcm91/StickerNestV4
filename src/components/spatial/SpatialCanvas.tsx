@@ -30,7 +30,7 @@ import { XRControllerDebug } from './xr/XRControllerDebug';
 import { WebGLPerformanceMonitor } from '../dev/WebGLPerformanceMonitor';
 
 // Environment components (locomotion is handled by VRTeleport in SpatialScene)
-import { SpaceEnvironment, VRFloor } from './xr/XREnvironment';
+import { VRFloor } from './xr/XREnvironment';
 import {
   XRBackgroundController,
   DeviceOrientationControls,
@@ -426,20 +426,6 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
             {/* Background controller */}
             <XRBackgroundController />
 
-            {/* === BLACK SCREEN DEBUG ELEMENTS === */}
-            {/* These should ALWAYS be visible if rendering is working */}
-
-            {/* DEBUG: Large sphere visible from INSIDE - if you see this, basic rendering works */}
-            <mesh position={[0, 1.6, 0]}>
-              <sphereGeometry args={[5, 32, 32]} />
-              <meshBasicMaterial
-                color="#1a0a30"
-                side={THREE.BackSide}  // Visible from inside
-                transparent
-                opacity={0.7}
-              />
-            </mesh>
-
             {/* Controller rays */}
             <XRControllerDebug
               showFallbackRays={true}
@@ -451,11 +437,17 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
             {/* When passthrough is ON, we simulate AR with transparent background */}
             {!passthroughEnabled && spatialMode !== 'ar' && (
               <>
-                {/* Dark floor (teleportation floor is in VRTeleport via SpatialScene) */}
-                <VRFloor />
+                {/* Simple sky sphere - uses basic material for Quest compatibility */}
+                <mesh position={[0, 0, 0]}>
+                  <sphereGeometry args={[50, 64, 64]} />
+                  <meshBasicMaterial
+                    color="#0a0a1a"
+                    side={THREE.BackSide}
+                  />
+                </mesh>
 
-                {/* Space environment - stars and nebulae */}
-                <SpaceEnvironment radius={50} />
+                {/* Dark floor */}
+                <VRFloor />
 
                 {/* Ambient environment - particles and structures */}
                 <AmbientEnvironment
