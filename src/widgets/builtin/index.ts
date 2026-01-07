@@ -95,6 +95,7 @@ import { ARPortalWidget } from './spatial/ARPortalWidget';
 import { TeleportSpotsWidget } from './spatial/TeleportSpotsWidget';
 import { BubbleWandWidget } from './spatial/BubbleWand';
 import { TargetPracticeGameWidget, TargetPracticeGameWidgetExport } from './spatial/TargetPracticeGameWidget';
+import { DartBoardGameWidgetExport } from './spatial/DartBoardGameWidget';
 import { FrisbeeGolfGameWidget, FrisbeeGolfGameWidgetExport } from './spatial/FrisbeeGolfGameWidget';
 import { RealWorldPortalWidget } from './spatial/RealWorldPortalWidget';
 import { HomeBuilderWidget, HomeBuilderManifest } from './spatial/HomeBuilder';
@@ -103,7 +104,6 @@ import { CompanionWidget, CompanionWidgetManifest } from './spatial/Companion/Co
 import { RetroTV3DWidget, RetroTV3DManifest } from './spatial/RetroTV3D';
 import { SceneLightingWidget } from './spatial/SceneLighting';
 import { YouTubePlaylistWidget, YouTubePlaylistWidgetManifest } from './spatial/YouTubePlaylistWidget';
-import { DartBoardGameWidget, DartBoardGameWidgetExport } from './spatial/DartBoardGameWidget';
 
 // Collaboration Widgets
 import { ViewSwitcherWidget } from './ViewSwitcherWidget';
@@ -307,6 +307,7 @@ export const BUILTIN_WIDGETS: Record<string, BuiltinWidget> = {
   'stickernest.teleport-spots': TeleportSpotsWidget,
   'stickernest.bubble-wand': BubbleWandWidget,
   'stickernest.target-practice-game': TargetPracticeGameWidgetExport,
+  'stickernest.dart-board-game': DartBoardGameWidgetExport,
   'stickernest.frisbee-golf-game': FrisbeeGolfGameWidgetExport,
   'stickernest.real-world-portal': RealWorldPortalWidget,
   'stickernest.entity-panel-3d': {
@@ -326,7 +327,6 @@ export const BUILTIN_WIDGETS: Record<string, BuiltinWidget> = {
   'stickernest.scene-lighting': SceneLightingWidget,
   'stickernest.retro-tv-3d': RetroTV3DWidget,
   'stickernest.youtube-playlist-spatial': YouTubePlaylistWidget,
-  'stickernest.dart-board-game': DartBoardGameWidgetExport,
 
   // Collaboration Widgets
   'stickernest.view-switcher': ViewSwitcherWidget,

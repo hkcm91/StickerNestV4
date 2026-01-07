@@ -63,6 +63,12 @@ export {
 } from './RealWorldPortalWidget';
 
 export {
+  DartBoardGameWidget,
+  dartBoardGameManifest,
+  DartBoardGameWidgetExport,
+} from './DartBoardGameWidget';
+
+export {
   HomeBuilderWidget,
   HomeBuilderManifest,
   HomeBuilder3D,
