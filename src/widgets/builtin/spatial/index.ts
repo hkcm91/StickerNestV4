@@ -114,3 +114,37 @@ export {
   POINT_LIGHT_COLORS,
 } from './SceneLighting';
 export type { SceneLighting3DProps, LightPreset } from './SceneLighting';
+
+export {
+  CompanionWidget,
+  CompanionWidgetManifest,
+  Companion3D,
+} from './Companion/CompanionWidget';
+export type { CompanionProps } from './Companion/CompanionWidget';
+
+export {
+  RetroTV3DWidget,
+  RetroTV3DManifest,
+  RetroTV3D,
+  TVBodyModel,
+  TVScreenModel,
+  TVControlsModel,
+  useVideoTexture,
+  TV_DIMENSIONS,
+  TV_COLORS,
+  CRT_EFFECT_DEFAULTS,
+  TV_EVENT_TYPES,
+} from './RetroTV3D';
+export type {
+  RetroTV3DProps,
+  TVState,
+  CRTEffects,
+  YouTubeVideoChangedPayload,
+  YouTubePlaybackStatePayload,
+} from './RetroTV3D';
+
+export {
+  YouTubePlaylistWidget,
+  YouTubePlaylistWidgetManifest,
+  YouTubePlaylistWidgetHTML,
+} from './YouTubePlaylistWidget';

@@ -11,6 +11,7 @@ export const BubbleWandManifest: WidgetManifest = {
   name: 'Bubble Wand',
   version: '2.0.0',
   kind: '3d',
+  category: 'spatial',
   entry: 'index.tsx',
   description:
     'Grab a magic bubble wand and wave it to create beautiful iridescent bubbles! ' +

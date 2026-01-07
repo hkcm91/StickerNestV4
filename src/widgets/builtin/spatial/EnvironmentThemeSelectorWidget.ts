@@ -23,6 +23,7 @@ export const EnvironmentThemeSelectorWidgetManifest: WidgetManifest = {
   name: 'Environment Themes',
   version: '1.0.0',
   kind: 'control',
+  category: 'spatial',
   entry: 'index.html',
   description: 'Switch between immersive 3D environment themes: Cosmos, Forest, Galaxy, and Interior',
   author: 'StickerNest',

@@ -9,6 +9,7 @@ export const SceneLightingManifest: WidgetManifest = {
   name: 'Scene Lighting',
   version: '1.0.0',
   kind: '3d',
+  category: 'spatial',
   entry: 'index.tsx',
   description:
     'Control your 3D space ambiance with custom lighting! Adjust ambient and directional lights, ' +

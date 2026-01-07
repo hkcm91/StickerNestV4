@@ -9,6 +9,7 @@ export const HomeBuilderManifest: WidgetManifest = {
   name: 'Home Builder',
   version: '1.0.0',
   kind: '3d',
+  category: 'spatial',
   entry: 'index.html',
   description: 'Build walls, floors, and rooms in 3D VR/AR space with physics collision. Walk around and create architectural structures that block movement.',
   author: 'StickerNest',

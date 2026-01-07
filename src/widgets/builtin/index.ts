@@ -99,6 +99,9 @@ import { FrisbeeGolfGameWidget, FrisbeeGolfGameWidgetExport } from './spatial/Fr
 import { RealWorldPortalWidget } from './spatial/RealWorldPortalWidget';
 import { HomeBuilderWidget, HomeBuilderManifest } from './spatial/HomeBuilder';
 import { SnareDrumWidget, SnareDrumManifest } from './spatial/SnareDrum';
+import { CompanionWidget, CompanionWidgetManifest } from './spatial/Companion/CompanionWidget';
+import { RetroTV3DWidget, RetroTV3DManifest } from './spatial/RetroTV3D';
+import { YouTubePlaylistWidget, YouTubePlaylistWidgetManifest } from './spatial/YouTubePlaylistWidget';
 
 // Collaboration Widgets
 import { ViewSwitcherWidget } from './ViewSwitcherWidget';
@@ -320,6 +323,12 @@ export const BUILTIN_WIDGETS: Record<string, BuiltinWidget> = {
     manifest: SnareDrumManifest,
     component: SnareDrumWidget
   },
+  'stickernest.companion': CompanionWidget,
+  'stickernest.retro-tv-3d': {
+    manifest: RetroTV3DManifest,
+    component: RetroTV3DWidget
+  },
+  'stickernest.youtube-playlist-spatial': YouTubePlaylistWidget,
 
   // Collaboration Widgets
   'stickernest.view-switcher': ViewSwitcherWidget,

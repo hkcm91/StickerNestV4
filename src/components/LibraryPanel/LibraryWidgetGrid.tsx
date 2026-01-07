@@ -54,6 +54,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   layout: 'Layout',
   social: 'Social',
   games: 'Games',
+  spatial: 'Spatial & VR',
   utility: 'Utility',
   custom: 'Custom',
   uncategorized: 'Other',

@@ -21,6 +21,7 @@ export const EnvironmentControlWidgetManifest: WidgetManifest = {
   name: 'Environment Control',
   version: '1.0.0',
   kind: 'control',
+  category: 'spatial',
   entry: 'index.html',
   description: 'Control VR/AR environment with presets, lighting, backgrounds, and HDRI from Poly Haven',
   author: 'StickerNest',

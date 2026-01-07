@@ -536,14 +536,15 @@ export const ENVIRONMENT_PRESETS: Record<string, Partial<SpatialEnvironmentState
 // ============================================================================
 
 const DEFAULT_AMBIENT_SCENE: AmbientSceneConfig = {
-  type: 'forest',
+  type: 'cosmos',
   intensity: 1.0,
   animate: true,
   options: {
-    treeDensity: 0.7,
-    showGrass: true,
-    showFireflies: true,
-    timeOfDay: 'day',
+    showParticles: true,
+    showNebulae: true,
+    showStructures: true,
+    showAurora: true,
+    showRings: true,
   },
 };
 
@@ -816,7 +817,7 @@ export const useSpatialEnvironmentStore = create<SpatialEnvironmentStore>()(
       }),
       {
         name: 'stickernest-spatial-environment',
-        version: 2, // Bumped: default scene changed from cosmos to forest
+        version: 1,
       }
     ),
     { name: 'SpatialEnvironment' }

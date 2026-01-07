@@ -9,6 +9,7 @@ export const ModelBrowser3DManifest: WidgetManifest = {
   name: '3D Model Browser',
   version: '1.0.0',
   kind: '3d',
+  category: 'spatial',
   entry: 'native',
   description: 'Browse and place free 3D models from Poly Haven. Native 3D widget for VR/AR spaces.',
   author: 'StickerNest',

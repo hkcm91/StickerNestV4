@@ -39,6 +39,7 @@ import { HomeBuilder3D } from '../../../widgets/builtin/spatial/HomeBuilder';
 import { ModelBrowser3D } from '../../../widgets/builtin/spatial/ModelBrowser3D';
 import { SnareDrum3D } from '../../../widgets/builtin/spatial/SnareDrum';
 import { SceneLighting3D } from '../../../widgets/builtin/spatial/SceneLighting';
+import { RetroTV3D } from '../../../widgets/builtin/spatial/RetroTV3D';
 import { EnvironmentThemeSelector3D } from './EnvironmentThemeSelector3D';
 import { Spatial3DProvider } from './Spatial3DContext';
 import {
@@ -209,6 +210,11 @@ export function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DW
 
   const sceneLightingWidgets = useMemo(
     () => widgets.filter((w) => w.widgetDefId === 'stickernest.scene-lighting'),
+    [widgets]
+  );
+
+  const retroTV3DWidgets = useMemo(
+    () => widgets.filter((w) => w.widgetDefId === 'stickernest.retro-tv-3d'),
     [widgets]
   );
 
@@ -403,6 +409,20 @@ export function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DW
             key={widget.id}
             position={[-0.6 - index * 0.5, 1.5, -1.0]}
             visible={true}
+          />
+        ))}
+
+        {/* Retro TV 3D instances */}
+        {retroTV3DWidgets.map((widget, index) => (
+          <RetroTV3D
+            key={widget.id}
+            widgetId={widget.id}
+            position={[1.5 + index * 0.8, 1.2, -1.5]}
+            scale={1}
+            initialPower={true}
+            initialChannel={1}
+            enableHaptics={true}
+            enableSound={true}
           />
         ))}
       </group>

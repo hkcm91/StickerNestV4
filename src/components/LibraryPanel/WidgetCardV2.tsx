@@ -265,6 +265,7 @@ const CATEGORY_GRADIENTS: Record<string, { from: string; to: string; glow: strin
   communication: { from: '#22d3ee', to: '#06b6d4', glow: 'rgba(34, 211, 238, 0.15)' },
   social: { from: '#e879f9', to: '#d946ef', glow: 'rgba(232, 121, 249, 0.15)' },
   'ai-tools': { from: '#c084fc', to: '#a855f7', glow: 'rgba(192, 132, 252, 0.15)' },
+  spatial: { from: '#14b8a6', to: '#0d9488', glow: 'rgba(20, 184, 166, 0.15)' },
   utility: { from: '#94a3b8', to: '#64748b', glow: 'rgba(148, 163, 184, 0.15)' },
 };
 

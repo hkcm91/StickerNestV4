@@ -11,6 +11,7 @@ export const SnareDrumManifest: WidgetManifest = {
   name: 'VR Snare Drum',
   version: '1.0.0',
   kind: '3d',
+  category: 'spatial',
   entry: 'index.tsx',
   description:
     'A realistic VR snare drum with grabbable drumsticks! ' +
