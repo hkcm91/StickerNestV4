@@ -604,6 +604,7 @@ export function getCategoryDisplayName(category: string): string {
     'canvas-tools': 'Canvas Tools',
     'asset-tools': 'Asset Tools',
     'media-tools': 'Media Tools',
+    'spatial': 'Spatial / 3D',
   };
   return names[category] || category.charAt(0).toUpperCase() + category.slice(1);
 }
@@ -626,6 +627,7 @@ export function getCategoryEmoji(category: string): string {
     'canvas-tools': '🎨',
     'asset-tools': '📁',
     'media-tools': '🎬',
+    'spatial': '🧊',
   };
   return emojis[category] || '📦';
 }

@@ -26,6 +26,8 @@ export interface WidgetManifest {
   tags?: string[];
   /** Author information */
   author?: string;
+  /** Widget category hint */
+  category?: string;
   /** Skin configuration */
   skin?: WidgetSkinManifest;
   /** Event declarations for broadcast routing */

@@ -34,6 +34,7 @@ import type { WidgetListItem } from '../../utils/libraryUtils';
 import type { WidgetManifest } from '../../types/manifest';
 import type { RuntimeContext } from '../../runtime/RuntimeContext';
 import { X, Minimize2, Maximize2, Settings } from 'lucide-react';
+import { getAllBuiltinManifests } from '../../widgets/builtin';
 
 // Fetch built-in widget manifests
 async function fetchBuiltinManifests(): Promise<WidgetListItem[]> {
@@ -83,6 +84,9 @@ function detectCategory(manifest: WidgetManifest): string {
   const desc = (manifest.description || '').toLowerCase();
   const combined = [...tags, name, desc].join(' ');
 
+  if (combined.includes('spatial') || combined.includes('3d') || combined.includes('vr') || combined.includes('ar')) {
+    return 'spatial';
+  }
   if (combined.includes('vector') || combined.includes('shape') || combined.includes('canvas')) {
     return 'vector-tools';
   }
@@ -126,15 +130,31 @@ export const WidgetLibraryPanel: React.FC<Props> = ({
   const [panelWidth, setPanelWidth] = useState(defaultWidth);
   const [isFiltersExpanded, setIsFiltersExpanded] = useState(false);
 
+
   // Load widgets on mount
   useEffect(() => {
     setIsLoading(true);
+
+    // Get static built-in widgets
+    const staticManifests = getAllBuiltinManifests().map(manifest => ({
+      id: manifest.id,
+      manifest,
+      source: 'builtin' as const,
+      category: detectCategory(manifest),
+      createdAt: Date.now(),
+      tags: manifest.tags,
+    }));
+
     fetchBuiltinManifests()
       .then((loaded) => {
-        setWidgets(loaded);
+        // Merge static and loaded widgets
+        setWidgets([...staticManifests, ...loaded]);
         setIsLoading(false);
       })
-      .catch(() => {
+      .catch((err) => {
+        console.warn('Failed to fetch test widgets', err);
+        // Still show static widgets if test widgets fail
+        setWidgets(staticManifests);
         setIsLoading(false);
       });
   }, []);
@@ -406,9 +426,8 @@ export const WidgetLibraryPanel: React.FC<Props> = ({
 
                 {/* Filters Section */}
                 <div
-                  className={`widget-library-filters-section ${
-                    isFiltersExpanded ? 'expanded' : 'collapsed'
-                  }`}
+                  className={`widget-library-filters-section ${isFiltersExpanded ? 'expanded' : 'collapsed'
+                    }`}
                 >
                   <WidgetLibraryFilters />
                 </div>

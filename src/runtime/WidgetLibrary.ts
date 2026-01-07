@@ -61,6 +61,7 @@ export type WidgetCategory =
   | 'layout'           // Layout helpers
   | 'communication'    // Event bridges, relays
   | 'utility'          // General utilities
+  | 'spatial'          // 3D/VR/AR widgets
   | 'custom';          // Uncategorized
 
 export interface WidgetCapability {
@@ -420,19 +421,19 @@ export class WidgetLibrary {
 
     // Timers
     if (allEvents.some(e => e.startsWith('timer:')) ||
-        name.includes('timer') || name.includes('clock') || name.includes('countdown')) {
+      name.includes('timer') || name.includes('clock') || name.includes('countdown')) {
       return 'timers';
     }
 
     // Controls
     if (outputs.includes('clicked') || outputs.includes('trigger') ||
-        name.includes('button') || name.includes('slider') || name.includes('control')) {
+      name.includes('button') || name.includes('slider') || name.includes('control')) {
       return 'controls';
     }
 
     // Data display
     if (inputs.includes('valueChanged') || inputs.includes('textChanged') ||
-        name.includes('display') || name.includes('viewer') || desc.includes('shows')) {
+      name.includes('display') || name.includes('viewer') || desc.includes('shows')) {
       return 'data-display';
     }
 
@@ -595,6 +596,7 @@ export class WidgetLibrary {
       'layout': 0,
       'communication': 0,
       'utility': 0,
+      'spatial': 0,
       'custom': 0,
     };
 
