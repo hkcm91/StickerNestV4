@@ -101,7 +101,9 @@ import { HomeBuilderWidget, HomeBuilderManifest } from './spatial/HomeBuilder';
 import { SnareDrumWidget, SnareDrumManifest } from './spatial/SnareDrum';
 import { CompanionWidget, CompanionWidgetManifest } from './spatial/Companion/CompanionWidget';
 import { RetroTV3DWidget, RetroTV3DManifest } from './spatial/RetroTV3D';
+import { SceneLightingWidget } from './spatial/SceneLighting';
 import { YouTubePlaylistWidget, YouTubePlaylistWidgetManifest } from './spatial/YouTubePlaylistWidget';
+import { DartBoardGameWidget, DartBoardGameWidgetExport } from './spatial/DartBoardGameWidget';
 
 // Collaboration Widgets
 import { ViewSwitcherWidget } from './ViewSwitcherWidget';
@@ -319,13 +321,12 @@ export const BUILTIN_WIDGETS: Record<string, BuiltinWidget> = {
     manifest: modelBrowser3DManifest as unknown as WidgetManifest,
     component: ModelBrowser3DWidget
   },
-  'stickernest.snare-drum': {
-    manifest: SnareDrumManifest,
-    component: SnareDrumWidget
-  },
+  'stickernest.snare-drum': SnareDrumWidget,
   'stickernest.companion': CompanionWidget,
+  'stickernest.scene-lighting': SceneLightingWidget,
   'stickernest.retro-tv-3d': RetroTV3DWidget,
   'stickernest.youtube-playlist-spatial': YouTubePlaylistWidget,
+  'stickernest.dart-board-game': DartBoardGameWidgetExport,
 
   // Collaboration Widgets
   'stickernest.view-switcher': ViewSwitcherWidget,
