@@ -43,7 +43,7 @@ let hitIdCounter = 0;
 
 export function SnareDrum3D({
   position = [0, 0.9, -0.5],
-  rotation = [-Math.PI * 0.15, 0, 0], // Angled toward user
+  rotation = [-Math.PI * 0.15, Math.PI, 0], // Angled toward user, flipped to face user
   scale = 1,
   enableHaptics = true,
   enableSounds = true,
