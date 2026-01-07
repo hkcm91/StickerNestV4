@@ -324,10 +324,7 @@ export const BUILTIN_WIDGETS: Record<string, BuiltinWidget> = {
     component: SnareDrumWidget
   },
   'stickernest.companion': CompanionWidget,
-  'stickernest.retro-tv-3d': {
-    manifest: RetroTV3DManifest,
-    component: RetroTV3DWidget
-  },
+  'stickernest.retro-tv-3d': RetroTV3DWidget,
   'stickernest.youtube-playlist-spatial': YouTubePlaylistWidget,
 
   // Collaboration Widgets

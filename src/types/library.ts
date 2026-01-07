@@ -27,6 +27,7 @@ export type WidgetCategory =
   | 'layout'         // Layout helpers, spacers
   | 'social'         // Social embeds, feeds
   | 'games'          // Game widgets, interactive
+  | 'spatial'        // VR, AR, 3D spatial widgets
   | 'utility'        // Misc utilities
   | 'custom';        // User-defined
 

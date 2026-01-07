@@ -227,6 +227,8 @@ const categorizeWidget = (manifest: WidgetManifest): WidgetCategory | 'uncategor
   // Try to determine category from tags or manifest fields
   const tags = manifest.tags || [];
 
+  // Spatial/VR/AR widgets should be categorized first (before media check)
+  if (tags.includes('spatial') || tags.includes('vr') || tags.includes('ar') || manifest.kind === '3d') return 'spatial';
   if (tags.includes('canvas') || tags.includes('canvas-tool')) return 'canvas-tools';
   if (tags.includes('vector') || tags.includes('svg')) return 'vector-tools';
   if (tags.includes('media') || tags.includes('video') || tags.includes('audio')) return 'media';
