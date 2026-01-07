@@ -168,19 +168,19 @@ export const HIT_ZONE_THRESHOLDS = {
 } as const;
 
 /** Minimum velocity to register a hit (m/s) - lowered to allow ghost notes */
-export const MIN_HIT_VELOCITY = 0.1;
+export const MIN_HIT_VELOCITY = 0.05;
 
 /** Maximum velocity for full dynamics (m/s) */
-export const MAX_HIT_VELOCITY = 8.0;
+export const MAX_HIT_VELOCITY = 5.0;
 
 /** Minimum time between hits from same stick (seconds) - faster for drum rolls */
-export const HIT_COOLDOWN = 0.012;
+export const HIT_COOLDOWN = 0.008;
 
 /** Height threshold for rim detection (how far above head) */
 export const RIM_HEIGHT_THRESHOLD = 0.01;
 
 /** Direction threshold for hit detection (dot product) - lower allows angled strikes */
-export const HIT_DIRECTION_THRESHOLD = 0.1;
+export const HIT_DIRECTION_THRESHOLD = 0.02;
 
 // ============================================================================
 // Haptic Patterns
@@ -197,37 +197,37 @@ export type HapticSequence = readonly HapticStep[];
 export const DRUM_HAPTIC_PATTERNS = {
   /** Grabbing a drumstick */
   grab: [
+    { intensity: 0.5, duration: 15 },
+    { intensity: 0.8, duration: 35 },
     { intensity: 0.3, duration: 15 },
-    { intensity: 0.6, duration: 35 },
-    { intensity: 0.2, duration: 15 },
   ] as const,
   /** Releasing a drumstick */
   release: [
-    { intensity: 0.4, duration: 20 },
-    { intensity: 0.15, duration: 15 },
+    { intensity: 0.5, duration: 20 },
+    { intensity: 0.2, duration: 15 },
   ] as const,
   /** Light/ghost hit */
   hitLight: [
-    { intensity: 0.2, duration: 15 },
-    { intensity: 0.1, duration: 10 },
+    { intensity: 0.3, duration: 15 },
+    { intensity: 0.15, duration: 10 },
   ] as const,
   /** Medium hit */
   hitMedium: [
-    { intensity: 0.5, duration: 25 },
-    { intensity: 0.3, duration: 15 },
-    { intensity: 0.1, duration: 10 },
+    { intensity: 0.7, duration: 25 },
+    { intensity: 0.4, duration: 15 },
+    { intensity: 0.2, duration: 10 },
   ] as const,
   /** Hard/accent hit */
   hitHard: [
-    { intensity: 0.9, duration: 40 },
-    { intensity: 0.6, duration: 25 },
-    { intensity: 0.3, duration: 15 },
+    { intensity: 1.0, duration: 40 },
+    { intensity: 0.8, duration: 25 },
+    { intensity: 0.4, duration: 15 },
   ] as const,
   /** Rimshot - sharp attack */
   rimshot: [
     { intensity: 1.0, duration: 30 },
-    { intensity: 0.5, duration: 20 },
-    { intensity: 0.2, duration: 15 },
+    { intensity: 0.7, duration: 20 },
+    { intensity: 0.3, duration: 15 },
   ] as const,
   /** Rimclick - light tap */
   rimclick: [
@@ -287,7 +287,7 @@ export const DEFAULT_PHYSICS_CONFIG: DrumPhysicsConfig = {
 };
 
 export const DEFAULT_AUDIO_CONFIG: DrumAudioConfig = {
-  volume: 0.7,
+  volume: 0.85,
   pitchCents: 0,
   snareAmount: 0.6,
   reverbAmount: 0.2,

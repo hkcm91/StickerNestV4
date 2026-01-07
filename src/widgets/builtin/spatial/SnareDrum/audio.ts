@@ -55,7 +55,7 @@ function getAudioContext(): AudioContext | null {
 
   // Resume if suspended (browser autoplay policy)
   if (audioContext.state === 'suspended') {
-    audioContext.resume().catch(() => {});
+    audioContext.resume().catch(() => { });
   }
 
   return audioContext;
@@ -172,11 +172,11 @@ function getZoneFrequencyMod(zone: DrumHitZone, radialPos: number): number {
     case 'center':
       return 1.0; // Full fundamental at center
     case 'mid':
-      return 1.0 + radialPos * 0.1; // Slightly higher as we move out
+      return 1.05 + radialPos * 0.1; // Higher pitch as we move out
     case 'edge':
-      return 1.1 + radialPos * 0.15; // More overtones, less fundamental
+      return 1.25 + radialPos * 0.2; // Significantly more overtones
     case 'rim':
-      return 1.4; // High, clicky sound
+      return 1.6; // High, clicky sound
     case 'shell':
       return 0.7; // Lower resonance
     default:
@@ -208,11 +208,11 @@ function getZoneSnareMod(zone: DrumHitZone, radialPos: number): number {
     case 'center':
       return 1.0; // Full snare at center
     case 'mid':
-      return 0.9 - radialPos * 0.2;
+      return 0.95 - radialPos * 0.15;
     case 'edge':
-      return 0.5; // Less snare at edge
+      return 0.6; // Moderate snare at edge
     case 'rim':
-      return 0.2; // Minimal snare on rimshots
+      return 0.3; // Some snare on rimshots
     case 'shell':
       return 0.1; // Almost no snare on shell hits
     default:
@@ -245,8 +245,9 @@ export function playDrumHit(hit: DrumHit): void {
   // Pitch adjustment from config
   const pitchMod = Math.pow(2, config.pitchCents / 1200);
 
-  // Volume scaling based on velocity (with floor for ghost notes)
-  const velocityVolume = 0.1 + velocity * 0.9;
+  // Volume scaling based on velocity (non-linear for better dynamics)
+  // Boost low velocity hits so they are audible, and curve up to max
+  const velocityVolume = 0.2 + Math.pow(velocity, 0.8) * 1.0;
 
   // Create sound based on articulation
   switch (hit.articulation) {
@@ -669,7 +670,7 @@ export function playStickClick(velocity: number): void {
 export function initDrumAudio(): void {
   const ctx = getAudioContext();
   if (ctx && ctx.state === 'suspended') {
-    ctx.resume().catch(() => {});
+    ctx.resume().catch(() => { });
   }
 }
 
