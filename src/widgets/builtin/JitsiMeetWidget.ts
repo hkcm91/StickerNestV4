@@ -1155,8 +1155,7 @@ export const JitsiMeetWidgetHTML = `
             copyLinkBtn.textContent = '📋 Copy Link';
           }, 2000);
         } catch (err) {
-          shareUrl.select();
-          document.execCommand('copy');
+          console.warn('Failed to copy to clipboard:', err);
         }
       });
 

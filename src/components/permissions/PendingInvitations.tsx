@@ -17,14 +17,9 @@ interface PendingInvitationsProps {
 const copyToClipboard = async (text: string): Promise<void> => {
   try {
     await navigator.clipboard.writeText(text);
-  } catch {
-    const input = document.createElement('input');
-    input.value = text;
-    document.body.appendChild(input);
-    input.select();
-    document.execCommand('copy');
-    document.body.removeChild(input);
-  }
+  } catch (err) {
+      console.warn('Failed to copy to clipboard:', err);
+    }
 };
 
 const formatDate = (dateStr: string | null): string => {

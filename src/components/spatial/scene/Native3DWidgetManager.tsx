@@ -24,6 +24,9 @@
  * - stickernest.snare-drum -> SnareDrum3D
  * - stickernest.environment-theme-selector -> EnvironmentThemeSelector3D
  * - stickernest.scene-lighting -> SceneLighting3D
+ * - stickernest.retro-tv-3d -> RetroTV3D
+ * - stickernest.dart-board-game -> DartBoardGame
+ * - stickernest.companion -> Companion3D
  */
 
 import { useEffect, useMemo, useRef, useCallback } from 'react';
@@ -41,6 +44,7 @@ import { ModelBrowser3D } from '../../../widgets/builtin/spatial/ModelBrowser3D'
 import { SnareDrum3D } from '../../../widgets/builtin/spatial/SnareDrum';
 import { SceneLighting3D } from '../../../widgets/builtin/spatial/SceneLighting';
 import { RetroTV3D } from '../../../widgets/builtin/spatial/RetroTV3D';
+import { Companion3D } from '../../../widgets/builtin/spatial/Companion/CompanionWidget';
 import { EnvironmentThemeSelector3D } from './EnvironmentThemeSelector3D';
 import { Spatial3DProvider } from './Spatial3DContext';
 import {
@@ -221,6 +225,11 @@ export function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DW
 
   const dartBoardWidgets = useMemo(
     () => widgets.filter((w) => w.widgetDefId === 'stickernest.dart-board-game'),
+    [widgets]
+  );
+
+  const companionWidgets = useMemo(
+    () => widgets.filter((w) => w.widgetDefId === 'stickernest.companion'),
     [widgets]
   );
 
@@ -445,6 +454,17 @@ export function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DW
             />
           );
         })}
+
+        {/* Robo Companion instances */}
+        {companionWidgets.map((widget, index) => (
+          <group key={widget.id} position={[0.5 + index * 1.5, 0, -1]}>
+            <Companion3D
+              name="Robo-Friend"
+              scale={0.3}
+              active={true}
+            />
+          </group>
+        ))}
       </group>
     </Spatial3DProvider>
   );

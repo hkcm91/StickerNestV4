@@ -121,6 +121,29 @@ const SPATIAL_WIDGETS: SpatialWidgetDef[] = [
     icon: '🎨',
     category: 'media',
   },
+  {
+    id: 'stickernest.retro-tv-3d',
+    name: 'Retro TV',
+    description: 'Interactive vintage television',
+    icon: '📺',
+    category: 'media',
+  },
+  // More Games
+  {
+    id: 'stickernest.dart-board-game',
+    name: 'Dart Board',
+    description: 'Throw darts at the board!',
+    icon: '🎯',
+    category: 'games',
+  },
+  // Companion
+  {
+    id: 'stickernest.companion',
+    name: 'Robo Companion',
+    description: 'A friendly robot that explores!',
+    icon: '🤖',
+    category: 'effects',
+  },
 ];
 
 // ============================================================================
@@ -413,7 +436,7 @@ export function Spatial3DWidgetLibrary({
   if (!visible) return null;
 
   const panelWidth = 0.38;
-  const panelHeight = 0.50; // Height for 6 native widgets
+  const panelHeight = 1.66; // Height for 14 native widgets
 
   return (
     <group ref={groupRef} position={position}>

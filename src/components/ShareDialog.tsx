@@ -112,16 +112,8 @@ export const ShareDialog: React.FC<ShareDialogProps> = ({
       await navigator.clipboard.writeText(text);
       setCopied(type);
       setTimeout(() => setCopied(null), 2000);
-    } catch {
-      // Fallback for older browsers
-      const textarea = document.createElement('textarea');
-      textarea.value = text;
-      document.body.appendChild(textarea);
-      textarea.select();
-      document.execCommand('copy');
-      document.body.removeChild(textarea);
-      setCopied(type);
-      setTimeout(() => setCopied(null), 2000);
+    } catch (err) {
+      console.warn('Failed to copy to clipboard:', err);
     }
   };
 
