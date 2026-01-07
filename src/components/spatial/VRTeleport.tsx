@@ -104,12 +104,14 @@ function ThumbstickLocomotion({ playerRef, speed = 2.5 }: { playerRef: React.Ref
     const leftGamepad = leftController?.inputSource?.gamepad;
     const rightGamepad = rightController?.inputSource?.gamepad;
 
-    // Left thumbstick = movement (axes[0] = X, axes[1] = Y)
-    const moveX = leftGamepad?.axes[0] ?? 0;
-    const moveZ = leftGamepad?.axes[1] ?? 0;
+    // Left thumbstick = movement
+    // Quest 2 (xr-standard mapping): axes[2] = X, axes[3] = Y (thumbstick)
+    // axes[0]/[1] are for touchpad which Quest 2 doesn't have
+    const moveX = leftGamepad?.axes[2] ?? 0;
+    const moveZ = leftGamepad?.axes[3] ?? 0;
 
-    // Right thumbstick = rotation (axes[0] = X for snap turn)
-    const rotateX = rightGamepad?.axes[0] ?? 0;
+    // Right thumbstick = rotation (axes[2] = X for snap turn)
+    const rotateX = rightGamepad?.axes[2] ?? 0;
 
     // Apply movement relative to camera direction
     if (Math.abs(moveX) > 0.1 || Math.abs(moveZ) > 0.1) {

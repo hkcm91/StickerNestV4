@@ -297,11 +297,8 @@ export function useDrumstickGrab(options: UseDrumstickGrabOptions = {}): UseDrum
         gripOffset.applyQuaternion(controllerRot);
         targetPosition = controllerPos.clone().add(gripOffset);
 
-        // Apply a rotation offset so stick points forward from controller
-        const stickRotOffset = new THREE.Quaternion().setFromEuler(
-          new THREE.Euler(-Math.PI * 0.4, 0, 0) // Angle down slightly
-        );
-        targetRotation = controllerRot.clone().multiply(stickRotOffset);
+        // Direct controller rotation - wrist angle directly controls stick angle
+        targetRotation = controllerRot.clone();
       } else if (xrSession) {
         // In XR but not grabbed - float at rest position
         targetPosition = restPosition;
@@ -312,8 +309,8 @@ export function useDrumstickGrab(options: UseDrumstickGrabOptions = {}): UseDrum
         targetRotation = restRotation.clone();
       }
 
-      // Smooth position/rotation update
-      const lerpFactor = isGrabbed ? 0.85 : 0.25;
+      // Smooth position/rotation update - 0.95 for near-instant tracking when grabbed
+      const lerpFactor = isGrabbed ? 0.95 : 0.25;
       positionRef.current.lerp(targetPosition, lerpFactor);
       rotationRef.current.slerp(targetRotation, lerpFactor);
 

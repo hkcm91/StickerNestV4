@@ -31,6 +31,7 @@ import {
   MAX_HIT_VELOCITY,
   HIT_COOLDOWN,
   RIM_HEIGHT_THRESHOLD,
+  HIT_DIRECTION_THRESHOLD,
   DRUM_HAPTIC_PATTERNS,
   DEFAULT_PHYSICS_CONFIG,
   DEFAULT_AUDIO_CONFIG,
@@ -312,6 +313,30 @@ export function SnareDrum3D({
     scale,
   ]);
 
+  // Interpolated hit detection for fast movements that might skip frames
+  const detectInterpolatedHit = useCallback((
+    prevPos: THREE.Vector3,
+    currPos: THREE.Vector3,
+    headInfo: { center: THREE.Vector3; normal: THREE.Vector3 }
+  ): THREE.Vector3 | null => {
+    const distance = prevPos.distanceTo(currPos);
+    if (distance < 0.005) return null; // No significant movement
+
+    const steps = Math.max(1, Math.ceil(distance / 0.01)); // 1cm steps
+
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      const interpolatedPos = prevPos.clone().lerp(currPos, t);
+      const dist = interpolatedPos.clone().sub(headInfo.center).dot(headInfo.normal);
+
+      // Check if this interpolated point is at/below head with tolerance
+      if (dist <= 0.02 && dist > -0.03) {
+        return interpolatedPos;
+      }
+    }
+    return null;
+  }, []);
+
   // Main update loop - hit detection
   useFrame((state, delta) => {
     const headInfo = getDrumHeadInfo();
@@ -334,18 +359,31 @@ export function SnareDrum3D({
       }
 
       // Calculate movement toward drum head
-      const toHead = headInfo.center.clone().sub(tipPosition);
-      const movementDir = tipPosition.clone().sub(prevTipPos).normalize();
+      const movementDir = tipPosition.clone().sub(prevTipPos);
+      const movementLength = movementDir.length();
+      if (movementLength > 0.001) {
+        movementDir.normalize();
+      }
       const movementTowardHead = movementDir.dot(headInfo.normal.clone().negate());
 
-      // Only process if moving toward the drum
-      if (movementTowardHead > 0.3) {
-        // Check if tip crossed the head plane this frame
+      // Only process if moving toward the drum (using configurable threshold)
+      if (movementTowardHead > HIT_DIRECTION_THRESHOLD) {
+        // For fast movements (velocity > 1.0 m/s), use interpolation to catch skipped frames
+        if (velocity > 1.0) {
+          const hitPoint = detectInterpolatedHit(prevTipPos, tipPosition, headInfo);
+          if (hitPoint) {
+            processHit(hand, hitPoint, velocity);
+            prevTipPos.copy(tipPosition);
+            return;
+          }
+        }
+
+        // Standard plane crossing check
         const prevDist = prevTipPos.clone().sub(headInfo.center).dot(headInfo.normal);
         const currDist = tipPosition.clone().sub(headInfo.center).dot(headInfo.normal);
 
-        // Crossed from above to at/below head
-        if (prevDist > 0 && currDist <= 0.02) {
+        // Crossed from above to at/below head (with wider tolerance)
+        if (prevDist > -0.01 && currDist <= 0.02) {
           processHit(hand, tipPosition, velocity);
         }
       }

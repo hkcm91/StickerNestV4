@@ -167,17 +167,20 @@ export const HIT_ZONE_THRESHOLDS = {
   rim: 1.0,
 } as const;
 
-/** Minimum velocity to register a hit (m/s) */
-export const MIN_HIT_VELOCITY = 0.3;
+/** Minimum velocity to register a hit (m/s) - lowered to allow ghost notes */
+export const MIN_HIT_VELOCITY = 0.1;
 
 /** Maximum velocity for full dynamics (m/s) */
 export const MAX_HIT_VELOCITY = 8.0;
 
-/** Minimum time between hits from same stick (seconds) */
-export const HIT_COOLDOWN = 0.02;
+/** Minimum time between hits from same stick (seconds) - faster for drum rolls */
+export const HIT_COOLDOWN = 0.012;
 
 /** Height threshold for rim detection (how far above head) */
 export const RIM_HEIGHT_THRESHOLD = 0.01;
+
+/** Direction threshold for hit detection (dot product) - lower allows angled strikes */
+export const HIT_DIRECTION_THRESHOLD = 0.1;
 
 // ============================================================================
 // Haptic Patterns
