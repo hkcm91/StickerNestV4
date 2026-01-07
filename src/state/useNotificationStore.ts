@@ -75,6 +75,13 @@ import { useShallow } from 'zustand/react/shallow';
 import { NotificationService } from '../services/social/NotificationService';
 
 // ==================
+// Memory Limits
+// ==================
+
+/** Maximum number of notifications to keep in memory (oldest are dropped) */
+const MAX_NOTIFICATIONS = 200;
+
+// ==================
 // Types
 // ==================
 
@@ -519,7 +526,9 @@ export const useNotificationStore = create<NotificationState & NotificationActio
             );
 
             set((state) => {
-              const allNotifications = [...state.notifications, ...newNotifications];
+              // Combine and limit to MAX_NOTIFICATIONS (keep newest)
+              const allNotifications = [...state.notifications, ...newNotifications]
+                .slice(-MAX_NOTIFICATIONS);
               const groups = groupNotifications(allNotifications, state.readIds);
               return {
                 notifications: allNotifications,
@@ -622,7 +631,9 @@ export const useNotificationStore = create<NotificationState & NotificationActio
               return state;
             }
 
-            const newNotifications = [notification, ...state.notifications];
+            // Prepend new notification and limit to MAX_NOTIFICATIONS (keep newest)
+            const newNotifications = [notification, ...state.notifications]
+              .slice(0, MAX_NOTIFICATIONS);
             const groups = groupNotifications(newNotifications, state.readIds);
             const newUnreadCount = notification.read_at
               ? state.unreadCount

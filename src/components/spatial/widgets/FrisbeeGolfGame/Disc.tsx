@@ -87,48 +87,97 @@ interface DiscMeshProps {
   isFlying: boolean;
 }
 
+// Pre-created shared geometries for all discs (avoid recreating per instance)
+const SHARED_STAMP_GEOMETRY = new THREE.RingGeometry(0.02, 0.05, 32);
+const SHARED_DOT_GEOMETRY = new THREE.CircleGeometry(0.008, 16);
+
+// ============================================================================
+// Material Pooling (avoid creating new materials for same colors)
+// ============================================================================
+
+interface MaterialConfig {
+  color: string;
+  metalness: number;
+  roughness: number;
+  envMapIntensity?: number;
+  side?: THREE.Side;
+}
+
+const materialCache = new Map<string, THREE.MeshStandardMaterial>();
+
+/**
+ * Get a pooled material by configuration. Returns cached material if same
+ * config was requested before, otherwise creates and caches a new one.
+ */
+function getPooledMaterial(config: MaterialConfig): THREE.MeshStandardMaterial {
+  const key = `${config.color}-${config.metalness}-${config.roughness}-${config.side || 'front'}`;
+
+  let material = materialCache.get(key);
+  if (!material) {
+    material = new THREE.MeshStandardMaterial({
+      color: config.color,
+      metalness: config.metalness,
+      roughness: config.roughness,
+      envMapIntensity: config.envMapIntensity ?? 1,
+      side: config.side ?? THREE.FrontSide,
+    });
+    materialCache.set(key, material);
+  }
+
+  return material;
+}
+
 /**
  * The actual disc mesh with materials
  */
 function DiscMesh({ config, isHeld, isFlying }: DiscMeshProps) {
   const geometry = useMemo(() => createDiscGeometry(), []);
 
+  // Use pooled materials (shared across all discs with same colors)
+  const materials = useMemo(() => ({
+    body: getPooledMaterial({
+      color: config.color,
+      metalness: 0.1,
+      roughness: 0.6,
+      envMapIntensity: 0.5,
+    }),
+    stamp: getPooledMaterial({
+      color: config.accentColor,
+      metalness: 0.3,
+      roughness: 0.4,
+      side: THREE.DoubleSide,
+    }),
+    dot: getPooledMaterial({
+      color: config.accentColor,
+      metalness: 0.5,
+      roughness: 0.3,
+      side: THREE.DoubleSide,
+    }),
+  }), [config.color, config.accentColor]);
+
   // Glow intensity based on state
   const glowIntensity = isHeld ? 0.5 : isFlying ? 0.3 : 0.1;
 
   return (
     <group>
-      {/* Main disc body */}
-      <mesh geometry={geometry} castShadow receiveShadow>
-        <meshStandardMaterial
-          color={config.color}
-          metalness={0.1}
-          roughness={0.6}
-          envMapIntensity={0.5}
-        />
-      </mesh>
+      {/* Main disc body - using memoized material */}
+      <mesh geometry={geometry} material={materials.body} castShadow receiveShadow />
 
-      {/* Stamp/accent on top */}
-      <mesh position={[0, 0.015, 0]} rotation={[Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[0.02, 0.05, 32]} />
-        <meshStandardMaterial
-          color={config.accentColor}
-          metalness={0.3}
-          roughness={0.4}
-          side={THREE.DoubleSide}
-        />
-      </mesh>
+      {/* Stamp/accent on top - using shared geometry and memoized material */}
+      <mesh
+        position={[0, 0.015, 0]}
+        rotation={[Math.PI / 2, 0, 0]}
+        geometry={SHARED_STAMP_GEOMETRY}
+        material={materials.stamp}
+      />
 
-      {/* Center dot */}
-      <mesh position={[0, 0.016, 0]} rotation={[Math.PI / 2, 0, 0]}>
-        <circleGeometry args={[0.008, 16]} />
-        <meshStandardMaterial
-          color={config.accentColor}
-          metalness={0.5}
-          roughness={0.3}
-          side={THREE.DoubleSide}
-        />
-      </mesh>
+      {/* Center dot - using shared geometry and memoized material */}
+      <mesh
+        position={[0, 0.016, 0]}
+        rotation={[Math.PI / 2, 0, 0]}
+        geometry={SHARED_DOT_GEOMETRY}
+        material={materials.dot}
+      />
 
       {/* Glow effect when active */}
       {(isHeld || isFlying) && (

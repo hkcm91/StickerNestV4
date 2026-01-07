@@ -30,6 +30,7 @@
         "@react-three/rapier": "^2.2.0",
         "@react-three/xr": "^6.6.28",
         "@supabase/supabase-js": "^2.39.0",
+        "@tanstack/react-virtual": "^3.13.18",
         "@types/uuid": "^10.0.0",
         "dompurify": "^3.3.0",
         "html2canvas": "^1.4.1",

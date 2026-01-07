@@ -9,7 +9,8 @@
  * - Upload capability
  */
 
-import React, { useState, useCallback, useRef, useMemo } from 'react';
+import React, { useState, useCallback, useRef, useMemo, memo, useEffect } from 'react';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import {
   Search,
   Upload,
@@ -398,14 +399,20 @@ const styles: Record<string, React.CSSProperties> = {
 // Component
 // ============================================
 
-export const LibraryStickerGrid: React.FC<LibraryStickerGridProps> = ({
+// Grid item width (minmax value from CSS) + gap
+const GRID_ITEM_WIDTH = 80; // 72px min + 8px gap
+const GRID_ITEM_HEIGHT = 92; // Approximate height of sticker card
+
+export const LibraryStickerGrid: React.FC<LibraryStickerGridProps> = memo(({
   canvasId = 'sandbox',
   onAddSticker,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState('all');
   const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [containerWidth, setContainerWidth] = useState(300);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   // Store hooks
   const stickerLibrary = useStickerStore((s) => s.stickerLibrary);
@@ -441,6 +448,37 @@ export const LibraryStickerGrid: React.FC<LibraryStickerGridProps> = ({
     (stickerId: string) => pinnedItems.some((item) => item.id === stickerId && item.type === 'sticker'),
     [pinnedItems]
   );
+
+  // Track container width for virtualization
+  useEffect(() => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+
+    const resizeObserver = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (entry) {
+        setContainerWidth(entry.contentRect.width);
+      }
+    });
+
+    resizeObserver.observe(container);
+    // Initial measurement
+    setContainerWidth(container.clientWidth);
+
+    return () => resizeObserver.disconnect();
+  }, []);
+
+  // Calculate columns and rows for virtualization
+  const columnsPerRow = Math.max(1, Math.floor(containerWidth / GRID_ITEM_WIDTH));
+  const rowCount = Math.ceil(filteredStickers.length / columnsPerRow);
+
+  // Create virtualizer for rows
+  const rowVirtualizer = useVirtualizer({
+    count: rowCount,
+    getScrollElement: () => scrollContainerRef.current,
+    estimateSize: () => GRID_ITEM_HEIGHT,
+    overscan: 3,
+  });
 
   // Handle adding sticker to canvas - centers sticker in canvas
   const handleAddSticker = useCallback(
@@ -660,8 +698,8 @@ export const LibraryStickerGrid: React.FC<LibraryStickerGridProps> = ({
         </button>
       </div>
 
-      {/* Sticker Grid */}
-      <div style={styles.content}>
+      {/* Sticker Grid - Virtualized for performance */}
+      <div ref={scrollContainerRef} style={styles.content}>
         {filteredStickers.length === 0 ? (
           <div style={styles.emptyState as React.CSSProperties}>
             <Search size={32} style={styles.emptyIcon} />
@@ -671,46 +709,75 @@ export const LibraryStickerGrid: React.FC<LibraryStickerGridProps> = ({
             </div>
           </div>
         ) : (
-          <div style={styles.grid}>
-            {filteredStickers.map((sticker) => (
-              <button
-                key={sticker.id}
-                onClick={() => handleAddSticker(sticker)}
-                onMouseEnter={() => setHoveredId(sticker.id)}
-                onMouseLeave={() => setHoveredId(null)}
-                draggable
-                onDragStart={(e) => handleDragStart(e, sticker)}
-                style={{
-                  ...styles.stickerCard,
-                  ...(hoveredId === sticker.id ? styles.stickerCardHover : {}),
-                }}
-                title={`${sticker.name}\nClick to add or drag to canvas`}
-              >
-                <div style={styles.stickerPreview as React.CSSProperties}>
-                  {renderStickerPreview(sticker, hoveredId === sticker.id)}
-                </div>
-                <span style={styles.stickerName as React.CSSProperties}>{sticker.name}</span>
-                {isStickerFavorite(sticker.id) && (
-                  <Star
-                    size={10}
-                    fill="#fbbf24"
-                    color="#fbbf24"
-                    style={{ position: 'absolute', top: 4, left: 4 }}
-                  />
-                )}
-                {/* Add overlay on hover */}
+          <div
+            style={{
+              height: `${rowVirtualizer.getTotalSize()}px`,
+              width: '100%',
+              position: 'relative',
+            }}
+          >
+            {rowVirtualizer.getVirtualItems().map((virtualRow) => {
+              const startIndex = virtualRow.index * columnsPerRow;
+              const rowStickers = filteredStickers.slice(startIndex, startIndex + columnsPerRow);
+
+              return (
                 <div
+                  key={virtualRow.key}
                   style={{
-                    ...styles.addOverlay as React.CSSProperties,
-                    ...(hoveredId === sticker.id ? styles.addOverlayVisible : {}),
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    width: '100%',
+                    height: `${virtualRow.size}px`,
+                    transform: `translateY(${virtualRow.start}px)`,
+                    display: 'grid',
+                    gridTemplateColumns: `repeat(auto-fill, minmax(72px, 1fr))`,
+                    gap: 8,
+                    padding: '0 0 8px 0',
                   }}
                 >
-                  <div style={styles.addIcon as React.CSSProperties}>
-                    <Plus size={18} strokeWidth={2.5} />
-                  </div>
+                  {rowStickers.map((sticker) => (
+                    <button
+                      key={sticker.id}
+                      onClick={() => handleAddSticker(sticker)}
+                      onMouseEnter={() => setHoveredId(sticker.id)}
+                      onMouseLeave={() => setHoveredId(null)}
+                      draggable
+                      onDragStart={(e) => handleDragStart(e, sticker)}
+                      style={{
+                        ...styles.stickerCard,
+                        ...(hoveredId === sticker.id ? styles.stickerCardHover : {}),
+                      }}
+                      title={`${sticker.name}\nClick to add or drag to canvas`}
+                    >
+                      <div style={styles.stickerPreview as React.CSSProperties}>
+                        {renderStickerPreview(sticker, hoveredId === sticker.id)}
+                      </div>
+                      <span style={styles.stickerName as React.CSSProperties}>{sticker.name}</span>
+                      {isStickerFavorite(sticker.id) && (
+                        <Star
+                          size={10}
+                          fill="#fbbf24"
+                          color="#fbbf24"
+                          style={{ position: 'absolute', top: 4, left: 4 }}
+                        />
+                      )}
+                      {/* Add overlay on hover */}
+                      <div
+                        style={{
+                          ...styles.addOverlay as React.CSSProperties,
+                          ...(hoveredId === sticker.id ? styles.addOverlayVisible : {}),
+                        }}
+                      >
+                        <div style={styles.addIcon as React.CSSProperties}>
+                          <Plus size={18} strokeWidth={2.5} />
+                        </div>
+                      </div>
+                    </button>
+                  ))}
                 </div>
-              </button>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
@@ -722,6 +789,6 @@ export const LibraryStickerGrid: React.FC<LibraryStickerGridProps> = ({
       </div>
     </div>
   );
-};
+});
 
 export default LibraryStickerGrid;

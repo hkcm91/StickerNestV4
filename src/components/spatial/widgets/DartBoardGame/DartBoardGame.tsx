@@ -16,6 +16,17 @@ const GRAVITY = new THREE.Vector3(0, -9.81, 0);
 const DRAG_COEFFICIENT = 0.5; // Air resistance
 const STABILIZATION_FACTOR = 5.0; // How strongly flights correct orientation
 
+// Pre-allocated scratch variables for physics calculations (avoid GC in useFrame)
+const _tempVec3A = new THREE.Vector3();
+const _tempVec3B = new THREE.Vector3();
+const _tempVec3C = new THREE.Vector3();
+const _tempVec2 = new THREE.Vector2();
+const _tempQuat = new THREE.Quaternion();
+const _tempMat4 = new THREE.Matrix4();
+const _gravityDelta = new THREE.Vector3();
+const _dragDelta = new THREE.Vector3();
+const _velocityDelta = new THREE.Vector3();
+
 export interface DartBoardGameProps {
     enabled?: boolean;
     position?: [number, number, number];
@@ -56,13 +67,14 @@ export function DartBoardGame({ enabled = true, position = [0, 1.6, -2.5], onGam
     useFrame(() => {
         if (spawnRef.current) {
             // Lerp spawn point to stay near camera but not jittery
-            const targetPos = camera.position.clone();
-            const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
-            targetPos.add(forward.multiplyScalar(0.4)); // 40cm in front
-            targetPos.y -= 0.2; // 20cm down
-            targetPos.x += 0.2; // 20cm right (assume right handed default? or center)
+            // Using scratch variables to avoid allocations
+            _tempVec3A.copy(camera.position);
+            _tempVec3B.set(0, 0, -1).applyQuaternion(camera.quaternion);
+            _tempVec3A.add(_tempVec3B.multiplyScalar(0.4)); // 40cm in front
+            _tempVec3A.y -= 0.2; // 20cm down
+            _tempVec3A.x += 0.2; // 20cm right (assume right handed default? or center)
 
-            spawnRef.current.position.lerp(targetPos, 0.1);
+            spawnRef.current.position.lerp(_tempVec3A, 0.1);
             spawnRef.current.lookAt(camera.position);
             spawnRef.current.rotateY(Math.PI); // Face away from camera (face target)
             spawnRef.current.rotateX(Math.PI / 2); // Lay flat? or point forward?
@@ -182,27 +194,31 @@ export function DartBoardGame({ enabled = true, position = [0, 1.6, -2.5], onGam
                 // Physics Update
                 needsUpdate = true;
 
-                const v = dart.flight.velocity.clone();
-                const p = dart.flight.position.clone();
+                // Use scratch variables instead of cloning (avoid GC)
+                const v = _tempVec3A.copy(dart.flight.velocity);
+                const p = _tempVec3B.copy(dart.flight.position);
 
-                // Gravity
-                v.add(GRAVITY.clone().multiplyScalar(delta));
+                // Gravity - use scratch variable
+                _gravityDelta.copy(GRAVITY).multiplyScalar(delta);
+                v.add(_gravityDelta);
 
                 // Drag (Simplified Fd = -0.5 * Cd * A * rho * v^2)
                 // v -= v * drag * delta
-                v.sub(v.clone().multiplyScalar(delta * 0.1));
+                _dragDelta.copy(v).multiplyScalar(delta * 0.1);
+                v.sub(_dragDelta);
 
-                // Move
-                p.add(v.clone().multiplyScalar(delta));
+                // Move - use scratch variable
+                _velocityDelta.copy(v).multiplyScalar(delta);
+                p.add(_velocityDelta);
 
                 // Orientation (Aerodynamics)
                 // Dart tends to align with velocity vector
                 if (v.length() > 0.5) {
-                    const targetRot = new THREE.Quaternion();
-                    const m = new THREE.Matrix4();
-                    m.lookAt(new THREE.Vector3(0, 0, 0), v, new THREE.Vector3(0, 1, 0));
-                    targetRot.setFromRotationMatrix(m);
-                    dart.flight.rotation.slerp(targetRot, delta * STABILIZATION_FACTOR);
+                    // Reuse scratch quaternion and matrix
+                    _tempVec3C.set(0, 0, 0);
+                    _tempMat4.lookAt(_tempVec3C, v, _tempVec3C.set(0, 1, 0));
+                    _tempQuat.setFromRotationMatrix(_tempMat4);
+                    dart.flight.rotation.slerp(_tempQuat, delta * STABILIZATION_FACTOR);
                 }
 
                 // Collision Check with Board
@@ -212,11 +228,11 @@ export function DartBoardGame({ enabled = true, position = [0, 1.6, -2.5], onGam
                 // Position is center.
 
                 // Check distance to board center plane
-                // Let's assume board is facing +Z (normals pointing to user) for simplicity 
+                // Let's assume board is facing +Z (normals pointing to user) for simplicity
                 // or we transform dart pos to board local space.
 
-                const boardPlaneNormal = new THREE.Vector3(0, 0, 1); // standard
-                // We need actual board orientation. 
+                // boardPlaneNormal would be (0, 0, 1) - not needed as variable
+                // We need actual board orientation.
                 // We assume simple board at fixed pos for now.
 
                 const distToBoard = p.distanceTo(boardPos);
@@ -225,8 +241,9 @@ export function DartBoardGame({ enabled = true, position = [0, 1.6, -2.5], onGam
                     // Detailed check
                     // Project P onto Board Plane
                     if (p.z < boardPos.z + 0.02 && p.z > boardPos.z - 0.02) {
-                        // Check radius
-                        const distFromCenter = new THREE.Vector2(p.x - boardPos.x, p.y - boardPos.y).length();
+                        // Check radius - use scratch Vector2
+                        _tempVec2.set(p.x - boardPos.x, p.y - boardPos.y);
+                        const distFromCenter = _tempVec2.length();
                         if (distFromCenter < 0.225) {
                             // HIT!
                             triggerHaptic('both', 0.8, 40);
@@ -235,11 +252,12 @@ export function DartBoardGame({ enabled = true, position = [0, 1.6, -2.5], onGam
                             // Score Calc
                             // (Simplified 100 points for now)
 
+                            // Clone scratch variables when persisting to state
                             return {
                                 ...dart,
                                 flight: {
                                     ...dart.flight,
-                                    position: p,
+                                    position: p.clone(),
                                     isStuck: true,
                                     stuckPoint: p.clone()
                                 },
@@ -251,11 +269,12 @@ export function DartBoardGame({ enabled = true, position = [0, 1.6, -2.5], onGam
 
                 // Floor check
                 if (p.y < 0) {
+                    // Clone scratch variables when persisting to state
                     return {
                         ...dart,
                         flight: {
                             ...dart.flight,
-                            position: p,
+                            position: p.clone(),
                             velocity: new THREE.Vector3(0, 0, 0),
                             isStuck: true, // Stuck in floor
                             stuckPoint: p.clone(),
@@ -263,12 +282,13 @@ export function DartBoardGame({ enabled = true, position = [0, 1.6, -2.5], onGam
                     };
                 }
 
+                // Clone scratch variables when persisting to state
                 return {
                     ...dart,
                     flight: {
                         ...dart.flight,
-                        position: p,
-                        velocity: v
+                        position: p.clone(),
+                        velocity: v.clone()
                     }
                 };
             });

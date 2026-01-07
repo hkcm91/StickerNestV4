@@ -849,3 +849,25 @@ export const selectPinnedWidgetIds = (state: LibraryState) =>
 
 export const selectRecentWidgetIds = (state: LibraryState) =>
   state.recentItems.filter((item) => item.type === 'widget').map((item) => item.id);
+
+// ==================
+// Granular Hook Selectors (for optimal re-render performance)
+// ==================
+
+/** Hook to get only activeTab - prevents re-renders from other state changes */
+export const useActiveTab = () => useLibraryStore(selectActiveTab);
+
+/** Hook to get only searchQuery - prevents re-renders from other state changes */
+export const useSearchQuery = () => useLibraryStore(selectSearchQuery);
+
+/** Hook to get only widgetFilters - prevents re-renders from other state changes */
+export const useWidgetFilters = () => useLibraryStore(selectWidgetFilters);
+
+/** Hook to get only pinnedItems - prevents re-renders from other state changes */
+export const usePinnedItems = () => useLibraryStore(selectPinnedItems);
+
+/** Hook to get only isPanelOpen - prevents re-renders from other state changes */
+export const useIsPanelOpen = () => useLibraryStore(selectIsPanelOpen);
+
+/** Hook to get only viewMode - prevents re-renders from other state changes */
+export const useViewMode = () => useLibraryStore(selectViewMode);

@@ -12,8 +12,16 @@
 import React, { useRef, useState, useEffect, useMemo, useCallback } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import * as THREE from 'three';
-import html2canvas from 'html2canvas';
 import type { WidgetInstance } from '../../../types/domain';
+
+// Lazy load html2canvas (~90KB) - only load when first needed
+let html2canvasModule: typeof import('html2canvas') | null = null;
+const getHtml2Canvas = async () => {
+  if (!html2canvasModule) {
+    html2canvasModule = await import(/* webpackChunkName: "html2canvas" */ 'html2canvas');
+  }
+  return html2canvasModule.default;
+};
 import { getBuiltinWidget } from '../../../widgets/builtin';
 import {
   getWidgetHtml,
@@ -348,6 +356,7 @@ function useWidgetTexture(
 
       try {
         console.log('[VRWidgetTexture] Starting html2canvas capture');
+        const html2canvas = await getHtml2Canvas();
         const canvas = await html2canvas(cont, {
           backgroundColor: '#1e1b4b',
           scale: 1,
@@ -364,6 +373,12 @@ function useWidgetTexture(
 
         // Create or update texture
         if (textureRef.current) {
+          // Dispose old canvas to free GPU memory before reassignment
+          if (textureRef.current.image instanceof HTMLCanvasElement) {
+            const oldCanvas = textureRef.current.image;
+            oldCanvas.width = 0;
+            oldCanvas.height = 0;
+          }
           textureRef.current.image = canvas;
           textureRef.current.needsUpdate = true;
         } else {
@@ -397,6 +412,15 @@ function useWidgetTexture(
 
     return () => {
       clearTimeout(captureTimeout);
+      // Dispose texture and canvas to free GPU memory
+      if (textureRef.current) {
+        if (textureRef.current.image instanceof HTMLCanvasElement) {
+          textureRef.current.image.width = 0;
+          textureRef.current.image.height = 0;
+        }
+        textureRef.current.dispose();
+        textureRef.current = null;
+      }
       offscreenManager.removeContainer(widget.id);
       containerRef.current = null;
     };
@@ -408,6 +432,7 @@ function useWidgetTexture(
     if (!container || !isMountedRef.current) return;
 
     try {
+      const html2canvas = await getHtml2Canvas();
       const canvas = await html2canvas(container, {
         backgroundColor: '#1e1b4b',
         scale: 1,
@@ -422,6 +447,12 @@ function useWidgetTexture(
 
       // Create or update texture
       if (textureRef.current) {
+        // Dispose old canvas to free GPU memory before reassignment
+        if (textureRef.current.image instanceof HTMLCanvasElement) {
+          const oldCanvas = textureRef.current.image;
+          oldCanvas.width = 0;
+          oldCanvas.height = 0;
+        }
         textureRef.current.image = canvas;
         textureRef.current.needsUpdate = true;
       } else {
@@ -666,6 +697,7 @@ function useReactWidgetTexture(
     if (!container || !isMountedRef.current) return;
 
     try {
+      const html2canvas = await getHtml2Canvas();
       const canvas = await html2canvas(container, {
         backgroundColor: '#1e1b4b',
         scale: 1,
@@ -680,6 +712,12 @@ function useReactWidgetTexture(
 
       // Create or update texture
       if (textureRef.current) {
+        // Dispose old canvas to free GPU memory before reassignment
+        if (textureRef.current.image instanceof HTMLCanvasElement) {
+          const oldCanvas = textureRef.current.image;
+          oldCanvas.width = 0;
+          oldCanvas.height = 0;
+        }
         textureRef.current.image = canvas;
         textureRef.current.needsUpdate = true;
       } else {
@@ -759,6 +797,15 @@ function useReactWidgetTexture(
 
     return () => {
       clearTimeout(captureTimeout);
+      // Dispose texture and canvas to free GPU memory
+      if (textureRef.current) {
+        if (textureRef.current.image instanceof HTMLCanvasElement) {
+          textureRef.current.image.width = 0;
+          textureRef.current.image.height = 0;
+        }
+        textureRef.current.dispose();
+        textureRef.current = null;
+      }
       if (rootRef.current) {
         rootRef.current.unmount();
         rootRef.current = null;

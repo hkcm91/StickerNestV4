@@ -68,6 +68,48 @@ import { FeedService, Activity } from '../services/social/FeedService';
 import { useSocialStore } from './useSocialStore';
 
 // ==================
+// Memory Limits
+// ==================
+
+/** Maximum number of feed cache entries (LRU eviction when exceeded) */
+const MAX_FEED_CACHE_ENTRIES = 10;
+
+/** Maximum number of seen activity IDs to track (oldest trimmed when exceeded) */
+const MAX_SEEN_IDS = 1000;
+
+/**
+ * Evict oldest feed cache entry if over limit (LRU eviction)
+ */
+function evictOldestCacheEntry(cache: Map<string, FeedCacheEntry>): void {
+  if (cache.size <= MAX_FEED_CACHE_ENTRIES) return;
+
+  let oldestKey: string | null = null;
+  let oldestTime = Infinity;
+
+  for (const [key, entry] of cache) {
+    if (entry.lastFetchedAt < oldestTime) {
+      oldestTime = entry.lastFetchedAt;
+      oldestKey = key;
+    }
+  }
+
+  if (oldestKey) {
+    cache.delete(oldestKey);
+  }
+}
+
+/**
+ * Trim seenActivityIds Set if over limit (keep most recent)
+ */
+function trimSeenIds(seenIds: Set<string>): Set<string> {
+  if (seenIds.size <= MAX_SEEN_IDS) return seenIds;
+
+  // Convert to array, keep last MAX_SEEN_IDS entries
+  const idsArray = Array.from(seenIds);
+  return new Set(idsArray.slice(-MAX_SEEN_IDS));
+}
+
+// ==================
 // Types
 // ==================
 
@@ -270,7 +312,7 @@ export const useFeedStore = create<FeedState & FeedActions>()(
           // Update cache
           set((state) => {
             const newCache = new Map(state.feedCache);
-            const seenIds = new Set(state.seenActivityIds);
+            let seenIds = new Set(state.seenActivityIds);
 
             // Track seen activity IDs
             activities.forEach((a) => seenIds.add(a.id));
@@ -282,6 +324,10 @@ export const useFeedStore = create<FeedState & FeedActions>()(
               lastFetchedAt: Date.now(),
               isLoading: false,
             });
+
+            // Evict old cache entries and trim seen IDs to prevent unbounded memory growth
+            evictOldestCacheEntry(newCache);
+            seenIds = trimSeenIds(seenIds);
 
             return { feedCache: newCache, seenActivityIds: seenIds };
           });
@@ -409,7 +455,7 @@ export const useFeedStore = create<FeedState & FeedActions>()(
           set((state) => {
             const newCache = new Map(state.feedCache);
             const existing = newCache.get(feedKey)!;
-            const seenIds = new Set(state.seenActivityIds);
+            let seenIds = new Set(state.seenActivityIds);
 
             // Filter duplicates and track new IDs
             const uniqueActivities = newActivities.filter((a) => !seenIds.has(a.id));
@@ -422,6 +468,9 @@ export const useFeedStore = create<FeedState & FeedActions>()(
               lastFetchedAt: Date.now(),
               isLoading: false,
             });
+
+            // Trim seen IDs to prevent unbounded memory growth
+            seenIds = trimSeenIds(seenIds);
 
             return { feedCache: newCache, seenActivityIds: seenIds };
           });
@@ -471,7 +520,7 @@ export const useFeedStore = create<FeedState & FeedActions>()(
 
         set((state) => {
           const newCache = new Map(state.feedCache);
-          const seenIds = new Set(state.seenActivityIds);
+          let seenIds = new Set(state.seenActivityIds);
           seenIds.add(activity.id);
 
           // Add to global feed
@@ -519,6 +568,9 @@ export const useFeedStore = create<FeedState & FeedActions>()(
               });
             }
           }
+
+          // Trim seen IDs to prevent unbounded memory growth
+          seenIds = trimSeenIds(seenIds);
 
           return { feedCache: newCache, seenActivityIds: seenIds };
         });

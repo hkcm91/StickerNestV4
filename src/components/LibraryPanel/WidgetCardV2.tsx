@@ -9,7 +9,7 @@
  * - Rich visual hierarchy
  */
 
-import React, { useCallback, useState, useMemo } from 'react';
+import React, { useCallback, useState, useMemo, memo } from 'react';
 import { WidgetPreviewModal } from './WidgetPreviewModal';
 import {
   Plus,
@@ -1002,7 +1002,7 @@ const styles = `
 // Component
 // ============================================
 
-export const WidgetCardV2: React.FC<WidgetCardV2Props> = ({
+export const WidgetCardV2: React.FC<WidgetCardV2Props> = memo(({
   widget,
   viewMode = 'grid',
   isFavorite = false,
@@ -1311,7 +1311,7 @@ export const WidgetCardV2: React.FC<WidgetCardV2Props> = ({
       />
     </>
   );
-};
+});
 
 export default WidgetCardV2;
 

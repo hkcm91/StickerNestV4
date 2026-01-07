@@ -8,7 +8,7 @@
  * - Pipeline descriptions and widget lists
  */
 
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo, memo } from 'react';
 import {
   Package,
   Plus,
@@ -1128,7 +1128,7 @@ const PipelineCard: React.FC<PipelineCardProps> = ({
 // Main Component
 // ============================================
 
-export const LibraryPipelinesTab: React.FC<LibraryPipelinesTabProps> = ({
+export const LibraryPipelinesTab: React.FC<LibraryPipelinesTabProps> = memo(({
   widgetManifests,
   onAddWidget,
   onAddMultipleWidgets,
@@ -1386,6 +1386,6 @@ export const LibraryPipelinesTab: React.FC<LibraryPipelinesTabProps> = ({
       </div>
     </div>
   );
-};
+});
 
 export default LibraryPipelinesTab;

@@ -752,4 +752,16 @@ export const useDockedWidgets = () => useStickerStore((state) => state.dockedWid
 export const useSavedDockConfigs = () => useStickerStore((state) => state.savedDockConfigs);
 export const useStickerLibrary = () => useStickerStore((state) => state.stickerLibrary);
 
+/** Hook to get selected sticker ID - prevents re-renders from other state changes */
+export const useSelectedStickerId = () => useStickerStore((state) => state.selectedStickerId);
+
+/** Hook to get sticker library open state - prevents re-renders from other state changes */
+export const useIsStickerLibraryOpen = () => useStickerStore((state) => state.isStickerLibraryOpen);
+
+/** Hook to get dock panel open state - prevents re-renders from other state changes */
+export const useIsDockPanelOpen = () => useStickerStore((state) => state.isDockPanelOpen);
+
+/** Hook to get drag state - prevents re-renders from other state changes */
+export const useDraggedStickerId = () => useStickerStore((state) => state.draggedStickerId);
+
 export default useStickerStore;

@@ -9,12 +9,15 @@
  * - Content rendered on flat surface
  */
 
-import React, { useState, useCallback, useRef, useMemo } from 'react';
+import React, { useState, useCallback, useRef, useMemo, useEffect } from 'react';
 import { ThreeEvent, useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import { useXR } from '@react-three/xr';
-import { Vector3, Mesh, Group } from 'three';
+import { Vector3, Mesh, Group, BoxGeometry, MeshBasicMaterial } from 'three';
 import { Widget3DResizeHandles, type HandlePosition } from './Widget3DResizeHandles';
+
+// Shared selection border material (reused across all widgets)
+const SELECTION_BORDER_MATERIAL = new MeshBasicMaterial({ color: '#8b5cf6' });
 
 export interface Widget3DData {
   id: string;
@@ -76,6 +79,43 @@ export function Widget3D({
   // Derived values
   const { width, height } = liveSize ?? widget;
   const opacity = widget.opacity ?? 1;
+
+  // Memoize selection border geometries (avoid recreating on each render)
+  const borderGeometries = useMemo(() => {
+    if (!selected) return null;
+    return {
+      horizontal: new BoxGeometry(width + 0.01, 0.005, 0.001),
+      vertical: new BoxGeometry(0.005, height + 0.01, 0.001),
+    };
+  }, [selected, width, height]);
+
+  // Memoize border material (use shared material or create custom for non-default colors)
+  const borderMaterial = useMemo(() => {
+    if (accentColor !== '#8b5cf6') {
+      return new MeshBasicMaterial({ color: accentColor });
+    }
+    return SELECTION_BORDER_MATERIAL;
+  }, [accentColor]);
+
+  // Cleanup geometries and materials on unmount or when they change
+  useEffect(() => {
+    return () => {
+      // Dispose border geometries when they change or component unmounts
+      if (borderGeometries) {
+        borderGeometries.horizontal?.dispose();
+        borderGeometries.vertical?.dispose();
+      }
+    };
+  }, [borderGeometries]);
+
+  useEffect(() => {
+    return () => {
+      // Dispose custom border material (not the shared one)
+      if (borderMaterial && borderMaterial !== SELECTION_BORDER_MATERIAL) {
+        borderMaterial.dispose();
+      }
+    };
+  }, [borderMaterial]);
 
   // Click handler - select widget
   const handleClick = useCallback((e: ThreeEvent<MouseEvent>) => {
@@ -223,29 +263,17 @@ export function Widget3D({
         </mesh>
       )}
 
-      {/* Selection border - 4 edge lines */}
-      {selected && (
+      {/* Selection border - 4 edge lines (using memoized geometries and material) */}
+      {selected && borderGeometries && (
         <group position={[0, 0, 0.001]}>
           {/* Top edge */}
-          <mesh position={[0, height / 2, 0]}>
-            <boxGeometry args={[width + 0.01, 0.005, 0.001]} />
-            <meshBasicMaterial color={accentColor} />
-          </mesh>
+          <mesh position={[0, height / 2, 0]} geometry={borderGeometries.horizontal} material={borderMaterial} />
           {/* Bottom edge */}
-          <mesh position={[0, -height / 2, 0]}>
-            <boxGeometry args={[width + 0.01, 0.005, 0.001]} />
-            <meshBasicMaterial color={accentColor} />
-          </mesh>
+          <mesh position={[0, -height / 2, 0]} geometry={borderGeometries.horizontal} material={borderMaterial} />
           {/* Left edge */}
-          <mesh position={[-width / 2, 0, 0]}>
-            <boxGeometry args={[0.005, height + 0.01, 0.001]} />
-            <meshBasicMaterial color={accentColor} />
-          </mesh>
+          <mesh position={[-width / 2, 0, 0]} geometry={borderGeometries.vertical} material={borderMaterial} />
           {/* Right edge */}
-          <mesh position={[width / 2, 0, 0]}>
-            <boxGeometry args={[0.005, height + 0.01, 0.001]} />
-            <meshBasicMaterial color={accentColor} />
-          </mesh>
+          <mesh position={[width / 2, 0, 0]} geometry={borderGeometries.vertical} material={borderMaterial} />
         </group>
       )}
 

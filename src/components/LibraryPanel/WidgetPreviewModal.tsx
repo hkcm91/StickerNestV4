@@ -5,7 +5,7 @@
  * Shows widget icon, name, description, inputs/outputs, and properties.
  */
 
-import React, { useCallback, useEffect, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, memo } from 'react';
 import {
   X,
   Plus,
@@ -219,7 +219,8 @@ const SOURCE_CONFIG: Record<WidgetSource, { label: string; color: string; bg: st
   'ai-generated': { label: 'AI', color: '#ec4899', bg: 'rgba(236, 72, 153, 0.15)' },
 };
 
-// Styles
+// Styles - injected once at module load (not on every render)
+const STYLE_ID = 'widget-preview-modal-styles';
 const styles = `
   .wpm-overlay {
     position: fixed;
@@ -817,6 +818,14 @@ const styles = `
   }
 `;
 
+// Inject styles once at module load time (prevent re-injection on every render)
+if (typeof document !== 'undefined' && !document.getElementById(STYLE_ID)) {
+  const styleElement = document.createElement('style');
+  styleElement.id = STYLE_ID;
+  styleElement.textContent = styles;
+  document.head.appendChild(styleElement);
+}
+
 // Helper functions
 function getWidgetIcon(manifest: WidgetManifest): React.FC<{ size?: number }> {
   const id = manifest.id.toLowerCase();
@@ -851,7 +860,7 @@ function getCategoryFromManifest(manifest: WidgetManifest): string {
   return 'utility';
 }
 
-export const WidgetPreviewModal: React.FC<WidgetPreviewModalProps> = ({
+export const WidgetPreviewModal: React.FC<WidgetPreviewModalProps> = memo(({
   widget,
   isOpen,
   onClose,
@@ -904,9 +913,7 @@ export const WidgetPreviewModal: React.FC<WidgetPreviewModalProps> = ({
   } as React.CSSProperties;
 
   return (
-    <>
-      <style>{styles}</style>
-      <div className="wpm-overlay" onClick={handleOverlayClick}>
+    <div className="wpm-overlay" onClick={handleOverlayClick}>
         <div className="wpm-modal" style={cssVars}>
           {/* Close Button */}
           <button className="wpm-close" onClick={onClose}>
@@ -1098,9 +1105,8 @@ export const WidgetPreviewModal: React.FC<WidgetPreviewModalProps> = ({
           </div>
         </div>
       </div>
-    </>
   );
-};
+});
 
 export default WidgetPreviewModal;
 

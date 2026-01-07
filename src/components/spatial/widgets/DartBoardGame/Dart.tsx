@@ -3,6 +3,46 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { DartData } from './types';
 
+// Pre-created shared geometries for all darts (avoid recreating per instance)
+const SHARED_GEOMETRIES = {
+    tip: new THREE.CylinderGeometry(0.001, 0.001, 0.03, 8),
+    barrel: new THREE.CylinderGeometry(0.004, 0.004, 0.05, 12),
+    shaft: new THREE.CylinderGeometry(0.002, 0.002, 0.04, 8),
+    flight: new THREE.BoxGeometry(0.001, 0.03, 0.03),
+};
+
+// ============================================================================
+// Material Pooling (avoid creating new materials for same colors)
+// ============================================================================
+
+interface MaterialConfig {
+    color: string;
+    metalness?: number;
+    roughness?: number;
+}
+
+const dartMaterialCache = new Map<string, THREE.MeshStandardMaterial>();
+
+/**
+ * Get a pooled material by configuration. Returns cached material if same
+ * config was requested before, otherwise creates and caches a new one.
+ */
+function getPooledMaterial(config: MaterialConfig): THREE.MeshStandardMaterial {
+    const key = `${config.color}-${config.metalness ?? 0}-${config.roughness ?? 1}`;
+
+    let material = dartMaterialCache.get(key);
+    if (!material) {
+        material = new THREE.MeshStandardMaterial({
+            color: config.color,
+            metalness: config.metalness ?? 0,
+            roughness: config.roughness ?? 1,
+        });
+        dartMaterialCache.set(key, material);
+    }
+
+    return material;
+}
+
 export interface DartProps {
     data: DartData;
     isHeld?: boolean;
@@ -13,6 +53,14 @@ export interface DartProps {
 export function Dart({ data, isHeld, heldPosition, heldRotation }: DartProps) {
     // Visuals for a Dart
     const color = data.config.color;
+
+    // Use pooled materials (shared across all darts with same colors)
+    const materials = useMemo(() => ({
+        tip: getPooledMaterial({ color: '#888', metalness: 0.8, roughness: 0.2 }),
+        barrel: getPooledMaterial({ color, metalness: 0.6, roughness: 0.4 }),
+        shaft: getPooledMaterial({ color: 'white' }),
+        flight: getPooledMaterial({ color }),
+    }), [color]);
 
     // Update transform based on physics or hold
     const meshRef = React.useRef<THREE.Group>(null);
@@ -40,34 +88,42 @@ export function Dart({ data, isHeld, heldPosition, heldRotation }: DartProps) {
 
     return (
         <group ref={meshRef}>
-            {/* Tip (Needle) */}
-            <mesh position={[0, 0, -0.06]} rotation={[Math.PI / 2, 0, 0]}>
-                <cylinderGeometry args={[0.001, 0.001, 0.03, 8]} />
-                <meshStandardMaterial color="#888" metalness={0.8} roughness={0.2} />
-            </mesh>
+            {/* Tip (Needle) - using shared geometry */}
+            <mesh
+                position={[0, 0, -0.06]}
+                rotation={[Math.PI / 2, 0, 0]}
+                geometry={SHARED_GEOMETRIES.tip}
+                material={materials.tip}
+            />
 
-            {/* Barrel (Grip) */}
-            <mesh position={[0, 0, -0.03]} rotation={[Math.PI / 2, 0, 0]}>
-                <cylinderGeometry args={[0.004, 0.004, 0.05, 12]} />
-                <meshStandardMaterial color={color} metalness={0.6} roughness={0.4} />
-            </mesh>
+            {/* Barrel (Grip) - using shared geometry */}
+            <mesh
+                position={[0, 0, -0.03]}
+                rotation={[Math.PI / 2, 0, 0]}
+                geometry={SHARED_GEOMETRIES.barrel}
+                material={materials.barrel}
+            />
 
-            {/* Shaft */}
-            <mesh position={[0, 0, 0.01]} rotation={[Math.PI / 2, 0, 0]}>
-                <cylinderGeometry args={[0.002, 0.002, 0.04, 8]} />
-                <meshStandardMaterial color="white" />
-            </mesh>
+            {/* Shaft - using shared geometry */}
+            <mesh
+                position={[0, 0, 0.01]}
+                rotation={[Math.PI / 2, 0, 0]}
+                geometry={SHARED_GEOMETRIES.shaft}
+                material={materials.shaft}
+            />
 
-            {/* Flights (Fins) */}
+            {/* Flights (Fins) - using shared geometry */}
             <group position={[0, 0, 0.03]}>
-                <mesh rotation={[0, 0, 0]}>
-                    <boxGeometry args={[0.001, 0.03, 0.03]} />
-                    <meshStandardMaterial color={color} />
-                </mesh>
-                <mesh rotation={[0, 0, Math.PI / 2]}>
-                    <boxGeometry args={[0.001, 0.03, 0.03]} />
-                    <meshStandardMaterial color={color} />
-                </mesh>
+                <mesh
+                    rotation={[0, 0, 0]}
+                    geometry={SHARED_GEOMETRIES.flight}
+                    material={materials.flight}
+                />
+                <mesh
+                    rotation={[0, 0, Math.PI / 2]}
+                    geometry={SHARED_GEOMETRIES.flight}
+                    material={materials.flight}
+                />
             </group>
         </group>
     );

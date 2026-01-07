@@ -30,6 +30,54 @@ import {
 } from '../../stores/useSpatialEnvironmentStore';
 
 // ============================================================================
+// Device Tier Detection for Performance Scaling
+// ============================================================================
+
+type DeviceTier = 'low' | 'medium' | 'high';
+
+/**
+ * Detect device performance tier based on hardware indicators.
+ * Used to scale graphics settings like reflector resolution.
+ */
+function getDeviceTier(): DeviceTier {
+  // Check for mobile devices via user agent
+  const isMobile = /iPhone|iPad|iPod|Android|webOS|BlackBerry|IEMobile|Opera Mini/i.test(
+    navigator.userAgent
+  );
+
+  // Check hardware concurrency (logical processors)
+  const cores = navigator.hardwareConcurrency || 2;
+
+  // Mobile devices are typically low tier for WebGL
+  if (isMobile) return 'low';
+
+  // Low-end devices have few cores
+  if (cores <= 4) return 'low';
+
+  // Mid-range devices
+  if (cores <= 8) return 'medium';
+
+  // High-end devices
+  return 'high';
+}
+
+/**
+ * Get appropriate reflection resolution based on device tier.
+ * - Low: 256 (saves ~12MB GPU memory vs 1024)
+ * - Medium: 512 (saves ~3MB GPU memory vs 1024)
+ * - High: 1024 (full quality)
+ */
+function getReflectionResolution(): number {
+  const tier = getDeviceTier();
+  switch (tier) {
+    case 'low': return 256;
+    case 'medium': return 512;
+    case 'high': return 1024;
+    default: return 512;
+  }
+}
+
+// ============================================================================
 // Lighting Component
 // ============================================================================
 
@@ -227,7 +275,7 @@ function EnvironmentFloor() {
         )}
         <MeshReflectorMaterial
           blur={[300, 100]}
-          resolution={1024}
+          resolution={getReflectionResolution()}
           mixBlur={1}
           mixStrength={floor.reflectivity * 10}
           roughness={1 - floor.reflectivity}

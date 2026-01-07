@@ -41,6 +41,18 @@ const MAX_SUBSTEPS = 4;
 const GROUND_LEVEL = 0.05;
 
 // ============================================================================
+// Pre-allocated scratch variables (avoid GC during physics loop)
+// ============================================================================
+
+const _scratchVec3A = new THREE.Vector3();
+const _scratchVec3B = new THREE.Vector3();
+const _scratchVec3C = new THREE.Vector3();
+const _scratchVec3D = new THREE.Vector3();
+const _scratchVec3E = new THREE.Vector3();
+const _scratchQuat = new THREE.Quaternion();
+const _scratchMat4 = new THREE.Matrix4();
+
+// ============================================================================
 // Core Physics Functions
 // ============================================================================
 
@@ -333,24 +345,26 @@ export function updateDiscPhysics(
       physicsConfig
     );
 
-    // Gravity
-    const gravity = new THREE.Vector3(0, -physicsConfig.gravity * discConfig.mass, 0);
+    // Gravity - use scratch variable
+    _scratchVec3A.set(0, -physicsConfig.gravity * discConfig.mass, 0);
 
-    // Sum forces and calculate acceleration (F = ma)
-    const totalForce = new THREE.Vector3()
+    // Sum forces and calculate acceleration (F = ma) - use scratch variable
+    _scratchVec3B.set(0, 0, 0)
       .add(lift)
       .add(drag)
       .add(turn)
       .add(fade)
-      .add(gravity);
+      .add(_scratchVec3A);
 
-    const acceleration = totalForce.divideScalar(discConfig.mass);
+    const acceleration = _scratchVec3B.divideScalar(discConfig.mass);
 
-    // Update velocity (v = v0 + a*t)
-    currentState.velocity.add(acceleration.clone().multiplyScalar(subDt));
+    // Update velocity (v = v0 + a*t) - use scratch for intermediate
+    _scratchVec3C.copy(acceleration).multiplyScalar(subDt);
+    currentState.velocity.add(_scratchVec3C);
 
-    // Update position (p = p0 + v*t)
-    currentState.position.add(currentState.velocity.clone().multiplyScalar(subDt));
+    // Update position (p = p0 + v*t) - use scratch for intermediate
+    _scratchVec3D.copy(currentState.velocity).multiplyScalar(subDt);
+    currentState.position.add(_scratchVec3D);
 
     // Apply gyroscopic precession to rotation
     currentState.rotation = applyGyroscopicPrecession(

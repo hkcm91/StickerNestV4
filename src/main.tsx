@@ -10,15 +10,29 @@ import { ErrorBoundary } from './components/ErrorBoundary'
 import { ToastProvider } from './shared-ui'
 import { DevToolbar } from './components/dev'
 import AppRouter from './router/AppRouter'
-import { initCommerceCanvas } from './utils/initCommerceCanvas'
-import { initStorefrontCanvas } from './utils/initStorefrontCanvas'
-import { initSpatialCanvas } from './utils/initSpatialCanvas'
 import './index.css'
 
-// Initialize demo canvases
-initCommerceCanvas();    // Individual commerce widgets with pipelines
-initStorefrontCanvas();  // All-in-one StorefrontLayoutWidget
-initSpatialCanvas();     // VR/AR spatial platform demo
+// Defer demo canvas initialization to after app render (improves initial load time)
+// Uses requestIdleCallback with setTimeout fallback for broader browser support
+const initDemoCanvases = () => {
+  // Dynamic imports to avoid blocking initial bundle parse
+  Promise.all([
+    import('./utils/initCommerceCanvas'),
+    import('./utils/initStorefrontCanvas'),
+    import('./utils/initSpatialCanvas'),
+  ]).then(([commerce, storefront, spatial]) => {
+    commerce.initCommerceCanvas();    // Individual commerce widgets with pipelines
+    storefront.initStorefrontCanvas(); // All-in-one StorefrontLayoutWidget
+    spatial.initSpatialCanvas();       // VR/AR spatial platform demo
+  });
+};
+
+// Schedule demo initialization for when browser is idle
+if (typeof requestIdleCallback !== 'undefined') {
+  requestIdleCallback(initDemoCanvases, { timeout: 2000 });
+} else {
+  setTimeout(initDemoCanvases, 100);
+}
 
 // Version marker for deployment verification
 const BUILD_VERSION = 'c24b0b3-' + new Date().toISOString().split('T')[0];

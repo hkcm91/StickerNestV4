@@ -4,7 +4,7 @@
  * Uses backend JWT auth for API calls, with Supabase for OAuth
  */
 
-import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from 'react';
 import { supabaseClient, isLocalDevMode } from '../services/supabaseClient';
 import { authApi, getAccessToken, clearAuthData, cacheUser, getCachedUser } from '../services/apiClient';
 import { IdentityManager } from '../runtime/IdentityManager';
@@ -473,7 +473,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [syncIdentity]);
 
-  const value: AuthContextValue = {
+  const value: AuthContextValue = useMemo(() => ({
     ...state,
     profile: state.user, // Alias for compatibility
     signIn,
@@ -482,7 +482,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     signInWithOAuth,
     refreshUser,
     isLocalDevMode,
-  };
+  }), [state, signIn, signUp, signOut, signInWithOAuth, refreshUser, isLocalDevMode]);
 
   return (
     <AuthContext.Provider value={value}>
