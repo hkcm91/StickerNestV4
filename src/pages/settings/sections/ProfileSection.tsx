@@ -330,6 +330,34 @@ export const ProfileSettings: React.FC<ProfileSettingsProps> = ({ user, onUpdate
         </div>
       </div>
 
+      <div style={styles.formSection}>
+        <h3 style={styles.sectionTitle}>Browser Data</h3>
+        <p style={styles.sectionDescription}>
+          Manage local data stored in your browser. This is useful for troubleshooting issues on VR headsets.
+        </p>
+
+        <div style={styles.formGroup}>
+          <label style={styles.label}>Local Storage</label>
+          <div style={styles.toggleRow}>
+            <span style={styles.toggleLabel}>Clear all local app data</span>
+            <SNButton
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                if (window.confirm('Are you sure? This will clear all local settings, cached widgets, and session data. You will be logged out.')) {
+                  localStorage.clear();
+                  sessionStorage.clear();
+                  window.location.href = '/';
+                }
+              }}
+              style={{ borderColor: '#ef4444', color: '#ef4444' }}
+            >
+              Clear Data & Reload
+            </SNButton>
+          </div>
+        </div>
+      </div>
+
       <div style={styles.formActions}>
         <SNButton
           variant="primary"
