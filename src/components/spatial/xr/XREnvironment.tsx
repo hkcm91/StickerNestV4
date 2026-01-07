@@ -203,17 +203,34 @@ export function SpaceEnvironment({ radius = 50 }: SpaceEnvironmentProps) {
 
   const material = useSpaceSphereMaterial();
 
-  // Check if we're in AR mode - hide environment in AR to see real world
+  // Check if we're in AR mode
   const isARSession =
     spatialMode === 'ar' ||
     (sessionState === 'active' && targetMode === 'ar') ||
     (sessionState === 'requesting' && targetMode === 'ar');
 
-  // Hide only in AR mode - show in ALL other cases (VR, desktop, transitioning)
-  // This prevents black screen issues from race conditions in state updates
-  if (isARSession) {
+  // Only show in VR or desktop 3D preview
+  const shouldShow =
+    spatialMode === 'vr' ||
+    (sessionState === 'active' && !isARSession) ||
+    (sessionState === 'requesting' && targetMode === 'vr');
+
+  // Debug logging for VR black screen issues
+  console.log('[SpaceEnvironment] Render check:', {
+    spatialMode,
+    sessionState,
+    targetMode,
+    isARSession,
+    shouldShow,
+    willRender: !isARSession && shouldShow,
+  });
+
+  if (isARSession || !shouldShow) {
+    console.log('[SpaceEnvironment] NOT RENDERING - hidden');
     return null;
   }
+
+  console.log('[SpaceEnvironment] RENDERING environment sphere');
 
   return (
     <group name="space-environment">
