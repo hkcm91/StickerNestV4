@@ -32,6 +32,7 @@ import {
   HIT_COOLDOWN,
   RIM_HEIGHT_THRESHOLD,
   HIT_DIRECTION_THRESHOLD,
+  HIT_RESET_DISTANCE,
   DRUM_HAPTIC_PATTERNS,
   DEFAULT_PHYSICS_CONFIG,
   DEFAULT_AUDIO_CONFIG,
@@ -78,6 +79,9 @@ export function SnareDrum3D({
     left: new THREE.Vector3(),
     right: new THREE.Vector3(),
   });
+
+  // Track arming state for each stick (must lift stick to re-arm)
+  const isArmedRef = useRef<{ left: boolean; right: boolean }>({ left: true, right: true });
 
   // Drumstick grab hook
   const {
@@ -329,8 +333,8 @@ export function SnareDrum3D({
       const interpolatedPos = prevPos.clone().lerp(currPos, t);
       const dist = interpolatedPos.clone().sub(headInfo.center).dot(headInfo.normal);
 
-      // Check if this interpolated point is at/below head with tolerance
-      if (dist <= 0.02 && dist > -0.03) {
+      // Check if this interpolated point is at/below head (relaxed lower bound)
+      if (dist <= 0.02 && dist > -0.1) {
         return interpolatedPos;
       }
     }
@@ -358,6 +362,16 @@ export function SnareDrum3D({
         return;
       }
 
+      // Check re-arming (must lift stick above threshold)
+      const currentDist = tipPosition.clone().sub(headInfo.center).dot(headInfo.normal);
+      if (!isArmedRef.current[hand]) {
+        if (currentDist > HIT_RESET_DISTANCE) {
+          isArmedRef.current[hand] = true;
+        }
+        prevTipPos.copy(tipPosition);
+        return;
+      }
+
       // Calculate movement toward drum head
       const movementDir = tipPosition.clone().sub(prevTipPos);
       const movementLength = movementDir.length();
@@ -366,6 +380,8 @@ export function SnareDrum3D({
       }
       const movementTowardHead = movementDir.dot(headInfo.normal.clone().negate());
 
+      let didHit = false;
+
       // Only process if moving toward the drum (using configurable threshold)
       if (movementTowardHead > HIT_DIRECTION_THRESHOLD) {
         // For fast movements (velocity > 1.0 m/s), use interpolation to catch skipped frames
@@ -373,18 +389,23 @@ export function SnareDrum3D({
           const hitPoint = detectInterpolatedHit(prevTipPos, tipPosition, headInfo);
           if (hitPoint) {
             processHit(hand, hitPoint, velocity);
-            prevTipPos.copy(tipPosition);
-            return;
+            didHit = true;
           }
         }
 
-        // Standard plane crossing check
-        const prevDist = prevTipPos.clone().sub(headInfo.center).dot(headInfo.normal);
-        const currDist = tipPosition.clone().sub(headInfo.center).dot(headInfo.normal);
+        // Standard plane crossing check if interpolation didn't catch it
+        if (!didHit) {
+          const prevDist = prevTipPos.clone().sub(headInfo.center).dot(headInfo.normal);
 
-        // Crossed from above to at/below head (with wider tolerance)
-        if (prevDist > -0.01 && currDist <= 0.02) {
-          processHit(hand, tipPosition, velocity);
+          // Crossed from above to at/below head (with wider tolerance)
+          if (prevDist > -0.01 && currentDist <= 0.02) {
+            processHit(hand, tipPosition, velocity);
+            didHit = true;
+          }
+        }
+
+        if (didHit) {
+          isArmedRef.current[hand] = false;
         }
       }
 

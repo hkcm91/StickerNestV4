@@ -29,6 +29,7 @@
 import { useEffect, useMemo, useRef, useCallback } from 'react';
 import { VRShooterGame } from '../widgets';
 import { FrisbeeGolfGame } from '../widgets/FrisbeeGolfGame';
+import { DartBoardGame } from '../widgets/DartBoardGame';
 import { toSpatialPosition } from '../../../utils/spatialCoordinates';
 import { useCanvasStore } from '../../../state/useCanvasStore';
 import { RealWorldPortal3D } from '../../../widgets/builtin/spatial/RealWorldPortalWidget';
@@ -215,6 +216,11 @@ export function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DW
 
   const retroTV3DWidgets = useMemo(
     () => widgets.filter((w) => w.widgetDefId === 'stickernest.retro-tv-3d'),
+    [widgets]
+  );
+
+  const dartBoardWidgets = useMemo(
+    () => widgets.filter((w) => w.widgetDefId === 'stickernest.dart-board-game'),
     [widgets]
   );
 
@@ -425,6 +431,20 @@ export function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DW
             enableSound={true}
           />
         ))}
+
+        {/* Dart Board Game instances */}
+        {dartBoardWidgets.map((widget, index) => {
+          // Place each instance spread out if multiple
+          const xOffset = index * 5;
+          const position = widgetPositionMap.get(widget.id) || [xOffset, 1.6, -2.5];
+          return (
+            <DartBoardGame
+              key={widget.id}
+              enabled={enabled}
+              position={position}
+            />
+          );
+        })}
       </group>
     </Spatial3DProvider>
   );

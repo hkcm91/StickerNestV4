@@ -462,7 +462,7 @@ function playRimshot(
   playStandardHit(ctx, now, velocity * 0.7, 'rim', 0.95, freqMod, decayMod * 0.6, 0.3, pitchMod, velocityVolume * 0.7);
 }
 
-/** Rim click (cross-stick) */
+/** Rim hit - stick hitting metal rim directly (Metallic Ping) */
 function playRimclick(
   ctx: AudioContext,
   now: number,
@@ -470,34 +470,58 @@ function playRimclick(
   pitchMod: number,
   velocityVolume: number
 ): void {
-  // Sharp wooden click
-  const clickOsc = ctx.createOscillator();
-  clickOsc.type = 'triangle';
-  clickOsc.frequency.setValueAtTime(2500 * pitchMod, now);
-  clickOsc.frequency.exponentialRampToValueAtTime(800 * pitchMod, now + 0.02);
+  // Metallic Ping (High pitched sine with FM modulation for metal character)
 
-  const clickGain = ctx.createGain();
-  clickGain.gain.setValueAtTime(0.35 * velocityVolume, now);
-  clickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+  // 1. Main metallic tone
+  const metalOsc = ctx.createOscillator();
+  metalOsc.type = 'sine';
+  metalOsc.frequency.setValueAtTime(2200 * pitchMod, now);
+  // Subtle pitch envelope for "ping"
+  metalOsc.frequency.exponentialRampToValueAtTime(2150 * pitchMod, now + 0.1);
 
-  clickOsc.connect(clickGain);
-  clickGain.connect(compressor!);
-  clickOsc.start(now);
-  clickOsc.stop(now + 0.1);
+  const metalGain = ctx.createGain();
+  // Very sharp attack, short decay
+  metalGain.gain.setValueAtTime(0, now);
+  metalGain.gain.linearRampToValueAtTime(0.6 * velocityVolume, now + 0.002);
+  metalGain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
 
-  // Subtle body thump
-  const bodyOsc = ctx.createOscillator();
-  bodyOsc.type = 'sine';
-  bodyOsc.frequency.value = 150 * pitchMod;
+  // 2. High Overtone (inharmonic for metal)
+  const overtoneOsc = ctx.createOscillator();
+  overtoneOsc.type = 'square';
+  overtoneOsc.frequency.value = 5400 * pitchMod;
 
-  const bodyGain = ctx.createGain();
-  bodyGain.gain.setValueAtTime(0.1 * velocityVolume, now);
-  bodyGain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+  const overtoneGain = ctx.createGain();
+  overtoneGain.gain.setValueAtTime(0.15 * velocityVolume, now);
+  overtoneGain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
 
-  bodyOsc.connect(bodyGain);
-  bodyGain.connect(compressor!);
-  bodyOsc.start(now);
-  bodyOsc.stop(now + 0.15);
+  // 3. Clank/Impact noise
+  const impactNoise = ctx.createBufferSource();
+  impactNoise.buffer = createNoiseBuffer(ctx, 0.02);
+
+  const impactFilter = ctx.createBiquadFilter();
+  impactFilter.type = 'highpass';
+  impactFilter.frequency.value = 3000;
+
+  const impactGain = ctx.createGain();
+  impactGain.gain.setValueAtTime(0.4 * velocityVolume, now);
+  impactGain.gain.exponentialRampToValueAtTime(0.001, now + 0.02);
+
+  // Connect graph
+  metalOsc.connect(metalGain);
+  metalGain.connect(compressor!);
+
+  overtoneOsc.connect(overtoneGain);
+  overtoneGain.connect(compressor!);
+
+  impactNoise.connect(impactFilter);
+  impactFilter.connect(impactGain);
+  impactGain.connect(compressor!);
+
+  metalOsc.start(now);
+  metalOsc.stop(now + 0.2);
+  overtoneOsc.start(now);
+  overtoneOsc.stop(now + 0.2);
+  impactNoise.start(now);
 }
 
 /** Ghost note - very soft, quick hit */
