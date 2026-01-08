@@ -1,5 +1,5 @@
 /**
- * StickerNest - Companion Widget v2.0
+ * StickerNest - Companion Widget v3.0
  *
  * A 3D companion that wanders around the user's space.
  * Phase 1 Features:
@@ -13,6 +13,12 @@
  * - Follow mode (follows user on command)
  * - Obstacle avoidance (paths around widgets)
  * - Perching behavior (sits on tables/shelves)
+ *
+ * Phase 3 Features:
+ * - Floor is Lava mini-game!
+ * - Panic/relief emotions
+ * - Jump arc animations between platforms
+ * - Visual lava and safe zone effects
  */
 
 import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react';
@@ -24,6 +30,13 @@ import type { WidgetManifest } from '../../../../types/manifest';
 import type { BuiltinWidget } from '../../types';
 import { useCollisionStore } from '../../../../state/useCollisionStore';
 import { useCanvasStore } from '../../../../state/useCanvasStore';
+import {
+    useFloorIsLavaGame,
+    LavaEffect,
+    SafeZoneHighlight,
+    GameHUD,
+    type LavaGamePhase,
+} from './FloorIsLavaGame';
 
 // ============================================================================
 // Constants
@@ -79,7 +92,7 @@ export interface CompanionProps {
 
 type CompanionState = 'Idle' | 'Walking' | 'Running' | 'Dance' | 'Wave' | 'Jump' | 'Yes' | 'No' | 'ThumbsUp' | 'Punch' | 'Sitting';
 
-type EmotionState = 'idle' | 'curious' | 'happy' | 'excited';
+type EmotionState = 'idle' | 'curious' | 'happy' | 'excited' | 'panic' | 'relief' | 'scared';
 
 interface CompanionInternalState {
     state: CompanionState;
@@ -93,6 +106,13 @@ interface CompanionInternalState {
     isPerching: boolean;
     perchEndTime: number;
     perchSurfaceY: number;
+    // Lava game state
+    isPlayingLavaGame: boolean;
+    isJumping: boolean;
+    jumpStartPos: THREE.Vector3 | null;
+    jumpTargetPos: THREE.Vector3 | null;
+    jumpProgress: number;
+    jumpHeight: number;
 }
 
 interface ObstacleInfo {
@@ -165,6 +185,7 @@ export function Companion3D({
     const [emotion, setEmotion] = useState<EmotionState>('idle');
     const [statusText, setStatusText] = useState<string>('');
     const [followMode, setFollowMode] = useState(initialFollowMode);
+    const [lavaGameActive, setLavaGameActive] = useState(false);
 
     // Access collision surfaces
     const getSurfacesByType = useCollisionStore((state) => state.getSurfacesByType);
@@ -186,6 +207,13 @@ export function Companion3D({
         isPerching: false,
         perchEndTime: 0,
         perchSurfaceY: 0,
+        // Lava game
+        isPlayingLavaGame: false,
+        isJumping: false,
+        jumpStartPos: null,
+        jumpTargetPos: null,
+        jumpProgress: 0,
+        jumpHeight: 1.5,
     });
 
     // Head tracking target rotation
@@ -242,9 +270,53 @@ export function Companion3D({
             case 'excited': return '#ff6b6b';
             case 'happy': return '#4ecdc4';
             case 'curious': return '#ffe66d';
+            case 'panic': return '#ff4500'; // Orange-red for panic
+            case 'relief': return '#22c55e'; // Green for relief
+            case 'scared': return '#ff0000'; // Red for scared
             default: return '#ffffff';
         }
     }, [emotion]);
+
+    // Lava game callbacks
+    const handleLavaJump = useCallback((target: THREE.Vector3, height: number) => {
+        const current = stateRef.current;
+        if (!group.current) return;
+
+        current.isJumping = true;
+        current.jumpStartPos = group.current.position.clone();
+        current.jumpTargetPos = target.clone();
+        current.jumpProgress = 0;
+        current.jumpHeight = height;
+        setCurrentState('Jump');
+    }, []);
+
+    const handleLavaEmotionChange = useCallback((newEmotion: 'panic' | 'relief' | 'excited' | 'scared') => {
+        setEmotion(newEmotion);
+        stateRef.current.emotion = newEmotion;
+    }, []);
+
+    const handleLavaGameEnd = useCallback((score: number, survived: boolean) => {
+        stateRef.current.isPlayingLavaGame = false;
+        setLavaGameActive(false);
+        setEmotion(survived ? 'excited' : 'idle');
+        setStatusText(survived ? `🎉 Score: ${score}!` : `💀 Score: ${score}`);
+        setTimeout(() => setStatusText(''), 3000);
+    }, []);
+
+    const handleLavaStatusText = useCallback((text: string) => {
+        setStatusText(text);
+        if (text) setTimeout(() => setStatusText(''), 2000);
+    }, []);
+
+    // Floor is Lava game hook
+    const { gameState, surfaces } = useFloorIsLavaGame({
+        active: lavaGameActive,
+        companionPosition: group.current?.position || new THREE.Vector3(),
+        onJumpTo: handleLavaJump,
+        onEmotionChange: handleLavaEmotionChange,
+        onGameEnd: handleLavaGameEnd,
+        onStatusText: handleLavaStatusText,
+    });
 
     // Get obstacles from widgets
     const getObstacles = useCallback((): ObstacleInfo[] => {
@@ -308,6 +380,42 @@ export function Companion3D({
         const obstacles = getObstacles();
 
         // ====================================================================
+        // LAVA GAME JUMP ANIMATION
+        // ====================================================================
+        if (current.isJumping && current.jumpStartPos && current.jumpTargetPos) {
+            current.jumpProgress += delta * 2; // Jump takes ~0.5 seconds
+
+            if (current.jumpProgress >= 1) {
+                // Landing
+                current.isJumping = false;
+                robotPos.copy(current.jumpTargetPos);
+                current.jumpStartPos = null;
+                current.jumpTargetPos = null;
+                setCurrentState('Idle');
+            } else {
+                // Parabolic arc
+                const t = current.jumpProgress;
+                const startPos = current.jumpStartPos;
+                const endPos = current.jumpTargetPos;
+
+                // Horizontal interpolation
+                robotPos.x = THREE.MathUtils.lerp(startPos.x, endPos.x, t);
+                robotPos.z = THREE.MathUtils.lerp(startPos.z, endPos.z, t);
+
+                // Vertical parabolic arc: y = -4h(t-0.5)^2 + h + base
+                const baseY = THREE.MathUtils.lerp(startPos.y, endPos.y, t);
+                const arcHeight = current.jumpHeight * (-4 * Math.pow(t - 0.5, 2) + 1);
+                robotPos.y = baseY + arcHeight;
+
+                // Face the target
+                const direction = new THREE.Vector3().subVectors(endPos, startPos);
+                const targetAngle = Math.atan2(direction.x, direction.z);
+                group.current.rotation.y = targetAngle;
+            }
+            return; // Skip other movement while jumping
+        }
+
+        // ====================================================================
         // PERCHING - If perching, stay put until timer ends
         // ====================================================================
         if (current.isPerching) {
@@ -325,9 +433,9 @@ export function Companion3D({
         }
 
         // ====================================================================
-        // FLOOR DETECTION - Adjust Y to floor surface
+        // FLOOR DETECTION - Adjust Y to floor surface (skip during lava game)
         // ====================================================================
-        if (!current.isPerching && floorSurfaces.length > 0) {
+        if (!current.isPerching && !current.isPlayingLavaGame && floorSurfaces.length > 0) {
             const floorY = getFloorYAtPosition(robotWorldPos, floorSurfaces);
             robotPos.y = THREE.MathUtils.lerp(robotPos.y, floorY, 5 * delta);
         }
@@ -598,7 +706,8 @@ export function Companion3D({
         }
     }, [homePosition]);
 
-    // Click handler - toggle follow mode on double-click-ish
+    // Click handler - multi-tap for different modes
+    // Single tap: reaction, Double tap: follow mode, Triple tap: LAVA GAME!
     const clickCount = useRef(0);
     const lastClickTime = useRef(0);
 
@@ -606,11 +715,35 @@ export function Companion3D({
         const current = stateRef.current;
         const now = Date.now();
 
-        // Double-click detection for follow toggle
+        // Multi-click detection
         if (now - lastClickTime.current < 500) {
             clickCount.current++;
-            if (clickCount.current >= 2) {
-                // Toggle follow mode
+
+            // Triple-tap: Toggle Floor is Lava game!
+            if (clickCount.current >= 3) {
+                if (!lavaGameActive) {
+                    // Start lava game
+                    setLavaGameActive(true);
+                    current.isPlayingLavaGame = true;
+                    current.isFollowingUser = false;
+                    setFollowMode(false);
+                    setStatusText('🌋 FLOOR IS LAVA!');
+                    setEmotion('scared');
+                } else {
+                    // End lava game
+                    setLavaGameActive(false);
+                    current.isPlayingLavaGame = false;
+                    setStatusText('Game over!');
+                    setEmotion('relief');
+                }
+                setTimeout(() => setStatusText(''), 2000);
+                clickCount.current = 0;
+                current.nextDecisionTime = now + 2000;
+                return;
+            }
+
+            // Double-tap: Toggle follow mode (only if not in lava game)
+            if (clickCount.current >= 2 && !lavaGameActive) {
                 setFollowMode(prev => !prev);
                 const newFollowMode = !current.isFollowingUser;
                 current.isFollowingUser = newFollowMode;
@@ -637,21 +770,24 @@ export function Companion3D({
         const randomReaction = reactions[Math.floor(Math.random() * reactions.length)];
 
         setCurrentState(randomReaction);
-        setEmotion('excited');
-        current.emotion = 'excited';
+        setEmotion(lavaGameActive ? 'panic' : 'excited');
+        current.emotion = lavaGameActive ? 'panic' : 'excited';
         current.nextDecisionTime = now + 3000;
 
-        const messages = ['Hi!', '♪♪♪', 'Yay!', ':D', '!!!'];
+        const messages = lavaGameActive
+            ? ['HELP!', '🔥🔥🔥', 'HOT!', 'AAAH!', '😱']
+            : ['Hi!', '♪♪♪', 'Yay!', ':D', '!!!'];
         setStatusText(messages[Math.floor(Math.random() * messages.length)]);
         setTimeout(() => setStatusText(''), 2000);
-    }, []);
+    }, [lavaGameActive]);
 
     // Get mode indicator
     const getModeIndicator = useCallback(() => {
+        if (lavaGameActive) return '🌋';
         if (stateRef.current.isPerching) return '💤';
         if (followMode) return '🔗';
         return null;
-    }, [followMode]);
+    }, [followMode, lavaGameActive]);
 
     return (
         <group
@@ -728,6 +864,26 @@ export function Companion3D({
                 <circleGeometry args={[0.8, 32]} />
                 <meshBasicMaterial color="#000000" opacity={0.3} transparent />
             </mesh>
+
+            {/* Floor is Lava Game Visuals */}
+            {lavaGameActive && (
+                <>
+                    <LavaEffect
+                        surfaces={surfaces}
+                        intensity={1.2}
+                        active={gameState.phase === 'playing' || gameState.phase === 'starting'}
+                    />
+                    <SafeZoneHighlight
+                        surfaces={surfaces}
+                        active={gameState.phase === 'playing' || gameState.phase === 'starting'}
+                        targetSurface={gameState.targetSurface}
+                    />
+                    <GameHUD
+                        gameState={gameState}
+                        position={group.current?.position || new THREE.Vector3()}
+                    />
+                </>
+            )}
         </group>
     );
 }
@@ -742,12 +898,12 @@ useGLTF.preload(MODEL_URL);
 export const CompanionWidgetManifest: WidgetManifest = {
     id: 'stickernest.companion',
     name: 'Robo Companion',
-    version: '2.0.0',
+    version: '3.0.0',
     kind: '3d',
     entry: 'index.tsx',
-    description: 'A friendly robot companion with spatial awareness! Walks on detected floors, avoids obstacles, perches on tables, and can follow you around. Double-tap to toggle follow mode!',
+    description: 'A friendly robot companion with spatial awareness! Walks on detected floors, avoids obstacles, perches on tables, follows you around, and plays Floor is Lava! Double-tap: follow mode. Triple-tap: LAVA GAME!',
     author: 'StickerNest',
-    tags: ['spatial', 'ai', 'companion', 'robot', 'interactive', 'pet', 'ar', 'vr'],
+    tags: ['spatial', 'ai', 'companion', 'robot', 'interactive', 'pet', 'ar', 'vr', 'game', 'minigame'],
     inputs: {
         'companion:setName': {
             type: 'string',
@@ -765,6 +921,10 @@ export const CompanionWidgetManifest: WidgetManifest = {
             type: 'boolean',
             description: 'Toggle follow mode',
         },
+        'companion:startLavaGame': {
+            type: 'boolean',
+            description: 'Start Floor is Lava mini-game',
+        },
     },
     outputs: {
         'companion:emotion': {
@@ -779,6 +939,14 @@ export const CompanionWidgetManifest: WidgetManifest = {
             type: 'boolean',
             description: 'Whether companion is in follow mode',
         },
+        'companion:lavaGameActive': {
+            type: 'boolean',
+            description: 'Whether Floor is Lava game is active',
+        },
+        'companion:lavaGameScore': {
+            type: 'number',
+            description: 'Current Floor is Lava game score',
+        },
     },
     capabilities: {
         draggable: true,
@@ -787,8 +955,8 @@ export const CompanionWidgetManifest: WidgetManifest = {
         supports3d: true,
     },
     io: {
-        inputs: ['companion:setName', 'companion:toggle', 'companion:callOver', 'companion:followMode'],
-        outputs: ['companion:emotion', 'companion:nearUser', 'companion:isFollowing'],
+        inputs: ['companion:setName', 'companion:toggle', 'companion:callOver', 'companion:followMode', 'companion:startLavaGame'],
+        outputs: ['companion:emotion', 'companion:nearUser', 'companion:isFollowing', 'companion:lavaGameActive', 'companion:lavaGameScore'],
     },
 };
 
