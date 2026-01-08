@@ -9,6 +9,7 @@ import React, { useEffect, useRef, useState, useMemo } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useGLTF, useAnimations, Text, Float } from '@react-three/drei';
 import * as THREE from 'three';
+import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { WidgetManifest } from '../../../../types/manifest';
 import type { BuiltinWidget } from '../../types';
 
@@ -59,10 +60,11 @@ export function Companion3D({
     active = true,
 }: CompanionProps) {
     const group = useRef<THREE.Group>(null);
-    const { scene } = useGLTF(MODEL_URL);
-    // Clone scene to avoid sharing state if multiple companions exist
-    const clone = useMemo(() => scene.clone(), [scene]);
-    const { actions, names } = useAnimations(useGLTF(MODEL_URL).animations, group as any);
+    const { scene, animations } = useGLTF(MODEL_URL);
+    // Clone scene using SkeletonUtils to properly handle skinned meshes
+    // Regular scene.clone() breaks skeleton bindings, causing arms to disconnect
+    const clone = useMemo(() => SkeletonUtils.clone(scene), [scene]);
+    const { actions, names } = useAnimations(animations, group as any);
 
     // State
     const [currentState, setCurrentState] = useState<CompanionState>('Idle');
