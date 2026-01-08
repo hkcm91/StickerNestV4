@@ -12,7 +12,7 @@ import { useCallback, useMemo, useRef } from 'react';
 import { useXRInputSourceState } from '@react-three/xr';
 import type { HandSide, HapticPattern, HapticSequence, HapticCapabilities } from '../types';
 import { HAPTIC_PRESETS } from '../types';
-import { useHapticPreferencesStore } from '../../../../../stores/useHapticPreferencesStore';
+import { useHapticPreferencesStore } from '../../../../../state/useHapticPreferencesStore';
 
 interface UseXRHapticsOptions {
   /** Enable haptics (can be disabled per-component) */

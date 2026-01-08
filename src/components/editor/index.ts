@@ -5,7 +5,6 @@
  */
 
 export { PropertiesPanel } from './PropertiesPanel';
-export { LayersPanel } from './LayersPanel';
 export { WidgetLibraryPanel } from './WidgetLibraryPanel';
 export { Canvas } from './Canvas'; // Wrapper around MainCanvas for backward compatibility
 export { ConnectionOverlay, ConnectionListPanel } from './ConnectionOverlay';

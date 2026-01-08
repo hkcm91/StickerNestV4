@@ -24,7 +24,7 @@ import {
   type LightingConfig,
   type AmbientSceneType,
   type AmbientSceneConfig,
-} from '../../../stores/useSpatialEnvironmentStore';
+} from '../../../state/useSpatialEnvironmentStore';
 
 export interface EnvironmentRequest {
   type: string;

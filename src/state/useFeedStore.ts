@@ -66,16 +66,11 @@ import { devtools } from 'zustand/middleware';
 import { useShallow } from 'zustand/react/shallow';
 import { FeedService, Activity } from '../services/social/FeedService';
 import { useSocialStore } from './useSocialStore';
-
-// ==================
-// Memory Limits
-// ==================
-
-/** Maximum number of feed cache entries (LRU eviction when exceeded) */
-const MAX_FEED_CACHE_ENTRIES = 10;
-
-/** Maximum number of seen activity IDs to track (oldest trimmed when exceeded) */
-const MAX_SEEN_IDS = 1000;
+import {
+  MAX_FEED_CACHE_ENTRIES,
+  MAX_SEEN_IDS,
+  FEED_CACHE_MAX_AGE_MS,
+} from './constants';
 
 /**
  * Evict oldest feed cache entry if over limit (LRU eviction)
@@ -119,30 +114,20 @@ function trimSeenIds(seenIds: Set<string>): Set<string> {
 export type FeedType = 'global' | 'user' | 'friends' | 'canvas';
 
 /**
- * Activity with full profile data (as returned from API)
+ * Re-export Activity type for convenience
+ * This is the activity type as returned from FeedService
  */
-export interface FeedActivity {
-  id: string;
-  actor_id: string;
-  verb: 'published' | 'forked' | 'liked' | 'commented';
-  object_type: 'widget' | 'canvas' | 'user';
-  object_id: string;
-  metadata: Record<string, unknown> | null;
-  created_at: string;
-  /** Populated from join with profiles table */
-  profiles: {
-    id: string;
-    username: string;
-    avatar_url: string | null;
-  } | null;
-}
+export type { Activity } from '../services/social/FeedService';
+
+/** @deprecated Use Activity instead */
+export type FeedActivity = Activity;
 
 /**
  * Cache entry for a specific feed
  */
 export interface FeedCacheEntry {
   /** Cached activities */
-  activities: FeedActivity[];
+  activities: Activity[];
   /** Current pagination offset */
   offset: number;
   /** Whether there are more activities to load */
@@ -264,7 +249,7 @@ export const useFeedStore = create<FeedState & FeedActions>()(
         const { feedCache, pageSize } = get();
 
         // Check cache freshness (5 minutes default)
-        if (!forceRefresh && !get().isCacheStale(feedKey, 5 * 60 * 1000)) {
+        if (!forceRefresh && !get().isCacheStale(feedKey, FEED_CACHE_MAX_AGE_MS)) {
           const cached = feedCache.get(feedKey);
           if (cached && cached.activities.length > 0) {
             // Use cached data
@@ -287,7 +272,7 @@ export const useFeedStore = create<FeedState & FeedActions>()(
         });
 
         try {
-          let activities: FeedActivity[];
+          let activities: Activity[];
 
           // Fetch based on feed type
           switch (feedType) {
@@ -341,42 +326,47 @@ export const useFeedStore = create<FeedState & FeedActions>()(
             // Graceful degradation: use mock activities when backend unavailable
             console.warn('[useFeedStore] Backend unavailable, using mock feed data');
 
-            const mockActivities: FeedActivity[] = [
+            const mockActivities: Activity[] = [
               {
                 id: 'mock-activity-1',
-                type: 'widget_created',
-                actorId: 'mock-user-1',
-                actorName: 'alice_demo',
-                actorAvatar: null,
-                objectId: 'widget-123',
-                objectType: 'widget',
-                objectName: 'My Cool Widget',
-                createdAt: new Date(Date.now() - 3600000).toISOString(),
-                metadata: {},
+                actor_id: 'mock-user-1',
+                verb: 'published',
+                object_type: 'widget',
+                object_id: 'widget-123',
+                created_at: new Date(Date.now() - 3600000).toISOString(),
+                metadata: { name: 'My Cool Widget' },
+                profiles: {
+                  id: 'mock-user-1',
+                  username: 'alice_demo',
+                  avatar_url: null,
+                },
               },
               {
                 id: 'mock-activity-2',
-                type: 'canvas_published',
-                actorId: 'mock-user-2',
-                actorName: 'bob_demo',
-                actorAvatar: null,
-                objectId: 'canvas-456',
-                objectType: 'canvas',
-                objectName: 'Demo Canvas',
-                createdAt: new Date(Date.now() - 7200000).toISOString(),
-                metadata: {},
+                actor_id: 'mock-user-2',
+                verb: 'published',
+                object_type: 'canvas',
+                object_id: 'canvas-456',
+                created_at: new Date(Date.now() - 7200000).toISOString(),
+                metadata: { name: 'Demo Canvas' },
+                profiles: {
+                  id: 'mock-user-2',
+                  username: 'bob_demo',
+                  avatar_url: null,
+                },
               },
               {
                 id: 'mock-activity-3',
-                type: 'follow',
-                actorId: 'mock-user-3',
-                actorName: 'charlie_demo',
-                actorAvatar: null,
-                objectId: 'demo-user-123',
-                objectType: 'user',
-                objectName: 'You',
-                createdAt: new Date(Date.now() - 10800000).toISOString(),
-                metadata: {},
+                actor_id: 'mock-user-3',
+                verb: 'liked',
+                object_type: 'user',
+                object_id: 'demo-user-123',
+                created_at: new Date(Date.now() - 10800000).toISOString(),
+                profiles: {
+                  id: 'mock-user-3',
+                  username: 'charlie_demo',
+                  avatar_url: null,
+                },
               },
             ];
 
@@ -429,7 +419,7 @@ export const useFeedStore = create<FeedState & FeedActions>()(
         });
 
         try {
-          let newActivities: FeedActivity[];
+          let newActivities: Activity[];
           const offset = cacheEntry.offset;
 
           switch (feedType) {
@@ -622,7 +612,7 @@ export const useFeedStore = create<FeedState & FeedActions>()(
         });
       },
 
-      isCacheStale: (feedKey: string, maxAgeMs = 5 * 60 * 1000) => {
+      isCacheStale: (feedKey: string, maxAgeMs = FEED_CACHE_MAX_AGE_MS) => {
         const entry = get().feedCache.get(feedKey);
         if (!entry) return true;
         return Date.now() - entry.lastFetchedAt > maxAgeMs;

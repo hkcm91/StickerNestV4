@@ -6,7 +6,7 @@
  */
 
 import React, { Suspense } from 'react';
-import { useAmbientScene } from '../../../stores/useSpatialEnvironmentStore';
+import { useAmbientScene } from '../../../state/useSpatialEnvironmentStore';
 import { useSpatialModeStore, useActiveSpatialMode } from '../../../state/useSpatialModeStore';
 
 // Lazy load environments for better performance

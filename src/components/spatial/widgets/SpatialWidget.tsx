@@ -21,7 +21,7 @@ import {
   DEFAULT_WIDGET_Z,
   DEFAULT_EYE_HEIGHT,
 } from '../../../utils/spatialCoordinates';
-import { Widget3DHandles, type HandleType } from '../xr/Widget3DHandles';
+import { Widget3DHandles, type HandleType } from '../xr/widget-handles';
 import { canRenderWidget, getWidgetTypeEmoji, formatWidgetType } from './spatialWidgetUtils';
 import { vrLog } from '../xr/VRDebugPanel';
 import { getBuiltinWidget } from '../../../widgets/builtin';

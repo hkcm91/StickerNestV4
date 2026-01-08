@@ -4,7 +4,8 @@
  */
 
 import { create } from 'zustand';
-import { persist, createJSONStorage, devtools } from 'zustand/middleware';
+import { persist, devtools } from 'zustand/middleware';
+import { mapStorage } from './utils';
 import type {
   StickerInstance,
   DockZone,
@@ -152,22 +153,6 @@ const initialState: StickerState = {
 // ==================
 // Store
 // ==================
-
-/** Custom JSON reviver for Maps */
-const jsonReviver = (_key: string, value: unknown) => {
-  if (value && typeof value === 'object' && (value as Record<string, unknown>).__type === 'Map') {
-    return new Map((value as { entries: [string, unknown][] }).entries);
-  }
-  return value;
-};
-
-/** Custom JSON replacer for Maps */
-const jsonReplacer = (_key: string, value: unknown) => {
-  if (value instanceof Map) {
-    return { __type: 'Map', entries: Array.from(value.entries()) };
-  }
-  return value;
-};
 
 export const useStickerStore = create<StickerState & StickerActions>()(
   devtools(
@@ -719,10 +704,7 @@ export const useStickerStore = create<StickerState & StickerActions>()(
       }),
       {
         name: 'stickernest-stickers',
-        storage: createJSONStorage(() => localStorage, {
-          reviver: jsonReviver,
-          replacer: jsonReplacer,
-        }),
+        storage: mapStorage,
         partialize: (state) => ({
           stickers: state.stickers,
           dockZones: state.dockZones,

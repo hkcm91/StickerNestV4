@@ -1,0 +1,692 @@
+/**
+ * AIGenerationPanel CSS Module
+ *
+ * Styles for AI-assisted widget generation workflow:
+ * - Main panel, workflow progress
+ * - Capability preview
+ * - Skeleton preview
+ * - Clarifying questions
+ */
+
+/* ============================================================================
+   Main Panel
+   ============================================================================ */
+
+.aiGenerationPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+  background: var(--bg-primary, #0f0f0f);
+  border-radius: 12px;
+  border: 1px solid var(--border-color, #333);
+}
+
+.panelHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.headerLeft {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.headerLeft h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.headerIcon {
+  font-size: 24px;
+}
+
+.errorBanner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  background: rgba(231, 76, 60, 0.1);
+  border: 1px solid rgba(231, 76, 60, 0.3);
+  border-radius: 8px;
+  color: var(--error-color, #e74c3c);
+}
+
+.errorBanner button {
+  margin-left: auto;
+  padding: 4px 8px;
+  background: transparent;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  font-size: 16px;
+}
+
+.stepContent {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* Description Section */
+.descriptionSection label {
+  display: block;
+  margin-bottom: 8px;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.descriptionSection textarea {
+  width: 100%;
+  padding: 14px;
+  background: var(--bg-secondary, #1a1a1a);
+  border: 1px solid var(--border-color, #333);
+  border-radius: 8px;
+  color: var(--text-primary, #fff);
+  font-size: 14px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.descriptionSection textarea:focus {
+  outline: none;
+  border-color: var(--accent-color, #667eea);
+}
+
+.descriptionHints {
+  margin-top: 8px;
+}
+
+.hint {
+  font-size: 12px;
+  color: var(--text-muted, #666);
+}
+
+/* Reference Panels */
+.referencePanels {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.collapsiblePanel {
+  background: var(--bg-secondary, #1a1a1a);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.collapsiblePanel.expanded {
+  /* Expanded state handled by JS */
+}
+
+.panelToggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 12px 16px;
+  background: transparent;
+  border: none;
+  color: var(--text-primary, #fff);
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.panelToggle:hover {
+  background: var(--bg-hover, #252525);
+}
+
+.toggleIcon {
+  font-size: 12px;
+  color: var(--text-muted, #666);
+}
+
+/* Workflow Options */
+.workflowOptions {
+  padding: 16px;
+  background: var(--bg-secondary, #1a1a1a);
+  border-radius: 8px;
+}
+
+.checkboxLabel {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  cursor: pointer;
+}
+
+.checkboxLabel input {
+  margin-top: 3px;
+}
+
+.checkboxText {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.checkboxHint {
+  font-size: 12px;
+  color: var(--text-muted, #666);
+}
+
+/* Generate Button */
+.generateButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 16px 32px;
+  background: linear-gradient(135deg, var(--accent-color, #667eea), #764ba2);
+  border: none;
+  border-radius: 10px;
+  color: white;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.generateButton:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 20px rgba(102, 126, 234, 0.4);
+}
+
+.generateButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.spinner {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* Completion Step */
+.completionStep {
+  text-align: center;
+  padding: 40px 20px;
+}
+
+.completionIcon {
+  font-size: 64px;
+  margin-bottom: 16px;
+}
+
+.completionStep h4 {
+  margin: 0 0 8px;
+  font-size: 20px;
+}
+
+.completionStep p {
+  margin: 0 0 24px;
+  color: var(--text-secondary, #888);
+}
+
+.secondaryButton {
+  padding: 12px 24px;
+  background: var(--bg-secondary, #1a1a1a);
+  border: 1px solid var(--border-color, #333);
+  border-radius: 8px;
+  color: var(--text-primary, #fff);
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.secondaryButton:hover {
+  background: var(--bg-hover, #252525);
+}
+
+/* ============================================================================
+   Workflow Progress
+   ============================================================================ */
+
+.workflowProgress {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+
+.progressStep {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-muted, #666);
+  font-size: 12px;
+}
+
+.progressStep.active {
+  color: var(--text-secondary, #888);
+}
+
+.progressStep.current {
+  color: var(--accent-color, #667eea);
+}
+
+.stepDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.progressStep.current .stepDot {
+  box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.3);
+}
+
+.stepLabel {
+  /* Text styling inherited */
+}
+
+/* ============================================================================
+   Capability Preview
+   ============================================================================ */
+
+.capabilityPreview {
+  padding: 16px;
+  background: var(--bg-secondary, #1a1a1a);
+  border-radius: 8px;
+}
+
+.capabilityPreview h4 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.capabilityGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.capabilityColumn {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.columnLabel {
+  font-size: 11px;
+  text-transform: uppercase;
+  color: var(--text-muted, #666);
+  letter-spacing: 0.05em;
+}
+
+.capabilityChip {
+  padding: 6px 10px;
+  background: var(--bg-tertiary, #252525);
+  border-radius: 6px;
+  font-size: 12px;
+  border-left: 3px solid transparent;
+}
+
+.capabilityChip.high {
+  border-left-color: var(--accent-color, #667eea);
+}
+
+.capabilityChip.medium {
+  border-left-color: var(--warning-color, #f39c12);
+}
+
+.capabilityChip.low {
+  border-left-color: var(--text-muted, #666);
+}
+
+/* ============================================================================
+   Skeleton Preview
+   ============================================================================ */
+
+.skeletonPreview {
+  padding: 20px;
+  background: var(--bg-secondary, #1a1a1a);
+  border-radius: 12px;
+}
+
+.skeletonHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.skeletonHeader h4 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.confidenceBadge {
+  padding: 4px 10px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.confidenceBadge.high {
+  background: rgba(46, 204, 113, 0.2);
+  color: #2ecc71;
+}
+
+.confidenceBadge.medium {
+  background: rgba(243, 156, 18, 0.2);
+  color: #f39c12;
+}
+
+.confidenceBadge.low {
+  background: rgba(231, 76, 60, 0.2);
+  color: #e74c3c;
+}
+
+.skeletonDescription {
+  color: var(--text-secondary, #888);
+  font-size: 14px;
+  margin: 0 0 20px;
+}
+
+.skeletonSection {
+  margin-bottom: 20px;
+}
+
+.skeletonSection h5 {
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: var(--text-muted, #666);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.layoutBadge {
+  padding: 6px 12px;
+  background: var(--accent-color, #667eea);
+  border-radius: 6px;
+  font-size: 13px;
+  color: white;
+  text-transform: capitalize;
+}
+
+.elementList,
+.interactionList,
+.stateList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.elementItem,
+.interactionItem,
+.stateItem {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  background: var(--bg-tertiary, #252525);
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.elementType,
+.stateType {
+  padding: 2px 8px;
+  background: var(--bg-quaternary, #1a1a1a);
+  border-radius: 4px;
+  font-size: 11px;
+  text-transform: uppercase;
+}
+
+.elementName {
+  flex: 1;
+}
+
+.elementPosition {
+  color: var(--text-muted, #666);
+  font-size: 12px;
+}
+
+.trigger {
+  color: var(--text-secondary, #888);
+}
+
+.arrow {
+  color: var(--accent-color, #667eea);
+}
+
+.action {
+  color: var(--text-primary, #fff);
+}
+
+.skeletonReasoning {
+  padding: 16px;
+  background: rgba(102, 126, 234, 0.1);
+  border-radius: 8px;
+  margin-bottom: 20px;
+}
+
+.skeletonReasoning h5 {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--accent-color, #667eea);
+}
+
+.skeletonReasoning p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary, #888);
+  line-height: 1.5;
+}
+
+.skeletonActions {
+  display: flex;
+  gap: 12px;
+  justify-content: flex-end;
+}
+
+.backButton {
+  padding: 12px 24px;
+  background: var(--bg-tertiary, #252525);
+  border: 1px solid var(--border-color, #333);
+  border-radius: 8px;
+  color: var(--text-primary, #fff);
+  cursor: pointer;
+}
+
+.approveButton {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 24px;
+  background: var(--accent-color, #667eea);
+  border: none;
+  border-radius: 8px;
+  color: white;
+  cursor: pointer;
+  font-weight: 500;
+}
+
+.approveButton:disabled,
+.backButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ============================================================================
+   Clarifying Questions Panel
+   ============================================================================ */
+
+.questionsPanel {
+  padding: 20px;
+  background: var(--bg-secondary, #1a1a1a);
+  border-radius: 12px;
+}
+
+.questionsHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.questionsHeader h4 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.progress {
+  font-size: 13px;
+  color: var(--text-muted, #666);
+}
+
+.questionsIntro {
+  color: var(--text-secondary, #888);
+  font-size: 14px;
+  margin: 0 0 20px;
+}
+
+.questionsList {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.questionCard {
+  padding: 16px;
+  background: var(--bg-tertiary, #252525);
+  border-radius: 8px;
+  border-left: 3px solid var(--border-color, #333);
+}
+
+.questionCard.required {
+  border-left-color: var(--accent-color, #667eea);
+}
+
+.questionHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.questionText {
+  font-weight: 500;
+  font-size: 14px;
+}
+
+.requiredBadge {
+  padding: 2px 8px;
+  background: var(--accent-color, #667eea);
+  border-radius: 4px;
+  font-size: 10px;
+  color: white;
+  text-transform: uppercase;
+}
+
+.questionContext {
+  color: var(--text-muted, #666);
+  font-size: 12px;
+  margin: 0 0 12px;
+}
+
+.questionInput {
+  margin-bottom: 12px;
+}
+
+.choiceOptions,
+.booleanOptions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.choiceOption,
+.boolOption {
+  padding: 8px 16px;
+  background: var(--bg-quaternary, #1a1a1a);
+  border: 1px solid var(--border-color, #333);
+  border-radius: 6px;
+  color: var(--text-secondary, #888);
+  cursor: pointer;
+  font-size: 13px;
+  transition: all 0.2s;
+}
+
+.choiceOption:hover,
+.boolOption:hover {
+  border-color: var(--accent-color, #667eea);
+}
+
+.choiceOption.selected,
+.boolOption.selected {
+  background: var(--accent-color, #667eea);
+  border-color: var(--accent-color, #667eea);
+  color: white;
+}
+
+.questionInput input {
+  width: 100%;
+  padding: 10px 14px;
+  background: var(--bg-quaternary, #1a1a1a);
+  border: 1px solid var(--border-color, #333);
+  border-radius: 6px;
+  color: var(--text-primary, #fff);
+  font-size: 13px;
+}
+
+.questionInput input:focus {
+  outline: none;
+  border-color: var(--accent-color, #667eea);
+}
+
+.questionImpact {
+  color: var(--text-muted, #666);
+  font-size: 12px;
+  margin: 0;
+}
+
+.questionImpact strong {
+  color: var(--text-secondary, #888);
+}
+
+.questionsActions {
+  display: flex;
+  gap: 12px;
+  justify-content: flex-end;
+}
+
+.skipButton {
+  padding: 12px 24px;
+  background: transparent;
+  border: 1px solid var(--border-color, #333);
+  border-radius: 8px;
+  color: var(--text-secondary, #888);
+  cursor: pointer;
+}
+
+.submitButton {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 24px;
+  background: var(--accent-color, #667eea);
+  border: none;
+  border-radius: 8px;
+  color: white;
+  cursor: pointer;
+  font-weight: 500;
+}
+
+.submitButton:disabled,
+.skipButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

@@ -13,7 +13,7 @@ import {
   useSpatialEnvironmentStore,
   SCENE_PRESETS,
   type AmbientSceneType,
-} from '../../../stores/useSpatialEnvironmentStore';
+} from '../../../state/useSpatialEnvironmentStore';
 
 // ============================================================================
 // Types

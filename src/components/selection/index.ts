@@ -3,7 +3,6 @@
  * Unified exports for multi-select, layers, and grouping components
  */
 
-export { LayersPanel } from '../LayersPanel';
 export { SelectionContextMenu } from '../SelectionContextMenu';
 
 // Re-export selection store types and hooks

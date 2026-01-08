@@ -70,7 +70,8 @@
  */
 
 import { create } from 'zustand';
-import { persist, devtools, createJSONStorage } from 'zustand/middleware';
+import { persist, devtools } from 'zustand/middleware';
+import { mapStorage } from './utils';
 import { useShallow } from 'zustand/react/shallow';
 import { NotificationService } from '../services/social/NotificationService';
 
@@ -366,27 +367,6 @@ const initialState: NotificationState = {
   filter: {},
   isSubscribed: false,
   pageSize: 20,
-};
-
-// ==================
-// Custom JSON Storage for Sets
-// ==================
-
-const jsonReviver = (_key: string, value: unknown) => {
-  if (value && typeof value === 'object') {
-    const obj = value as Record<string, unknown>;
-    if (obj.__type === 'Set') {
-      return new Set(obj.values as unknown[]);
-    }
-  }
-  return value;
-};
-
-const jsonReplacer = (_key: string, value: unknown) => {
-  if (value instanceof Set) {
-    return { __type: 'Set', values: Array.from(value) };
-  }
-  return value;
 };
 
 // ==================
@@ -741,10 +721,7 @@ export const useNotificationStore = create<NotificationState & NotificationActio
       }),
       {
         name: 'stickernest-notifications',
-        storage: createJSONStorage(() => localStorage, {
-          reviver: jsonReviver,
-          replacer: jsonReplacer,
-        }),
+        storage: mapStorage,
         // Only persist read IDs (notifications should be fetched fresh)
         partialize: (state) => ({
           readIds: state.readIds,

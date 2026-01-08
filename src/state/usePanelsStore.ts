@@ -12,7 +12,8 @@
 
 import React from 'react';
 import { create } from 'zustand';
-import { persist, createJSONStorage, devtools } from 'zustand/middleware';
+import { persist, devtools } from 'zustand/middleware';
+import { mapStorage } from './utils';
 import { useShallow } from 'zustand/react/shallow';
 import type {
   FloatingPanel,
@@ -105,26 +106,6 @@ const initialState: PanelState = {
   dropTargetPanelId: null,
   dropTargetTabId: null,
   focusedPanelId: null,
-};
-
-// ==================
-// Custom JSON Storage
-// ==================
-
-/** Custom JSON reviver for Maps */
-const jsonReviver = (_key: string, value: unknown) => {
-  if (value && typeof value === 'object' && (value as Record<string, unknown>).__type === 'Map') {
-    return new Map((value as { entries: [string, unknown][] }).entries);
-  }
-  return value;
-};
-
-/** Custom JSON replacer for Maps */
-const jsonReplacer = (_key: string, value: unknown) => {
-  if (value instanceof Map) {
-    return { __type: 'Map', entries: Array.from(value.entries()) };
-  }
-  return value;
 };
 
 // ==================
@@ -878,10 +859,7 @@ export const usePanelsStore = create<PanelState & PanelActions>()(
       }),
       {
         name: 'stickernest-panels',
-        storage: createJSONStorage(() => localStorage, {
-          reviver: jsonReviver,
-          replacer: jsonReplacer,
-        }),
+        storage: mapStorage,
         partialize: (state) => ({
           panels: state.panels,
           dockedPanelWidgets: state.dockedPanelWidgets,

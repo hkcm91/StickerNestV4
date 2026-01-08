@@ -18,18 +18,17 @@ import type {
   WidgetSkeleton,
   ClarifyingQuestion,
   RefinementSession,
-  GenerationPhase,
   CapabilityRecommendation
 } from '../../services/enhancedAIGenerator';
 import {
   generateEnhanced,
-  generateSkeleton,
   skeletonToSpec,
   createStyleGallery,
   analyzeCapabilityNeeds
 } from '../../services/enhancedAIGenerator';
 import { ImageReferencePanel } from './ImageReferencePanel';
 import { StyleGalleryPanel } from './StyleGalleryPanel';
+import styles from './AIGenerationPanel.module.css';
 
 // ============================================================================
 // TYPES
@@ -195,22 +194,22 @@ export function AIGenerationPanel({
   // ============================================================================
 
   return (
-    <div className="ai-generation-panel">
+    <div className={styles.aiGenerationPanel}>
       {/* Header */}
-      <div className="panel-header">
-        <div className="header-left">
-          <span className="header-icon">🤖</span>
+      <div className={styles.panelHeader}>
+        <div className={styles.headerLeft}>
+          <span className={styles.headerIcon}>🤖</span>
           <h3>AI Widget Generation</h3>
         </div>
-        <div className="header-right">
+        <div className={styles.headerRight}>
           <WorkflowProgress step={workflowStep} />
         </div>
       </div>
 
       {/* Error Display */}
       {error && (
-        <div className="error-banner">
-          <span className="error-icon">⚠️</span>
+        <div className={styles.errorBanner}>
+          <span>⚠️</span>
           <span>{error}</span>
           <button onClick={() => setError(null)}>×</button>
         </div>
@@ -218,9 +217,9 @@ export function AIGenerationPanel({
 
       {/* Step: Input */}
       {workflowStep === 'input' && (
-        <div className="step-content">
+        <div className={styles.stepContent}>
           {/* Description Input */}
-          <div className="description-section">
+          <div className={styles.descriptionSection}>
             <label>Describe Your Widget</label>
             <textarea
               value={description}
@@ -228,8 +227,8 @@ export function AIGenerationPanel({
               placeholder="Example: A pomodoro timer with 25-minute work sessions and 5-minute breaks. It should have start/pause/reset buttons and show the remaining time prominently. Use a minimal dark theme with accent colors."
               rows={4}
             />
-            <div className="description-hints">
-              <span className="hint">💡 Be specific about functionality, visual style, and interactions</span>
+            <div className={styles.descriptionHints}>
+              <span className={styles.hint}>💡 Be specific about functionality, visual style, and interactions</span>
             </div>
           </div>
 
@@ -239,15 +238,15 @@ export function AIGenerationPanel({
           )}
 
           {/* Reference Panels */}
-          <div className="reference-panels">
+          <div className={styles.referencePanels}>
             {/* Image References */}
-            <div className={`collapsible-panel ${expandedPanel === 'images' ? 'expanded' : ''}`}>
+            <div className={`${styles.collapsiblePanel} ${expandedPanel === 'images' ? styles.expanded : ''}`}>
               <button
-                className="panel-toggle"
+                className={styles.panelToggle}
                 onClick={() => setExpandedPanel(expandedPanel === 'images' ? null : 'images')}
               >
                 <span>🖼️ Image References ({imageReferences.length})</span>
-                <span className="toggle-icon">{expandedPanel === 'images' ? '▼' : '▶'}</span>
+                <span className={styles.toggleIcon}>{expandedPanel === 'images' ? '▼' : '▶'}</span>
               </button>
               {expandedPanel === 'images' && (
                 <ImageReferencePanel
@@ -259,13 +258,13 @@ export function AIGenerationPanel({
             </div>
 
             {/* Style Gallery */}
-            <div className={`collapsible-panel ${expandedPanel === 'styles' ? 'expanded' : ''}`}>
+            <div className={`${styles.collapsiblePanel} ${expandedPanel === 'styles' ? styles.expanded : ''}`}>
               <button
-                className="panel-toggle"
+                className={styles.panelToggle}
                 onClick={() => setExpandedPanel(expandedPanel === 'styles' ? null : 'styles')}
               >
                 <span>🎨 Style Gallery ({selectedStyles.length} selected)</span>
-                <span className="toggle-icon">{expandedPanel === 'styles' ? '▼' : '▶'}</span>
+                <span className={styles.toggleIcon}>{expandedPanel === 'styles' ? '▼' : '▶'}</span>
               </button>
               {expandedPanel === 'styles' && (
                 <StyleGalleryPanel
@@ -279,29 +278,29 @@ export function AIGenerationPanel({
           </div>
 
           {/* Workflow Options */}
-          <div className="workflow-options">
-            <label className="checkbox-label">
+          <div className={styles.workflowOptions}>
+            <label className={styles.checkboxLabel}>
               <input
                 type="checkbox"
                 checked={useSkeletonWorkflow}
                 onChange={(e) => setUseSkeletonWorkflow(e.target.checked)}
               />
-              <span className="checkbox-text">
+              <span className={styles.checkboxText}>
                 <strong>Skeleton-First Workflow</strong>
-                <span className="checkbox-hint">Generate a skeleton to review before full code generation</span>
+                <span className={styles.checkboxHint}>Generate a skeleton to review before full code generation</span>
               </span>
             </label>
           </div>
 
           {/* Generate Button */}
           <button
-            className="generate-button"
+            className={styles.generateButton}
             onClick={handleGenerate}
             disabled={!description.trim() || isGenerating}
           >
             {isGenerating ? (
               <>
-                <span className="spinner">🔄</span>
+                <span className={styles.spinner}>🔄</span>
                 <span>Generating...</span>
               </>
             ) : (
@@ -338,240 +337,15 @@ export function AIGenerationPanel({
 
       {/* Step: Complete */}
       {workflowStep === 'complete' && (
-        <div className="step-content completion-step">
-          <div className="completion-icon">✅</div>
+        <div className={`${styles.stepContent} ${styles.completionStep}`}>
+          <div className={styles.completionIcon}>✅</div>
           <h4>Widget Generated!</h4>
           <p>Your SpecJSON has been created. Review it in the editor and make any adjustments.</p>
-          <button className="secondary-button" onClick={handleReset}>
+          <button className={styles.secondaryButton} onClick={handleReset}>
             Generate Another Widget
           </button>
         </div>
       )}
-
-      <style>{`
-        .ai-generation-panel {
-          display: flex;
-          flex-direction: column;
-          gap: 16px;
-          padding: 20px;
-          background: var(--bg-primary, #0f0f0f);
-          border-radius: 12px;
-          border: 1px solid var(--border-color, #333);
-        }
-
-        .panel-header {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-        }
-
-        .header-left {
-          display: flex;
-          align-items: center;
-          gap: 12px;
-        }
-
-        .header-left h3 {
-          margin: 0;
-          font-size: 18px;
-          font-weight: 600;
-        }
-
-        .header-icon {
-          font-size: 24px;
-        }
-
-        .error-banner {
-          display: flex;
-          align-items: center;
-          gap: 12px;
-          padding: 12px 16px;
-          background: rgba(231, 76, 60, 0.1);
-          border: 1px solid rgba(231, 76, 60, 0.3);
-          border-radius: 8px;
-          color: var(--error-color, #e74c3c);
-        }
-
-        .error-banner button {
-          margin-left: auto;
-          padding: 4px 8px;
-          background: transparent;
-          border: none;
-          color: inherit;
-          cursor: pointer;
-          font-size: 16px;
-        }
-
-        .step-content {
-          display: flex;
-          flex-direction: column;
-          gap: 20px;
-        }
-
-        .description-section label {
-          display: block;
-          margin-bottom: 8px;
-          font-weight: 600;
-          font-size: 14px;
-        }
-
-        .description-section textarea {
-          width: 100%;
-          padding: 14px;
-          background: var(--bg-secondary, #1a1a1a);
-          border: 1px solid var(--border-color, #333);
-          border-radius: 8px;
-          color: var(--text-primary, #fff);
-          font-size: 14px;
-          line-height: 1.5;
-          resize: vertical;
-        }
-
-        .description-section textarea:focus {
-          outline: none;
-          border-color: var(--accent-color, #667eea);
-        }
-
-        .description-hints {
-          margin-top: 8px;
-        }
-
-        .hint {
-          font-size: 12px;
-          color: var(--text-muted, #666);
-        }
-
-        .reference-panels {
-          display: flex;
-          flex-direction: column;
-          gap: 8px;
-        }
-
-        .collapsible-panel {
-          background: var(--bg-secondary, #1a1a1a);
-          border-radius: 8px;
-          overflow: hidden;
-        }
-
-        .panel-toggle {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          width: 100%;
-          padding: 12px 16px;
-          background: transparent;
-          border: none;
-          color: var(--text-primary, #fff);
-          cursor: pointer;
-          font-size: 14px;
-        }
-
-        .panel-toggle:hover {
-          background: var(--bg-hover, #252525);
-        }
-
-        .toggle-icon {
-          font-size: 12px;
-          color: var(--text-muted, #666);
-        }
-
-        .workflow-options {
-          padding: 16px;
-          background: var(--bg-secondary, #1a1a1a);
-          border-radius: 8px;
-        }
-
-        .checkbox-label {
-          display: flex;
-          align-items: flex-start;
-          gap: 12px;
-          cursor: pointer;
-        }
-
-        .checkbox-label input {
-          margin-top: 3px;
-        }
-
-        .checkbox-text {
-          display: flex;
-          flex-direction: column;
-          gap: 4px;
-        }
-
-        .checkbox-hint {
-          font-size: 12px;
-          color: var(--text-muted, #666);
-        }
-
-        .generate-button {
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          gap: 10px;
-          padding: 16px 32px;
-          background: linear-gradient(135deg, var(--accent-color, #667eea), #764ba2);
-          border: none;
-          border-radius: 10px;
-          color: white;
-          font-size: 16px;
-          font-weight: 600;
-          cursor: pointer;
-          transition: all 0.2s;
-        }
-
-        .generate-button:hover:not(:disabled) {
-          transform: translateY(-2px);
-          box-shadow: 0 4px 20px rgba(102, 126, 234, 0.4);
-        }
-
-        .generate-button:disabled {
-          opacity: 0.5;
-          cursor: not-allowed;
-        }
-
-        .spinner {
-          animation: spin 1s linear infinite;
-        }
-
-        @keyframes spin {
-          from { transform: rotate(0deg); }
-          to { transform: rotate(360deg); }
-        }
-
-        .completion-step {
-          text-align: center;
-          padding: 40px 20px;
-        }
-
-        .completion-icon {
-          font-size: 64px;
-          margin-bottom: 16px;
-        }
-
-        .completion-step h4 {
-          margin: 0 0 8px;
-          font-size: 20px;
-        }
-
-        .completion-step p {
-          margin: 0 0 24px;
-          color: var(--text-secondary, #888);
-        }
-
-        .secondary-button {
-          padding: 12px 24px;
-          background: var(--bg-secondary, #1a1a1a);
-          border: 1px solid var(--border-color, #333);
-          border-radius: 8px;
-          color: var(--text-primary, #fff);
-          cursor: pointer;
-          font-size: 14px;
-        }
-
-        .secondary-button:hover {
-          background: var(--bg-hover, #252525);
-        }
-      `}</style>
     </div>
   );
 }
@@ -591,50 +365,16 @@ function WorkflowProgress({ step }: { step: WorkflowStep }) {
   const currentIndex = steps.findIndex(s => s.id === step || (step === 'refinement' && s.id === 'questions'));
 
   return (
-    <div className="workflow-progress">
+    <div className={styles.workflowProgress}>
       {steps.map((s, i) => (
         <div
           key={s.id}
-          className={`progress-step ${i <= currentIndex ? 'active' : ''} ${s.id === step ? 'current' : ''}`}
+          className={`${styles.progressStep} ${i <= currentIndex ? styles.active : ''} ${s.id === step ? styles.current : ''}`}
         >
-          <span className="step-dot" />
-          <span className="step-label">{s.label}</span>
+          <span className={styles.stepDot} />
+          <span className={styles.stepLabel}>{s.label}</span>
         </div>
       ))}
-      <style>{`
-        .workflow-progress {
-          display: flex;
-          align-items: center;
-          gap: 24px;
-        }
-
-        .progress-step {
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          color: var(--text-muted, #666);
-          font-size: 12px;
-        }
-
-        .progress-step.active {
-          color: var(--text-secondary, #888);
-        }
-
-        .progress-step.current {
-          color: var(--accent-color, #667eea);
-        }
-
-        .step-dot {
-          width: 8px;
-          height: 8px;
-          border-radius: 50%;
-          background: currentColor;
-        }
-
-        .progress-step.current .step-dot {
-          box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.3);
-        }
-      `}</style>
     </div>
   );
 }
@@ -649,87 +389,32 @@ function CapabilityPreview({
   if (!hasRecommendations) return null;
 
   return (
-    <div className="capability-preview">
+    <div className={styles.capabilityPreview}>
       <h4>
         <span>🔌</span> Detected Capabilities
       </h4>
-      <div className="capability-grid">
+      <div className={styles.capabilityGrid}>
         {recommendations.inputs.length > 0 && (
-          <div className="capability-column">
-            <span className="column-label">Inputs</span>
+          <div className={styles.capabilityColumn}>
+            <span className={styles.columnLabel}>Inputs</span>
             {recommendations.inputs.slice(0, 4).map((rec, i) => (
-              <div key={i} className={`capability-chip ${rec.priority}`}>
+              <div key={i} className={`${styles.capabilityChip} ${styles[rec.priority]}`}>
                 {rec.capability.name}
               </div>
             ))}
           </div>
         )}
         {recommendations.outputs.length > 0 && (
-          <div className="capability-column">
-            <span className="column-label">Outputs</span>
+          <div className={styles.capabilityColumn}>
+            <span className={styles.columnLabel}>Outputs</span>
             {recommendations.outputs.slice(0, 4).map((rec, i) => (
-              <div key={i} className={`capability-chip ${rec.priority}`}>
+              <div key={i} className={`${styles.capabilityChip} ${styles[rec.priority]}`}>
                 {rec.capability.name}
               </div>
             ))}
           </div>
         )}
       </div>
-      <style>{`
-        .capability-preview {
-          padding: 16px;
-          background: var(--bg-secondary, #1a1a1a);
-          border-radius: 8px;
-        }
-
-        .capability-preview h4 {
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          margin: 0 0 12px;
-          font-size: 13px;
-          font-weight: 500;
-        }
-
-        .capability-grid {
-          display: grid;
-          grid-template-columns: 1fr 1fr;
-          gap: 16px;
-        }
-
-        .capability-column {
-          display: flex;
-          flex-direction: column;
-          gap: 8px;
-        }
-
-        .column-label {
-          font-size: 11px;
-          text-transform: uppercase;
-          color: var(--text-muted, #666);
-          letter-spacing: 0.05em;
-        }
-
-        .capability-chip {
-          padding: 6px 10px;
-          background: var(--bg-tertiary, #252525);
-          border-radius: 6px;
-          font-size: 12px;
-          border-left: 3px solid transparent;
-        }
-
-        .capability-chip.high {
-          border-left-color: var(--accent-color, #667eea);
-        }
-
-        .capability-chip.medium {
-          border-left-color: var(--warning-color, #f39c12);
-        }
-
-        .capability-chip.low {
-          border-left-color: var(--text-muted, #666);
-        }
-      `}</style>
     </div>
   );
 }
@@ -745,73 +430,75 @@ function SkeletonPreview({
   onBack: () => void;
   isGenerating: boolean;
 }) {
+  const confidenceClass = skeleton.confidence > 0.7 ? 'high' : skeleton.confidence > 0.4 ? 'medium' : 'low';
+
   return (
-    <div className="skeleton-preview">
-      <div className="skeleton-header">
+    <div className={styles.skeletonPreview}>
+      <div className={styles.skeletonHeader}>
         <h4>{skeleton.displayName}</h4>
-        <span className={`confidence-badge ${skeleton.confidence > 0.7 ? 'high' : skeleton.confidence > 0.4 ? 'medium' : 'low'}`}>
+        <span className={`${styles.confidenceBadge} ${styles[confidenceClass]}`}>
           {Math.round(skeleton.confidence * 100)}% confidence
         </span>
       </div>
 
-      <p className="skeleton-description">{skeleton.description}</p>
+      <p className={styles.skeletonDescription}>{skeleton.description}</p>
 
-      <div className="skeleton-section">
+      <div className={styles.skeletonSection}>
         <h5>Layout</h5>
-        <span className="layout-badge">{skeleton.structure.layout}</span>
+        <span className={styles.layoutBadge}>{skeleton.structure.layout}</span>
       </div>
 
-      <div className="skeleton-section">
+      <div className={styles.skeletonSection}>
         <h5>Elements ({skeleton.structure.mainElements.length})</h5>
-        <div className="element-list">
+        <div className={styles.elementList}>
           {skeleton.structure.mainElements.map((el, i) => (
-            <div key={i} className="element-item">
-              <span className="element-type">{el.type}</span>
-              <span className="element-name">{el.name}</span>
-              <span className="element-position">{el.position}</span>
+            <div key={i} className={styles.elementItem}>
+              <span className={styles.elementType}>{el.type}</span>
+              <span className={styles.elementName}>{el.name}</span>
+              <span className={styles.elementPosition}>{el.position}</span>
             </div>
           ))}
         </div>
       </div>
 
-      <div className="skeleton-section">
+      <div className={styles.skeletonSection}>
         <h5>Interactions ({skeleton.structure.interactions.length})</h5>
-        <div className="interaction-list">
+        <div className={styles.interactionList}>
           {skeleton.structure.interactions.map((int, i) => (
-            <div key={i} className="interaction-item">
-              <span className="trigger">{int.trigger}</span>
-              <span className="arrow">→</span>
-              <span className="action">{int.action}</span>
+            <div key={i} className={styles.interactionItem}>
+              <span className={styles.trigger}>{int.trigger}</span>
+              <span className={styles.arrow}>→</span>
+              <span className={styles.action}>{int.action}</span>
             </div>
           ))}
         </div>
       </div>
 
-      <div className="skeleton-section">
+      <div className={styles.skeletonSection}>
         <h5>Suggested State</h5>
-        <div className="state-list">
+        <div className={styles.stateList}>
           {skeleton.suggestedState.map((s, i) => (
-            <div key={i} className="state-item">
+            <div key={i} className={styles.stateItem}>
               <code>{s.name}</code>
-              <span className="state-type">{s.type}</span>
+              <span className={styles.stateType}>{s.type}</span>
             </div>
           ))}
         </div>
       </div>
 
-      <div className="skeleton-reasoning">
+      <div className={styles.skeletonReasoning}>
         <h5>AI Reasoning</h5>
         <p>{skeleton.reasoning}</p>
       </div>
 
-      <div className="skeleton-actions">
-        <button className="back-button" onClick={onBack} disabled={isGenerating}>
+      <div className={styles.skeletonActions}>
+        <button className={styles.backButton} onClick={onBack} disabled={isGenerating}>
           ← Back
         </button>
-        <button className="approve-button" onClick={onApprove} disabled={isGenerating}>
+        <button className={styles.approveButton} onClick={onApprove} disabled={isGenerating}>
           {isGenerating ? (
             <>
-              <span className="spinner">🔄</span>
+              <span className={styles.spinner}>🔄</span>
               Generating...
             </>
           ) : (
@@ -821,162 +508,6 @@ function SkeletonPreview({
           )}
         </button>
       </div>
-
-      <style>{`
-        .skeleton-preview {
-          padding: 20px;
-          background: var(--bg-secondary, #1a1a1a);
-          border-radius: 12px;
-        }
-
-        .skeleton-header {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          margin-bottom: 12px;
-        }
-
-        .skeleton-header h4 {
-          margin: 0;
-          font-size: 18px;
-        }
-
-        .confidence-badge {
-          padding: 4px 10px;
-          border-radius: 12px;
-          font-size: 12px;
-          font-weight: 500;
-        }
-
-        .confidence-badge.high { background: rgba(46, 204, 113, 0.2); color: #2ecc71; }
-        .confidence-badge.medium { background: rgba(243, 156, 18, 0.2); color: #f39c12; }
-        .confidence-badge.low { background: rgba(231, 76, 60, 0.2); color: #e74c3c; }
-
-        .skeleton-description {
-          color: var(--text-secondary, #888);
-          font-size: 14px;
-          margin: 0 0 20px;
-        }
-
-        .skeleton-section {
-          margin-bottom: 20px;
-        }
-
-        .skeleton-section h5 {
-          margin: 0 0 10px;
-          font-size: 13px;
-          color: var(--text-muted, #666);
-          text-transform: uppercase;
-          letter-spacing: 0.05em;
-        }
-
-        .layout-badge {
-          padding: 6px 12px;
-          background: var(--accent-color, #667eea);
-          border-radius: 6px;
-          font-size: 13px;
-          color: white;
-          text-transform: capitalize;
-        }
-
-        .element-list, .interaction-list, .state-list {
-          display: flex;
-          flex-direction: column;
-          gap: 8px;
-        }
-
-        .element-item, .interaction-item, .state-item {
-          display: flex;
-          align-items: center;
-          gap: 12px;
-          padding: 10px 12px;
-          background: var(--bg-tertiary, #252525);
-          border-radius: 6px;
-          font-size: 13px;
-        }
-
-        .element-type, .state-type {
-          padding: 2px 8px;
-          background: var(--bg-quaternary, #1a1a1a);
-          border-radius: 4px;
-          font-size: 11px;
-          text-transform: uppercase;
-        }
-
-        .element-name {
-          flex: 1;
-        }
-
-        .element-position {
-          color: var(--text-muted, #666);
-          font-size: 12px;
-        }
-
-        .trigger {
-          color: var(--text-secondary, #888);
-        }
-
-        .arrow {
-          color: var(--accent-color, #667eea);
-        }
-
-        .action {
-          color: var(--text-primary, #fff);
-        }
-
-        .skeleton-reasoning {
-          padding: 16px;
-          background: rgba(102, 126, 234, 0.1);
-          border-radius: 8px;
-          margin-bottom: 20px;
-        }
-
-        .skeleton-reasoning h5 {
-          margin: 0 0 8px;
-          font-size: 12px;
-          color: var(--accent-color, #667eea);
-        }
-
-        .skeleton-reasoning p {
-          margin: 0;
-          font-size: 13px;
-          color: var(--text-secondary, #888);
-          line-height: 1.5;
-        }
-
-        .skeleton-actions {
-          display: flex;
-          gap: 12px;
-          justify-content: flex-end;
-        }
-
-        .back-button {
-          padding: 12px 24px;
-          background: var(--bg-tertiary, #252525);
-          border: 1px solid var(--border-color, #333);
-          border-radius: 8px;
-          color: var(--text-primary, #fff);
-          cursor: pointer;
-        }
-
-        .approve-button {
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          padding: 12px 24px;
-          background: var(--accent-color, #667eea);
-          border: none;
-          border-radius: 8px;
-          color: white;
-          cursor: pointer;
-          font-weight: 500;
-        }
-
-        .approve-button:disabled, .back-button:disabled {
-          opacity: 0.5;
-          cursor: not-allowed;
-        }
-      `}</style>
     </div>
   );
 }
@@ -1001,33 +532,33 @@ function ClarifyingQuestionsPanel({
   const requiredAnswered = requiredQuestions.every(q => answers[q.id] !== undefined);
 
   return (
-    <div className="questions-panel">
-      <div className="questions-header">
+    <div className={styles.questionsPanel}>
+      <div className={styles.questionsHeader}>
         <h4>Clarifying Questions</h4>
-        <span className="progress">{answeredCount}/{questions.length} answered</span>
+        <span className={styles.progress}>{answeredCount}/{questions.length} answered</span>
       </div>
 
-      <p className="questions-intro">
+      <p className={styles.questionsIntro}>
         Help the AI generate a better widget by answering these questions.
       </p>
 
-      <div className="questions-list">
+      <div className={styles.questionsList}>
         {questions.map(q => (
-          <div key={q.id} className={`question-card ${q.priority}`}>
-            <div className="question-header">
-              <span className="question-text">{q.question}</span>
-              {q.priority === 'required' && <span className="required-badge">Required</span>}
+          <div key={q.id} className={`${styles.questionCard} ${q.priority === 'required' ? styles.required : ''}`}>
+            <div className={styles.questionHeader}>
+              <span className={styles.questionText}>{q.question}</span>
+              {q.priority === 'required' && <span className={styles.requiredBadge}>Required</span>}
             </div>
 
-            <p className="question-context">{q.context}</p>
+            <p className={styles.questionContext}>{q.context}</p>
 
-            <div className="question-input">
+            <div className={styles.questionInput}>
               {q.type === 'choice' && q.options && (
-                <div className="choice-options">
+                <div className={styles.choiceOptions}>
                   {q.options.map(option => (
                     <button
                       key={option}
-                      className={`choice-option ${answers[q.id] === option ? 'selected' : ''}`}
+                      className={`${styles.choiceOption} ${answers[q.id] === option ? styles.selected : ''}`}
                       onClick={() => onAnswer(q.id, option)}
                     >
                       {option}
@@ -1046,15 +577,15 @@ function ClarifyingQuestionsPanel({
               )}
 
               {q.type === 'boolean' && (
-                <div className="boolean-options">
+                <div className={styles.booleanOptions}>
                   <button
-                    className={`bool-option ${answers[q.id] === true ? 'selected' : ''}`}
+                    className={`${styles.boolOption} ${answers[q.id] === true ? styles.selected : ''}`}
                     onClick={() => onAnswer(q.id, true)}
                   >
                     Yes
                   </button>
                   <button
-                    className={`bool-option ${answers[q.id] === false ? 'selected' : ''}`}
+                    className={`${styles.boolOption} ${answers[q.id] === false ? styles.selected : ''}`}
                     onClick={() => onAnswer(q.id, false)}
                   >
                     No
@@ -1063,25 +594,25 @@ function ClarifyingQuestionsPanel({
               )}
             </div>
 
-            <p className="question-impact">
+            <p className={styles.questionImpact}>
               <strong>Impact:</strong> {q.impact}
             </p>
           </div>
         ))}
       </div>
 
-      <div className="questions-actions">
-        <button className="skip-button" onClick={onSkip} disabled={isGenerating}>
+      <div className={styles.questionsActions}>
+        <button className={styles.skipButton} onClick={onSkip} disabled={isGenerating}>
           Skip Questions
         </button>
         <button
-          className="submit-button"
+          className={styles.submitButton}
           onClick={onSubmit}
           disabled={!requiredAnswered || isGenerating}
         >
           {isGenerating ? (
             <>
-              <span className="spinner">🔄</span>
+              <span className={styles.spinner}>🔄</span>
               Generating...
             </>
           ) : (
@@ -1089,172 +620,6 @@ function ClarifyingQuestionsPanel({
           )}
         </button>
       </div>
-
-      <style>{`
-        .questions-panel {
-          padding: 20px;
-          background: var(--bg-secondary, #1a1a1a);
-          border-radius: 12px;
-        }
-
-        .questions-header {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          margin-bottom: 8px;
-        }
-
-        .questions-header h4 {
-          margin: 0;
-          font-size: 18px;
-        }
-
-        .progress {
-          font-size: 13px;
-          color: var(--text-muted, #666);
-        }
-
-        .questions-intro {
-          color: var(--text-secondary, #888);
-          font-size: 14px;
-          margin: 0 0 20px;
-        }
-
-        .questions-list {
-          display: flex;
-          flex-direction: column;
-          gap: 16px;
-          margin-bottom: 24px;
-        }
-
-        .question-card {
-          padding: 16px;
-          background: var(--bg-tertiary, #252525);
-          border-radius: 8px;
-          border-left: 3px solid var(--border-color, #333);
-        }
-
-        .question-card.required {
-          border-left-color: var(--accent-color, #667eea);
-        }
-
-        .question-header {
-          display: flex;
-          align-items: flex-start;
-          justify-content: space-between;
-          gap: 12px;
-          margin-bottom: 8px;
-        }
-
-        .question-text {
-          font-weight: 500;
-          font-size: 14px;
-        }
-
-        .required-badge {
-          padding: 2px 8px;
-          background: var(--accent-color, #667eea);
-          border-radius: 4px;
-          font-size: 10px;
-          color: white;
-          text-transform: uppercase;
-        }
-
-        .question-context {
-          color: var(--text-muted, #666);
-          font-size: 12px;
-          margin: 0 0 12px;
-        }
-
-        .question-input {
-          margin-bottom: 12px;
-        }
-
-        .choice-options, .boolean-options {
-          display: flex;
-          flex-wrap: wrap;
-          gap: 8px;
-        }
-
-        .choice-option, .bool-option {
-          padding: 8px 16px;
-          background: var(--bg-quaternary, #1a1a1a);
-          border: 1px solid var(--border-color, #333);
-          border-radius: 6px;
-          color: var(--text-secondary, #888);
-          cursor: pointer;
-          font-size: 13px;
-          transition: all 0.2s;
-        }
-
-        .choice-option:hover, .bool-option:hover {
-          border-color: var(--accent-color, #667eea);
-        }
-
-        .choice-option.selected, .bool-option.selected {
-          background: var(--accent-color, #667eea);
-          border-color: var(--accent-color, #667eea);
-          color: white;
-        }
-
-        .question-input input {
-          width: 100%;
-          padding: 10px 14px;
-          background: var(--bg-quaternary, #1a1a1a);
-          border: 1px solid var(--border-color, #333);
-          border-radius: 6px;
-          color: var(--text-primary, #fff);
-          font-size: 13px;
-        }
-
-        .question-input input:focus {
-          outline: none;
-          border-color: var(--accent-color, #667eea);
-        }
-
-        .question-impact {
-          color: var(--text-muted, #666);
-          font-size: 12px;
-          margin: 0;
-        }
-
-        .question-impact strong {
-          color: var(--text-secondary, #888);
-        }
-
-        .questions-actions {
-          display: flex;
-          gap: 12px;
-          justify-content: flex-end;
-        }
-
-        .skip-button {
-          padding: 12px 24px;
-          background: transparent;
-          border: 1px solid var(--border-color, #333);
-          border-radius: 8px;
-          color: var(--text-secondary, #888);
-          cursor: pointer;
-        }
-
-        .submit-button {
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          padding: 12px 24px;
-          background: var(--accent-color, #667eea);
-          border: none;
-          border-radius: 8px;
-          color: white;
-          cursor: pointer;
-          font-weight: 500;
-        }
-
-        .submit-button:disabled, .skip-button:disabled {
-          opacity: 0.5;
-          cursor: not-allowed;
-        }
-      `}</style>
     </div>
   );
 }

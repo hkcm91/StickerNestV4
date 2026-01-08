@@ -27,7 +27,7 @@ import {
   useBackground,
   useFloor,
   useFog,
-} from '../../stores/useSpatialEnvironmentStore';
+} from '../../state/useSpatialEnvironmentStore';
 
 // ============================================================================
 // Device Tier Detection for Performance Scaling

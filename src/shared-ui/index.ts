@@ -44,3 +44,20 @@ export { SNErrorBoundary, withErrorBoundary, PageErrorFallback, InlineError } fr
 
 // Command Palette
 export { CommandPaletteProvider, useCommandPalette } from './SNCommandPalette';
+
+// Widget Icon Registry
+export {
+  WIDGET_ICONS,
+  CATEGORY_GRADIENTS,
+  CATEGORY_GRADIENTS_BRIGHT,
+  SOURCE_CONFIG,
+  getWidgetIcon,
+  getCategoryFromManifest,
+  getIOSummary,
+  getCategoryGradient,
+  getSourceConfig,
+  type WidgetIconProps,
+  type WidgetIconComponent,
+  type CategoryGradient,
+  type SourceConfig,
+} from './WidgetIconRegistry';

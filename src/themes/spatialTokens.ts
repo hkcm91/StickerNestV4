@@ -18,7 +18,7 @@ import type {
   FloorConfig,
   LightingConfig,
   FiltersConfig,
-} from '../stores/useSpatialEnvironmentStore';
+} from '../state/useSpatialEnvironmentStore';
 
 // ============================================================================
 // Token Types

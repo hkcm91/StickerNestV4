@@ -1,0 +1,671 @@
+/**
+ * WidgetCardV2 - Glass Neumorphic Widget Card Styles
+ * CSS Module for premium widget card with glassmorphism effects
+ */
+
+.widgetCard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  /* ELONGATED CARD - taller to show more content */
+  aspect-ratio: 0.75;
+  min-width: 180px;
+  min-height: 240px;
+  /* Glass Neumorphism Base */
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.12) 0%,
+    rgba(255, 255, 255, 0.05) 50%,
+    rgba(255, 255, 255, 0.02) 100%
+  );
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  /* Neumorphic border with glass effect */
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 20px;
+  overflow: visible;
+  cursor: pointer;
+  transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+  font-family: 'SF Pro Display', -apple-system, BlinkMacSystemFont, sans-serif;
+  /* Glass neumorphism shadows - outer and inner */
+  box-shadow:
+    /* Outer shadow - creates depth */
+    8px 8px 24px rgba(0, 0, 0, 0.25),
+    -4px -4px 16px rgba(255, 255, 255, 0.03),
+    /* Inner glow - glass effect */
+    inset 0 1px 1px rgba(255, 255, 255, 0.15),
+    inset 0 -1px 1px rgba(0, 0, 0, 0.05);
+}
+
+.widgetCard:hover {
+  transform: translateY(-4px);
+  border-color: rgba(255, 255, 255, 0.25);
+  box-shadow:
+    /* Enhanced outer shadow on hover */
+    12px 12px 40px rgba(0, 0, 0, 0.35),
+    -6px -6px 24px rgba(255, 255, 255, 0.04),
+    /* Colored glow from category - toned down */
+    0 0 20px var(--glow-color, rgba(139, 92, 246, 0.12)),
+    /* Inner glass highlight */
+    inset 0 2px 2px rgba(255, 255, 255, 0.2),
+    inset 0 -1px 2px rgba(0, 0, 0, 0.08);
+}
+
+/* Top edge highlight */
+.widgetCard::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 10%,
+    rgba(255, 255, 255, 0.4) 50%,
+    transparent 90%
+  );
+  border-radius: 20px 20px 0 0;
+  z-index: 1;
+}
+
+/* Inner glass reflection */
+.widgetCard::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 50%;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.08) 0%,
+    transparent 100%
+  );
+  pointer-events: none;
+  border-radius: 20px 20px 0 0;
+}
+
+/* Icon Container */
+.iconContainer {
+  position: relative;
+  width: 100%;
+  flex: 1;
+  min-height: 100px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
+  /* Glass inner panel */
+  background: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.06) 0%,
+    rgba(255, 255, 255, 0.02) 100%
+  );
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 20px 20px 0 0;
+}
+
+.iconBg {
+  position: absolute;
+  inset: 0;
+  opacity: 0.3;
+  background: radial-gradient(
+    circle at center,
+    var(--accent-from) 0%,
+    transparent 70%
+  );
+  filter: blur(30px);
+  transition: all 0.3s ease;
+}
+
+.widgetCard:hover .iconBg {
+  opacity: 0.45;
+}
+
+.iconOrb {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  border-radius: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* Glass neumorphic icon container */
+  background: linear-gradient(
+    145deg,
+    var(--accent-from) 0%,
+    var(--accent-to) 100%
+  );
+  /* Neumorphic shadow stack */
+  box-shadow:
+    /* Outer glow - toned down */
+    0 4px 16px var(--glow-color),
+    0 4px 16px rgba(0, 0, 0, 0.2),
+    /* Inner glass highlights */
+    inset 0 2px 4px rgba(255, 255, 255, 0.3),
+    inset 0 -2px 4px rgba(0, 0, 0, 0.15);
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  /* Glass border */
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.widgetCard:hover .iconOrb {
+  transform: scale(1.08);
+  box-shadow:
+    0 6px 20px var(--glow-color),
+    0 6px 20px rgba(0, 0, 0, 0.25),
+    inset 0 2px 5px rgba(255, 255, 255, 0.35),
+    inset 0 -2px 5px rgba(0, 0, 0, 0.2);
+  border-color: rgba(255, 255, 255, 0.35);
+}
+
+.iconOrb svg {
+  color: white;
+  width: 32px;
+  height: 32px;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.3));
+}
+
+/* Badges - Glass Style */
+.badges {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  gap: 6px;
+  z-index: 2;
+}
+
+.badge {
+  padding: 5px 10px;
+  border-radius: 10px;
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  /* Glass neumorphic badge */
+  box-shadow:
+    2px 2px 8px rgba(0, 0, 0, 0.2),
+    inset 0 1px 1px rgba(255, 255, 255, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.badgeNew {
+  background: linear-gradient(145deg, #22c55e 0%, #16a34a 100%);
+  color: white;
+  box-shadow:
+    2px 2px 8px rgba(34, 197, 94, 0.3),
+    0 0 20px rgba(34, 197, 94, 0.2),
+    inset 0 1px 2px rgba(255, 255, 255, 0.25);
+}
+
+/* Card Body */
+.body {
+  padding: 14px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex-shrink: 0;
+  flex: 1;
+  min-height: 0;
+  /* Subtle inner glass panel */
+  background: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 0.08) 0%,
+    rgba(0, 0, 0, 0.04) 100%
+  );
+}
+
+/* Header */
+.header {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.titleArea {
+  flex: 1;
+  min-width: 0;
+  overflow: visible;
+}
+
+.name {
+  font-size: 14px;
+  font-weight: 600;
+  color: #f1f5f9;
+  margin-bottom: 4px;
+  white-space: nowrap;
+  overflow: visible;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.description {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.6);
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.favorite {
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: all 0.25s ease;
+  flex-shrink: 0;
+  /* Neumorphic button */
+  box-shadow:
+    2px 2px 6px rgba(0, 0, 0, 0.15),
+    -1px -1px 4px rgba(255, 255, 255, 0.03),
+    inset 0 1px 1px rgba(255, 255, 255, 0.1);
+}
+
+.favorite:hover {
+  background: rgba(255, 255, 255, 0.1);
+  transform: scale(1.05);
+  box-shadow:
+    3px 3px 8px rgba(0, 0, 0, 0.2),
+    inset 0 1px 2px rgba(255, 255, 255, 0.15);
+}
+
+/* I/O Section - Hidden in square grid view */
+.ioSection {
+  display: none;
+}
+
+.ioItem {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 9px;
+  /* Glass raised item */
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.07) 0%,
+    rgba(255, 255, 255, 0.03) 100%
+  );
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  box-shadow:
+    1px 1px 4px rgba(0, 0, 0, 0.1),
+    inset 0 1px 1px rgba(255, 255, 255, 0.08);
+}
+
+.ioIcon {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ioIconInputs {
+  background: linear-gradient(145deg, rgba(52, 211, 153, 0.25) 0%, rgba(52, 211, 153, 0.15) 100%);
+  color: #34d399;
+  box-shadow:
+    0 0 12px rgba(52, 211, 153, 0.2),
+    inset 0 1px 1px rgba(255, 255, 255, 0.15);
+  border: 1px solid rgba(52, 211, 153, 0.2);
+}
+
+.ioIconOutputs {
+  background: linear-gradient(145deg, rgba(251, 146, 60, 0.25) 0%, rgba(251, 146, 60, 0.15) 100%);
+  color: #fb923c;
+  box-shadow:
+    0 0 12px rgba(251, 146, 60, 0.2),
+    inset 0 1px 1px rgba(255, 255, 255, 0.15);
+  border: 1px solid rgba(251, 146, 60, 0.2);
+}
+
+.ioLabel {
+  flex: 1;
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.ioCount {
+  font-size: 13px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.85);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+
+/* Capability Pills - Hidden in square grid view */
+.capabilities {
+  display: none;
+}
+
+.capPill {
+  display: none;
+}
+
+/* Connectable Widgets - Hidden in square grid view */
+.connectable {
+  display: none;
+}
+
+/* Actions - Glass Buttons */
+.actions {
+  display: flex;
+  gap: 8px;
+  opacity: 1;
+  transform: translateY(0);
+  transition: all 0.2s ease;
+  margin-top: auto;
+  padding-top: 4px;
+  flex-shrink: 0;
+}
+
+.widgetCard:hover .actions {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.actionBtn {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  padding: 0;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  border: none;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.actionBtn span {
+  display: none;
+}
+
+.actionBtnSecondary {
+  /* Glass neumorphic secondary button */
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.1) 0%,
+    rgba(255, 255, 255, 0.04) 100%
+  );
+  color: rgba(255, 255, 255, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow:
+    2px 2px 6px rgba(0, 0, 0, 0.15),
+    inset 0 1px 1px rgba(255, 255, 255, 0.12);
+}
+
+.actionBtnSecondary:hover {
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.15) 0%,
+    rgba(255, 255, 255, 0.08) 100%
+  );
+  color: white;
+}
+
+.actionBtnPrimary {
+  /* Glass neumorphic primary button */
+  background: linear-gradient(145deg, var(--accent-from) 0%, var(--accent-to) 100%);
+  color: white;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow:
+    0 2px 8px var(--glow-color),
+    inset 0 1px 2px rgba(255, 255, 255, 0.25),
+    inset 0 -1px 2px rgba(0, 0, 0, 0.15);
+}
+
+.actionBtnPrimary:hover {
+  box-shadow:
+    0 3px 12px var(--glow-color),
+    inset 0 2px 3px rgba(255, 255, 255, 0.3),
+    inset 0 -1px 3px rgba(0, 0, 0, 0.2);
+}
+
+/* Source Badge - Glass Style */
+.sourceBadge {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  padding: 5px 10px;
+  border-radius: 10px;
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  z-index: 2;
+  /* Glass badge */
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow:
+    2px 2px 8px rgba(0, 0, 0, 0.2),
+    inset 0 1px 1px rgba(255, 255, 255, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+/* List View - Glass Row Style (not square) */
+.listView {
+  flex-direction: row;
+  aspect-ratio: auto;
+  min-height: 64px;
+  height: auto;
+  padding: 12px 14px;
+  gap: 12px;
+  border-radius: 16px;
+  align-items: center;
+  overflow: visible;
+}
+
+.listView .iconContainer {
+  width: 48px;
+  height: 48px;
+  flex: none;
+  background: transparent;
+  border: none;
+  border-radius: 12px;
+}
+
+.listView .iconOrb {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+}
+
+.listView .iconOrb svg {
+  width: 22px;
+  height: 22px;
+}
+
+.listView .body {
+  padding: 0;
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.listView .header {
+  margin: 0;
+  width: 100%;
+}
+
+.listView .titleArea {
+  flex: 1;
+  min-width: 100px;
+  overflow: visible;
+}
+
+.listView .name {
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: visible;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.listView .description {
+  display: none;
+}
+
+.listView .actions {
+  flex-direction: row;
+  gap: 6px;
+  opacity: 1;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.listView:hover .actions {
+  opacity: 1;
+}
+
+.listView .actionBtn {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  flex: none;
+  border-radius: 8px;
+}
+
+/* Compact View - Square Glass Tile */
+.compactView {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1;
+  min-width: 100px;
+  min-height: 100px;
+  padding: 16px;
+  gap: 10px;
+  /* Glass neumorphic compact tile */
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.1) 0%,
+    rgba(255, 255, 255, 0.03) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-radius: 16px;
+  box-shadow:
+    6px 6px 20px rgba(0, 0, 0, 0.2),
+    -3px -3px 12px rgba(255, 255, 255, 0.02),
+    inset 0 1px 1px rgba(255, 255, 255, 0.12);
+}
+
+.compactView::before {
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.3) 50%,
+    transparent 80%
+  );
+}
+
+.compactView:hover {
+  transform: translateY(-3px);
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.14) 0%,
+    rgba(255, 255, 255, 0.05) 100%
+  );
+  border-color: rgba(255, 255, 255, 0.2);
+  box-shadow:
+    8px 8px 28px rgba(0, 0, 0, 0.25),
+    -4px -4px 16px rgba(255, 255, 255, 0.03),
+    0 0 15px var(--glow-color, rgba(139, 92, 246, 0.1)),
+    inset 0 1px 2px rgba(255, 255, 255, 0.15);
+}
+
+.compactView .iconContainer {
+  width: 64px;
+  height: 64px;
+  min-height: 64px;
+  flex: none;
+  background: transparent;
+  border: none;
+  border-radius: 16px;
+}
+
+.compactView .iconOrb {
+  width: 64px;
+  height: 64px;
+  border-radius: 16px;
+}
+
+.compactView .iconOrb svg {
+  width: 30px;
+  height: 30px;
+}
+
+.compactView .body,
+.compactView .badges,
+.compactView .sourceBadge {
+  display: none;
+}
+
+.compactView .actions {
+  display: flex;
+  opacity: 1;
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  right: 8px;
+}
+
+.compactName {
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.85);
+  text-align: center;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+
+/* Quick add button for compact view */
+.compactAddBtn {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--sn-accent-primary, #8b5cf6);
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  color: #fff;
+  transition: var(--sn-transition-fast, 150ms ease);
+  z-index: 10;
+}
+
+.compactAddBtn:hover {
+  opacity: 1;
+}

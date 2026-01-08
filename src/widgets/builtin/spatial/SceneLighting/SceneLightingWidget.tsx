@@ -14,7 +14,7 @@ import React, { useState, useCallback, useMemo } from 'react';
 import { Text, RoundedBox } from '@react-three/drei';
 import { ThreeEvent, useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { useSpatialEnvironmentStore } from '../../../../stores/useSpatialEnvironmentStore';
+import { useSpatialEnvironmentStore } from '../../../../state/useSpatialEnvironmentStore';
 import { type SceneLighting3DProps, LIGHT_PRESETS, POINT_LIGHT_COLORS } from './types';
 
 // ============================================================================
