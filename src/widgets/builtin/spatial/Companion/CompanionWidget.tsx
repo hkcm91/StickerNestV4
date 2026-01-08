@@ -1,12 +1,18 @@
 /**
- * StickerNest - Companion Widget
+ * StickerNest - Companion Widget v2.0
  *
  * A 3D companion that wanders around the user's space.
- * Features:
+ * Phase 1 Features:
  * - Head tracking (looks at user)
  * - Proximity reactions (gets excited when you approach)
  * - Full map exploration
  * - Basic emotion system
+ *
+ * Phase 2 Features:
+ * - Surface detection (walks on detected floors)
+ * - Follow mode (follows user on command)
+ * - Obstacle avoidance (paths around widgets)
+ * - Perching behavior (sits on tables/shelves)
  */
 
 import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react';
@@ -16,6 +22,8 @@ import * as THREE from 'three';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { WidgetManifest } from '../../../../types/manifest';
 import type { BuiltinWidget } from '../../types';
+import { useCollisionStore } from '../../../../state/useCollisionStore';
+import { useCanvasStore } from '../../../../state/useCanvasStore';
 
 // ============================================================================
 // Constants
@@ -35,10 +43,22 @@ const PROXIMITY_NEAR = 1.5; // meters - very close, gets excited
 const PROXIMITY_MEDIUM = 4; // meters - notices user, becomes curious
 const PROXIMITY_FAR = 8; // meters - might come investigate
 
+// Follow mode
+const FOLLOW_DISTANCE = 2.0; // meters - how close to stay to user
+const FOLLOW_CATCH_UP_DISTANCE = 4.0; // meters - when to start running to catch up
+
 // Head tracking
 const HEAD_ROTATION_SPEED = 3; // radians per second
 const MAX_HEAD_ROTATION_Y = Math.PI * 0.4; // 72 degrees left/right
 const MAX_HEAD_ROTATION_X = Math.PI * 0.25; // 45 degrees up/down
+
+// Obstacle avoidance
+const OBSTACLE_DETECTION_RADIUS = 1.5; // meters
+const OBSTACLE_AVOIDANCE_FORCE = 2.0;
+
+// Perching
+const PERCH_CHANCE = 0.15; // 15% chance to perch when finding a table
+const PERCH_DURATION = 8000; // ms - how long to perch
 
 // ============================================================================
 // Types
@@ -53,9 +73,11 @@ export interface CompanionProps {
     active?: boolean;
     /** Home position to return to occasionally */
     homePosition?: [number, number, number];
+    /** Enable follow mode by default */
+    followMode?: boolean;
 }
 
-type CompanionState = 'Idle' | 'Walking' | 'Running' | 'Dance' | 'Wave' | 'Jump' | 'Yes' | 'No' | 'ThumbsUp' | 'Punch';
+type CompanionState = 'Idle' | 'Walking' | 'Running' | 'Dance' | 'Wave' | 'Jump' | 'Yes' | 'No' | 'ThumbsUp' | 'Punch' | 'Sitting';
 
 type EmotionState = 'idle' | 'curious' | 'happy' | 'excited';
 
@@ -68,21 +90,19 @@ interface CompanionInternalState {
     isFollowingUser: boolean;
     hasSeenUserRecently: boolean;
     lastWaveTime: number;
+    isPerching: boolean;
+    perchEndTime: number;
+    perchSurfaceY: number;
+}
+
+interface ObstacleInfo {
+    position: THREE.Vector3;
+    radius: number;
 }
 
 // ============================================================================
 // Helper Functions
 // ============================================================================
-
-function getRandomPointInCircle(radius: number, center: THREE.Vector3 = new THREE.Vector3()): THREE.Vector3 {
-    const angle = Math.random() * Math.PI * 2;
-    const r = Math.sqrt(Math.random()) * radius;
-    return new THREE.Vector3(
-        center.x + Math.cos(angle) * r,
-        0,
-        center.z + Math.sin(angle) * r
-    );
-}
 
 function getRandomPointInArea(minX: number, maxX: number, minZ: number, maxZ: number): THREE.Vector3 {
     return new THREE.Vector3(
@@ -103,6 +123,23 @@ function lerpAngle(current: number, target: number, t: number): number {
     return current + diff * t;
 }
 
+function getFloorYAtPosition(
+    position: THREE.Vector3,
+    floorSurfaces: Array<{ centroid: THREE.Vector3; boundingBox: THREE.Box3 }>
+): number {
+    // Find the floor surface at this XZ position
+    for (const surface of floorSurfaces) {
+        const box = surface.boundingBox;
+        if (
+            position.x >= box.min.x && position.x <= box.max.x &&
+            position.z >= box.min.z && position.z <= box.max.z
+        ) {
+            return surface.centroid.y;
+        }
+    }
+    return 0; // Default to y=0 if no floor found
+}
+
 // ============================================================================
 // Companion Component
 // ============================================================================
@@ -112,21 +149,29 @@ export function Companion3D({
     scale = 0.3,
     active = true,
     homePosition = [0, 0, 0],
+    followMode: initialFollowMode = false,
 }: CompanionProps) {
     const group = useRef<THREE.Group>(null);
     const headBone = useRef<THREE.Bone | null>(null);
-    const neckBone = useRef<THREE.Bone | null>(null);
-    const { camera } = useThree();
+    const { camera, scene } = useThree();
 
-    const { scene, animations } = useGLTF(MODEL_URL);
+    const { scene: gltfScene, animations } = useGLTF(MODEL_URL);
     // Clone scene using SkeletonUtils to properly handle skinned meshes
-    const clone = useMemo(() => SkeletonUtils.clone(scene), [scene]);
+    const clone = useMemo(() => SkeletonUtils.clone(gltfScene), [gltfScene]);
     const { actions } = useAnimations(animations, group as any);
 
     // State
     const [currentState, setCurrentState] = useState<CompanionState>('Idle');
     const [emotion, setEmotion] = useState<EmotionState>('idle');
     const [statusText, setStatusText] = useState<string>('');
+    const [followMode, setFollowMode] = useState(initialFollowMode);
+
+    // Access collision surfaces
+    const getSurfacesByType = useCollisionStore((state) => state.getSurfacesByType);
+    const getActiveSurfaces = useCollisionStore((state) => state.getActiveSurfaces);
+
+    // Access widgets for obstacle avoidance
+    const widgets = useCanvasStore((state) => state.widgets);
 
     // Refs for state without re-rendering loop
     const stateRef = useRef<CompanionInternalState>({
@@ -135,16 +180,19 @@ export function Companion3D({
         target: null,
         nextDecisionTime: 0,
         lastUserDistance: Infinity,
-        isFollowingUser: false,
+        isFollowingUser: initialFollowMode,
         hasSeenUserRecently: false,
         lastWaveTime: 0,
+        isPerching: false,
+        perchEndTime: 0,
+        perchSurfaceY: 0,
     });
 
     // Head tracking target rotation
     const headTargetRotation = useRef({ x: 0, y: 0 });
     const currentHeadRotation = useRef({ x: 0, y: 0 });
 
-    // Find head and neck bones after clone is created
+    // Find head bone after clone is created
     useEffect(() => {
         if (!clone) return;
 
@@ -153,11 +201,6 @@ export function Companion3D({
                 const boneName = child.name.toLowerCase();
                 if (boneName.includes('head') && !boneName.includes('headtop')) {
                     headBone.current = child;
-                    console.log('[Companion] Found head bone:', child.name);
-                }
-                if (boneName.includes('neck')) {
-                    neckBone.current = child;
-                    console.log('[Companion] Found neck bone:', child.name);
                 }
             }
         });
@@ -188,6 +231,11 @@ export function Companion3D({
         }
     }, [currentState, actions]);
 
+    // Update follow mode ref when prop changes
+    useEffect(() => {
+        stateRef.current.isFollowingUser = followMode;
+    }, [followMode]);
+
     // Get emotion color for name tag
     const getEmotionColor = useCallback(() => {
         switch (emotion) {
@@ -197,6 +245,52 @@ export function Companion3D({
             default: return '#ffffff';
         }
     }, [emotion]);
+
+    // Get obstacles from widgets
+    const getObstacles = useCallback((): ObstacleInfo[] => {
+        const obstacles: ObstacleInfo[] = [];
+
+        widgets.forEach((widget) => {
+            if (widget.position) {
+                // Convert 2D canvas position to 3D (assuming some mapping)
+                // For now, we'll use a simple heuristic
+                obstacles.push({
+                    position: new THREE.Vector3(
+                        (widget.position.x - 500) / 100, // Convert from canvas coords
+                        0,
+                        (widget.position.y - 500) / 100
+                    ),
+                    radius: 0.5, // Default obstacle radius
+                });
+            }
+        });
+
+        return obstacles;
+    }, [widgets]);
+
+    // Calculate avoidance steering
+    const calculateAvoidance = useCallback((
+        robotPos: THREE.Vector3,
+        targetDir: THREE.Vector3,
+        obstacles: ObstacleInfo[]
+    ): THREE.Vector3 => {
+        const avoidance = new THREE.Vector3();
+
+        for (const obstacle of obstacles) {
+            const toObstacle = new THREE.Vector3().subVectors(obstacle.position, robotPos);
+            toObstacle.y = 0;
+            const distance = toObstacle.length();
+
+            if (distance < OBSTACLE_DETECTION_RADIUS + obstacle.radius) {
+                // Push away from obstacle
+                const pushStrength = 1 - (distance / (OBSTACLE_DETECTION_RADIUS + obstacle.radius));
+                const pushDir = toObstacle.normalize().multiplyScalar(-pushStrength * OBSTACLE_AVOIDANCE_FORCE);
+                avoidance.add(pushDir);
+            }
+        }
+
+        return avoidance;
+    }, []);
 
     // Main Logic Loop
     useFrame((state, delta) => {
@@ -208,33 +302,56 @@ export function Companion3D({
         const robotWorldPos = new THREE.Vector3();
         group.current.getWorldPosition(robotWorldPos);
 
+        // Get surfaces and obstacles
+        const floorSurfaces = getSurfacesByType('floor');
+        const tableSurfaces = getSurfacesByType('table');
+        const obstacles = getObstacles();
+
+        // ====================================================================
+        // PERCHING - If perching, stay put until timer ends
+        // ====================================================================
+        if (current.isPerching) {
+            if (now > current.perchEndTime) {
+                // Done perching, jump down
+                current.isPerching = false;
+                setCurrentState('Jump');
+                current.nextDecisionTime = now + 1500;
+                setStatusText('!');
+                setTimeout(() => setStatusText(''), 1000);
+            }
+            // Stay at perch height
+            robotPos.y = current.perchSurfaceY;
+            // Still do head tracking while perching
+        }
+
+        // ====================================================================
+        // FLOOR DETECTION - Adjust Y to floor surface
+        // ====================================================================
+        if (!current.isPerching && floorSurfaces.length > 0) {
+            const floorY = getFloorYAtPosition(robotWorldPos, floorSurfaces);
+            robotPos.y = THREE.MathUtils.lerp(robotPos.y, floorY, 5 * delta);
+        }
+
         // ====================================================================
         // HEAD TRACKING - Look at user
         // ====================================================================
         if (headBone.current) {
-            // Get direction to camera in robot's local space
             const cameraWorldPos = camera.position.clone();
             const toCamera = cameraWorldPos.sub(robotWorldPos);
-
-            // Transform to robot's local space
             const robotQuaternion = group.current.quaternion.clone().invert();
             toCamera.applyQuaternion(robotQuaternion);
 
-            // Calculate target rotation
             const targetY = Math.atan2(toCamera.x, toCamera.z);
             const horizontalDist = Math.sqrt(toCamera.x * toCamera.x + toCamera.z * toCamera.z);
-            const targetX = -Math.atan2(toCamera.y - 1.5 / scale, horizontalDist); // Offset for head height
+            const targetX = -Math.atan2(toCamera.y - 1.5 / scale, horizontalDist);
 
-            // Clamp to limits
             headTargetRotation.current.y = clamp(targetY, -MAX_HEAD_ROTATION_Y, MAX_HEAD_ROTATION_Y);
             headTargetRotation.current.x = clamp(targetX, -MAX_HEAD_ROTATION_X, MAX_HEAD_ROTATION_X);
 
-            // Smooth interpolation
             const t = 1 - Math.exp(-HEAD_ROTATION_SPEED * delta);
             currentHeadRotation.current.x = lerpAngle(currentHeadRotation.current.x, headTargetRotation.current.x, t);
             currentHeadRotation.current.y = lerpAngle(currentHeadRotation.current.y, headTargetRotation.current.y, t);
 
-            // Apply rotation to head bone
             headBone.current.rotation.x = currentHeadRotation.current.x;
             headBone.current.rotation.y = currentHeadRotation.current.y;
         }
@@ -250,11 +367,9 @@ export function Companion3D({
         current.lastUserDistance = userDistance;
 
         // User just approached!
-        if (!wasNear && isNear) {
+        if (!wasNear && isNear && !current.isPerching) {
             current.hasSeenUserRecently = true;
-
-            // React to user approaching
-            if (now - current.lastWaveTime > 10000) { // Don't wave too often
+            if (now - current.lastWaveTime > 10000) {
                 setCurrentState('Wave');
                 current.lastWaveTime = now;
                 current.nextDecisionTime = now + 2500;
@@ -264,7 +379,7 @@ export function Companion3D({
             }
         }
 
-        // Update emotion based on proximity
+        // Update emotion
         if (isVeryNear) {
             if (current.emotion !== 'excited') {
                 setEmotion('excited');
@@ -288,12 +403,40 @@ export function Companion3D({
         }
 
         // ====================================================================
-        // MOVEMENT LOGIC
+        // FOLLOW MODE
+        // ====================================================================
+        if (current.isFollowingUser && !current.isPerching) {
+            const userPos2D = new THREE.Vector3(camera.position.x, 0, camera.position.z);
+            const robotPos2D = new THREE.Vector3(robotPos.x, 0, robotPos.z);
+            const distToUser = robotPos2D.distanceTo(userPos2D);
+
+            if (distToUser > FOLLOW_DISTANCE) {
+                // Need to move closer
+                const targetPos = userPos2D.clone();
+                const toUser = new THREE.Vector3().subVectors(targetPos, robotPos2D).normalize();
+                targetPos.sub(toUser.multiplyScalar(FOLLOW_DISTANCE * 0.8));
+
+                current.target = targetPos;
+
+                if (distToUser > FOLLOW_CATCH_UP_DISTANCE) {
+                    if (current.state !== 'Running') setCurrentState('Running');
+                } else {
+                    if (current.state !== 'Walking') setCurrentState('Walking');
+                }
+            } else if (current.state === 'Walking' || current.state === 'Running') {
+                // Close enough, idle
+                setCurrentState('Idle');
+                current.target = null;
+            }
+        }
+
+        // ====================================================================
+        // MOVEMENT LOGIC (with obstacle avoidance)
         // ====================================================================
         const isWalking = current.state === 'Walking' || current.state === 'Running';
 
-        if (isWalking && current.target) {
-            const direction = new THREE.Vector3().subVectors(current.target, robotPos);
+        if (isWalking && current.target && !current.isPerching) {
+            let direction = new THREE.Vector3().subVectors(current.target, robotPos);
             direction.y = 0;
             const distance = direction.length();
 
@@ -303,16 +446,35 @@ export function Companion3D({
                 current.target = null;
                 current.nextDecisionTime = now + MIN_IDLE_TIME + Math.random() * (MAX_IDLE_TIME - MIN_IDLE_TIME);
 
+                // Check if there's a table nearby to perch on
+                if (tableSurfaces.length > 0 && Math.random() < PERCH_CHANCE) {
+                    const nearbyTable = tableSurfaces.find(s =>
+                        robotWorldPos.distanceTo(s.centroid) < 2
+                    );
+                    if (nearbyTable) {
+                        current.isPerching = true;
+                        current.perchEndTime = now + PERCH_DURATION;
+                        current.perchSurfaceY = nearbyTable.centroid.y + 0.1;
+                        setCurrentState('Sitting');
+                        setStatusText('~');
+                        setTimeout(() => setStatusText(''), 2000);
+                    }
+                }
+
                 // Sometimes do a fun action when arriving
-                if (Math.random() < 0.3) {
+                if (!current.isPerching && Math.random() < 0.3) {
                     const arriveActions: CompanionState[] = ['Jump', 'ThumbsUp', 'Yes'];
                     setCurrentState(arriveActions[Math.floor(Math.random() * arriveActions.length)]);
                     current.nextDecisionTime = now + 2000;
                 }
             } else {
-                // Move towards target
-                const speed = current.state === 'Running' ? RUN_SPEED : WALK_SPEED;
+                // Apply obstacle avoidance
                 direction.normalize();
+                const avoidance = calculateAvoidance(robotPos, direction, obstacles);
+                direction.add(avoidance).normalize();
+
+                // Move
+                const speed = current.state === 'Running' ? RUN_SPEED : WALK_SPEED;
                 robotPos.add(direction.multiplyScalar(speed * delta));
 
                 // Face movement direction (smooth)
@@ -321,9 +483,9 @@ export function Companion3D({
                 group.current.rotation.y = lerpAngle(currentAngle, targetAngle, 5 * delta);
             }
         }
-        // Decision Logic
-        else if (now > current.nextDecisionTime) {
-            makeDecision(now, current, robotPos, camera.position);
+        // Decision Logic (only if not following)
+        else if (now > current.nextDecisionTime && !current.isFollowingUser && !current.isPerching) {
+            makeDecision(now, current, robotPos, camera.position, tableSurfaces, floorSurfaces);
         }
 
         // Auto-revert from one-shot animations
@@ -339,14 +501,15 @@ export function Companion3D({
         now: number,
         current: CompanionInternalState,
         robotPos: THREE.Vector3,
-        userPos: THREE.Vector3
+        userPos: THREE.Vector3,
+        tableSurfaces: Array<{ centroid: THREE.Vector3 }>,
+        floorSurfaces: Array<{ centroid: THREE.Vector3; boundingBox: THREE.Box3 }>
     ) => {
         const userDistance = robotPos.distanceTo(userPos);
         const roll = Math.random();
 
-        // If user is far and we haven't seen them recently, go investigate
+        // If user is far, sometimes go investigate
         if (userDistance > PROXIMITY_FAR && current.emotion === 'idle' && roll < 0.3) {
-            // Go towards user
             const toUser = new THREE.Vector3().subVectors(userPos, robotPos);
             toUser.y = 0;
             toUser.normalize().multiplyScalar(userDistance - PROXIMITY_MEDIUM + 1);
@@ -354,7 +517,6 @@ export function Companion3D({
             target.y = 0;
 
             current.target = target;
-            current.isFollowingUser = true;
             setCurrentState('Walking');
             setStatusText('?');
             setTimeout(() => setStatusText(''), 1500);
@@ -362,7 +524,18 @@ export function Companion3D({
             return;
         }
 
-        // If excited, do fun stuff more often
+        // Maybe go to a table to perch
+        if (tableSurfaces.length > 0 && roll < 0.2) {
+            const randomTable = tableSurfaces[Math.floor(Math.random() * tableSurfaces.length)];
+            current.target = new THREE.Vector3(randomTable.centroid.x, 0, randomTable.centroid.z);
+            setCurrentState('Walking');
+            setStatusText('~');
+            setTimeout(() => setStatusText(''), 1500);
+            current.nextDecisionTime = Number.MAX_VALUE;
+            return;
+        }
+
+        // If excited, do fun stuff
         if (current.emotion === 'excited' && roll < 0.5) {
             const excitedActions: CompanionState[] = ['Dance', 'Jump', 'ThumbsUp'];
             setCurrentState(excitedActions[Math.floor(Math.random() * excitedActions.length)]);
@@ -370,15 +543,29 @@ export function Companion3D({
             return;
         }
 
-        // Normal behavior
+        // Normal wandering
         if (roll < 0.5) {
-            // Wander somewhere new - FULL MAP EXPLORATION
-            const newTarget = getRandomPointInArea(
-                -WANDER_RADIUS, WANDER_RADIUS,
-                -WANDER_RADIUS, WANDER_RADIUS
-            );
+            // Pick a random point, preferring detected floor surfaces
+            let newTarget: THREE.Vector3;
 
-            // Don't go too close to user unprompted
+            if (floorSurfaces.length > 0 && Math.random() < 0.7) {
+                // Walk to a point on a detected floor
+                const randomFloor = floorSurfaces[Math.floor(Math.random() * floorSurfaces.length)];
+                const box = randomFloor.boundingBox;
+                newTarget = new THREE.Vector3(
+                    box.min.x + Math.random() * (box.max.x - box.min.x),
+                    0,
+                    box.min.z + Math.random() * (box.max.z - box.min.z)
+                );
+            } else {
+                // Random point in wander area
+                newTarget = getRandomPointInArea(
+                    -WANDER_RADIUS, WANDER_RADIUS,
+                    -WANDER_RADIUS, WANDER_RADIUS
+                );
+            }
+
+            // Don't go too close to user
             const distToUser = newTarget.distanceTo(new THREE.Vector3(userPos.x, 0, userPos.z));
             if (distToUser < PROXIMITY_NEAR) {
                 newTarget.add(new THREE.Vector3(
@@ -389,9 +576,7 @@ export function Companion3D({
             }
 
             current.target = newTarget;
-            current.isFollowingUser = false;
 
-            // Run if going far, walk if nearby
             const tripDistance = robotPos.distanceTo(newTarget);
             if (tripDistance > 5) {
                 setCurrentState('Running');
@@ -400,28 +585,54 @@ export function Companion3D({
             }
             current.nextDecisionTime = Number.MAX_VALUE;
         } else if (roll < 0.7) {
-            // Idle and look around
             current.nextDecisionTime = now + MIN_IDLE_TIME + Math.random() * MAX_IDLE_TIME;
             setCurrentState('Idle');
         } else if (roll < 0.85) {
-            // Do a fun idle action
             const idleActions: CompanionState[] = ['Dance', 'Jump', 'Yes'];
             setCurrentState(idleActions[Math.floor(Math.random() * idleActions.length)]);
             current.nextDecisionTime = now + 3500;
         } else {
-            // Go back home occasionally
             current.target = new THREE.Vector3(...homePosition);
             setCurrentState('Walking');
             current.nextDecisionTime = Number.MAX_VALUE;
         }
     }, [homePosition]);
 
-    // Click handler
+    // Click handler - toggle follow mode on double-click-ish
+    const clickCount = useRef(0);
+    const lastClickTime = useRef(0);
+
     const handlePointerDown = useCallback(() => {
         const current = stateRef.current;
         const now = Date.now();
 
-        // Cycle through reactions
+        // Double-click detection for follow toggle
+        if (now - lastClickTime.current < 500) {
+            clickCount.current++;
+            if (clickCount.current >= 2) {
+                // Toggle follow mode
+                setFollowMode(prev => !prev);
+                const newFollowMode = !current.isFollowingUser;
+                current.isFollowingUser = newFollowMode;
+
+                if (newFollowMode) {
+                    setStatusText('Following!');
+                    setCurrentState('Jump');
+                } else {
+                    setStatusText('Free roam');
+                    setCurrentState('Wave');
+                }
+                setTimeout(() => setStatusText(''), 2000);
+                clickCount.current = 0;
+                current.nextDecisionTime = now + 2000;
+                return;
+            }
+        } else {
+            clickCount.current = 1;
+        }
+        lastClickTime.current = now;
+
+        // Normal single click - random reaction
         const reactions: CompanionState[] = ['Wave', 'Dance', 'Jump', 'ThumbsUp', 'Yes'];
         const randomReaction = reactions[Math.floor(Math.random() * reactions.length)];
 
@@ -430,11 +641,17 @@ export function Companion3D({
         current.emotion = 'excited';
         current.nextDecisionTime = now + 3000;
 
-        // Show a status
         const messages = ['Hi!', '♪♪♪', 'Yay!', ':D', '!!!'];
         setStatusText(messages[Math.floor(Math.random() * messages.length)]);
         setTimeout(() => setStatusText(''), 2000);
     }, []);
+
+    // Get mode indicator
+    const getModeIndicator = useCallback(() => {
+        if (stateRef.current.isPerching) return '💤';
+        if (followMode) return '🔗';
+        return null;
+    }, [followMode]);
 
     return (
         <group
@@ -477,7 +694,7 @@ export function Companion3D({
                 </Float>
             )}
 
-            {/* Emotion indicator (small icon above head) */}
+            {/* Emotion indicator */}
             {emotion !== 'idle' && (
                 <Float speed={3} rotationIntensity={0.1} floatIntensity={0.4}>
                     <Text
@@ -488,6 +705,20 @@ export function Companion3D({
                         anchorY="middle"
                     >
                         {emotion === 'excited' ? '★' : emotion === 'happy' ? '♥' : '?'}
+                    </Text>
+                </Float>
+            )}
+
+            {/* Mode indicator (follow/perching) */}
+            {getModeIndicator() && (
+                <Float speed={1.5} rotationIntensity={0} floatIntensity={0.2}>
+                    <Text
+                        position={[-0.4, 2.6, 0]}
+                        fontSize={0.12}
+                        anchorX="center"
+                        anchorY="middle"
+                    >
+                        {getModeIndicator()}
                     </Text>
                 </Float>
             )}
@@ -514,9 +745,9 @@ export const CompanionWidgetManifest: WidgetManifest = {
     version: '2.0.0',
     kind: '3d',
     entry: 'index.tsx',
-    description: 'A friendly robot companion that explores your space, tracks you with its head, and reacts to your presence!',
+    description: 'A friendly robot companion with spatial awareness! Walks on detected floors, avoids obstacles, perches on tables, and can follow you around. Double-tap to toggle follow mode!',
     author: 'StickerNest',
-    tags: ['spatial', 'ai', 'companion', 'robot', 'interactive', 'pet'],
+    tags: ['spatial', 'ai', 'companion', 'robot', 'interactive', 'pet', 'ar', 'vr'],
     inputs: {
         'companion:setName': {
             type: 'string',
@@ -530,6 +761,10 @@ export const CompanionWidgetManifest: WidgetManifest = {
             type: 'boolean',
             description: 'Call companion to come to you',
         },
+        'companion:followMode': {
+            type: 'boolean',
+            description: 'Toggle follow mode',
+        },
     },
     outputs: {
         'companion:emotion': {
@@ -540,6 +775,10 @@ export const CompanionWidgetManifest: WidgetManifest = {
             type: 'boolean',
             description: 'Whether companion is near the user',
         },
+        'companion:isFollowing': {
+            type: 'boolean',
+            description: 'Whether companion is in follow mode',
+        },
     },
     capabilities: {
         draggable: true,
@@ -548,8 +787,8 @@ export const CompanionWidgetManifest: WidgetManifest = {
         supports3d: true,
     },
     io: {
-        inputs: ['companion:setName', 'companion:toggle', 'companion:callOver'],
-        outputs: ['companion:emotion', 'companion:nearUser'],
+        inputs: ['companion:setName', 'companion:toggle', 'companion:callOver', 'companion:followMode'],
+        outputs: ['companion:emotion', 'companion:nearUser', 'companion:isFollowing'],
     },
 };
 
