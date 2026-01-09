@@ -16,3 +16,31 @@ export {
   isCanvasWidgetId
 } from './useCanvasWidgetBridge';
 export type { UseCanvasWidgetBridgeOptions, UseCanvasWidgetBridgeResult } from './useCanvasWidgetBridge';
+
+// Social realtime hooks
+export {
+  useFollowRealtime,
+  useNewFollowers,
+  useMyFollowActivity,
+} from './useFollowRealtime';
+export type { FollowEvent, UseFollowRealtimeOptions } from './useFollowRealtime';
+
+export {
+  useInviteRealtime,
+  usePendingInvitationCount,
+} from './useInviteRealtime';
+export type { InviteEvent, UseInviteRealtimeOptions } from './useInviteRealtime';
+
+// Friends hook
+export {
+  useFriends,
+  checkAreFriends,
+} from './useFriends';
+export type { Friend, UseFriendsOptions, UseFriendsReturn } from './useFriends';
+
+// Event Bus hooks
+export {
+  useEventBus,
+  useEventSubscription,
+  useEventEmitter,
+} from './useEventBus';
