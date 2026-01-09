@@ -339,13 +339,19 @@ describe('useLibraryStore', () => {
     it('should get recently used widgets', () => {
       const { recordWidgetUsage, getRecentlyUsedWidgets } = useLibraryStore.getState();
 
+      // Mock Date.now to ensure different timestamps
+      let mockTime = 1000;
+      vi.spyOn(Date, 'now').mockImplementation(() => mockTime++);
+
       recordWidgetUsage('widget-1');
       recordWidgetUsage('widget-2');
       recordWidgetUsage('widget-3');
 
+      vi.restoreAllMocks();
+
       const recentlyUsed = getRecentlyUsedWidgets(2);
       expect(recentlyUsed).toHaveLength(2);
-      expect(recentlyUsed[0]).toBe('widget-3'); // Most recent
+      expect(recentlyUsed[0]).toBe('widget-3'); // Most recent (highest timestamp)
       expect(recentlyUsed[1]).toBe('widget-2');
     });
 
