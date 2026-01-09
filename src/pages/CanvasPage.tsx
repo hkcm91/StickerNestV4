@@ -107,6 +107,15 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
   const spatialMode = useActiveSpatialMode();
   const isDesktopMode = spatialMode === 'desktop';
 
+  // Debug logging for spatial mode changes
+  useEffect(() => {
+    console.log('[CanvasPage] Spatial mode changed:', {
+      spatialMode,
+      isDesktopMode,
+      shouldShowSpatialCanvas: !isDesktopMode,
+    });
+  }, [spatialMode, isDesktopMode]);
+
   // IMPORTANT: Keep widgets synced to Zustand store at page level
   // This ensures SpatialScene can access widgets even when CanvasRenderer is unmounted
   const { widgets: syncedWidgets, refresh: refreshWidgets } = useWidgetSync({ runtime });
