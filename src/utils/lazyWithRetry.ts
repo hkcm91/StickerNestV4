@@ -12,6 +12,27 @@ interface LazyImportOptions {
 
 const SESSION_STORAGE_KEY = 'sn_chunk_load_retry';
 
+// Track reload attempts in memory as fallback when sessionStorage fails
+let memoryReloadAttempts = 0;
+const MAX_MEMORY_RELOAD_ATTEMPTS = 1;
+
+/**
+ * Detect if we're running on a VR headset browser where auto-reload is risky
+ */
+function isHeadsetBrowser(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent.toLowerCase();
+  return (
+    ua.includes('quest') ||
+    ua.includes('oculus') ||
+    ua.includes('meta') ||
+    ua.includes('pico') ||
+    ua.includes('vive') ||
+    // Check for generic XR-capable mobile browser that might be a headset
+    (ua.includes('android') && ua.includes('mobile vr'))
+  );
+}
+
 /**
  * Detects if an error is a chunk load failure
  */
@@ -33,6 +54,11 @@ export function isChunkLoadError(error: unknown): boolean {
  * Checks if we've already attempted a refresh for this session
  */
 function hasRefreshedRecently(): boolean {
+  // First check memory fallback (survives sessionStorage failures)
+  if (memoryReloadAttempts >= MAX_MEMORY_RELOAD_ATTEMPTS) {
+    return true;
+  }
+
   try {
     const lastRefresh = sessionStorage.getItem(SESSION_STORAGE_KEY);
     if (!lastRefresh) return false;
@@ -41,7 +67,8 @@ function hasRefreshedRecently(): boolean {
     const fiveMinutesAgo = Date.now() - 5 * 60 * 1000;
     return timestamp > fiveMinutesAgo;
   } catch {
-    return false;
+    // sessionStorage failed - rely on memory counter
+    return memoryReloadAttempts >= MAX_MEMORY_RELOAD_ATTEMPTS;
   }
 }
 
@@ -49,10 +76,13 @@ function hasRefreshedRecently(): boolean {
  * Marks that we've attempted a refresh
  */
 function markRefreshAttempt(): void {
+  // Always increment memory counter as fallback
+  memoryReloadAttempts++;
+
   try {
     sessionStorage.setItem(SESSION_STORAGE_KEY, Date.now().toString());
   } catch {
-    // Session storage may be unavailable
+    // Session storage may be unavailable - memory counter is already updated
   }
 }
 
@@ -112,6 +142,13 @@ export function lazyWithRetry<T extends ComponentType<unknown>>(
     }
 
     // All retries exhausted - try a page refresh if we haven't recently
+    // IMPORTANT: Skip auto-reload on headset browsers to prevent reload loops
+    // that make the site unusable
+    if (isHeadsetBrowser()) {
+      console.warn('[StickerNest] Chunk load failed on headset browser. Skipping auto-reload to prevent loop.');
+      throw lastError || new Error('Failed to load module after retries (headset browser - reload skipped)');
+    }
+
     if (!hasRefreshedRecently()) {
       console.warn('[StickerNest] All retries exhausted. Attempting page refresh...');
       markRefreshAttempt();
