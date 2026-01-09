@@ -1,6 +1,6 @@
 # StickerNest Social Layer - Implementation Status
 
-> Last updated: 2026-01-09
+> Last updated: 2026-01-09 (Phase 2 & 3 Complete)
 
 This document tracks the implementation status of all social features in StickerNest.
 
@@ -55,14 +55,15 @@ This document tracks the implementation status of all social features in Sticker
 - [x] Friends-only privacy option for invites/DMs
 - [x] Friends prioritized in search results
 - [x] Performance index for mutual follow lookups
+- [x] `FriendsListPanel` component with search and actions
+- [x] "You're now friends!" notification (`FriendshipToast`)
+- [x] `useFriendshipNotifications` hook for mutual follow detection
+- [x] Quick actions for friends (invite to canvas, DM)
 
 ### In Progress
-- [ ] Friends list panel/page UI
+- [ ] Friends online indicator
 
 ### Todo
-- [ ] "You're now friends!" notification when mutual follow happens
-- [ ] Friends online indicator
-- [ ] Quick actions for friends (invite to canvas, DM)
 - [ ] Friend anniversary notifications
 - [ ] Mutual friends display on profiles
 - [ ] Friend suggestions based on mutual connections
@@ -105,9 +106,7 @@ This document tracks the implementation status of all social features in Sticker
 - [x] Personal message with invitations
 - [x] Realtime invitation events (`useInviteRealtime`)
 - [x] Pending invitation count badge
-
-### In Progress
-- [ ] Pending invitations panel (view/accept/decline)
+- [x] `PendingInvitationsPanel` component (view/accept/decline)
 
 ### Todo
 - [ ] Collaborator management panel (change roles, remove)
@@ -160,11 +159,11 @@ This document tracks the implementation status of all social features in Sticker
 - [x] `usePendingInvitationCount` hook
 - [x] EventBus integration for widget notifications
 - [x] Supabase Realtime subscriptions
+- [x] `NotificationCenter` component (bell icon with dropdown)
+- [x] "New friend" notification (`FriendshipToast`)
 
 ### Todo
-- [ ] Notification center UI (bell icon with dropdown)
 - [ ] Notification preferences (email, push, in-app)
-- [ ] "New friend" notification
 - [ ] Canvas activity notifications
 - [ ] Comment/reply notifications
 - [ ] @mention notifications
@@ -178,21 +177,25 @@ This document tracks the implementation status of all social features in Sticker
 ## 7. Messaging
 
 ### Completed
-- [x] Database schema for DMs (`direct_messages` table - from migration 005)
+- [x] Database schema for DMs (`dm_conversations`, `dm_messages` tables)
 - [x] DM permission checking (`can_send_dm_to_user`)
 - [x] Privacy settings for who can DM
+- [x] `get_or_create_dm_conversation()` function
+- [x] `useDirectMessageStore` - Zustand store for conversations/messages
+- [x] `useDirectMessageRealtime` - Realtime subscription for new messages
+- [x] `useTypingIndicator` - Broadcast typing status
+- [x] `ConversationList` component with unread badges
+- [x] `DirectMessagePanel` - Full chat UI with bubbles
+- [x] Unread message count per conversation
+- [x] Message read receipts
+- [x] Typing indicators
+- [x] Message deletion (soft delete)
 
 ### Todo
-- [ ] DM UI component (chat panel)
-- [ ] Conversation list
-- [ ] Unread message count
-- [ ] Message read receipts
-- [ ] Typing indicators
 - [ ] Image/file attachments
 - [ ] Message reactions
 - [ ] Message search
 - [ ] Group DMs
-- [ ] Message deletion
 - [ ] Report message
 
 ---
@@ -220,12 +223,13 @@ This document tracks the implementation status of all social features in Sticker
 ### Completed
 - [x] `is_blocked()` database function
 - [x] Block checks in search, invites, DMs
-- [x] `user_blocks` table (from migration 003)
+- [x] `blocks` table with reason field
+- [x] `useBlockStore` - Zustand store for blocked users
+- [x] `BlockUserPanel` component (block with reason)
+- [x] Unblock user UI
+- [x] Blocked users list with unblock option
 
 ### Todo
-- [ ] Block user UI
-- [ ] Unblock user UI
-- [ ] Blocked users list
 - [ ] Mute user (hide without blocking)
 - [ ] Report user
 - [ ] Report content
@@ -287,12 +291,22 @@ src/
 │   ├── settings/
 │   │   └── PrivacySettings.tsx         # Privacy controls
 │   └── social/
-│       ├── ActivityFeedWidget.tsx      # Activity feed
-│       └── [TODO: more components]
+│       ├── UserSearchBar.tsx           # User search input
+│       ├── FollowersListModal.tsx      # Followers/following modal
+│       ├── FriendsListPanel.tsx        # Friends list with actions
+│       ├── PendingInvitationsPanel.tsx # Canvas invitation management
+│       ├── FriendshipToast.tsx         # New friend notification
+│       ├── NotificationCenter.tsx      # Bell icon dropdown
+│       ├── BlockUserPanel.tsx          # Block/unblock users
+│       ├── ConversationList.tsx        # DM conversation list
+│       ├── DirectMessagePanel.tsx      # Chat UI
+│       └── index.ts                    # Component exports
 ├── hooks/
 │   ├── useFollowRealtime.ts            # Follow event subscriptions
 │   ├── useInviteRealtime.ts            # Invitation event subscriptions
 │   ├── useFriends.ts                   # Friends management
+│   ├── useFriendshipNotifications.ts   # Mutual follow detection
+│   ├── useDirectMessageRealtime.ts     # DM realtime updates
 │   └── index.ts                        # Hook exports
 ├── services/
 │   ├── api/
@@ -301,28 +315,33 @@ src/
 │       └── CanvasPermissionService.ts  # Canvas permissions
 └── state/
     ├── useFollowStore.ts               # Follow state
-    └── usePrivacySettingsStore.ts      # Privacy settings state
+    ├── usePrivacySettingsStore.ts      # Privacy settings state
+    ├── useBlockStore.ts                # Block/mute state
+    └── useDirectMessageStore.ts        # DM conversations/messages
 ```
 
 ---
 
 ## Priority Roadmap
 
-### Phase 1: Core Social (Current)
+### Phase 1: Core Social ✅
 - [x] Follow system
 - [x] Friends layer
 - [x] User search
 - [x] Canvas collaboration
 - [x] Privacy settings
 
-### Phase 2: Engagement
-- [ ] Notification center
-- [ ] Friends list UI
-- [ ] Pending invitations panel
-- [ ] "Now friends" notification
+### Phase 2: Engagement ✅
+- [x] Notification center
+- [x] Friends list UI
+- [x] Pending invitations panel
+- [x] "Now friends" notification
+- [x] Block/mute UI
 
-### Phase 3: Communication
-- [ ] Direct messaging UI
+### Phase 3: Communication ✅
+- [x] Direct messaging UI
+- [x] Conversation list with unread counts
+- [x] Typing indicators
 - [ ] Activity feed improvements
 - [ ] @mentions
 
@@ -332,9 +351,9 @@ src/
 - [ ] Trending users
 
 ### Phase 5: Safety & Trust
-- [ ] Block/mute UI
 - [ ] Report system
 - [ ] Moderation tools
+- [ ] Mute user (hide without blocking)
 
 ---
 
