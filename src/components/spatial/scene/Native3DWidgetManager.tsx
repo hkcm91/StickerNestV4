@@ -46,6 +46,7 @@ import { SceneLighting3D } from '../../../widgets/builtin/spatial/SceneLighting'
 import { RetroTV3D } from '../../../widgets/builtin/spatial/RetroTV3D';
 import { Companion3D } from '../../../widgets/builtin/spatial/Companion/CompanionWidget';
 import { EnvironmentThemeSelector3D } from './EnvironmentThemeSelector3D';
+import { Widget3DErrorBoundary } from './Widget3DErrorBoundary';
 import { Spatial3DProvider } from './Spatial3DContext';
 import {
   useActiveSpatialMode,
@@ -54,6 +55,11 @@ import {
 } from '../../../state/useSpatialModeStore';
 import { useCollisionStore } from '../../../state/useCollisionStore';
 import { useEventBus } from '../../../hooks/useEventBus';
+import {
+  useVRCrashRecoveryStore,
+  useVRSafeMode,
+  initializeSafeModeFromUrl,
+} from '../../../state/useVRCrashRecoveryStore';
 
 // ============================================================================
 // Types
@@ -75,6 +81,35 @@ export function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DW
   const prevTargetCountRef = useRef(0);
   const renderCountRef = useRef(0);
   renderCountRef.current++;
+
+  // ============================================================================
+  // VR Crash Recovery
+  // ============================================================================
+
+  // Check for safe mode on mount
+  useEffect(() => {
+    initializeSafeModeFromUrl();
+  }, []);
+
+  // Get safe mode and quarantine state
+  const safeModeActive = useVRSafeMode();
+  const isQuarantined = useVRCrashRecoveryStore((s) => s.isQuarantined);
+  const recordSessionCrash = useVRCrashRecoveryStore((s) => s.recordSessionCrash);
+
+  // Filter out quarantined widgets
+  const safeWidgets = useMemo(() => {
+    if (safeModeActive) {
+      console.log('[Native3DWidgetManager] Safe mode active - skipping all native 3D widgets');
+      return [];
+    }
+    return widgets.filter((w) => {
+      const quarantined = isQuarantined(w.id);
+      if (quarantined) {
+        console.log(`[Native3DWidgetManager] Skipping quarantined widget: ${w.id} (${w.widgetDefId})`);
+      }
+      return !quarantined;
+    });
+  }, [widgets, safeModeActive, isQuarantined]);
 
   // ============================================================================
   // Spatial Context State
@@ -163,74 +198,75 @@ export function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DW
   }, []);
 
   // Memoize filtered widgets to prevent new array reference every render
+  // Uses safeWidgets (quarantine-filtered) instead of raw widgets
   const targetPracticeWidgets = useMemo(
-    () => widgets.filter((w) => w.widgetDefId === 'stickernest.target-practice-game'),
-    [widgets]
+    () => safeWidgets.filter((w) => w.widgetDefId === 'stickernest.target-practice-game'),
+    [safeWidgets]
   );
 
   const realWorldPortalWidgets = useMemo(
-    () => widgets.filter((w) => w.widgetDefId === 'stickernest.real-world-portal'),
-    [widgets]
+    () => safeWidgets.filter((w) => w.widgetDefId === 'stickernest.real-world-portal'),
+    [safeWidgets]
   );
 
   const arPortalWidgets = useMemo(
-    () => widgets.filter((w) => w.widgetDefId === 'stickernest.ar-portal'),
-    [widgets]
+    () => safeWidgets.filter((w) => w.widgetDefId === 'stickernest.ar-portal'),
+    [safeWidgets]
   );
 
   const teleportSpotsWidgets = useMemo(
-    () => widgets.filter((w) => w.widgetDefId === 'stickernest.teleport-spots'),
-    [widgets]
+    () => safeWidgets.filter((w) => w.widgetDefId === 'stickernest.teleport-spots'),
+    [safeWidgets]
   );
 
   const bubbleWandWidgets = useMemo(
-    () => widgets.filter((w) => w.widgetDefId === 'stickernest.bubble-wand'),
-    [widgets]
+    () => safeWidgets.filter((w) => w.widgetDefId === 'stickernest.bubble-wand'),
+    [safeWidgets]
   );
 
   const homeBuilderWidgets = useMemo(
-    () => widgets.filter((w) => w.widgetDefId === 'stickernest.home-builder'),
-    [widgets]
+    () => safeWidgets.filter((w) => w.widgetDefId === 'stickernest.home-builder'),
+    [safeWidgets]
   );
 
   const modelBrowserWidgets = useMemo(
-    () => widgets.filter((w) => w.widgetDefId === 'stickernest.model-browser-3d'),
-    [widgets]
+    () => safeWidgets.filter((w) => w.widgetDefId === 'stickernest.model-browser-3d'),
+    [safeWidgets]
   );
 
   const frisbeeGolfWidgets = useMemo(
-    () => widgets.filter((w) => w.widgetDefId === 'stickernest.frisbee-golf-game'),
-    [widgets]
+    () => safeWidgets.filter((w) => w.widgetDefId === 'stickernest.frisbee-golf-game'),
+    [safeWidgets]
   );
 
   const snareDrumWidgets = useMemo(
-    () => widgets.filter((w) => w.widgetDefId === 'stickernest.snare-drum'),
-    [widgets]
+    () => safeWidgets.filter((w) => w.widgetDefId === 'stickernest.snare-drum'),
+    [safeWidgets]
   );
 
   const environmentThemeSelectorWidgets = useMemo(
-    () => widgets.filter((w) => w.widgetDefId === 'stickernest.environment-theme-selector'),
-    [widgets]
+    () => safeWidgets.filter((w) => w.widgetDefId === 'stickernest.environment-theme-selector'),
+    [safeWidgets]
   );
 
   const sceneLightingWidgets = useMemo(
-    () => widgets.filter((w) => w.widgetDefId === 'stickernest.scene-lighting'),
-    [widgets]
+    () => safeWidgets.filter((w) => w.widgetDefId === 'stickernest.scene-lighting'),
+    [safeWidgets]
   );
 
   const retroTV3DWidgets = useMemo(
-    () => widgets.filter((w) => w.widgetDefId === 'stickernest.retro-tv-3d'),
-    [widgets]
+    () => safeWidgets.filter((w) => w.widgetDefId === 'stickernest.retro-tv-3d'),
+    [safeWidgets]
   );
 
   const dartBoardWidgets = useMemo(
-    () => widgets.filter((w) => w.widgetDefId === 'stickernest.dart-board-game'),
-    [widgets]
+    () => safeWidgets.filter((w) => w.widgetDefId === 'stickernest.dart-board-game'),
+    [safeWidgets]
   );
 
   const companionWidgets = useMemo(
-    () => widgets.filter((w) => w.widgetDefId === 'stickernest.companion'),
-    [widgets]
+    () => safeWidgets.filter((w) => w.widgetDefId === 'stickernest.companion'),
+    [safeWidgets]
   );
 
   // Track changes in target practice widgets specifically
@@ -300,13 +336,20 @@ export function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DW
         {targetPracticeWidgets.map((widget) => {
           const position = widgetPositionMap.get(widget.id) || [0, 1.6, -2];
           return (
-            <VRShooterGame
+            <Widget3DErrorBoundary
               key={widget.id}
-              enabled={enabled}
-              initialDifficulty="medium"
+              widgetId={widget.id}
+              widgetDefId={widget.widgetDefId}
+              widgetName="Target Practice"
               position={position}
-              onGameEnd={(score, stats) => onGameEnd?.(widget.id, score, stats)}
-            />
+            >
+              <VRShooterGame
+                enabled={enabled}
+                initialDifficulty="medium"
+                position={position}
+                onGameEnd={(score, stats) => onGameEnd?.(widget.id, score, stats)}
+              />
+            </Widget3DErrorBoundary>
           );
         })}
 
@@ -314,17 +357,25 @@ export function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DW
         {realWorldPortalWidgets.map((widget, index) => {
           const position = widgetPositionMap.get(widget.id) || [-1 - index * 1.5, 1.5, -1.5];
           return (
-            <group key={widget.id} position={position}>
-              <RealWorldPortal3D
-                id={widget.id}
-                width={0.5}
-                height={0.6}
-                shape="rounded"
-                label="Reality Portal"
-                enableShimmer={true}
-                showHandles={true}
-              />
-            </group>
+            <Widget3DErrorBoundary
+              key={widget.id}
+              widgetId={widget.id}
+              widgetDefId={widget.widgetDefId}
+              widgetName="Reality Portal"
+              position={position}
+            >
+              <group position={position}>
+                <RealWorldPortal3D
+                  id={widget.id}
+                  width={0.5}
+                  height={0.6}
+                  shape="rounded"
+                  label="Reality Portal"
+                  enableShimmer={true}
+                  showHandles={true}
+                />
+              </group>
+            </Widget3DErrorBoundary>
           );
         })}
 
@@ -332,33 +383,55 @@ export function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DW
         {arPortalWidgets.map((widget, index) => {
           const position = widgetPositionMap.get(widget.id) || [1 + index * 1.5, 1.5, -1.5];
           return (
-            <group key={widget.id} position={position}>
-              <ARPortal3D
-                width={0.5}
-                height={0.4}
-                shape="rounded"
-                label="AR Portal"
-              />
-            </group>
+            <Widget3DErrorBoundary
+              key={widget.id}
+              widgetId={widget.id}
+              widgetDefId={widget.widgetDefId}
+              widgetName="AR Portal"
+              position={position}
+            >
+              <group position={position}>
+                <ARPortal3D
+                  width={0.5}
+                  height={0.4}
+                  shape="rounded"
+                  label="AR Portal"
+                />
+              </group>
+            </Widget3DErrorBoundary>
           );
         })}
 
         {/* Teleport Spots - only render once (it manages multiple spots internally) */}
         {teleportSpotsWidgets.length > 0 && (
-          <TeleportSpots3D
-            accentColor="#8b5cf6"
-            spotSize={0.4}
-            enableFade={true}
-            showLabels={true}
-            allowAdd={true}
-          />
+          <Widget3DErrorBoundary
+            widgetId={teleportSpotsWidgets[0].id}
+            widgetDefId="stickernest.teleport-spots"
+            widgetName="Teleport Spots"
+          >
+            <TeleportSpots3D
+              accentColor="#8b5cf6"
+              spotSize={0.4}
+              enableFade={true}
+              showLabels={true}
+              allowAdd={true}
+            />
+          </Widget3DErrorBoundary>
         )}
 
         {/* Bubble Wand instances */}
         {bubbleWandWidgets.map((widget, index) => (
-          <group key={widget.id} position={[0 + index * 0.5, 1.2, -0.8]}>
-            <BubbleWand3D />
-          </group>
+          <Widget3DErrorBoundary
+            key={widget.id}
+            widgetId={widget.id}
+            widgetDefId={widget.widgetDefId}
+            widgetName="Bubble Wand"
+            position={[0 + index * 0.5, 1.2, -0.8]}
+          >
+            <group position={[0 + index * 0.5, 1.2, -0.8]}>
+              <BubbleWand3D />
+            </group>
+          </Widget3DErrorBoundary>
         ))}
 
         {/* Home Builder instances */}
@@ -366,22 +439,36 @@ export function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DW
           // Place each builder instance spread out
           const xOffset = index * 20; // 20 meters apart for building areas
           return (
-            <HomeBuilder3D
+            <Widget3DErrorBoundary
               key={widget.id}
+              widgetId={widget.id}
+              widgetDefId={widget.widgetDefId}
+              widgetName="Home Builder"
               position={[xOffset, 0, 0]}
-              showGrid={true}
-              initialMode="wall"
-            />
+            >
+              <HomeBuilder3D
+                position={[xOffset, 0, 0]}
+                showGrid={true}
+                initialMode="wall"
+              />
+            </Widget3DErrorBoundary>
           );
         })}
 
         {/* Model Browser instances */}
         {modelBrowserWidgets.map((widget, index) => (
-          <ModelBrowser3D
+          <Widget3DErrorBoundary
             key={widget.id}
+            widgetId={widget.id}
+            widgetDefId={widget.widgetDefId}
+            widgetName="Model Browser"
             position={[-1.5 - index * 0.8, 1.5, -1]}
-            visible={true}
-          />
+          >
+            <ModelBrowser3D
+              position={[-1.5 - index * 0.8, 1.5, -1]}
+              visible={true}
+            />
+          </Widget3DErrorBoundary>
         ))}
 
         {/* Frisbee Golf Game instances */}
@@ -389,56 +476,91 @@ export function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DW
           // Place each frisbee golf instance spread out
           const xOffset = index * 30; // 30 meters apart for course space
           return (
-            <FrisbeeGolfGame
+            <Widget3DErrorBoundary
               key={widget.id}
-              enabled={enabled}
+              widgetId={widget.id}
+              widgetDefId={widget.widgetDefId}
+              widgetName="Frisbee Golf"
               position={[xOffset, 0, -5]}
-            />
+            >
+              <FrisbeeGolfGame
+                enabled={enabled}
+                position={[xOffset, 0, -5]}
+              />
+            </Widget3DErrorBoundary>
           );
         })}
 
         {/* Snare Drum instances */}
         {snareDrumWidgets.map((widget, index) => (
-          <SnareDrum3D
+          <Widget3DErrorBoundary
             key={widget.id}
+            widgetId={widget.id}
+            widgetDefId={widget.widgetDefId}
+            widgetName="Snare Drum"
             position={[0 + index * 0.8, 0.9, -0.6]}
-            volume={0.8}
-            onHit={(hit) => {
-              console.log(`[SnareDrum ${widget.id}] Hit! velocity=${hit.velocity}, articulation=${hit.articulation}`);
-            }}
-          />
+          >
+            <SnareDrum3D
+              position={[0 + index * 0.8, 0.9, -0.6]}
+              volume={0.8}
+              onHit={(hit) => {
+                console.log(`[SnareDrum ${widget.id}] Hit! velocity=${hit.velocity}, articulation=${hit.articulation}`);
+              }}
+            />
+          </Widget3DErrorBoundary>
         ))}
 
         {/* Environment Theme Selector instances */}
         {environmentThemeSelectorWidgets.map((widget, index) => (
-          <EnvironmentThemeSelector3D
+          <Widget3DErrorBoundary
             key={widget.id}
+            widgetId={widget.id}
+            widgetDefId={widget.widgetDefId}
+            widgetName="Theme Selector"
             position={[0.8 + index * 0.5, 1.5, -1.2]}
-            visible={true}
-          />
+          >
+            <EnvironmentThemeSelector3D
+              position={[0.8 + index * 0.5, 1.5, -1.2]}
+              visible={true}
+            />
+          </Widget3DErrorBoundary>
         ))}
 
         {/* Scene Lighting instances */}
         {sceneLightingWidgets.map((widget, index) => (
-          <SceneLighting3D
+          <Widget3DErrorBoundary
             key={widget.id}
+            widgetId={widget.id}
+            widgetDefId={widget.widgetDefId}
+            widgetName="Scene Lighting"
             position={[-0.6 - index * 0.5, 1.5, -1.0]}
-            visible={true}
-          />
+          >
+            <SceneLighting3D
+              position={[-0.6 - index * 0.5, 1.5, -1.0]}
+              visible={true}
+            />
+          </Widget3DErrorBoundary>
         ))}
 
         {/* Retro TV 3D instances */}
         {retroTV3DWidgets.map((widget, index) => (
-          <RetroTV3D
+          <Widget3DErrorBoundary
             key={widget.id}
             widgetId={widget.id}
+            widgetDefId={widget.widgetDefId}
+            widgetName="Retro TV"
             position={[1.5 + index * 0.8, 1.2, -1.5]}
-            scale={1}
-            initialPower={true}
-            initialChannel={1}
-            enableHaptics={true}
-            enableSound={true}
-          />
+          >
+            <RetroTV3D
+              widgetId={widget.id}
+              position={[1.5 + index * 0.8, 1.2, -1.5]}
+              scale={1}
+              initialPower={true}
+              initialChannel={1}
+              enableHaptics={true}
+              enableSound={true}
+            />
+          </Widget3DErrorBoundary>
         ))}
 
         {/* Dart Board Game instances */}
@@ -447,23 +569,38 @@ export function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DW
           const xOffset = index * 5;
           const position = widgetPositionMap.get(widget.id) || [xOffset, 1.6, -2.5];
           return (
-            <DartBoardGame
+            <Widget3DErrorBoundary
               key={widget.id}
-              enabled={enabled}
+              widgetId={widget.id}
+              widgetDefId={widget.widgetDefId}
+              widgetName="Dart Board"
               position={position}
-            />
+            >
+              <DartBoardGame
+                enabled={enabled}
+                position={position}
+              />
+            </Widget3DErrorBoundary>
           );
         })}
 
         {/* Robo Companion instances */}
         {companionWidgets.map((widget, index) => (
-          <group key={widget.id} position={[0.5 + index * 1.5, 0, -1]}>
-            <Companion3D
-              name="Robo-Friend"
-              scale={0.3}
-              active={true}
-            />
-          </group>
+          <Widget3DErrorBoundary
+            key={widget.id}
+            widgetId={widget.id}
+            widgetDefId={widget.widgetDefId}
+            widgetName="Companion"
+            position={[0.5 + index * 1.5, 0, -1]}
+          >
+            <group position={[0.5 + index * 1.5, 0, -1]}>
+              <Companion3D
+                name="Robo-Friend"
+                scale={0.3}
+                active={true}
+              />
+            </group>
+          </Widget3DErrorBoundary>
         ))}
       </group>
     </Spatial3DProvider>

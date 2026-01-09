@@ -34,3 +34,10 @@ export type { InteractiveBoxProps } from './InteractiveBox';
 // Placed markers (AR)
 export { PlacedMarkerObject } from './PlacedMarkerObject';
 export type { PlacedMarker, PlacedMarkerObjectProps } from './PlacedMarkerObject';
+
+// 3D Widget Error Boundary (crash recovery)
+export { Widget3DErrorBoundary, withWidget3DErrorBoundary } from './Widget3DErrorBoundary';
+
+// VR Recovery Panel (crash recovery UI)
+export { VRRecoveryPanel } from './VRRecoveryPanel';
+export type { default as VRRecoveryPanelProps } from './VRRecoveryPanel';
