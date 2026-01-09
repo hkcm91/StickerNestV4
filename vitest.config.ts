@@ -9,6 +9,7 @@ export default defineConfig({
     // Use happy-dom for hook tests that need DOM
     environmentMatchGlobs: [
       ['src/hooks/**/*.test.ts', 'happy-dom'],
+      ['src/hooks/__tests__/**/*.test.ts', 'happy-dom'],
     ],
     coverage: {
       provider: 'v8',

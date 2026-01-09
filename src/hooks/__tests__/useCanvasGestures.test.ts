@@ -2,6 +2,8 @@
  * StickerNest v2 - useCanvasGestures Tests
  * Comprehensive tests for canvas gesture handling including
  * pan, zoom, touch gestures, and keyboard interactions
+ *
+ * @vitest-environment happy-dom
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -14,19 +16,31 @@ import type { MomentumResult } from '../useMomentum';
 // Mocks
 // ==================
 
+// Create persistent mock functions
+const mockPan = vi.fn();
+const mockZoom = vi.fn();
+const mockSetViewport = vi.fn();
+const mockResetViewport = vi.fn();
+const mockStopMomentum = vi.fn();
+const mockResetTracking = vi.fn();
+const mockTrackVelocity = vi.fn();
+const mockCalculateVelocity = vi.fn(() => ({ x: 0, y: 0 }));
+const mockApplyMomentum = vi.fn();
+const mockIsActive = vi.fn(() => false);
+
 // Mock useCanvasStore
 vi.mock('../../state/useCanvasStore', () => ({
   useCanvasStore: vi.fn((selector) => {
     const state = {
-      pan: vi.fn(),
-      zoom: vi.fn(),
+      pan: mockPan,
+      zoom: mockZoom,
       viewport: {
         panX: 0,
         panY: 0,
         zoom: 1,
       },
-      setViewport: vi.fn(),
-      resetViewport: vi.fn(),
+      setViewport: mockSetViewport,
+      resetViewport: mockResetViewport,
     };
     return selector ? selector(state) : state;
   }),
@@ -35,12 +49,12 @@ vi.mock('../../state/useCanvasStore', () => ({
 // Mock useMomentum
 vi.mock('../useMomentum', () => ({
   useMomentum: vi.fn(() => ({
-    stopMomentum: vi.fn(),
-    resetTracking: vi.fn(),
-    trackVelocity: vi.fn(),
-    calculateVelocity: vi.fn(() => ({ x: 0, y: 0 })),
-    applyMomentum: vi.fn(),
-    isActive: vi.fn(() => false),
+    stopMomentum: mockStopMomentum,
+    resetTracking: mockResetTracking,
+    trackVelocity: mockTrackVelocity,
+    calculateVelocity: mockCalculateVelocity,
+    applyMomentum: mockApplyMomentum,
+    isActive: mockIsActive,
   })),
 }));
 
@@ -57,15 +71,6 @@ vi.mock('../../utils/haptics', () => ({
 import { useCanvasStore } from '../../state/useCanvasStore';
 import { useMomentum } from '../useMomentum';
 import { haptic } from '../../utils/haptics';
-
-// Create typed getters for mocks
-const getMockPan = () => (useCanvasStore as any)(() => {}).pan;
-const getMockZoom = () => (useCanvasStore as any)(() => {}).zoom;
-const getMockSetViewport = () => (useCanvasStore as any)(() => {}).setViewport;
-const getMockResetViewport = () => (useCanvasStore as any)(() => {}).resetViewport;
-
-// Get momentum mock functions
-const getMockMomentum = () => (useMomentum as any)();
 
 // Haptic mocks
 const mockHapticLight = haptic.light as any;
@@ -123,6 +128,7 @@ const createTouchEvent = (
   touches: Array<{ clientX: number; clientY: number }>,
   options: { target?: HTMLElement } = {}
 ): TouchEvent => {
+  const target = options.target || document.createElement('div');
   const touchList = touches.map((touch, index) => ({
     identifier: index,
     clientX: touch.clientX,
@@ -135,14 +141,14 @@ const createTouchEvent = (
     radiusY: 1,
     rotationAngle: 0,
     force: 1,
-    target: options.target || document.createElement('div'),
+    target: target,
   })) as any;
 
   const event = new Event(type, { bubbles: true, cancelable: true }) as any;
-  event.touches = touchList;
-  event.targetTouches = touchList;
-  event.changedTouches = touchList;
-  event.target = options.target || document.createElement('div');
+  Object.defineProperty(event, 'touches', { value: touchList, writable: false });
+  Object.defineProperty(event, 'targetTouches', { value: touchList, writable: false });
+  Object.defineProperty(event, 'changedTouches', { value: touchList, writable: false });
+  Object.defineProperty(event, 'target', { value: target, writable: false });
   return event;
 };
 
@@ -156,15 +162,17 @@ const createPointerEvent = (
     pointerId?: number;
   }
 ): PointerEvent => {
+  const target = document.createElement('div');
+  target.setPointerCapture = vi.fn();
+  target.releasePointerCapture = vi.fn();
+
   const event = new Event(type, { bubbles: true, cancelable: true }) as any;
-  event.clientX = options.clientX;
-  event.clientY = options.clientY;
-  event.button = options.button ?? 0;
-  event.pointerType = options.pointerType ?? 'mouse';
-  event.pointerId = options.pointerId ?? 1;
-  event.target = document.createElement('div');
-  event.target.setPointerCapture = vi.fn();
-  event.target.releasePointerCapture = vi.fn();
+  Object.defineProperty(event, 'clientX', { value: options.clientX, writable: false });
+  Object.defineProperty(event, 'clientY', { value: options.clientY, writable: false });
+  Object.defineProperty(event, 'button', { value: options.button ?? 0, writable: false });
+  Object.defineProperty(event, 'pointerType', { value: options.pointerType ?? 'mouse', writable: false });
+  Object.defineProperty(event, 'pointerId', { value: options.pointerId ?? 1, writable: false });
+  Object.defineProperty(event, 'target', { value: target, writable: false });
   return event;
 };
 
@@ -174,13 +182,13 @@ const createWheelEvent = (
   options: { clientX?: number; clientY?: number; ctrlKey?: boolean; shiftKey?: boolean; metaKey?: boolean } = {}
 ): WheelEvent => {
   const event = new Event('wheel', { bubbles: true, cancelable: true }) as any;
-  event.deltaX = deltaX;
-  event.deltaY = deltaY;
-  event.clientX = options.clientX ?? 500;
-  event.clientY = options.clientY ?? 400;
-  event.ctrlKey = options.ctrlKey ?? false;
-  event.shiftKey = options.shiftKey ?? false;
-  event.metaKey = options.metaKey ?? false;
+  Object.defineProperty(event, 'deltaX', { value: deltaX, writable: false });
+  Object.defineProperty(event, 'deltaY', { value: deltaY, writable: false });
+  Object.defineProperty(event, 'clientX', { value: options.clientX ?? 500, writable: false });
+  Object.defineProperty(event, 'clientY', { value: options.clientY ?? 400, writable: false });
+  Object.defineProperty(event, 'ctrlKey', { value: options.ctrlKey ?? false, writable: false });
+  Object.defineProperty(event, 'shiftKey', { value: options.shiftKey ?? false, writable: false });
+  Object.defineProperty(event, 'metaKey', { value: options.metaKey ?? false, writable: false });
   return event;
 };
 
@@ -201,19 +209,14 @@ describe('useCanvasGestures', () => {
     vi.clearAllMocks();
 
     // Reset momentum mock return values
-    const momentum = getMockMomentum();
-    if (momentum.calculateVelocity.mockReturnValue) {
-      momentum.calculateVelocity.mockReturnValue({ x: 0, y: 0 });
-    }
-    if (momentum.isActive.mockReturnValue) {
-      momentum.isActive.mockReturnValue(false);
-    }
+    mockCalculateVelocity.mockReturnValue({ x: 0, y: 0 });
+    mockIsActive.mockReturnValue(false);
   });
 
   afterEach(() => {
     // Clean up any event listeners
-    if (containerRef.current) {
-      containerRef.current.remove();
+    if (container) {
+      container.remove();
     }
   });
 
@@ -822,7 +825,7 @@ describe('useCanvasGestures', () => {
           container.dispatchEvent(wheelEvent);
         });
 
-        expect(mockPan).toHaveBeenCalledWith(0, -50);
+        expect(mockPan).toHaveBeenCalledWith(-0, -50);
         expect(mockZoom).not.toHaveBeenCalled();
       });
 
@@ -843,7 +846,7 @@ describe('useCanvasGestures', () => {
           container.dispatchEvent(wheelEvent);
         });
 
-        expect(mockPan).toHaveBeenCalledWith(-50, 0);
+        expect(mockPan).toHaveBeenCalledWith(-50, -0);
         expect(mockZoom).not.toHaveBeenCalled();
       });
 
