@@ -134,11 +134,104 @@ interface CompanionInternalState {
     curiosityLevel: number;
     userStillTime: number;
     lastUserPosition: THREE.Vector3;
+    // Catch game state
+    isChasingBall: boolean;
+    hasBall: boolean;
+    throwBackTimer: number;
 }
 
 interface ObstacleInfo {
     position: THREE.Vector3;
     radius: number;
+}
+
+// ============================================================================
+// Bouncy Ball Component
+// ============================================================================
+
+interface BallState {
+    position: THREE.Vector3;
+    velocity: THREE.Vector3;
+    active: boolean;
+    isBeingHeld: boolean;
+    holder: 'user' | 'robot' | null;
+}
+
+interface BallProps {
+    ballState: BallState;
+    onBallUpdate: (state: BallState) => void;
+    robotPosition: THREE.Vector3;
+}
+
+function BouncyBall({ ballState, onBallUpdate, robotPosition }: BallProps) {
+    const ballRef = useRef<THREE.Mesh>(null);
+    const trailPositions = useRef<THREE.Vector3[]>([]);
+
+    useFrame((state, delta) => {
+        if (!ballRef.current || !ballState.active || ballState.isBeingHeld) return;
+
+        const newState = { ...ballState };
+        const gravity = -9.8; // m/s^2
+        const bounce = 0.7; // Energy retained after bounce
+        const airResistance = 0.98;
+        const groundY = 0.1; // Ball radius
+
+        // Apply gravity
+        newState.velocity.y += gravity * delta;
+
+        // Apply air resistance
+        newState.velocity.multiplyScalar(airResistance);
+
+        // Update position
+        newState.position.add(newState.velocity.clone().multiplyScalar(delta));
+
+        // Ground collision
+        if (newState.position.y <= groundY) {
+            newState.position.y = groundY;
+            newState.velocity.y = Math.abs(newState.velocity.y) * bounce;
+
+            // Stop if moving too slowly
+            if (Math.abs(newState.velocity.y) < 0.5) {
+                newState.velocity.set(0, 0, 0);
+            }
+        }
+
+        // Update trail
+        trailPositions.current.push(newState.position.clone());
+        if (trailPositions.current.length > 10) {
+            trailPositions.current.shift();
+        }
+
+        ballRef.current.position.copy(newState.position);
+        onBallUpdate(newState);
+    });
+
+    if (!ballState.active) return null;
+
+    return (
+        <group>
+            <mesh ref={ballRef} position={ballState.position}>
+                <sphereGeometry args={[0.1, 16, 16]} />
+                <meshStandardMaterial
+                    color="#ff6b35"
+                    emissive="#ff6b35"
+                    emissiveIntensity={0.3}
+                    metalness={0.3}
+                    roughness={0.4}
+                />
+            </mesh>
+
+            {/* Glow effect */}
+            <mesh position={ballState.position}>
+                <sphereGeometry args={[0.15, 16, 16]} />
+                <meshBasicMaterial
+                    color="#ff6b35"
+                    transparent
+                    opacity={0.2}
+                />
+            </mesh>
+        </group>
+    );
 }
 
 // ============================================================================
@@ -202,8 +295,10 @@ interface FloatingMenuProps {
     onHighFive: () => void;
     onFetch: () => void;
     onPersonalityToggle: () => void;
+    onPlayCatch: () => void;
     isFollowing: boolean;
     isLavaActive: boolean;
+    isCatchActive: boolean;
     personalityMode: PersonalityMode;
 }
 
@@ -215,8 +310,10 @@ function FloatingMenu({
     onHighFive,
     onFetch,
     onPersonalityToggle,
+    onPlayCatch,
     isFollowing,
     isLavaActive,
+    isCatchActive,
     personalityMode,
 }: FloatingMenuProps) {
     const [expanded, setExpanded] = useState(true);
@@ -312,6 +409,12 @@ function FloatingMenu({
                         label="Fetch"
                         onClick={onFetch}
                     />
+                    <MenuButton
+                        icon="⚾"
+                        label={isCatchActive ? 'Stop Catch' : 'Play Catch'}
+                        onClick={onPlayCatch}
+                        active={isCatchActive}
+                    />
                     <div style={{ borderTop: '1px solid rgba(255,255,255,0.2)', margin: '8px 0' }} />
                     <MenuButton
                         icon={getPersonalityIcon()}
@@ -391,6 +494,14 @@ export function Companion3D({
     const [followMode, setFollowMode] = useState(initialFollowMode);
     const [lavaGameActive, setLavaGameActive] = useState(false);
     const [personalityMode, setPersonalityMode] = useState<PersonalityMode>('playful');
+    const [catchGameActive, setCatchGameActive] = useState(false);
+    const [ballState, setBallState] = useState<BallState>({
+        position: new THREE.Vector3(0, 0.1, 0),
+        velocity: new THREE.Vector3(0, 0, 0),
+        active: false,
+        isBeingHeld: false,
+        holder: null,
+    });
 
     // Access collision surfaces
     const getSurfacesByType = useCollisionStore((state) => state.getSurfacesByType);
@@ -425,6 +536,10 @@ export function Companion3D({
         curiosityLevel: 0,
         userStillTime: 0,
         lastUserPosition: new THREE.Vector3(),
+        // Catch game
+        isChasingBall: false,
+        hasBall: false,
+        throwBackTimer: 0,
     });
 
     // Head tracking target rotation
@@ -848,9 +963,63 @@ export function Companion3D({
         }
 
         // ====================================================================
+        // CATCH GAME - Ball chasing and catching
+        // ====================================================================
+        if (catchGameActive && current.isChasingBall && !current.hasBall &&
+            ballState.active && !ballState.isBeingHeld) {
+            // Chase the ball!
+            const ballPos2D = new THREE.Vector3(ballState.position.x, 0, ballState.position.z);
+            _tempRobotPos2D.set(robotPos.x, 0, robotPos.z);
+            const distToBall = _tempRobotPos2D.distanceTo(ballPos2D);
+
+            // Check if caught the ball
+            if (distToBall < 0.4) {
+                // Caught it!
+                current.hasBall = true;
+                current.isChasingBall = false;
+                current.throwBackTimer = now + 2000; // Wait 2 seconds before throwing back
+
+                setBallState(prev => ({
+                    ...prev,
+                    isBeingHeld: true,
+                    holder: 'robot',
+                    position: robotPos.clone().add(new THREE.Vector3(0, 1, 0)),
+                    velocity: new THREE.Vector3(0, 0, 0),
+                }));
+
+                setCurrentState('ThumbsUp');
+                setStatusText('Got it!');
+                setEmotion('excited');
+                setTimeout(() => setStatusText(''), 1500);
+                current.nextDecisionTime = now + 2500;
+            } else {
+                // Move toward ball
+                current.target = ballPos2D;
+                if (distToBall > 3) {
+                    if (current.state !== 'Running') setCurrentState('Running');
+                } else {
+                    if (current.state !== 'Walking') setCurrentState('Walking');
+                }
+            }
+        }
+
+        // If robot has ball, throw it back after delay
+        if (catchGameActive && current.hasBall && now > current.throwBackTimer) {
+            handleThrowBall();
+        }
+
+        // If ball is being held by robot, keep it at robot position
+        if (catchGameActive && current.hasBall && ballState.isBeingHeld && ballState.holder === 'robot') {
+            setBallState(prev => ({
+                ...prev,
+                position: robotPos.clone().add(new THREE.Vector3(0, 1, 0)),
+            }));
+        }
+
+        // ====================================================================
         // FOLLOW MODE (optimized to avoid allocations)
         // ====================================================================
-        if (current.isFollowingUser && !current.isPerching) {
+        if (current.isFollowingUser && !current.isPerching && !current.isChasingBall) {
             // Use pre-allocated vectors
             _tempUserPos2D.set(camera.position.x, 0, camera.position.z);
             _tempRobotPos2D.set(robotPos.x, 0, robotPos.z);
@@ -884,7 +1053,7 @@ export function Companion3D({
         // ====================================================================
         const isWalking = current.state === 'Walking' || current.state === 'Running';
 
-        if (isWalking && current.target && !current.isPerching) {
+        if (isWalking && current.target && !current.isPerching && !current.hasBall) {
             // Use pre-allocated direction vector
             _tempDirection.subVectors(current.target, robotPos);
             _tempDirection.y = 0;
@@ -933,8 +1102,8 @@ export function Companion3D({
                 group.current.rotation.y = lerpAngle(currentAngle, targetAngle, 5 * delta);
             }
         }
-        // Decision Logic (only if not following)
-        else if (now > current.nextDecisionTime && !current.isFollowingUser && !current.isPerching) {
+        // Decision Logic (only if not following and not playing catch)
+        else if (now > current.nextDecisionTime && !current.isFollowingUser && !current.isPerching && !current.isChasingBall && !current.hasBall) {
             makeDecision(now, current, robotPos, camera.position, tableSurfaces, floorSurfaces);
         }
 
@@ -1158,6 +1327,88 @@ export function Companion3D({
         stateRef.current.nextDecisionTime = Date.now() + 3000;
     }, [personalityMode]);
 
+    const handlePlayCatch = useCallback(() => {
+        const current = stateRef.current;
+
+        if (!catchGameActive) {
+            // Start catch game
+            setCatchGameActive(true);
+            current.isChasingBall = false;
+            current.hasBall = false;
+            setStatusText('Ready to catch! ⚾');
+            setEmotion('excited');
+            setCurrentState('Jump');
+
+            // Spawn ball near user
+            setBallState({
+                position: new THREE.Vector3(
+                    camera.position.x,
+                    1.5, // At throwing height
+                    camera.position.z - 0.5
+                ),
+                velocity: new THREE.Vector3(0, 0, 0),
+                active: true,
+                isBeingHeld: true,
+                holder: 'user',
+            });
+        } else {
+            // End catch game
+            setCatchGameActive(false);
+            current.isChasingBall = false;
+            current.hasBall = false;
+            setBallState(prev => ({ ...prev, active: false }));
+            setStatusText('Good game! 🎉');
+            setEmotion('happy');
+        }
+
+        setTimeout(() => setStatusText(''), 2000);
+        current.nextDecisionTime = Date.now() + 2000;
+    }, [catchGameActive, camera]);
+
+    const handleThrowBall = useCallback(() => {
+        if (!catchGameActive || !ballState.isBeingHeld) return;
+
+        const current = stateRef.current;
+
+        if (ballState.holder === 'user') {
+            // User throws ball toward robot
+            const throwDirection = new THREE.Vector3()
+                .subVectors(group.current!.position, camera.position)
+                .normalize();
+
+            setBallState(prev => ({
+                ...prev,
+                position: new THREE.Vector3(camera.position.x, 1.5, camera.position.z),
+                velocity: throwDirection.multiplyScalar(8), // Throw speed
+                isBeingHeld: false,
+                holder: null,
+            }));
+
+            // Robot starts chasing
+            current.isChasingBall = true;
+            setStatusText('I got it!');
+            setTimeout(() => setStatusText(''), 1500);
+        } else if (ballState.holder === 'robot' && current.hasBall) {
+            // Robot throws ball back to user
+            const throwDirection = new THREE.Vector3()
+                .subVectors(camera.position, group.current!.position)
+                .normalize();
+
+            setBallState(prev => ({
+                ...prev,
+                position: group.current!.position.clone().add(new THREE.Vector3(0, 1, 0)),
+                velocity: throwDirection.multiplyScalar(7), // Slightly slower throw
+                isBeingHeld: false,
+                holder: null,
+            }));
+
+            current.hasBall = false;
+            setStatusText('Here!');
+            setCurrentState('Punch'); // Throwing animation
+            setTimeout(() => setStatusText(''), 1500);
+        }
+    }, [catchGameActive, ballState, camera]);
+
     // Click handler - multi-tap for different modes
     // Single tap: reaction, Double tap: follow mode, Triple tap: LAVA GAME!
     const clickCount = useRef(0);
@@ -1265,11 +1516,56 @@ export function Companion3D({
                     onHighFive={handleHighFive}
                     onFetch={handleFetch}
                     onPersonalityToggle={handlePersonalityToggle}
+                    onPlayCatch={handlePlayCatch}
                     isFollowing={followMode}
                     isLavaActive={lavaGameActive}
+                    isCatchActive={catchGameActive}
                     personalityMode={personalityMode}
                 />
             </Html>
+
+            {/* Throw Ball Button (when user has ball) */}
+            {catchGameActive && ballState.isBeingHeld && ballState.holder === 'user' && (
+                <Html
+                    position={[0, -0.5, 0]}
+                    center
+                    distanceFactor={6}
+                >
+                    <button
+                        onClick={handleThrowBall}
+                        style={{
+                            background: 'linear-gradient(135deg, #ff6b35 0%, #f7931e 100%)',
+                            border: '2px solid white',
+                            borderRadius: '50%',
+                            width: '80px',
+                            height: '80px',
+                            color: 'white',
+                            fontSize: '32px',
+                            cursor: 'pointer',
+                            boxShadow: '0 4px 20px rgba(255,107,53,0.5)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            pointerEvents: 'auto',
+                            animation: 'pulse 1.5s infinite',
+                        }}
+                        onPointerEnter={(e) => {
+                            e.currentTarget.style.transform = 'scale(1.1)';
+                        }}
+                        onPointerLeave={(e) => {
+                            e.currentTarget.style.transform = 'scale(1)';
+                        }}
+                    >
+                        🎯
+                    </button>
+                    <style>{`
+                        @keyframes pulse {
+                            0%, 100% { transform: scale(1); }
+                            50% { transform: scale(1.05); }
+                        }
+                    `}</style>
+                </Html>
+            )}
 
             {/* Name Tag with emotion color */}
             <Float speed={2} rotationIntensity={0.2} floatIntensity={0.3}>
@@ -1356,6 +1652,15 @@ export function Companion3D({
                         position={group.current?.position || new THREE.Vector3()}
                     />
                 </>
+            )}
+
+            {/* Bouncy Ball for Catch Game */}
+            {catchGameActive && (
+                <BouncyBall
+                    ballState={ballState}
+                    onBallUpdate={setBallState}
+                    robotPosition={group.current?.position || new THREE.Vector3()}
+                />
             )}
         </group>
     );
