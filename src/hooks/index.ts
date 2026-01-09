@@ -38,6 +38,12 @@ export {
 } from './useFriends';
 export type { Friend, UseFriendsOptions, UseFriendsReturn } from './useFriends';
 
+// Friendship notifications hook
+export {
+  useFriendshipNotifications,
+} from './useFriendshipNotifications';
+export type { FriendshipEvent, UseFriendshipNotificationsOptions } from './useFriendshipNotifications';
+
 // Event Bus hooks
 export {
   useEventBus,
