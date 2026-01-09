@@ -215,6 +215,29 @@ export function useCanvasGestures(
       }
     }
 
+    // Start single finger pan in view mode (no long press timer)
+    if (
+      touches.length === 1 &&
+      !state.isGesturing &&
+      !state.longPressTimer &&
+      state.touchStart &&
+      lastPanRef.current &&
+      mode === 'view' &&
+      settings.touch.singleFingerPan
+    ) {
+      const touch = touches[0];
+      const moved = Math.sqrt(
+        Math.pow(touch.clientX - state.touchStart.x, 2) +
+        Math.pow(touch.clientY - state.touchStart.y, 2)
+      );
+
+      if (moved > 10) {
+        state.isGesturing = true;
+        state.gestureType = 'pan';
+        onGestureStart?.();
+      }
+    }
+
     // Two-finger gesture (zoom + pan)
     if (touches.length === 2 && state.gestureType === 'zoom') {
       e.preventDefault();

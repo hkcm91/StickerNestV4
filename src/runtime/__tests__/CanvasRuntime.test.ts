@@ -14,6 +14,138 @@ import { EventBus } from '../EventBus';
 import type { WidgetInstance, Pipeline } from '../../types/domain';
 import type { CanvasRuntimeConfig, Event } from '../../types/runtime';
 
+// Mock dependencies first (before imports)
+vi.mock('../RuntimeContext', async () => {
+  const { EventBus } = await vi.importActual<typeof import('../EventBus')>('../EventBus');
+
+  // Create a proper constructor function
+  class MockRuntimeContext {
+    userId: string;
+    canvasId: string;
+    widgetInstances: any[] = [];
+    eventBus: any;
+    stateStore: any;
+    addWidgetInstance: any;
+    removeWidgetInstance: any;
+    updateWidgetInstance: any;
+    getWidgetInstance: any;
+    saveWidgetPositionDebounced: any;
+    saveWidgetSizeDebounced: any;
+    saveWidgetRotationDebounced: any;
+    saveWidgetZIndexDebounced: any;
+    destroy: any;
+
+    constructor(userId: string, canvasId: string) {
+      this.userId = userId;
+      this.canvasId = canvasId;
+      this.widgetInstances = [];
+      this.eventBus = new EventBus();
+      this.stateStore = {
+        get: vi.fn(),
+        set: vi.fn(),
+        subscribe: vi.fn(() => vi.fn()),
+        clear: vi.fn(),
+      };
+      this.addWidgetInstance = vi.fn();
+      this.removeWidgetInstance = vi.fn();
+      this.updateWidgetInstance = vi.fn();
+      this.getWidgetInstance = vi.fn();
+      this.saveWidgetPositionDebounced = vi.fn();
+      this.saveWidgetSizeDebounced = vi.fn();
+      this.saveWidgetRotationDebounced = vi.fn();
+      this.saveWidgetZIndexDebounced = vi.fn();
+      this.destroy = vi.fn();
+    }
+  }
+
+  return {
+    RuntimeContext: MockRuntimeContext,
+  };
+});
+
+vi.mock('../WidgetLoader', () => {
+  class MockWidgetLoader {
+    loadInstance: any;
+    createSandbox: any;
+
+    constructor() {
+      this.loadInstance = vi.fn().mockResolvedValue({
+        manifest: {
+          id: 'test-widget',
+          name: 'Test Widget',
+          version: '1.0.0',
+          kind: '2d',
+          entry: 'index.html',
+          inputs: {},
+          outputs: {},
+          capabilities: { draggable: true, resizable: true },
+        },
+        metadata: {
+          widgetId: 'test-widget',
+          userId: 'test-user',
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          isOfficial: false,
+          isAIGenerated: false,
+        },
+        assetBaseUrl: 'http://localhost/widgets/test-widget',
+      });
+      this.createSandbox = vi.fn().mockImplementation(() => Promise.resolve({
+        mount: vi.fn().mockResolvedValue(undefined),
+        unmount: vi.fn().mockResolvedValue(undefined),
+        setState: vi.fn(),
+        setDebugCallback: vi.fn(),
+        updatePosition: vi.fn(),
+        updateSize: vi.fn(),
+        updateRotation: vi.fn(),
+        pause: vi.fn(),
+        resume: vi.fn(),
+        destroy: vi.fn(),
+      }));
+    }
+  }
+
+  return {
+    WidgetLoader: MockWidgetLoader,
+  };
+});
+
+vi.mock('../PipelineRuntime', () => {
+  class MockPipelineRuntime {
+    loadPipelines: any;
+    updatePipeline: any;
+    removePipeline: any;
+    updateLiveWidgets: any;
+    registerWidget: any;
+    unregisterWidget: any;
+    registerBroadcastListener: any;
+    registerManifest: any;
+    destroy: any;
+
+    constructor() {
+      this.loadPipelines = vi.fn();
+      this.updatePipeline = vi.fn();
+      this.removePipeline = vi.fn();
+      this.updateLiveWidgets = vi.fn();
+      this.registerWidget = vi.fn();
+      this.unregisterWidget = vi.fn();
+      this.registerBroadcastListener = vi.fn();
+      this.registerManifest = vi.fn();
+      this.destroy = vi.fn();
+    }
+  }
+
+  return {
+    PipelineRuntime: MockPipelineRuntime,
+  };
+});
+
+vi.mock('../IdentityManager', () => ({
+  getTabId: () => 'test-tab-1',
+  getDeviceId: () => 'test-device-1',
+  getSessionId: () => 'test-session-1',
+}));
+
 // Helper to create mock sandbox host
 function createMockSandboxHost() {
   return {
@@ -29,94 +161,6 @@ function createMockSandboxHost() {
     destroy: vi.fn(),
   };
 }
-
-// Create a mock RuntimeContext class
-class MockRuntimeContext {
-  userId: string;
-  canvasId: string;
-  widgetInstances: WidgetInstance[] = [];
-  eventBus: EventBus;
-  stateStore = {
-    get: vi.fn(),
-    set: vi.fn(),
-    subscribe: vi.fn(() => vi.fn()),
-    clear: vi.fn(),
-  };
-
-  constructor(userId: string, canvasId: string) {
-    this.userId = userId;
-    this.canvasId = canvasId;
-    this.eventBus = new EventBus();
-  }
-
-  addWidgetInstance = vi.fn();
-  removeWidgetInstance = vi.fn();
-  updateWidgetInstance = vi.fn();
-  getWidgetInstance = vi.fn();
-  saveWidgetPositionDebounced = vi.fn();
-  saveWidgetSizeDebounced = vi.fn();
-  saveWidgetRotationDebounced = vi.fn();
-  saveWidgetZIndexDebounced = vi.fn();
-  destroy = vi.fn();
-}
-
-// Create a mock WidgetLoader class
-class MockWidgetLoader {
-  loadInstance = vi.fn().mockResolvedValue({
-    manifest: {
-      id: 'test-widget',
-      name: 'Test Widget',
-      version: '1.0.0',
-      kind: '2d',
-      entry: 'index.html',
-      inputs: {},
-      outputs: {},
-      capabilities: { draggable: true, resizable: true },
-    },
-    metadata: {
-      widgetId: 'test-widget',
-      userId: 'test-user',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      isOfficial: false,
-      isAIGenerated: false,
-    },
-    assetBaseUrl: 'http://localhost/widgets/test-widget',
-  });
-  createSandbox = vi.fn().mockImplementation(() => Promise.resolve(createMockSandboxHost()));
-}
-
-// Create a mock PipelineRuntime class
-class MockPipelineRuntime {
-  loadPipelines = vi.fn();
-  updatePipeline = vi.fn();
-  removePipeline = vi.fn();
-  updateLiveWidgets = vi.fn();
-  registerWidget = vi.fn();
-  unregisterWidget = vi.fn();
-  registerBroadcastListener = vi.fn();
-  registerManifest = vi.fn();
-  destroy = vi.fn();
-}
-
-// Mock dependencies
-vi.mock('../RuntimeContext', () => ({
-  RuntimeContext: MockRuntimeContext,
-}));
-
-vi.mock('../WidgetLoader', () => ({
-  WidgetLoader: MockWidgetLoader,
-}));
-
-vi.mock('../PipelineRuntime', () => ({
-  PipelineRuntime: MockPipelineRuntime,
-}));
-
-vi.mock('../IdentityManager', () => ({
-  getTabId: () => 'test-tab-1',
-  getDeviceId: () => 'test-device-1',
-  getSessionId: () => 'test-session-1',
-}));
 
 // Helper to create widget instance
 function createWidgetInstance(overrides: Partial<WidgetInstance> = {}): WidgetInstance {
@@ -1029,7 +1073,8 @@ describe('CanvasRuntime', () => {
     });
 
     it('should use provided runtime context if given', async () => {
-      const customContext = new MockRuntimeContext('custom-user', 'custom-canvas');
+      const { RuntimeContext } = await import('../RuntimeContext');
+      const customContext = new RuntimeContext('custom-user', 'custom-canvas');
 
       await runtime.initialize(canvasContainer, 'http://localhost/storage', customContext as any);
 
