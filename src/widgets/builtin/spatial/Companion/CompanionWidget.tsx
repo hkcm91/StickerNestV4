@@ -23,7 +23,7 @@
 
 import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { useGLTF, useAnimations, Text, Float } from '@react-three/drei';
+import { useGLTF, useAnimations, Text, Float, Html } from '@react-three/drei';
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { WidgetManifest } from '../../../../types/manifest';
@@ -107,6 +107,8 @@ type CompanionState = 'Idle' | 'Walking' | 'Running' | 'Dance' | 'Wave' | 'Jump'
 
 type EmotionState = 'idle' | 'curious' | 'happy' | 'excited' | 'panic' | 'relief' | 'scared';
 
+type PersonalityMode = 'playful' | 'calm' | 'energetic' | 'shy';
+
 interface CompanionInternalState {
     state: CompanionState;
     emotion: EmotionState;
@@ -126,11 +128,200 @@ interface CompanionInternalState {
     jumpTargetPos: THREE.Vector3 | null;
     jumpProgress: number;
     jumpHeight: number;
+    // Personality traits
+    lastInteractionTime: number;
+    idleStartTime: number;
+    curiosityLevel: number;
+    userStillTime: number;
+    lastUserPosition: THREE.Vector3;
 }
 
 interface ObstacleInfo {
     position: THREE.Vector3;
     radius: number;
+}
+
+// ============================================================================
+// Floating Menu Component
+// ============================================================================
+
+interface MenuButtonProps {
+    icon: string;
+    label: string;
+    onClick: () => void;
+    active?: boolean;
+    disabled?: boolean;
+}
+
+function MenuButton({ icon, label, onClick, active, disabled }: MenuButtonProps) {
+    return (
+        <button
+            onClick={onClick}
+            disabled={disabled}
+            style={{
+                background: active ? 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)' :
+                           disabled ? '#555' :
+                           'linear-gradient(135deg, #f093fb 0%, #f5576c 100%)',
+                border: active ? '2px solid #fff' : 'none',
+                borderRadius: '12px',
+                padding: '10px 16px',
+                color: 'white',
+                fontSize: '14px',
+                fontWeight: 'bold',
+                cursor: disabled ? 'not-allowed' : 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                boxShadow: '0 4px 15px rgba(0,0,0,0.3)',
+                transition: 'all 0.2s ease',
+                opacity: disabled ? 0.5 : 1,
+                minWidth: '140px',
+            }}
+            onPointerEnter={(e) => {
+                if (!disabled) {
+                    e.currentTarget.style.transform = 'scale(1.05)';
+                    e.currentTarget.style.boxShadow = '0 6px 20px rgba(0,0,0,0.4)';
+                }
+            }}
+            onPointerLeave={(e) => {
+                e.currentTarget.style.transform = 'scale(1)';
+                e.currentTarget.style.boxShadow = '0 4px 15px rgba(0,0,0,0.3)';
+            }}
+        >
+            <span style={{ fontSize: '18px' }}>{icon}</span>
+            <span>{label}</span>
+        </button>
+    );
+}
+
+interface FloatingMenuProps {
+    onFollowToggle: () => void;
+    onLavaGame: () => void;
+    onTrick: () => void;
+    onDance: () => void;
+    onHighFive: () => void;
+    onFetch: () => void;
+    onPersonalityToggle: () => void;
+    isFollowing: boolean;
+    isLavaActive: boolean;
+    personalityMode: PersonalityMode;
+}
+
+function FloatingMenu({
+    onFollowToggle,
+    onLavaGame,
+    onTrick,
+    onDance,
+    onHighFive,
+    onFetch,
+    onPersonalityToggle,
+    isFollowing,
+    isLavaActive,
+    personalityMode,
+}: FloatingMenuProps) {
+    const [expanded, setExpanded] = useState(true);
+
+    const getPersonalityIcon = () => {
+        switch (personalityMode) {
+            case 'playful': return '🎉';
+            case 'calm': return '😌';
+            case 'energetic': return '⚡';
+            case 'shy': return '🙈';
+        }
+    };
+
+    const getPersonalityLabel = () => {
+        return personalityMode.charAt(0).toUpperCase() + personalityMode.slice(1);
+    };
+
+    return (
+        <div
+            style={{
+                position: 'absolute',
+                left: '120%',
+                top: '50%',
+                transform: 'translateY(-50%)',
+                pointerEvents: 'auto',
+            }}
+        >
+            {/* Toggle button */}
+            <button
+                onClick={() => setExpanded(!expanded)}
+                style={{
+                    background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+                    border: 'none',
+                    borderRadius: '50%',
+                    width: '50px',
+                    height: '50px',
+                    color: 'white',
+                    fontSize: '24px',
+                    cursor: 'pointer',
+                    boxShadow: '0 4px 15px rgba(0,0,0,0.3)',
+                    marginBottom: '10px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                }}
+            >
+                {expanded ? '✕' : '☰'}
+            </button>
+
+            {/* Menu buttons */}
+            {expanded && (
+                <div
+                    style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '8px',
+                        background: 'rgba(0, 0, 0, 0.8)',
+                        padding: '16px',
+                        borderRadius: '16px',
+                        backdropFilter: 'blur(10px)',
+                        boxShadow: '0 8px 32px rgba(0,0,0,0.5)',
+                    }}
+                >
+                    <MenuButton
+                        icon="🔗"
+                        label={isFollowing ? 'Stop Follow' : 'Follow Me'}
+                        onClick={onFollowToggle}
+                        active={isFollowing}
+                    />
+                    <MenuButton
+                        icon="🌋"
+                        label={isLavaActive ? 'End Lava' : 'Floor is Lava'}
+                        onClick={onLavaGame}
+                        active={isLavaActive}
+                    />
+                    <MenuButton
+                        icon="🎪"
+                        label="Do a Trick"
+                        onClick={onTrick}
+                    />
+                    <MenuButton
+                        icon="💃"
+                        label="Dance"
+                        onClick={onDance}
+                    />
+                    <MenuButton
+                        icon="✋"
+                        label="High Five"
+                        onClick={onHighFive}
+                    />
+                    <MenuButton
+                        icon="🎾"
+                        label="Fetch"
+                        onClick={onFetch}
+                    />
+                    <div style={{ borderTop: '1px solid rgba(255,255,255,0.2)', margin: '8px 0' }} />
+                    <MenuButton
+                        icon={getPersonalityIcon()}
+                        label={`Mood: ${getPersonalityLabel()}`}
+                        onClick={onPersonalityToggle}
+                    />
+                </div>
+            )}
+        </div>
+    );
 }
 
 // ============================================================================
@@ -199,6 +390,7 @@ export function Companion3D({
     const [statusText, setStatusText] = useState<string>('');
     const [followMode, setFollowMode] = useState(initialFollowMode);
     const [lavaGameActive, setLavaGameActive] = useState(false);
+    const [personalityMode, setPersonalityMode] = useState<PersonalityMode>('playful');
 
     // Access collision surfaces
     const getSurfacesByType = useCollisionStore((state) => state.getSurfacesByType);
@@ -227,6 +419,12 @@ export function Companion3D({
         jumpTargetPos: null,
         jumpProgress: 0,
         jumpHeight: 1.5,
+        // Personality
+        lastInteractionTime: 0,
+        idleStartTime: 0,
+        curiosityLevel: 0,
+        userStillTime: 0,
+        lastUserPosition: new THREE.Vector3(),
     });
 
     // Head tracking target rotation
@@ -568,6 +766,88 @@ export function Companion3D({
         }
 
         // ====================================================================
+        // SPONTANEOUS PERSONALITY BEHAVIORS
+        // ====================================================================
+
+        // Track user movement
+        const userMoved = current.lastUserPosition.distanceTo(camera.position) > 0.5;
+        if (userMoved) {
+            current.lastUserPosition.copy(camera.position);
+            current.userStillTime = 0;
+        } else {
+            current.userStillTime += delta;
+        }
+
+        // Curiosity: If user stands still near robot, robot gets curious
+        if (!current.isFollowingUser && !current.isPerching && current.userStillTime > 5 &&
+            userDistance < PROXIMITY_MEDIUM && current.state === 'Idle') {
+            if (Math.random() < 0.1) {
+                setCurrentState('Wave');
+                setStatusText('You ok?');
+                setTimeout(() => setStatusText(''), 2000);
+                current.nextDecisionTime = now + 2500;
+                current.userStillTime = 0;
+            }
+        }
+
+        // Boredom: If idle for too long, do something fun (affected by personality)
+        if (current.state === 'Idle' && !current.isPerching) {
+            const idleDuration = now - current.idleStartTime;
+            const boredomThreshold = personalityMode === 'energetic' ? 8000 :
+                                     personalityMode === 'playful' ? 12000 :
+                                     personalityMode === 'calm' ? 25000 : 20000; // shy
+
+            if (idleDuration > boredomThreshold) {
+                const boredomActions: CompanionState[] =
+                    personalityMode === 'energetic' ? ['Dance', 'Jump', 'Jump', 'Dance'] :
+                    personalityMode === 'playful' ? ['Dance', 'Jump', 'ThumbsUp', 'Wave'] :
+                    personalityMode === 'calm' ? ['Wave', 'ThumbsUp'] :
+                    ['Wave']; // shy
+
+                setCurrentState(boredomActions[Math.floor(Math.random() * boredomActions.length)]);
+                setStatusText(personalityMode === 'shy' ? '...' : '~');
+                setTimeout(() => setStatusText(''), 1500);
+                current.nextDecisionTime = now + 3000;
+                current.idleStartTime = now;
+            }
+        } else if (current.state === 'Idle') {
+            current.idleStartTime = now;
+        }
+
+        // Peek-a-boo: If user is very close and robot is excited, occasionally play peek-a-boo
+        // Playful and energetic robots do this more often
+        const peekabooChance = personalityMode === 'playful' ? 0.02 :
+                               personalityMode === 'energetic' ? 0.015 :
+                               personalityMode === 'calm' ? 0.005 : 0.002; // shy
+
+        if (isVeryNear && current.emotion === 'excited' && !current.isPerching &&
+            current.state === 'Idle' && Math.random() < peekabooChance) {
+            setCurrentState('Punch');
+            setStatusText(personalityMode === 'shy' ? 'h-hi!' : 'Peek-a-boo!');
+            setTimeout(() => setStatusText(''), 1500);
+            current.nextDecisionTime = now + 2000;
+        }
+
+        // Celebrate interactions: Track last interaction time
+        if (current.state !== 'Idle' && current.state !== 'Walking' && current.state !== 'Running') {
+            current.lastInteractionTime = now;
+        }
+
+        // Gratitude: After being idle for a while following an interaction, show appreciation
+        if (current.state === 'Idle' && !current.isPerching &&
+            now - current.lastInteractionTime > 8000 &&
+            now - current.lastInteractionTime < 10000 &&
+            isNear) {
+            if (Math.random() < 0.3) {
+                setCurrentState('ThumbsUp');
+                setStatusText('Thanks! :)');
+                setTimeout(() => setStatusText(''), 2000);
+                current.nextDecisionTime = now + 2500;
+                current.lastInteractionTime = 0; // Reset to avoid repeating
+            }
+        }
+
+        // ====================================================================
         // FOLLOW MODE (optimized to avoid allocations)
         // ====================================================================
         if (current.isFollowingUser && !current.isPerching) {
@@ -768,6 +1048,116 @@ export function Companion3D({
         }
     }, [homePosition]);
 
+    // Menu action handlers
+    const handleFollowToggle = useCallback(() => {
+        setFollowMode(prev => !prev);
+        const newFollowMode = !stateRef.current.isFollowingUser;
+        stateRef.current.isFollowingUser = newFollowMode;
+
+        if (newFollowMode) {
+            setStatusText('Following you!');
+            setCurrentState('Jump');
+        } else {
+            setStatusText('Free roaming');
+            setCurrentState('Wave');
+        }
+        setTimeout(() => setStatusText(''), 2000);
+        stateRef.current.nextDecisionTime = Date.now() + 2000;
+    }, []);
+
+    const handleLavaGameToggle = useCallback(() => {
+        const current = stateRef.current;
+
+        if (!lavaGameActive) {
+            setLavaGameActive(true);
+            current.isPlayingLavaGame = true;
+            current.isFollowingUser = false;
+            setFollowMode(false);
+            setStatusText('🌋 FLOOR IS LAVA!');
+            setEmotion('scared');
+        } else {
+            setLavaGameActive(false);
+            current.isPlayingLavaGame = false;
+            setStatusText('Phew! Safe!');
+            setEmotion('relief');
+        }
+        setTimeout(() => setStatusText(''), 2000);
+        current.nextDecisionTime = Date.now() + 2000;
+    }, [lavaGameActive]);
+
+    const handleTrick = useCallback(() => {
+        const tricks: CompanionState[] = ['Jump', 'ThumbsUp', 'Dance', 'Wave'];
+        const randomTrick = tricks[Math.floor(Math.random() * tricks.length)];
+        setCurrentState(randomTrick);
+        setEmotion('excited');
+        setStatusText('Ta-da! ✨');
+        setTimeout(() => setStatusText(''), 2000);
+        stateRef.current.nextDecisionTime = Date.now() + 3000;
+    }, []);
+
+    const handleDance = useCallback(() => {
+        setCurrentState('Dance');
+        setEmotion('excited');
+        setStatusText('♪♪♪');
+        setTimeout(() => setStatusText(''), 2500);
+        stateRef.current.nextDecisionTime = Date.now() + 3500;
+    }, []);
+
+    const handleHighFive = useCallback(() => {
+        setCurrentState('ThumbsUp');
+        setEmotion('happy');
+        setStatusText('High five! ✋');
+        setTimeout(() => setStatusText(''), 2000);
+        stateRef.current.nextDecisionTime = Date.now() + 2500;
+    }, []);
+
+    const handleFetch = useCallback(() => {
+        const current = stateRef.current;
+        if (!group.current) return;
+
+        // Run to a random nearby spot and come back
+        const fetchTarget = getRandomPointInArea(-5, 5, -5, 5);
+        current.target = fetchTarget;
+        setCurrentState('Running');
+        setStatusText('On it! 🎾');
+        setEmotion('excited');
+        setTimeout(() => setStatusText(''), 2000);
+
+        // After reaching the target, come back to user
+        setTimeout(() => {
+            if (camera) {
+                current.target = new THREE.Vector3(
+                    camera.position.x,
+                    0,
+                    camera.position.z
+                );
+                setStatusText('Got it!');
+                setTimeout(() => setStatusText(''), 1500);
+            }
+        }, 3000);
+
+        current.nextDecisionTime = Date.now() + 8000;
+    }, [camera]);
+
+    const handlePersonalityToggle = useCallback(() => {
+        const modes: PersonalityMode[] = ['playful', 'calm', 'energetic', 'shy'];
+        const currentIndex = modes.indexOf(personalityMode);
+        const nextMode = modes[(currentIndex + 1) % modes.length];
+        setPersonalityMode(nextMode);
+
+        const modeMessages = {
+            playful: 'Let\'s play! 🎉',
+            calm: 'Feeling zen... 😌',
+            energetic: 'Ready to go! ⚡',
+            shy: 'H-hi... 👉👈',
+        };
+
+        setStatusText(modeMessages[nextMode]);
+        setCurrentState('Dance');
+        setTimeout(() => setStatusText(''), 2500);
+        stateRef.current.nextDecisionTime = Date.now() + 3000;
+    }, [personalityMode]);
+
     // Click handler - multi-tap for different modes
     // Single tap: reaction, Double tap: follow mode, Triple tap: LAVA GAME!
     const clickCount = useRef(0);
@@ -859,6 +1249,27 @@ export function Companion3D({
             onClick={handlePointerDown}
         >
             <primitive object={clone} />
+
+            {/* Floating Interactive Menu */}
+            <Html
+                position={[1.5, 1.5, 0]}
+                center
+                distanceFactor={8}
+                style={{ pointerEvents: 'none' }}
+            >
+                <FloatingMenu
+                    onFollowToggle={handleFollowToggle}
+                    onLavaGame={handleLavaGameToggle}
+                    onTrick={handleTrick}
+                    onDance={handleDance}
+                    onHighFive={handleHighFive}
+                    onFetch={handleFetch}
+                    onPersonalityToggle={handlePersonalityToggle}
+                    isFollowing={followMode}
+                    isLavaActive={lavaGameActive}
+                    personalityMode={personalityMode}
+                />
+            </Html>
 
             {/* Name Tag with emotion color */}
             <Float speed={2} rotationIntensity={0.2} floatIntensity={0.3}>
