@@ -39,6 +39,19 @@ import {
 } from './FloorIsLavaGame';
 
 // ============================================================================
+// Pre-allocated vectors for performance (avoid GC in render loops)
+// ============================================================================
+const _tempRobotWorldPos = new THREE.Vector3();
+const _tempDirection = new THREE.Vector3();
+const _tempUserPos2D = new THREE.Vector3();
+const _tempRobotPos2D = new THREE.Vector3();
+const _tempToUser = new THREE.Vector3();
+const _tempToObstacle = new THREE.Vector3();
+const _tempAvoidance = new THREE.Vector3();
+const _tempNewTarget = new THREE.Vector3();
+const _tempToCamera = new THREE.Vector3();
+
+// ============================================================================
 // Constants
 // ============================================================================
 
@@ -234,6 +247,24 @@ export function Companion3D({
         });
     }, [clone]);
 
+    // Memory cleanup - dispose cloned scene on unmount
+    useEffect(() => {
+        return () => {
+            if (clone) {
+                clone.traverse((child) => {
+                    if (child instanceof THREE.Mesh) {
+                        child.geometry?.dispose();
+                        if (Array.isArray(child.material)) {
+                            child.material.forEach(m => m.dispose());
+                        } else if (child.material) {
+                            child.material.dispose();
+                        }
+                    }
+                });
+            }
+        };
+    }, [clone]);
+
     // Initialize animations
     useEffect(() => {
         if (actions['Idle']) {
@@ -312,6 +343,7 @@ export function Companion3D({
     const { gameState, surfaces } = useFloorIsLavaGame({
         active: lavaGameActive,
         companionPosition: group.current?.position || new THREE.Vector3(),
+        isJumping: stateRef.current.isJumping,
         onJumpTo: handleLavaJump,
         onEmotionChange: handleLavaEmotionChange,
         onGameEnd: handleLavaGameEnd,
@@ -340,28 +372,28 @@ export function Companion3D({
         return obstacles;
     }, [widgets]);
 
-    // Calculate avoidance steering
+    // Calculate avoidance steering (uses pre-allocated vectors for performance)
     const calculateAvoidance = useCallback((
         robotPos: THREE.Vector3,
         targetDir: THREE.Vector3,
         obstacles: ObstacleInfo[]
     ): THREE.Vector3 => {
-        const avoidance = new THREE.Vector3();
+        _tempAvoidance.set(0, 0, 0);
 
         for (const obstacle of obstacles) {
-            const toObstacle = new THREE.Vector3().subVectors(obstacle.position, robotPos);
-            toObstacle.y = 0;
-            const distance = toObstacle.length();
+            _tempToObstacle.subVectors(obstacle.position, robotPos);
+            _tempToObstacle.y = 0;
+            const distance = _tempToObstacle.length();
 
             if (distance < OBSTACLE_DETECTION_RADIUS + obstacle.radius) {
                 // Push away from obstacle
                 const pushStrength = 1 - (distance / (OBSTACLE_DETECTION_RADIUS + obstacle.radius));
-                const pushDir = toObstacle.normalize().multiplyScalar(-pushStrength * OBSTACLE_AVOIDANCE_FORCE);
-                avoidance.add(pushDir);
+                _tempToObstacle.normalize().multiplyScalar(-pushStrength * OBSTACLE_AVOIDANCE_FORCE);
+                _tempAvoidance.add(_tempToObstacle);
             }
         }
 
-        return avoidance;
+        return _tempAvoidance;
     }, []);
 
     // Main Logic Loop
@@ -371,8 +403,9 @@ export function Companion3D({
         const now = state.clock.elapsedTime * 1000;
         const current = stateRef.current;
         const robotPos = group.current.position;
-        const robotWorldPos = new THREE.Vector3();
-        group.current.getWorldPosition(robotWorldPos);
+        // Use pre-allocated vector for world position
+        group.current.getWorldPosition(_tempRobotWorldPos);
+        const robotWorldPos = _tempRobotWorldPos;
 
         // Get surfaces and obstacles
         const floorSurfaces = getSurfacesByType('floor');
@@ -407,9 +440,9 @@ export function Companion3D({
                 const arcHeight = current.jumpHeight * (-4 * Math.pow(t - 0.5, 2) + 1);
                 robotPos.y = baseY + arcHeight;
 
-                // Face the target
-                const direction = new THREE.Vector3().subVectors(endPos, startPos);
-                const targetAngle = Math.atan2(direction.x, direction.z);
+                // Face the target (use pre-allocated vector)
+                _tempDirection.subVectors(endPos, startPos);
+                const targetAngle = Math.atan2(_tempDirection.x, _tempDirection.z);
                 group.current.rotation.y = targetAngle;
             }
             return; // Skip other movement while jumping
@@ -441,17 +474,41 @@ export function Companion3D({
         }
 
         // ====================================================================
-        // HEAD TRACKING - Look at user
+        // HEAD TRACKING - Look at user (optimized to avoid allocations)
         // ====================================================================
         if (headBone.current) {
-            const cameraWorldPos = camera.position.clone();
-            const toCamera = cameraWorldPos.sub(robotWorldPos);
-            const robotQuaternion = group.current.quaternion.clone().invert();
-            toCamera.applyQuaternion(robotQuaternion);
+            // Use pre-allocated vector for camera direction
+            _tempToCamera.copy(camera.position).sub(robotWorldPos);
+            // Apply inverse robot rotation in-place
+            const robotQuat = group.current.quaternion;
+            _tempToCamera.applyQuaternion(
+                _tempToCamera.set(
+                    _tempToCamera.x * robotQuat.w + _tempToCamera.z * robotQuat.y - _tempToCamera.y * robotQuat.z,
+                    _tempToCamera.y * robotQuat.w + _tempToCamera.x * robotQuat.z - _tempToCamera.z * robotQuat.x,
+                    _tempToCamera.z * robotQuat.w + _tempToCamera.y * robotQuat.x - _tempToCamera.x * robotQuat.y
+                ).set(
+                    camera.position.x - robotWorldPos.x,
+                    camera.position.y - robotWorldPos.y,
+                    camera.position.z - robotWorldPos.z
+                )
+            );
+            // Simplified: just compute relative direction
+            const dx = camera.position.x - robotWorldPos.x;
+            const dy = camera.position.y - robotWorldPos.y;
+            const dz = camera.position.z - robotWorldPos.z;
+            // Apply inverse rotation manually to avoid quaternion clone
+            const qx = -robotQuat.x, qy = -robotQuat.y, qz = -robotQuat.z, qw = robotQuat.w;
+            const ix = qw * dx + qy * dz - qz * dy;
+            const iy = qw * dy + qz * dx - qx * dz;
+            const iz = qw * dz + qx * dy - qy * dx;
+            const iw = -qx * dx - qy * dy - qz * dz;
+            const localX = ix * qw + iw * -qx + iy * -qz - iz * -qy;
+            const localY = iy * qw + iw * -qy + iz * -qx - ix * -qz;
+            const localZ = iz * qw + iw * -qz + ix * -qy - iy * -qx;
 
-            const targetY = Math.atan2(toCamera.x, toCamera.z);
-            const horizontalDist = Math.sqrt(toCamera.x * toCamera.x + toCamera.z * toCamera.z);
-            const targetX = -Math.atan2(toCamera.y - 1.5 / scale, horizontalDist);
+            const targetY = Math.atan2(localX, localZ);
+            const horizontalDist = Math.sqrt(localX * localX + localZ * localZ);
+            const targetX = -Math.atan2(localY - 1.5 / scale, horizontalDist);
 
             headTargetRotation.current.y = clamp(targetY, -MAX_HEAD_ROTATION_Y, MAX_HEAD_ROTATION_Y);
             headTargetRotation.current.x = clamp(targetX, -MAX_HEAD_ROTATION_X, MAX_HEAD_ROTATION_X);
@@ -511,20 +568,24 @@ export function Companion3D({
         }
 
         // ====================================================================
-        // FOLLOW MODE
+        // FOLLOW MODE (optimized to avoid allocations)
         // ====================================================================
         if (current.isFollowingUser && !current.isPerching) {
-            const userPos2D = new THREE.Vector3(camera.position.x, 0, camera.position.z);
-            const robotPos2D = new THREE.Vector3(robotPos.x, 0, robotPos.z);
-            const distToUser = robotPos2D.distanceTo(userPos2D);
+            // Use pre-allocated vectors
+            _tempUserPos2D.set(camera.position.x, 0, camera.position.z);
+            _tempRobotPos2D.set(robotPos.x, 0, robotPos.z);
+            const distToUser = _tempRobotPos2D.distanceTo(_tempUserPos2D);
 
             if (distToUser > FOLLOW_DISTANCE) {
-                // Need to move closer
-                const targetPos = userPos2D.clone();
-                const toUser = new THREE.Vector3().subVectors(targetPos, robotPos2D).normalize();
-                targetPos.sub(toUser.multiplyScalar(FOLLOW_DISTANCE * 0.8));
+                // Need to move closer - calculate target position
+                _tempToUser.subVectors(_tempUserPos2D, _tempRobotPos2D).normalize();
+                _tempNewTarget.copy(_tempUserPos2D).sub(
+                    _tempToUser.multiplyScalar(FOLLOW_DISTANCE * 0.8)
+                );
 
-                current.target = targetPos;
+                // Clone to persistent target (needed for decision state)
+                current.target = current.target || new THREE.Vector3();
+                current.target.copy(_tempNewTarget);
 
                 if (distToUser > FOLLOW_CATCH_UP_DISTANCE) {
                     if (current.state !== 'Running') setCurrentState('Running');
@@ -539,14 +600,15 @@ export function Companion3D({
         }
 
         // ====================================================================
-        // MOVEMENT LOGIC (with obstacle avoidance)
+        // MOVEMENT LOGIC (with obstacle avoidance, optimized)
         // ====================================================================
         const isWalking = current.state === 'Walking' || current.state === 'Running';
 
         if (isWalking && current.target && !current.isPerching) {
-            let direction = new THREE.Vector3().subVectors(current.target, robotPos);
-            direction.y = 0;
-            const distance = direction.length();
+            // Use pre-allocated direction vector
+            _tempDirection.subVectors(current.target, robotPos);
+            _tempDirection.y = 0;
+            const distance = _tempDirection.length();
 
             if (distance < 0.15) {
                 // Reached destination
@@ -577,16 +639,16 @@ export function Companion3D({
                 }
             } else {
                 // Apply obstacle avoidance
-                direction.normalize();
-                const avoidance = calculateAvoidance(robotPos, direction, obstacles);
-                direction.add(avoidance).normalize();
+                _tempDirection.normalize();
+                const avoidance = calculateAvoidance(robotPos, _tempDirection, obstacles);
+                _tempDirection.add(avoidance).normalize();
 
                 // Move
                 const speed = current.state === 'Running' ? RUN_SPEED : WALK_SPEED;
-                robotPos.add(direction.multiplyScalar(speed * delta));
+                robotPos.add(_tempDirection.clone().multiplyScalar(speed * delta));
 
                 // Face movement direction (smooth)
-                const targetAngle = Math.atan2(direction.x, direction.z);
+                const targetAngle = Math.atan2(_tempDirection.x, _tempDirection.z);
                 const currentAngle = group.current.rotation.y;
                 group.current.rotation.y = lerpAngle(currentAngle, targetAngle, 5 * delta);
             }
@@ -861,7 +923,7 @@ export function Companion3D({
 
             {/* Shadow */}
             <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.05, 0]}>
-                <circleGeometry args={[0.8, 32]} />
+                <circleGeometry args={[0.8, 16]} />
                 <meshBasicMaterial color="#000000" opacity={0.3} transparent />
             </mesh>
 

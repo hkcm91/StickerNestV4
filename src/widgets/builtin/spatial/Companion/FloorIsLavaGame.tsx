@@ -12,12 +12,16 @@
  * - Scoring and timer system
  */
 
-import React, { useRef, useMemo, useCallback } from 'react';
+import React, { useRef, useMemo, useCallback, useEffect } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Text } from '@react-three/drei';
 import * as THREE from 'three';
 import { useCollisionStore } from '../../../../state/useCollisionStore';
 import type { CollisionSurface } from '../../../../types/collisionTypes';
+
+// Pre-allocated vectors for performance (avoid GC in render loops)
+const _tempSize = new THREE.Vector3();
+const _tempJumpTarget = new THREE.Vector3();
 
 // ============================================================================
 // Types
@@ -43,6 +47,8 @@ export interface FloorIsLavaGameProps {
     active: boolean;
     /** Companion's current position */
     companionPosition: THREE.Vector3;
+    /** Whether companion is currently jumping */
+    isJumping?: boolean;
     /** Callback when companion should jump to a position */
     onJumpTo: (target: THREE.Vector3, height: number) => void;
     /** Callback when companion's emotion should change */
@@ -115,9 +121,10 @@ function findNearestSafeSurface(
     return nearest;
 }
 
-function getJumpTarget(surface: CollisionSurface): THREE.Vector3 {
+function getJumpTarget(surface: CollisionSurface, out?: THREE.Vector3): THREE.Vector3 {
     // Jump to center of surface, at surface height
-    return new THREE.Vector3(
+    const target = out || _tempJumpTarget;
+    return target.set(
         surface.centroid.x,
         getSurfaceTop(surface) + 0.1,
         surface.centroid.z
@@ -135,8 +142,13 @@ interface LavaEffectProps {
 }
 
 export function LavaEffect({ surfaces, intensity, active }: LavaEffectProps) {
-    const meshRefs = useRef<Map<string, THREE.Mesh>>(new Map());
     const timeRef = useRef(0);
+
+    // Pre-compute filtered surfaces to avoid filtering every render
+    const lavaSurfaces = useMemo(
+        () => surfaces.filter(isLavaSurface),
+        [surfaces]
+    );
 
     // Animated lava shader
     const lavaMaterial = useMemo(() => {
@@ -228,6 +240,13 @@ export function LavaEffect({ surfaces, intensity, active }: LavaEffectProps) {
         });
     }, [intensity]);
 
+    // Cleanup shader material on unmount
+    useEffect(() => {
+        return () => {
+            lavaMaterial.dispose();
+        };
+    }, [lavaMaterial]);
+
     // Update shader time
     useFrame((_, delta) => {
         if (!active) return;
@@ -236,25 +255,32 @@ export function LavaEffect({ surfaces, intensity, active }: LavaEffectProps) {
         lavaMaterial.uniforms.uIntensity.value = intensity;
     });
 
+    // Pre-compute surface sizes for rendering
+    const surfaceData = useMemo(() => {
+        return lavaSurfaces.map(surface => {
+            surface.boundingBox.getSize(_tempSize);
+            return {
+                id: surface.id,
+                position: [surface.centroid.x, getSurfaceTop(surface) + 0.02, surface.centroid.z] as [number, number, number],
+                size: [_tempSize.x, _tempSize.z] as [number, number],
+            };
+        });
+    }, [lavaSurfaces]);
+
     if (!active) return null;
 
     return (
         <group>
-            {surfaces.filter(isLavaSurface).map((surface) => {
-                const size = new THREE.Vector3();
-                surface.boundingBox.getSize(size);
-
-                return (
-                    <mesh
-                        key={surface.id}
-                        position={[surface.centroid.x, getSurfaceTop(surface) + 0.02, surface.centroid.z]}
-                        rotation={[-Math.PI / 2, 0, 0]}
-                        material={lavaMaterial}
-                    >
-                        <planeGeometry args={[size.x, size.z]} />
-                    </mesh>
-                );
-            })}
+            {surfaceData.map((data) => (
+                <mesh
+                    key={data.id}
+                    position={data.position}
+                    rotation={[-Math.PI / 2, 0, 0]}
+                    material={lavaMaterial}
+                >
+                    <planeGeometry args={data.size} />
+                </mesh>
+            ))}
         </group>
     );
 }
@@ -271,30 +297,54 @@ interface SafeZoneHighlightProps {
 
 export function SafeZoneHighlight({ surfaces, active, targetSurface }: SafeZoneHighlightProps) {
     const timeRef = useRef(0);
+    const pulseRef = useRef(0.8);
+
+    // Pre-compute filtered surfaces
+    const safeSurfaces = useMemo(
+        () => surfaces.filter(isSafeSurface),
+        [surfaces]
+    );
+
+    // Pre-compute surface data to avoid allocations in render
+    const surfaceData = useMemo(() => {
+        return safeSurfaces.map(surface => {
+            surface.boundingBox.getSize(_tempSize);
+            const minDim = Math.min(_tempSize.x, _tempSize.z);
+            return {
+                id: surface.id,
+                centroid: surface.centroid,
+                top: getSurfaceTop(surface),
+                sizeX: _tempSize.x,
+                sizeZ: _tempSize.z,
+                ringInner: minDim * 0.4,
+                ringOuter: minDim * 0.45,
+            };
+        });
+    }, [safeSurfaces]);
 
     useFrame((_, delta) => {
         if (!active) return;
         timeRef.current += delta;
+        pulseRef.current = Math.sin(timeRef.current * 4) * 0.2 + 0.8;
     });
 
     if (!active) return null;
 
+    const pulse = pulseRef.current;
+
     return (
         <group>
-            {surfaces.filter(isSafeSurface).map((surface) => {
-                const size = new THREE.Vector3();
-                surface.boundingBox.getSize(size);
-                const isTarget = targetSurface?.id === surface.id;
-                const pulse = Math.sin(timeRef.current * 4) * 0.2 + 0.8;
+            {surfaceData.map((data) => {
+                const isTarget = targetSurface?.id === data.id;
 
                 return (
-                    <group key={surface.id}>
+                    <group key={data.id}>
                         {/* Safe zone platform highlight */}
                         <mesh
-                            position={[surface.centroid.x, getSurfaceTop(surface) + 0.03, surface.centroid.z]}
+                            position={[data.centroid.x, data.top + 0.03, data.centroid.z]}
                             rotation={[-Math.PI / 2, 0, 0]}
                         >
-                            <planeGeometry args={[size.x * 0.9, size.z * 0.9]} />
+                            <planeGeometry args={[data.sizeX * 0.9, data.sizeZ * 0.9]} />
                             <meshBasicMaterial
                                 color={isTarget ? '#00ff00' : '#22c55e'}
                                 transparent
@@ -302,12 +352,12 @@ export function SafeZoneHighlight({ surfaces, active, targetSurface }: SafeZoneH
                             />
                         </mesh>
 
-                        {/* Glowing border */}
+                        {/* Glowing border - reduced segments (16 instead of 32) */}
                         <mesh
-                            position={[surface.centroid.x, getSurfaceTop(surface) + 0.04, surface.centroid.z]}
+                            position={[data.centroid.x, data.top + 0.04, data.centroid.z]}
                             rotation={[-Math.PI / 2, 0, 0]}
                         >
-                            <ringGeometry args={[Math.min(size.x, size.z) * 0.4, Math.min(size.x, size.z) * 0.45, 32]} />
+                            <ringGeometry args={[data.ringInner, data.ringOuter, 16]} />
                             <meshBasicMaterial
                                 color={isTarget ? '#00ff00' : '#4ade80'}
                                 transparent
@@ -317,7 +367,7 @@ export function SafeZoneHighlight({ surfaces, active, targetSurface }: SafeZoneH
 
                         {/* "SAFE" label */}
                         <Text
-                            position={[surface.centroid.x, getSurfaceTop(surface) + 0.3, surface.centroid.z]}
+                            position={[data.centroid.x, data.top + 0.3, data.centroid.z]}
                             fontSize={0.15}
                             color={isTarget ? '#00ff00' : '#22c55e'}
                             anchorX="center"
@@ -434,7 +484,7 @@ export function GameHUD({ gameState, position }: GameHUDProps) {
 // ============================================================================
 
 export function useFloorIsLavaGame(props: FloorIsLavaGameProps) {
-    const { active, companionPosition, onJumpTo, onEmotionChange, onGameEnd, onStatusText } = props;
+    const { active, companionPosition, isJumping = false, onJumpTo, onEmotionChange, onGameEnd, onStatusText } = props;
 
     const gameStateRef = useRef<LavaGameState>({
         phase: 'inactive',
@@ -459,6 +509,16 @@ export function useFloorIsLavaGame(props: FloorIsLavaGameProps) {
     // Start the game
     const startGame = useCallback(() => {
         const state = gameStateRef.current;
+
+        // Validate there are safe surfaces to play the game
+        const surfaces = getActiveSurfaces();
+        const safeSurfaces = surfaces.filter(isSafeSurface);
+        if (safeSurfaces.length === 0) {
+            onStatusText('No safe zones found!');
+            state.phase = 'inactive';
+            return false;
+        }
+
         state.phase = 'starting';
         state.score = 0;
         state.lives = STARTING_LIVES;
@@ -468,7 +528,8 @@ export function useFloorIsLavaGame(props: FloorIsLavaGameProps) {
         state.timeElapsed = 0;
         onStatusText('🌋 FLOOR IS LAVA!');
         onEmotionChange('scared');
-    }, [onStatusText, onEmotionChange]);
+        return true;
+    }, [onStatusText, onEmotionChange, getActiveSurfaces]);
 
     // End the game
     const endGame = useCallback((won: boolean) => {
@@ -486,8 +547,13 @@ export function useFloorIsLavaGame(props: FloorIsLavaGameProps) {
 
         if (now - lastJumpTime.current < JUMP_COOLDOWN) return;
 
-        const target = getJumpTarget(surface);
-        const jumpHeight = Math.max(0.5, getSurfaceTop(surface) - companionPosition.y + 0.5);
+        // Clone the target position (so it's not reused by temp vector)
+        const target = getJumpTarget(surface).clone();
+
+        // Fixed jump height calculation - use absolute difference for proper arc
+        const surfaceTop = getSurfaceTop(surface);
+        const heightDiff = Math.abs(surfaceTop - companionPosition.y);
+        const jumpHeight = Math.max(1.0, heightDiff + 0.8);
 
         onJumpTo(target, jumpHeight);
         state.targetSurface = surface;
@@ -532,8 +598,8 @@ export function useFloorIsLavaGame(props: FloorIsLavaGameProps) {
             isPositionOnSurface(companionPosition, s)
         ) || null;
 
-        // Handle damage on lava
-        if (!state.isOnSafeSurface) {
+        // Handle damage on lava (but not while jumping - jumps are safe!)
+        if (!state.isOnSafeSurface && !isJumping) {
             state.damageAccumulated += DAMAGE_PER_SECOND * delta;
 
             if (state.damageAccumulated >= 100) {
@@ -555,7 +621,7 @@ export function useFloorIsLavaGame(props: FloorIsLavaGameProps) {
                     jumpToSafeSurface(nearest);
                 }
             }
-        } else {
+        } else if (state.isOnSafeSurface) {
             // On safe surface - relief!
             state.damageAccumulated = Math.max(0, state.damageAccumulated - 50 * delta);
 
@@ -569,7 +635,7 @@ export function useFloorIsLavaGame(props: FloorIsLavaGameProps) {
 
             onEmotionChange('relief');
         }
-    }, [companionPosition, getActiveSurfaces, endGame, jumpToSafeSurface, onStatusText, onEmotionChange]);
+    }, [companionPosition, isJumping, getActiveSurfaces, endGame, jumpToSafeSurface, onStatusText, onEmotionChange]);
 
     // Main frame update
     useFrame((_, delta) => {
