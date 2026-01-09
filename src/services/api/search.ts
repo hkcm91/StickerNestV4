@@ -18,6 +18,7 @@ import type {
 export interface EnhancedUserSearchResult extends ExtendedUserProfile {
   isFollowing: boolean;
   isFollower: boolean;
+  isFriend: boolean;  // Mutual followers are friends
 }
 
 // Mock users for local development when backend is unavailable
@@ -221,6 +222,7 @@ export const searchApi = {
             canvas_count: number;
             is_following: boolean;
             is_follower: boolean;
+            is_friend: boolean;
           }) => ({
             id: row.id,
             username: row.username || 'user',
@@ -236,6 +238,7 @@ export const searchApi = {
             createdAt: new Date().toISOString(),
             isFollowing: row.is_following || false,
             isFollower: row.is_follower || false,
+            isFriend: row.is_friend || false,
           }));
 
           return {
@@ -258,6 +261,7 @@ export const searchApi = {
           ...user,
           isFollowing: false,
           isFollower: false,
+          isFriend: false,
         }));
 
         return {
@@ -292,6 +296,7 @@ export const searchApi = {
           ...user,
           isFollowing: false,
           isFollower: false,
+          isFriend: false,
         }));
 
       return {

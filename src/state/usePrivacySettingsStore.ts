@@ -16,9 +16,9 @@ export interface PrivacySettings {
   allowSearchByEmail: boolean;
   allowSearchByUsername: boolean;
   showInSuggestions: boolean;
-  allowCanvasInvites: 'everyone' | 'followers' | 'following' | 'none';
+  allowCanvasInvites: 'everyone' | 'friends' | 'followers' | 'following' | 'none';
   allowFollowRequests: boolean;
-  allowDms: 'everyone' | 'followers' | 'following' | 'none';
+  allowDms: 'everyone' | 'friends' | 'followers' | 'following' | 'none';
   profileVisibility: 'public' | 'followers_only' | 'private';
   showActivityStatus: boolean;
   showCanvasCount: boolean;

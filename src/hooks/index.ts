@@ -31,6 +31,13 @@ export {
 } from './useInviteRealtime';
 export type { InviteEvent, UseInviteRealtimeOptions } from './useInviteRealtime';
 
+// Friends hook
+export {
+  useFriends,
+  checkAreFriends,
+} from './useFriends';
+export type { Friend, UseFriendsOptions, UseFriendsReturn } from './useFriends';
+
 // Event Bus hooks
 export {
   useEventBus,

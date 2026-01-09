@@ -19,7 +19,7 @@ interface PrivacySettingsProps {
   compact?: boolean;
 }
 
-type PermissionLevel = 'everyone' | 'followers' | 'following' | 'none';
+type PermissionLevel = 'everyone' | 'friends' | 'followers' | 'following' | 'none';
 type ProfileVisibility = 'public' | 'followers_only' | 'private';
 
 // ============================================
@@ -207,6 +207,7 @@ export const PrivacySettings: React.FC<PrivacySettingsProps> = ({
             disabled={isSaving}
           >
             <option value="everyone">Everyone</option>
+            <option value="friends">Friends only (mutual follows)</option>
             <option value="followers">People you follow</option>
             <option value="following">People who follow you</option>
             <option value="none">No one</option>
@@ -222,6 +223,7 @@ export const PrivacySettings: React.FC<PrivacySettingsProps> = ({
             disabled={isSaving}
           >
             <option value="everyone">Everyone</option>
+            <option value="friends">Friends only (mutual follows)</option>
             <option value="followers">People you follow</option>
             <option value="following">People who follow you</option>
             <option value="none">No one</option>

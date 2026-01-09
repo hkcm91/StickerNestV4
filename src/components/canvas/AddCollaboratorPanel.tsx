@@ -316,10 +316,13 @@ export const AddCollaboratorPanel: React.FC<AddCollaboratorPanelProps> = ({
                           {user.isVerified && (
                             <SNIcon name="check" size={12} color="#8b5cf6" />
                           )}
-                          {user.isFollowing && (
+                          {user.isFriend && (
+                            <span style={styles.friendBadge}>Friend</span>
+                          )}
+                          {!user.isFriend && user.isFollowing && (
                             <span style={styles.followingBadge}>Following</span>
                           )}
-                          {user.isFollower && (
+                          {!user.isFriend && user.isFollower && (
                             <span style={styles.followerBadge}>Follows you</span>
                           )}
                         </div>
@@ -638,6 +641,15 @@ const styles: Record<string, React.CSSProperties> = {
     display: 'block',
     fontSize: 12,
     color: '#64748b',
+  },
+  friendBadge: {
+    padding: '2px 6px',
+    background: 'linear-gradient(135deg, rgba(236, 72, 153, 0.2) 0%, rgba(139, 92, 246, 0.2) 100%)',
+    borderRadius: 4,
+    fontSize: 10,
+    fontWeight: 600,
+    color: '#ec4899',
+    border: '1px solid rgba(236, 72, 153, 0.3)',
   },
   followingBadge: {
     padding: '2px 6px',
