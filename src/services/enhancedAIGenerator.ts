@@ -1452,20 +1452,4 @@ function getDefaultForType(type: string): unknown {
 // ============================================================================
 // EXPORT
 // ============================================================================
-
-export {
-  analyzeCapabilityNeeds,
-  capabilitiesToPorts,
-  generateSkeleton,
-  skeletonToSpec,
-  createStyleGallery,
-  addStyleSnippet,
-  searchStyleGallery,
-  createImageReferenceFromFile,
-  createImageReferenceFromUrl,
-  createImageReferenceFromPaste,
-  analyzeImage,
-  createSession,
-  getSession,
-  generateEnhanced
-};
+// All functions are already exported inline above
