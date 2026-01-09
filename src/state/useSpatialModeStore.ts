@@ -301,6 +301,11 @@ export const useSpatialModeStore = create<SpatialModeStore>()(
         // For AR preview mode, automatically enable passthrough to simulate
         // the transparent background of real AR mode
         const enablePassthrough = mode === 'ar';
+        const prevState = get();
+        console.log(`[SpatialModeStore] enterPreviewMode(${mode}) called`, {
+          prevActiveMode: prevState.activeMode,
+          prevSessionState: prevState.sessionState,
+        });
         set({
           activeMode: mode,
           targetMode: null,
@@ -308,7 +313,11 @@ export const useSpatialModeStore = create<SpatialModeStore>()(
           errorMessage: null,
           passthroughEnabled: enablePassthrough,
         });
-        console.log(`[SpatialModeStore] Entered ${mode.toUpperCase()} preview mode (no XR session)${enablePassthrough ? ' with passthrough' : ''}`);
+        const newState = get();
+        console.log(`[SpatialModeStore] enterPreviewMode(${mode}) complete`, {
+          newActiveMode: newState.activeMode,
+          newSessionState: newState.sessionState,
+        });
       },
 
       setSessionState: (sessionState: XRSessionState) => {
