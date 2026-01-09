@@ -38,6 +38,14 @@ interface VRTeleportProps {
   enableWalking?: boolean;
   /** Walking speed in meters per second */
   walkSpeed?: number;
+  /** Deadzone for thumbstick input (0-1, default 0.15) */
+  deadzone?: number;
+  /** Snap turn threshold (0-1, default 0.7) */
+  snapTurnThreshold?: number;
+  /** Snap turn angle in degrees (default 30) */
+  snapTurnAngle?: number;
+  /** Velocity smoothing factor (0-1, lower = smoother, default 0.15) */
+  velocitySmoothing?: number;
 }
 
 // ============================================================================
@@ -81,21 +89,49 @@ function TeleportFloor({ size, onTeleport }: TeleportFloorProps) {
 // Thumbstick Locomotion Component
 // ============================================================================
 
-// Helpers for locomotion calculation
-const moveVector = new THREE.Vector3();
-const quaternionHelper = new THREE.Quaternion();
+interface ThumbstickLocomotionProps {
+  playerRef: React.RefObject<THREE.Group>;
+  speed?: number;
+  deadzone?: number;
+  snapTurnThreshold?: number;
+  snapTurnAngle?: number;
+  velocitySmoothing?: number;
+}
 
 /**
  * Enables thumbstick walking for VR controllers.
  * Left stick = movement, Right stick = rotation
  *
+ * Features:
+ * - Velocity smoothing for gradual acceleration/deceleration
+ * - Vector magnitude deadzone for accurate stick detection
+ * - Configurable snap turn parameters
+ * - Optimized with cached THREE.js objects
+ *
  * Moves a player rig group that contains the XROrigin.
  */
-function ThumbstickLocomotion({ playerRef, speed = 2.5 }: { playerRef: React.RefObject<THREE.Group>; speed?: number }) {
+function ThumbstickLocomotion({
+  playerRef,
+  speed = 2.5,
+  deadzone = 0.15,
+  snapTurnThreshold = 0.7,
+  snapTurnAngle = 30,
+  velocitySmoothing = 0.15,
+}: ThumbstickLocomotionProps) {
   const { camera } = useThree();
   const leftController = useXRInputSourceState('controller', 'left');
   const rightController = useXRInputSourceState('controller', 'right');
   const canSnapTurn = useRef(true);
+
+  // Cached THREE.js objects to avoid per-frame allocation
+  const moveVector = useRef(new THREE.Vector3());
+  const quaternionHelper = useRef(new THREE.Quaternion());
+  const eulerHelper = useRef(new THREE.Euler());
+  const yawQuaternion = useRef(new THREE.Quaternion());
+  const yawEuler = useRef(new THREE.Euler());
+
+  // Smoothed velocity for gradual acceleration/deceleration
+  const smoothedVelocity = useRef(new THREE.Vector2(0, 0));
 
   useFrame((_, delta) => {
     if (!playerRef.current) return;
@@ -107,34 +143,67 @@ function ThumbstickLocomotion({ playerRef, speed = 2.5 }: { playerRef: React.Ref
     // Left thumbstick = movement
     // Quest 2 (xr-standard mapping): axes[2] = X, axes[3] = Y (thumbstick)
     // axes[0]/[1] are for touchpad which Quest 2 doesn't have
-    const moveX = leftGamepad?.axes[2] ?? 0;
-    const moveZ = leftGamepad?.axes[3] ?? 0;
+    // Safe access with validation
+    const axes = leftGamepad?.axes;
+    const rawMoveX = (axes && axes.length > 2) ? axes[2] : 0;
+    const rawMoveZ = (axes && axes.length > 3) ? axes[3] : 0;
 
     // Right thumbstick = rotation (axes[2] = X for snap turn)
-    const rotateX = rightGamepad?.axes[2] ?? 0;
+    const rightAxes = rightGamepad?.axes;
+    const rotateX = (rightAxes && rightAxes.length > 2) ? rightAxes[2] : 0;
+
+    // Use vector magnitude for deadzone (more accurate than per-axis check)
+    const stickMagnitude = Math.sqrt(rawMoveX * rawMoveX + rawMoveZ * rawMoveZ);
+
+    // Apply deadzone with smooth falloff at edges
+    let moveX = 0;
+    let moveZ = 0;
+    if (stickMagnitude > deadzone) {
+      // Normalize and scale to remove deadzone gap
+      const scale = (stickMagnitude - deadzone) / (1 - deadzone);
+      moveX = (rawMoveX / stickMagnitude) * scale;
+      moveZ = (rawMoveZ / stickMagnitude) * scale;
+    }
+
+    // Apply velocity smoothing (lerp towards target velocity)
+    // This prevents jerky movement and provides gradual acceleration/deceleration
+    const targetVelocity = smoothedVelocity.current;
+    const smoothingFactor = 1 - Math.pow(1 - velocitySmoothing, delta * 60); // Frame-rate independent
+    targetVelocity.x += (moveX - targetVelocity.x) * smoothingFactor;
+    targetVelocity.y += (moveZ - targetVelocity.y) * smoothingFactor;
+
+    // Apply small threshold to prevent drift when stick is released
+    if (Math.abs(targetVelocity.x) < 0.001) targetVelocity.x = 0;
+    if (Math.abs(targetVelocity.y) < 0.001) targetVelocity.y = 0;
 
     // Apply movement relative to camera direction
-    if (Math.abs(moveX) > 0.1 || Math.abs(moveZ) > 0.1) {
+    if (targetVelocity.x !== 0 || targetVelocity.y !== 0) {
       // Get camera's forward direction (but only Y rotation)
-      camera.getWorldQuaternion(quaternionHelper);
+      camera.getWorldQuaternion(quaternionHelper.current);
 
-      // Create movement vector
-      moveVector.set(moveX * speed * delta, 0, moveZ * speed * delta);
+      // Create movement vector using smoothed velocity
+      moveVector.current.set(
+        targetVelocity.x * speed * delta,
+        0,
+        targetVelocity.y * speed * delta
+      );
 
-      // Apply camera rotation to movement (only yaw)
-      const euler = new THREE.Euler().setFromQuaternion(quaternionHelper, 'YXZ');
-      const yawOnly = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, euler.y, 0));
-      moveVector.applyQuaternion(yawOnly);
+      // Apply camera rotation to movement (only yaw) - using cached objects
+      eulerHelper.current.setFromQuaternion(quaternionHelper.current, 'YXZ');
+      yawEuler.current.set(0, eulerHelper.current.y, 0);
+      yawQuaternion.current.setFromEuler(yawEuler.current);
+      moveVector.current.applyQuaternion(yawQuaternion.current);
 
       // Move the player rig
-      playerRef.current.position.add(moveVector);
+      playerRef.current.position.add(moveVector.current);
     }
 
     // Snap turn with right thumbstick
-    if (Math.abs(rotateX) > 0.7) {
+    if (Math.abs(rotateX) > snapTurnThreshold) {
       if (canSnapTurn.current) {
-        const snapAngle = rotateX > 0 ? -Math.PI / 6 : Math.PI / 6; // 30 degree snap
-        playerRef.current.rotation.y += snapAngle;
+        const angleRadians = (snapTurnAngle * Math.PI) / 180;
+        const snapRotation = rotateX > 0 ? -angleRadians : angleRadians;
+        playerRef.current.rotation.y += snapRotation;
         canSnapTurn.current = false;
       }
     } else {
@@ -159,6 +228,10 @@ export function VRTeleport({
   enableJump = true,
   enableWalking = true,
   walkSpeed = 2.5,
+  deadzone = 0.15,
+  snapTurnThreshold = 0.7,
+  snapTurnAngle = 30,
+  velocitySmoothing = 0.15,
 }: VRTeleportProps) {
   const spatialMode = useActiveSpatialMode();
   // In @react-three/xr v6, derive isPresenting from session existence
@@ -227,7 +300,14 @@ export function VRTeleport({
 
       {/* Thumbstick walking - moves the player rig */}
       {enableWalking && isPresenting && (
-        <ThumbstickLocomotion playerRef={playerRef} speed={walkSpeed} />
+        <ThumbstickLocomotion
+          playerRef={playerRef}
+          speed={walkSpeed}
+          deadzone={deadzone}
+          snapTurnThreshold={snapTurnThreshold}
+          snapTurnAngle={snapTurnAngle}
+          velocitySmoothing={velocitySmoothing}
+        />
       )}
 
       {/* Teleportable floor - invisible, just for teleport interaction */}
