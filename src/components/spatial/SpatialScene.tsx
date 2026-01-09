@@ -41,8 +41,12 @@ import {
   FloatingWidgetButton,
   ARPlayspaceBoundary,
   PlacedMarkerObject,
+  VRRecoveryPanel,
   type PlacedMarker,
 } from './scene';
+
+// VR crash recovery
+import { useVRSafeMode, useCrashedWidgets } from '../../state/useVRCrashRecoveryStore';
 
 // ============================================================================
 // Main SpatialScene Component
@@ -56,6 +60,10 @@ export function SpatialScene() {
   const isEditMode = interactionMode === 'edit';
   const [placedObjects, setPlacedObjects] = useState<PlacedMarker[]>([]);
   const [activeTool, setActiveTool] = useState<XRToolType>('select');
+
+  // VR crash recovery state
+  const safeModeActive = useVRSafeMode();
+  const crashedWidgets = useCrashedWidgets();
 
   // Room mapping settings - DEFAULT TO TRUE IN AR MODE for boundary visibility
   const [showRoomVisualization, setShowRoomVisualization] = useState(true);
@@ -351,6 +359,14 @@ export function SpatialScene() {
           onUndo={handleUndo}
           onRedo={handleRedo}
           onSettings={handleSettings}
+        />
+      )}
+
+      {/* VR Recovery Panel - shown when widgets have crashed or safe mode is active */}
+      {is3DMode && (safeModeActive || crashedWidgets.length > 0) && (
+        <VRRecoveryPanel
+          position={[-0.8, 1.6, -0.8]}
+          visible={true}
         />
       )}
 
