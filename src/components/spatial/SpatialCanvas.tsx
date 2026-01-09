@@ -349,36 +349,9 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
     sessionState === 'requesting' && (targetMode === 'vr' || targetMode === 'ar');
   const shouldShowCanvas = active || isXRActive || isTransitioningToXR;
 
-  // Early return if WebGL is not available - prevents crash on headset browsers
-  // that may fail WebGL context creation
-  if (!webGLAvailable) {
-    console.warn('[SpatialCanvas] WebGL not available, skipping 3D canvas');
-    return null;
-  }
-
-  // On headset browsers (Quest, Pico, etc.), don't auto-mount the WebGL canvas
-  // when browsing the 2D site. This prevents crashes and performance issues.
-  // The canvas will only mount if the user explicitly enters VR/AR mode.
-  const onHeadset = isHeadsetBrowser();
-  if (onHeadset && !active && sessionState !== 'active' && sessionState !== 'requesting') {
-    console.log('[SpatialCanvas] Headset browser detected, skipping WebGL canvas for 2D browsing');
-    return null;
-  }
-
-  // Debug logging for VR black screen issues
-  console.log('[SpatialCanvas] Visibility state:', {
-    active,
-    spatialMode,
-    sessionState,
-    targetMode,
-    isXRActive,
-    isTransitioningToXR,
-    shouldShowCanvas,
-    frameloop: shouldShowCanvas ? 'always' : 'never',
-  });
-
   // Track actual XR session via native event listener for reliable session end detection
   // This is more reliable than relying on React state updates
+  // NOTE: This useEffect MUST be before any early returns to follow React hooks rules
   useEffect(() => {
     console.log('[SpatialCanvas] Setting up xrStore subscription');
 
@@ -455,7 +428,35 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
       }
       unsubscribe();
     };
-  }, [setActiveMode, setSessionState]);
+  }, [setActiveMode, setSessionState, activateSession]);
+
+  // Early return if WebGL is not available - prevents crash on headset browsers
+  // that may fail WebGL context creation
+  if (!webGLAvailable) {
+    console.warn('[SpatialCanvas] WebGL not available, skipping 3D canvas');
+    return null;
+  }
+
+  // On headset browsers (Quest, Pico, etc.), don't auto-mount the WebGL canvas
+  // when browsing the 2D site. This prevents crashes and performance issues.
+  // The canvas will only mount if the user explicitly enters VR/AR mode.
+  const onHeadset = isHeadsetBrowser();
+  if (onHeadset && !active && sessionState !== 'active' && sessionState !== 'requesting') {
+    console.log('[SpatialCanvas] Headset browser detected, skipping WebGL canvas for 2D browsing');
+    return null;
+  }
+
+  // Debug logging for VR black screen issues
+  console.log('[SpatialCanvas] Visibility state:', {
+    active,
+    spatialMode,
+    sessionState,
+    targetMode,
+    isXRActive,
+    isTransitioningToXR,
+    shouldShowCanvas,
+    frameloop: shouldShowCanvas ? 'always' : 'never',
+  });
 
   return (
     <CanvasErrorBoundary>
