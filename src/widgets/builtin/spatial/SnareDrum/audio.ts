@@ -22,6 +22,25 @@ let masterGain: GainNode | null = null;
 let compressor: DynamicsCompressorNode | null = null;
 let reverbConvolver: ConvolverNode | null = null;
 let reverbGain: GainNode | null = null;
+let gestureListenerAdded = false;
+
+/** Resume AudioContext on user gesture (required by browser autoplay policy) */
+function setupGestureListener(): void {
+  if (gestureListenerAdded || typeof window === 'undefined') return;
+  gestureListenerAdded = true;
+
+  const resumeOnGesture = () => {
+    if (audioContext && audioContext.state === 'suspended') {
+      audioContext.resume().catch(() => {});
+    }
+  };
+
+  // Listen for various user gestures
+  const events = ['click', 'touchstart', 'keydown', 'pointerdown'];
+  events.forEach((event) => {
+    document.addEventListener(event, resumeOnGesture, { once: false, passive: true });
+  });
+}
 
 /** Get or create the AudioContext (lazy initialization) */
 function getAudioContext(): AudioContext | null {
@@ -47,15 +66,13 @@ function getAudioContext(): AudioContext | null {
 
       // Create reverb
       createReverbImpulse();
+
+      // Set up gesture listener to resume if needed
+      setupGestureListener();
     } catch {
       console.warn('[DrumAudio] Web Audio API not supported');
       return null;
     }
-  }
-
-  // Resume if suspended (browser autoplay policy)
-  if (audioContext.state === 'suspended') {
-    audioContext.resume().catch(() => { });
   }
 
   return audioContext;
@@ -692,10 +709,9 @@ export function playStickClick(velocity: number): void {
 // ============================================================================
 
 export function initDrumAudio(): void {
-  const ctx = getAudioContext();
-  if (ctx && ctx.state === 'suspended') {
-    ctx.resume().catch(() => { });
-  }
+  // Set up gesture listener for resuming AudioContext when user interacts
+  // AudioContext will be lazily created on first sound play
+  setupGestureListener();
 }
 
 // ============================================================================
