@@ -37,6 +37,8 @@ import {
     GameHUD,
     type LavaGamePhase,
 } from './FloorIsLavaGame';
+import { RobotChatPanel } from './RobotChatPanel';
+import { useRobotAIStore } from '../../../../state/useRobotAIStore';
 
 // ============================================================================
 // Pre-allocated vectors for performance (avoid GC in render loops)
@@ -327,9 +329,11 @@ interface FloatingMenu3DProps {
     onFetch: () => void;
     onPersonalityToggle: () => void;
     onPlayCatch: () => void;
+    onChat: () => void;
     isFollowing: boolean;
     isLavaActive: boolean;
     isCatchActive: boolean;
+    isChatOpen: boolean;
     personalityMode: PersonalityMode;
 }
 
@@ -343,9 +347,11 @@ function FloatingMenu3D({
     onFetch,
     onPersonalityToggle,
     onPlayCatch,
+    onChat,
     isFollowing,
     isLavaActive,
     isCatchActive,
+    isChatOpen,
     personalityMode,
 }: FloatingMenu3DProps) {
     const [expanded, setExpanded] = useState(true);
@@ -416,46 +422,55 @@ function FloatingMenu3D({
             {/* Menu buttons */}
             {expanded && (
                 <>
+                    {/* AI Chat - featured at top */}
                     <Menu3DButton
                         position={[0, 0.5, 0]}
+                        icon="💬"
+                        label={isChatOpen ? 'Close Chat' : 'Chat (AI)'}
+                        onClick={onChat}
+                        active={isChatOpen}
+                    />
+
+                    <Menu3DButton
+                        position={[0, 0.32, 0]}
                         icon="🔗"
                         label={isFollowing ? 'Stop Follow' : 'Follow Me'}
                         onClick={onFollowToggle}
                         active={isFollowing}
                     />
                     <Menu3DButton
-                        position={[0, 0.32, 0]}
+                        position={[0, 0.14, 0]}
                         icon="🌋"
                         label={isLavaActive ? 'End Lava' : 'Floor is Lava'}
                         onClick={onLavaGame}
                         active={isLavaActive}
                     />
                     <Menu3DButton
-                        position={[0, 0.14, 0]}
+                        position={[0, -0.04, 0]}
                         icon="🎪"
                         label="Do a Trick"
                         onClick={onTrick}
                     />
                     <Menu3DButton
-                        position={[0, -0.04, 0]}
+                        position={[0, -0.22, 0]}
                         icon="💃"
                         label="Dance"
                         onClick={onDance}
                     />
                     <Menu3DButton
-                        position={[0, -0.22, 0]}
+                        position={[0, -0.40, 0]}
                         icon="✋"
                         label="High Five"
                         onClick={onHighFive}
                     />
                     <Menu3DButton
-                        position={[0, -0.40, 0]}
+                        position={[0, -0.58, 0]}
                         icon="🎾"
                         label="Fetch"
                         onClick={onFetch}
                     />
                     <Menu3DButton
-                        position={[0, -0.58, 0]}
+                        position={[0, -0.76, 0]}
                         icon="⚾"
                         label={isCatchActive ? 'Stop Catch' : 'Play Catch'}
                         onClick={onPlayCatch}
@@ -463,13 +478,13 @@ function FloatingMenu3D({
                     />
 
                     {/* Divider line */}
-                    <mesh position={[0, -0.68, 0]}>
+                    <mesh position={[0, -0.86, 0]}>
                         <planeGeometry args={[0.6, 0.005]} />
                         <meshBasicMaterial color="white" opacity={0.3} transparent />
                     </mesh>
 
                     <Menu3DButton
-                        position={[0, -0.82, 0]}
+                        position={[0, -1.0, 0]}
                         icon={getPersonalityIcon()}
                         label={`Mood: ${getPersonalityLabel()}`}
                         onClick={onPersonalityToggle}
@@ -555,6 +570,17 @@ export function Companion3D({
         isBeingHeld: false,
         holder: null,
     });
+    const [chatPanelOpen, setChatPanelOpen] = useState(false);
+
+    // AI Store for personality sync
+    const setAIPersonality = useRobotAIStore((state) => state.setPersonality);
+    const setAIRobotName = useRobotAIStore((state) => state.setRobotName);
+
+    // Sync personality with AI store
+    useEffect(() => {
+        setAIPersonality(personalityMode);
+        setAIRobotName(name);
+    }, [personalityMode, name, setAIPersonality, setAIRobotName]);
 
     // Access collision surfaces
     const getSurfacesByType = useCollisionStore((state) => state.getSurfacesByType);
@@ -1543,6 +1569,36 @@ export function Companion3D({
         current.nextDecisionTime = Date.now() + 2000;
     }, [catchGameActive, camera]);
 
+    // Chat panel toggle
+    const handleChatToggle = useCallback(() => {
+        setChatPanelOpen(prev => !prev);
+        if (!chatPanelOpen) {
+            setStatusText('Let\'s chat! 💬');
+            setEmotion('happy');
+            setTimeout(() => setStatusText(''), 2000);
+        }
+    }, [chatPanelOpen]);
+
+    // Handle AI-suggested actions from chat
+    const handleAIAction = useCallback((action: string) => {
+        const actionMap: Record<string, () => void> = {
+            'DANCE': () => setCurrentState('Dance'),
+            'WAVE': () => setCurrentState('Wave'),
+            'JUMP': () => setCurrentState('Jump'),
+            'HIGHFIVE': () => setCurrentState('ThumbsUp'),
+            'THUMBSUP': () => setCurrentState('ThumbsUp'),
+            'TRICK': () => setCurrentState('Punch'),
+            'YES': () => setCurrentState('Yes'),
+            'NO': () => setCurrentState('No'),
+        };
+
+        const handler = actionMap[action.toUpperCase()];
+        if (handler) {
+            handler();
+            stateRef.current.nextDecisionTime = Date.now() + 3000;
+        }
+    }, []);
+
     const handleThrowBall = useCallback(() => {
         if (!catchGameActive || !ballState.isBeingHeld) return;
 
@@ -1706,10 +1762,22 @@ export function Companion3D({
                 onFetch={handleFetch}
                 onPersonalityToggle={handlePersonalityToggle}
                 onPlayCatch={handlePlayCatch}
+                onChat={handleChatToggle}
                 isFollowing={followMode}
                 isLavaActive={lavaGameActive}
                 isCatchActive={catchGameActive}
+                isChatOpen={chatPanelOpen}
                 personalityMode={personalityMode}
+            />
+
+            {/* AI Chat Panel - floating panel for conversations */}
+            <RobotChatPanel
+                position={[-1.8, 2.0, 0]}
+                visible={chatPanelOpen}
+                onClose={() => setChatPanelOpen(false)}
+                onAction={handleAIAction}
+                robotName={name}
+                personality={personalityMode}
             />
 
             {/* 3D Throw Ball Button (when user has ball) */}
