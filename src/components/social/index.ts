@@ -15,3 +15,7 @@ export { BlockUserPanel } from './BlockUserPanel';
 // Direct Messaging
 export { ConversationList } from './ConversationList';
 export { DirectMessagePanel } from './DirectMessagePanel';
+
+// Mentions
+export { MentionInput } from './MentionInput';
+export { MentionText, SimpleMentionText } from './MentionText';

@@ -161,12 +161,12 @@ This document tracks the implementation status of all social features in Sticker
 - [x] Supabase Realtime subscriptions
 - [x] `NotificationCenter` component (bell icon with dropdown)
 - [x] "New friend" notification (`FriendshipToast`)
+- [x] @mention notification support (`createMentionNotifications`)
 
 ### Todo
 - [ ] Notification preferences (email, push, in-app)
 - [ ] Canvas activity notifications
 - [ ] Comment/reply notifications
-- [ ] @mention notifications
 - [ ] Notification history/archive
 - [ ] Mark all as read
 - [ ] Push notifications (service worker)
@@ -300,6 +300,8 @@ src/
 │       ├── BlockUserPanel.tsx          # Block/unblock users
 │       ├── ConversationList.tsx        # DM conversation list
 │       ├── DirectMessagePanel.tsx      # Chat UI
+│       ├── MentionInput.tsx            # @mention autocomplete input
+│       ├── MentionText.tsx             # Render text with mention links
 │       └── index.ts                    # Component exports
 ├── hooks/
 │   ├── useFollowRealtime.ts            # Follow event subscriptions
@@ -313,6 +315,8 @@ src/
 │   │   └── search.ts                   # User search API
 │   └── permissions/
 │       └── CanvasPermissionService.ts  # Canvas permissions
+├── utils/
+│   └── mentions.ts                     # @mention parsing utilities
 └── state/
     ├── useFollowStore.ts               # Follow state
     ├── usePrivacySettingsStore.ts      # Privacy settings state
@@ -342,8 +346,8 @@ src/
 - [x] Direct messaging UI
 - [x] Conversation list with unread counts
 - [x] Typing indicators
+- [x] @mentions system (MentionInput, MentionText, utilities)
 - [ ] Activity feed improvements
-- [ ] @mentions
 
 ### Phase 4: Discovery
 - [ ] Friend suggestions
