@@ -6,6 +6,11 @@ export default defineConfig({
     include: ['src/**/*.test.ts', 'src/**/*.spec.ts', 'api/**/*.test.ts'],
     exclude: ['node_modules', 'dist', 'tests/**'],
     globals: true,
+    // Use happy-dom for hook tests that need DOM
+    environmentMatchGlobs: [
+      ['src/hooks/**/*.test.ts', 'happy-dom'],
+      ['src/hooks/__tests__/**/*.test.ts', 'happy-dom'],
+    ],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html'],

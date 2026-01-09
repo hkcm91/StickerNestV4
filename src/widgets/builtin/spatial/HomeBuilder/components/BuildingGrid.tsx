@@ -77,7 +77,9 @@ export function BuildingGridLines({ yPosition = 0 }: { yPosition?: number }) {
           <bufferGeometry>
             <bufferAttribute
               attach="attributes-position"
-              args={[new Float32Array([line[0], line[1], line[2], line[3], line[4], line[5]]), 3]}
+              array={new Float32Array([line[0], line[1], line[2], line[3], line[4], line[5]])}
+              itemSize={3}
+              count={2}
             />
           </bufferGeometry>
           <lineBasicMaterial

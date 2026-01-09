@@ -70,6 +70,94 @@ class XRErrorBoundary extends Component<
   }
 }
 
+/**
+ * Outer error boundary that catches Canvas/WebGL creation failures.
+ * This is separate from XRErrorBoundary because Canvas errors happen OUTSIDE
+ * the React Three Fiber context and need to be caught at a higher level.
+ *
+ * Critical for headset browsers where WebGL context creation may fail.
+ */
+interface CanvasErrorBoundaryState {
+  hasError: boolean;
+  error: Error | null;
+}
+
+class CanvasErrorBoundary extends Component<
+  { children: ReactNode },
+  CanvasErrorBoundaryState
+> {
+  constructor(props: { children: ReactNode }) {
+    super(props);
+    this.state = { hasError: false, error: null };
+  }
+
+  static getDerivedStateFromError(error: Error): CanvasErrorBoundaryState {
+    console.error('[CanvasErrorBoundary] Canvas/WebGL error:', error.message);
+    return { hasError: true, error };
+  }
+
+  componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
+    console.error('[CanvasErrorBoundary] Error details:', {
+      error: error.message,
+      stack: error.stack,
+      componentStack: errorInfo.componentStack,
+    });
+  }
+
+  render() {
+    if (this.state.hasError) {
+      // Return null - this allows the 2D DOM canvas to render without interference
+      // The SpatialCanvas will simply be absent, but the app won't crash
+      console.warn('[CanvasErrorBoundary] WebGL failed, falling back to 2D-only mode');
+      return null;
+    }
+    return this.props.children;
+  }
+}
+
+/**
+ * Check if WebGL is available before trying to create a Canvas.
+ * Returns false on browsers where WebGL context creation would fail.
+ */
+function isWebGLAvailable(): boolean {
+  if (typeof window === 'undefined') return false;
+
+  try {
+    const canvas = document.createElement('canvas');
+    const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
+    if (!gl) {
+      console.warn('[SpatialCanvas] WebGL not available');
+      return false;
+    }
+    // Clean up test canvas
+    const loseContext = gl.getExtension('WEBGL_lose_context');
+    if (loseContext) loseContext.loseContext();
+    return true;
+  } catch (e) {
+    console.warn('[SpatialCanvas] WebGL check failed:', e);
+    return false;
+  }
+}
+
+/**
+ * Detect if we're on a VR headset browser viewing the 2D site.
+ * On headset browsers, we should NOT auto-mount the WebGL canvas
+ * as it can cause performance issues and crashes.
+ * The user can still manually enter VR/AR mode if they want.
+ */
+function isHeadsetBrowser(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent.toLowerCase();
+  return (
+    ua.includes('quest') ||
+    ua.includes('oculus') ||
+    ua.includes('pico') ||
+    ua.includes('vive focus') ||
+    // Meta Quest browser specifically
+    (ua.includes('oculusbrowser') || ua.includes('meta'))
+  );
+}
+
 // ============================================================================
 // XR Renderer Setup - Ensures WebGL renderer is configured for XR
 // ============================================================================
@@ -184,6 +272,9 @@ interface SpatialCanvasProps {
 }
 
 export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) {
+  // IMMEDIATE DEBUG LOG - should appear on every render
+  console.log('%c[SpatialCanvas] RENDER', 'background: #ff0; color: #000; font-size: 14px;', { active });
+
   const setActiveMode = useSpatialModeStore((s) => s.setActiveMode);
   const setSessionState = useSpatialModeStore((s) => s.setSessionState);
   const setCapabilities = useSpatialModeStore((s) => s.setCapabilities);
@@ -194,6 +285,7 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
   const passthroughEnabled = useSpatialModeStore((s) => s.passthroughEnabled);
 
   const [canvasReady, setCanvasReady] = useState(false);
+  const [webGLAvailable] = useState(() => isWebGLAvailable());
 
   // Note: Locomotion is handled by VRTeleport in SpatialScene to avoid duplicate XROrigin
 
@@ -260,20 +352,9 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
     sessionState === 'requesting' && (targetMode === 'vr' || targetMode === 'ar');
   const shouldShowCanvas = active || isXRActive || isTransitioningToXR;
 
-  // Debug logging for VR black screen issues
-  console.log('[SpatialCanvas] Visibility state:', {
-    active,
-    spatialMode,
-    sessionState,
-    targetMode,
-    isXRActive,
-    isTransitioningToXR,
-    shouldShowCanvas,
-    frameloop: shouldShowCanvas ? 'always' : 'never',
-  });
-
   // Track actual XR session via native event listener for reliable session end detection
   // This is more reliable than relying on React state updates
+  // NOTE: This useEffect MUST be before any early returns to follow React hooks rules
   useEffect(() => {
     console.log('[SpatialCanvas] Setting up xrStore subscription');
 
@@ -350,37 +431,72 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
       }
       unsubscribe();
     };
-  }, [setActiveMode, setSessionState]);
+  }, [setActiveMode, setSessionState, activateSession]);
+
+  // Early return if WebGL is not available - prevents crash on headset browsers
+  // that may fail WebGL context creation
+  if (!webGLAvailable) {
+    console.warn('[SpatialCanvas] WebGL not available, skipping 3D canvas');
+    return null;
+  }
+
+  // On headset browsers (Quest, Pico, etc.), don't auto-mount the WebGL canvas
+  // when browsing the 2D site. This prevents crashes and performance issues.
+  // The canvas will only mount if the user explicitly enters VR/AR mode.
+  const onHeadset = isHeadsetBrowser();
+  if (onHeadset && !active && sessionState !== 'active' && sessionState !== 'requesting') {
+    console.log('[SpatialCanvas] Headset browser detected, skipping WebGL canvas for 2D browsing');
+    return null;
+  }
+
+  // Debug logging for VR black screen issues
+  console.log('[SpatialCanvas] Visibility state:', {
+    active,
+    spatialMode,
+    sessionState,
+    targetMode,
+    isXRActive,
+    isTransitioningToXR,
+    shouldShowCanvas,
+    frameloop: shouldShowCanvas ? 'always' : 'never',
+  });
 
   return (
-    <div
-      className={className}
-      style={{
-        position: 'absolute',
-        top: 0,
-        left: 0,
-        width: '100%',
-        height: '100%',
-        zIndex: shouldShowCanvas ? 10 : -1,
-        opacity: shouldShowCanvas ? 1 : 0,
-        pointerEvents: shouldShowCanvas ? 'auto' : 'none',
-        transition: 'opacity 0.3s ease-in-out',
-        // Prevent browser gestures from interfering with canvas touch
-        touchAction: shouldShowCanvas ? 'none' : 'auto',
-        ...style,
-      }}
-      data-spatial-canvas="true"
-      data-canvas-visible={shouldShowCanvas}
-      data-xr-ready={canvasReady}
-    >
-      <Canvas
-        gl={{
-          antialias: true,
-          alpha: true,
-          powerPreference: 'high-performance',
-          preserveDrawingBuffer: true,
-          precision: 'highp',
+    <CanvasErrorBoundary>
+      <div
+        className={className}
+        style={{
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          width: '100%',
+          height: '100%',
+          zIndex: shouldShowCanvas ? 10 : -1,
+          opacity: shouldShowCanvas ? 1 : 0,
+          pointerEvents: shouldShowCanvas ? 'auto' : 'none',
+          transition: 'opacity 0.3s ease-in-out',
+          // Prevent browser gestures from interfering with canvas touch
+          touchAction: shouldShowCanvas ? 'none' : 'auto',
+          ...style,
         }}
+        data-spatial-canvas="true"
+        data-canvas-visible={shouldShowCanvas}
+        data-xr-ready={canvasReady}
+      >
+        <Canvas
+          gl={{
+            // More conservative settings for headset browser compatibility
+            antialias: true,
+            alpha: true,
+            // Use 'default' instead of 'high-performance' for better headset compatibility
+            powerPreference: 'default',
+            // Only enable preserveDrawingBuffer if needed (can cause memory issues on mobile)
+            preserveDrawingBuffer: false,
+            // 'mediump' is safer for mobile/headset GPUs
+            precision: 'mediump',
+            // Fail gracefully if context creation fails
+            failIfMajorPerformanceCaveat: false,
+          }}
         dpr={Math.min(window.devicePixelRatio || 1, 2)}
         camera={{
           position: [0, 1.6, 3],
@@ -417,6 +533,12 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
             <XRSessionMonitor />
 
             {/* XROrigin is provided by VRTeleport in SpatialScene for locomotion support */}
+
+            {/* DEBUG: Test cube to verify WebGL is working */}
+            <mesh position={[0, 1.5, -2]}>
+              <boxGeometry args={[0.5, 0.5, 0.5]} />
+              <meshStandardMaterial color="hotpink" />
+            </mesh>
 
             {/* Lighting */}
             <ambientLight intensity={1.2} />
@@ -494,7 +616,8 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
           </XR>
         </XRErrorBoundary>
       </Canvas>
-    </div>
+      </div>
+    </CanvasErrorBoundary>
   );
 }
 

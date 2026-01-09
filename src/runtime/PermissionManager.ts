@@ -409,23 +409,27 @@ class PermissionManagerClass {
             return;
         }
 
+        // Add to pending requests first (before auto-approve/deny checks)
+        // This ensures approveRequest/denyRequest can find the request
+        this.state.pendingRequests.push(validated);
+
         // Check auto-approve conditions
         const prefs = this.state.preferences;
 
         // Check if trusted user
         if (prefs.trustedUsers.includes(validated.requesterId)) {
             this.approveRequest(validated.id, { autoApproved: true });
+            this.saveState();
             return;
         }
 
         // Check if blocked user
         if (prefs.blockedUsers.includes(validated.requesterId)) {
             this.denyRequest(validated.id, 'User is blocked');
+            this.saveState();
             return;
         }
 
-        // Add to pending requests
-        this.state.pendingRequests.push(validated);
         this.saveState();
 
         // Emit event for UI notification

@@ -5,10 +5,12 @@
  * canvas management, and user actions
  */
 
-import React from 'react';
+import React, { useState, useCallback } from 'react';
 import { CanvasMode } from '../../types/runtime';
 import { CanvasSelectorDropdown } from '../CanvasSelectorDropdown';
 import { Canvas as CanvasData } from '../../types/domain';
+import { AddCollaboratorPanel } from './AddCollaboratorPanel';
+import { usePendingInvitationCount } from '../../hooks/useInviteRealtime';
 import styles from './CanvasHeader.module.css';
 
 // =============================================================================
@@ -57,11 +59,16 @@ interface CanvasHeaderProps {
   isDockVisible: boolean;
 
   // User
-  user: { username?: string; email?: string };
+  user: { id?: string; username?: string; email?: string };
   isAuthenticated: boolean;
   isLocalDevMode: boolean;
   onSignOut: () => void;
   onSignIn: () => void;
+
+  // Collaboration (optional - only show if canvas supports it)
+  canInvite?: boolean;
+  existingCollaboratorIds?: string[];
+  onCollaboratorAdded?: (userId: string, role: string) => void;
 
   // Responsive
   isMobile: boolean;
@@ -100,9 +107,23 @@ export const CanvasHeader: React.FC<CanvasHeaderProps> = ({
   isLocalDevMode,
   onSignOut,
   onSignIn,
+  canInvite = false,
+  existingCollaboratorIds = [],
+  onCollaboratorAdded,
   isMobile,
 }) => {
   const buttonSize = isMobile ? BUTTON_SIZES.mobile : BUTTON_SIZES.desktop;
+
+  // Collaborator panel state
+  const [isCollaboratorPanelOpen, setIsCollaboratorPanelOpen] = useState(false);
+
+  // Pending invitation count for badge
+  const pendingInviteCount = usePendingInvitationCount(user.id, user.email);
+
+  // Handle collaborator added
+  const handleCollaboratorAdded = useCallback((userId: string, role: string) => {
+    onCollaboratorAdded?.(userId, role);
+  }, [onCollaboratorAdded]);
 
   return (
     <header className={`${styles.header} ${isMobile ? styles.headerMobile : ''}`}>
@@ -162,6 +183,21 @@ export const CanvasHeader: React.FC<CanvasHeaderProps> = ({
         >
           {isMobile ? '🔗' : '🔗 Share'}
         </button>
+
+        {/* Collaborators button - show when user can invite */}
+        {canInvite && isAuthenticated && (
+          <button
+            onClick={() => setIsCollaboratorPanelOpen(true)}
+            className={`sn-touch-target ${styles.collaboratorsButton}`}
+            style={{ ...buttonSize, position: 'relative' }}
+            title="Add collaborators to this canvas"
+          >
+            {isMobile ? '👥' : '👥 Invite'}
+            {pendingInviteCount > 0 && (
+              <span className={styles.inviteBadge}>{pendingInviteCount}</span>
+            )}
+          </button>
+        )}
 
         {/* Desktop-only buttons */}
         {!isMobile && (
@@ -237,6 +273,15 @@ export const CanvasHeader: React.FC<CanvasHeaderProps> = ({
           </button>
         )}
       </div>
+
+      {/* Add Collaborator Panel */}
+      <AddCollaboratorPanel
+        canvasId={currentCanvasId}
+        isOpen={isCollaboratorPanelOpen}
+        onClose={() => setIsCollaboratorPanelOpen(false)}
+        onCollaboratorAdded={handleCollaboratorAdded}
+        existingCollaboratorIds={existingCollaboratorIds}
+      />
     </header>
   );
 };
