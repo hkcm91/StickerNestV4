@@ -7,7 +7,7 @@
 
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { shallow } from 'zustand/shallow';
+import { useShallow } from 'zustand/react/shallow';
 import { useMemo } from 'react';
 import type {
   WallSegment,
@@ -458,12 +458,12 @@ export const useBuildingMode = () => useBuildingStore((s) => s.mode);
 
 /** Get placement state with shallow equality */
 export const usePlacementState = () =>
-  useBuildingStore((s) => s.placement, shallow);
+  useBuildingStore(useShallow((s) => s.placement));
 
 /** Get selection state with shallow equality */
 export const useSelectionState = () =>
-  useBuildingStore((s) => s.selection, shallow);
+  useBuildingStore(useShallow((s) => s.selection));
 
 /** Get grid config with shallow equality */
 export const useGridConfig = () =>
-  useBuildingStore((s) => s.grid, shallow);
+  useBuildingStore(useShallow((s) => s.grid));

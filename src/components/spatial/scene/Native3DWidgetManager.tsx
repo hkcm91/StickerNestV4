@@ -55,6 +55,7 @@ import {
 } from '../../../state/useSpatialModeStore';
 import { useCollisionStore } from '../../../state/useCollisionStore';
 import { useEventBus } from '../../../hooks/useEventBus';
+import { useShallow } from 'zustand/react/shallow';
 import {
   useVRCrashRecoveryStore,
   useVRSafeMode,
@@ -92,9 +93,13 @@ export function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DW
   }, []);
 
   // Get safe mode and quarantine state
+  // IMPORTANT: Don't select functions from the store - they can cause instability
+  // Instead, get the data directly and check quarantine status inline
+  // Use useShallow to prevent re-renders when object reference changes
   const safeModeActive = useVRSafeMode();
-  const isQuarantined = useVRCrashRecoveryStore((s) => s.isQuarantined);
-  const recordSessionCrash = useVRCrashRecoveryStore((s) => s.recordSessionCrash);
+  const crashedWidgetsRecord = useVRCrashRecoveryStore(
+    useShallow((s) => s.crashedWidgets)
+  );
 
   // Filter out quarantined widgets
   const safeWidgets = useMemo(() => {
@@ -103,13 +108,14 @@ export function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DW
       return [];
     }
     return widgets.filter((w) => {
-      const quarantined = isQuarantined(w.id);
+      const record = crashedWidgetsRecord[w.id];
+      const quarantined = record?.quarantined ?? false;
       if (quarantined) {
         console.log(`[Native3DWidgetManager] Skipping quarantined widget: ${w.id} (${w.widgetDefId})`);
       }
       return !quarantined;
     });
-  }, [widgets, safeModeActive, isQuarantined]);
+  }, [widgets, safeModeActive, crashedWidgetsRecord]);
 
   // ============================================================================
   // Spatial Context State

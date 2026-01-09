@@ -13,6 +13,7 @@
 
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
+import { useShallow } from 'zustand/react/shallow';
 
 // ==================
 // Types
@@ -364,14 +365,18 @@ export const useVRSafeMode = () =>
 
 /** Get all crashed widget records */
 export const useCrashedWidgets = () =>
-  useVRCrashRecoveryStore((state) => Object.values(state.crashedWidgets));
+  useVRCrashRecoveryStore(
+    useShallow((state) => Object.values(state.crashedWidgets))
+  );
 
 /** Get quarantined widget IDs */
 export const useQuarantinedWidgetIds = () =>
-  useVRCrashRecoveryStore((state) =>
-    Object.entries(state.crashedWidgets)
-      .filter(([_, record]) => record.quarantined)
-      .map(([id]) => id)
+  useVRCrashRecoveryStore(
+    useShallow((state) =>
+      Object.entries(state.crashedWidgets)
+        .filter(([_, record]) => record.quarantined)
+        .map(([id]) => id)
+    )
   );
 
 /** Check if in crash loop */

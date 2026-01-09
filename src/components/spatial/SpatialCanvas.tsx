@@ -27,7 +27,7 @@ import { xrStore } from './xrStore';
 import { initializeBVH, isBVHInitialized } from '../../utils/bvhSetup';
 import { AmbientEnvironment } from './AmbientEnvironment';
 import { XRControllerDebug } from './xr/XRControllerDebug';
-import { WebGLPerformanceMonitor } from '../dev/WebGLPerformanceMonitor';
+import { WebGLPerformanceMonitor, WebGLPerformanceDisplay } from '../dev/WebGLPerformanceMonitor';
 
 // Environment components (locomotion is handled by VRTeleport in SpatialScene)
 import { SpaceEnvironment, VRFloor } from './xr/XREnvironment';
@@ -272,9 +272,6 @@ interface SpatialCanvasProps {
 }
 
 export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) {
-  // IMMEDIATE DEBUG LOG - should appear on every render
-  console.log('%c[SpatialCanvas] RENDER', 'background: #ff0; color: #000; font-size: 14px;', { active });
-
   const setActiveMode = useSpatialModeStore((s) => s.setActiveMode);
   const setSessionState = useSpatialModeStore((s) => s.setSessionState);
   const setCapabilities = useSpatialModeStore((s) => s.setCapabilities);
@@ -534,12 +531,6 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
 
             {/* XROrigin is provided by VRTeleport in SpatialScene for locomotion support */}
 
-            {/* DEBUG: Test cube to verify WebGL is working */}
-            <mesh position={[0, 1.5, -2]}>
-              <boxGeometry args={[0.5, 0.5, 0.5]} />
-              <meshStandardMaterial color="hotpink" />
-            </mesh>
-
             {/* Lighting */}
             <ambientLight intensity={1.2} />
             <directionalLight position={[5, 10, 5]} intensity={0.8} />
@@ -605,17 +596,13 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
             {/* Scene content: widgets, stickers, toolbars, etc. */}
             <SpatialScene />
 
-            {/* WebGL Performance Monitor - shows GPU stats in dev mode */}
-            {import.meta.env.DEV && (
-              <WebGLPerformanceMonitor
-                position={[1.5, 1.8, -1.5]}
-                overlayMode={sessionState !== 'active'}
-                enableWarnings={true}
-              />
-            )}
+            {/* WebGL Performance Monitor - collects GPU stats in dev mode (renders null) */}
+            {import.meta.env.DEV && <WebGLPerformanceMonitor />}
           </XR>
         </XRErrorBoundary>
       </Canvas>
+      {/* WebGL Performance Display - renders OUTSIDE canvas to avoid R3F reconciler */}
+      {import.meta.env.DEV && <WebGLPerformanceDisplay enableWarnings={true} />}
       </div>
     </CanvasErrorBoundary>
   );

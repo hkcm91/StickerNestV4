@@ -16,7 +16,7 @@
 
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
-import { shallow } from 'zustand/shallow';
+import { useShallow } from 'zustand/react/shallow';
 
 // ============================================================================
 // Types
@@ -289,7 +289,7 @@ export const useGridStore = create<GridStore>()(
 /** Get the full grid configuration */
 export function useGridConfig(): GridConfig {
   return useGridStore(
-    (state) => ({
+    useShallow((state) => ({
       enabled: state.enabled,
       visible: state.visible,
       cellSize: state.cellSize,
@@ -298,8 +298,7 @@ export function useGridConfig(): GridConfig {
       extent: state.extent,
       showSections: state.showSections,
       sectionSize: state.sectionSize,
-    }),
-    shallow
+    }))
   );
 }
 

@@ -111,18 +111,29 @@ export function Spatial3DProvider({
   const canEdit = interactionMode === 'edit';
   const isARMode = spatialMode === 'ar' || passthroughEnabled;
 
-  // Grid store integration
-  const gridState = useGridStore();
-  const gridConfig: GridConfig = {
-    enabled: gridState.enabled,
-    visible: gridState.visible,
-    cellSize: gridState.cellSize,
-    color: gridState.color,
-    opacity: gridState.opacity,
-    extent: gridState.extent,
-    showSections: gridState.showSections,
-    sectionSize: gridState.sectionSize,
-  };
+  // Grid store integration - use individual selectors to avoid subscribing to entire store
+  const gridEnabled = useGridStore((s) => s.enabled);
+  const gridVisible = useGridStore((s) => s.visible);
+  const gridCellSize = useGridStore((s) => s.cellSize);
+  const gridColor = useGridStore((s) => s.color);
+  const gridOpacity = useGridStore((s) => s.opacity);
+  const gridExtent = useGridStore((s) => s.extent);
+  const gridShowSections = useGridStore((s) => s.showSections);
+  const gridSectionSize = useGridStore((s) => s.sectionSize);
+  const toggleVisibility = useGridStore((s) => s.toggleVisibility);
+  const toggleEnabled = useGridStore((s) => s.toggleEnabled);
+
+  // Memoize gridConfig to prevent new object on every render
+  const gridConfig: GridConfig = useMemo(() => ({
+    enabled: gridEnabled,
+    visible: gridVisible,
+    cellSize: gridCellSize,
+    color: gridColor,
+    opacity: gridOpacity,
+    extent: gridExtent,
+    showSections: gridShowSections,
+    sectionSize: gridSectionSize,
+  }), [gridEnabled, gridVisible, gridCellSize, gridColor, gridOpacity, gridExtent, gridShowSections, gridSectionSize]);
 
   // Ensure detectedSurfaces is always an array (defensive coding)
   // Use try-catch to prevent any errors from crashing the XR scene
@@ -192,18 +203,18 @@ export function Spatial3DProvider({
   // Grid snapping functions using the store's cell size
   const snapToGridFn = useCallback(
     (point: [number, number, number]): [number, number, number] => {
-      if (!gridState.enabled) return point;
-      return snapToGrid(point, gridState.cellSize);
+      if (!gridEnabled) return point;
+      return snapToGrid(point, gridCellSize);
     },
-    [gridState.enabled, gridState.cellSize]
+    [gridEnabled, gridCellSize]
   );
 
   const snapToGridXZFn = useCallback(
     (point: [number, number, number]): [number, number, number] => {
-      if (!gridState.enabled) return point;
-      return snapToGridXZ(point, gridState.cellSize);
+      if (!gridEnabled) return point;
+      return snapToGridXZ(point, gridCellSize);
     },
-    [gridState.enabled, gridState.cellSize]
+    [gridEnabled, gridCellSize]
   );
 
   // Memoize context value
@@ -221,12 +232,12 @@ export function Spatial3DProvider({
       getSnapPointsForType,
       // Grid system
       gridConfig,
-      gridVisible: gridState.visible,
-      gridEnabled: gridState.enabled,
+      gridVisible,
+      gridEnabled,
       snapToGrid: snapToGridFn,
       snapToGridXZ: snapToGridXZFn,
-      toggleGrid: gridState.toggleVisibility,
-      toggleGridSnap: gridState.toggleEnabled,
+      toggleGrid: toggleVisibility,
+      toggleGridSnap: toggleEnabled,
     }),
     [
       spatialMode,
@@ -240,12 +251,12 @@ export function Spatial3DProvider({
       emitEvent,
       getSnapPointsForType,
       gridConfig,
-      gridState.visible,
-      gridState.enabled,
+      gridVisible,
+      gridEnabled,
       snapToGridFn,
       snapToGridXZFn,
-      gridState.toggleVisibility,
-      gridState.toggleEnabled,
+      toggleVisibility,
+      toggleEnabled,
     ]
   );
 
