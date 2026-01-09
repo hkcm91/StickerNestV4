@@ -23,7 +23,7 @@
 
 import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { useGLTF, useAnimations, Text, Float, Html } from '@react-three/drei';
+import { useGLTF, useAnimations, Text, Float } from '@react-three/drei';
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { WidgetManifest } from '../../../../types/manifest';
@@ -235,10 +235,11 @@ function BouncyBall({ ballState, onBallUpdate, robotPosition }: BallProps) {
 }
 
 // ============================================================================
-// Floating Menu Component
+// 3D Floating Menu Component
 // ============================================================================
 
-interface MenuButtonProps {
+interface Menu3DButtonProps {
+    position: [number, number, number];
     icon: string;
     label: string;
     onClick: () => void;
@@ -246,48 +247,78 @@ interface MenuButtonProps {
     disabled?: boolean;
 }
 
-function MenuButton({ icon, label, onClick, active, disabled }: MenuButtonProps) {
+function Menu3DButton({ position, icon, label, onClick, active, disabled }: Menu3DButtonProps) {
+    const [hovered, setHovered] = useState(false);
+    const meshRef = useRef<THREE.Mesh>(null);
+
+    const buttonColor = active ? '#667eea' : disabled ? '#555555' : '#f093fb';
+    const scale = hovered && !disabled ? 1.1 : 1;
+
     return (
-        <button
-            onClick={onClick}
-            disabled={disabled}
-            style={{
-                background: active ? 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)' :
-                           disabled ? '#555' :
-                           'linear-gradient(135deg, #f093fb 0%, #f5576c 100%)',
-                border: active ? '2px solid #fff' : 'none',
-                borderRadius: '12px',
-                padding: '10px 16px',
-                color: 'white',
-                fontSize: '14px',
-                fontWeight: 'bold',
-                cursor: disabled ? 'not-allowed' : 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                boxShadow: '0 4px 15px rgba(0,0,0,0.3)',
-                transition: 'all 0.2s ease',
-                opacity: disabled ? 0.5 : 1,
-                minWidth: '140px',
-            }}
-            onPointerEnter={(e) => {
-                if (!disabled) {
-                    e.currentTarget.style.transform = 'scale(1.05)';
-                    e.currentTarget.style.boxShadow = '0 6px 20px rgba(0,0,0,0.4)';
-                }
-            }}
-            onPointerLeave={(e) => {
-                e.currentTarget.style.transform = 'scale(1)';
-                e.currentTarget.style.boxShadow = '0 4px 15px rgba(0,0,0,0.3)';
-            }}
-        >
-            <span style={{ fontSize: '18px' }}>{icon}</span>
-            <span>{label}</span>
-        </button>
+        <group position={position}>
+            {/* Button background */}
+            <mesh
+                ref={meshRef}
+                onClick={(e) => {
+                    e.stopPropagation();
+                    if (!disabled) onClick();
+                }}
+                onPointerEnter={(e) => {
+                    e.stopPropagation();
+                    if (!disabled) setHovered(true);
+                }}
+                onPointerLeave={(e) => {
+                    e.stopPropagation();
+                    setHovered(false);
+                }}
+                scale={[scale, scale, 1]}
+            >
+                <planeGeometry args={[0.6, 0.15]} />
+                <meshStandardMaterial
+                    color={buttonColor}
+                    emissive={buttonColor}
+                    emissiveIntensity={active ? 0.5 : 0.2}
+                    opacity={disabled ? 0.5 : 0.95}
+                    transparent
+                />
+            </mesh>
+
+            {/* Icon text */}
+            <Text
+                position={[-0.22, 0, 0.01]}
+                fontSize={0.08}
+                anchorX="center"
+                anchorY="middle"
+                color="white"
+            >
+                {icon}
+            </Text>
+
+            {/* Label text */}
+            <Text
+                position={[0.05, 0, 0.01]}
+                fontSize={0.04}
+                anchorX="left"
+                anchorY="middle"
+                color="white"
+                maxWidth={0.4}
+            >
+                {label}
+            </Text>
+
+            {/* Highlight border for active */}
+            {active && (
+                <mesh position={[0, 0, -0.001]}>
+                    <planeGeometry args={[0.62, 0.17]} />
+                    <meshBasicMaterial color="white" opacity={0.3} transparent />
+                </mesh>
+            )}
+        </group>
     );
 }
 
-interface FloatingMenuProps {
+interface FloatingMenu3DProps {
+    position: [number, number, number];
     onFollowToggle: () => void;
     onLavaGame: () => void;
     onTrick: () => void;
@@ -302,7 +333,8 @@ interface FloatingMenuProps {
     personalityMode: PersonalityMode;
 }
 
-function FloatingMenu({
+function FloatingMenu3D({
+    position,
     onFollowToggle,
     onLavaGame,
     onTrick,
@@ -315,8 +347,9 @@ function FloatingMenu({
     isLavaActive,
     isCatchActive,
     personalityMode,
-}: FloatingMenuProps) {
+}: FloatingMenu3DProps) {
     const [expanded, setExpanded] = useState(true);
+    const [toggleHovered, setToggleHovered] = useState(false);
 
     const getPersonalityIcon = () => {
         switch (personalityMode) {
@@ -332,98 +365,118 @@ function FloatingMenu({
     };
 
     return (
-        <div
-            style={{
-                position: 'absolute',
-                left: '120%',
-                top: '50%',
-                transform: 'translateY(-50%)',
-                pointerEvents: 'auto',
-            }}
-        >
+        <group position={position}>
+            {/* Background panel when expanded */}
+            {expanded && (
+                <mesh position={[0, 0, -0.01]}>
+                    <planeGeometry args={[0.7, 1.5]} />
+                    <meshStandardMaterial
+                        color="#000000"
+                        opacity={0.85}
+                        transparent
+                    />
+                </mesh>
+            )}
+
             {/* Toggle button */}
-            <button
-                onClick={() => setExpanded(!expanded)}
-                style={{
-                    background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
-                    border: 'none',
-                    borderRadius: '50%',
-                    width: '50px',
-                    height: '50px',
-                    color: 'white',
-                    fontSize: '24px',
-                    cursor: 'pointer',
-                    boxShadow: '0 4px 15px rgba(0,0,0,0.3)',
-                    marginBottom: '10px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                }}
-            >
-                {expanded ? '✕' : '☰'}
-            </button>
+            <group position={[0, 0.7, 0]}>
+                <mesh
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        setExpanded(!expanded);
+                    }}
+                    onPointerEnter={(e) => {
+                        e.stopPropagation();
+                        setToggleHovered(true);
+                    }}
+                    onPointerLeave={(e) => {
+                        e.stopPropagation();
+                        setToggleHovered(false);
+                    }}
+                    scale={toggleHovered ? 1.1 : 1}
+                >
+                    <circleGeometry args={[0.08, 32]} />
+                    <meshStandardMaterial
+                        color="#667eea"
+                        emissive="#667eea"
+                        emissiveIntensity={0.5}
+                    />
+                </mesh>
+                <Text
+                    position={[0, 0, 0.01]}
+                    fontSize={0.08}
+                    anchorX="center"
+                    anchorY="middle"
+                    color="white"
+                >
+                    {expanded ? '✕' : '☰'}
+                </Text>
+            </group>
 
             {/* Menu buttons */}
             {expanded && (
-                <div
-                    style={{
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '8px',
-                        background: 'rgba(0, 0, 0, 0.8)',
-                        padding: '16px',
-                        borderRadius: '16px',
-                        backdropFilter: 'blur(10px)',
-                        boxShadow: '0 8px 32px rgba(0,0,0,0.5)',
-                    }}
-                >
-                    <MenuButton
+                <>
+                    <Menu3DButton
+                        position={[0, 0.5, 0]}
                         icon="🔗"
                         label={isFollowing ? 'Stop Follow' : 'Follow Me'}
                         onClick={onFollowToggle}
                         active={isFollowing}
                     />
-                    <MenuButton
+                    <Menu3DButton
+                        position={[0, 0.32, 0]}
                         icon="🌋"
                         label={isLavaActive ? 'End Lava' : 'Floor is Lava'}
                         onClick={onLavaGame}
                         active={isLavaActive}
                     />
-                    <MenuButton
+                    <Menu3DButton
+                        position={[0, 0.14, 0]}
                         icon="🎪"
                         label="Do a Trick"
                         onClick={onTrick}
                     />
-                    <MenuButton
+                    <Menu3DButton
+                        position={[0, -0.04, 0]}
                         icon="💃"
                         label="Dance"
                         onClick={onDance}
                     />
-                    <MenuButton
+                    <Menu3DButton
+                        position={[0, -0.22, 0]}
                         icon="✋"
                         label="High Five"
                         onClick={onHighFive}
                     />
-                    <MenuButton
+                    <Menu3DButton
+                        position={[0, -0.40, 0]}
                         icon="🎾"
                         label="Fetch"
                         onClick={onFetch}
                     />
-                    <MenuButton
+                    <Menu3DButton
+                        position={[0, -0.58, 0]}
                         icon="⚾"
                         label={isCatchActive ? 'Stop Catch' : 'Play Catch'}
                         onClick={onPlayCatch}
                         active={isCatchActive}
                     />
-                    <div style={{ borderTop: '1px solid rgba(255,255,255,0.2)', margin: '8px 0' }} />
-                    <MenuButton
+
+                    {/* Divider line */}
+                    <mesh position={[0, -0.68, 0]}>
+                        <planeGeometry args={[0.6, 0.005]} />
+                        <meshBasicMaterial color="white" opacity={0.3} transparent />
+                    </mesh>
+
+                    <Menu3DButton
+                        position={[0, -0.82, 0]}
                         icon={getPersonalityIcon()}
                         label={`Mood: ${getPersonalityLabel()}`}
                         onClick={onPersonalityToggle}
                     />
-                </div>
+                </>
             )}
-        </div>
+        </group>
     );
 }
 
@@ -1501,70 +1554,62 @@ export function Companion3D({
         >
             <primitive object={clone} />
 
-            {/* Floating Interactive Menu */}
-            <Html
-                position={[1.5, 1.5, 0]}
-                center
-                distanceFactor={8}
-                style={{ pointerEvents: 'none' }}
-            >
-                <FloatingMenu
-                    onFollowToggle={handleFollowToggle}
-                    onLavaGame={handleLavaGameToggle}
-                    onTrick={handleTrick}
-                    onDance={handleDance}
-                    onHighFive={handleHighFive}
-                    onFetch={handleFetch}
-                    onPersonalityToggle={handlePersonalityToggle}
-                    onPlayCatch={handlePlayCatch}
-                    isFollowing={followMode}
-                    isLavaActive={lavaGameActive}
-                    isCatchActive={catchGameActive}
-                    personalityMode={personalityMode}
-                />
-            </Html>
+            {/* 3D Floating Interactive Menu */}
+            <FloatingMenu3D
+                position={[1.2, 1.5, 0]}
+                onFollowToggle={handleFollowToggle}
+                onLavaGame={handleLavaGameToggle}
+                onTrick={handleTrick}
+                onDance={handleDance}
+                onHighFive={handleHighFive}
+                onFetch={handleFetch}
+                onPersonalityToggle={handlePersonalityToggle}
+                onPlayCatch={handlePlayCatch}
+                isFollowing={followMode}
+                isLavaActive={lavaGameActive}
+                isCatchActive={catchGameActive}
+                personalityMode={personalityMode}
+            />
 
-            {/* Throw Ball Button (when user has ball) */}
+            {/* 3D Throw Ball Button (when user has ball) */}
             {catchGameActive && ballState.isBeingHeld && ballState.holder === 'user' && (
-                <Html
-                    position={[0, -0.5, 0]}
-                    center
-                    distanceFactor={6}
-                >
-                    <button
-                        onClick={handleThrowBall}
-                        style={{
-                            background: 'linear-gradient(135deg, #ff6b35 0%, #f7931e 100%)',
-                            border: '2px solid white',
-                            borderRadius: '50%',
-                            width: '80px',
-                            height: '80px',
-                            color: 'white',
-                            fontSize: '32px',
-                            cursor: 'pointer',
-                            boxShadow: '0 4px 20px rgba(255,107,53,0.5)',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            pointerEvents: 'auto',
-                            animation: 'pulse 1.5s infinite',
-                        }}
-                        onPointerEnter={(e) => {
-                            e.currentTarget.style.transform = 'scale(1.1)';
-                        }}
-                        onPointerLeave={(e) => {
-                            e.currentTarget.style.transform = 'scale(1)';
-                        }}
-                    >
-                        🎯
-                    </button>
-                    <style>{`
-                        @keyframes pulse {
-                            0%, 100% { transform: scale(1); }
-                            50% { transform: scale(1.05); }
-                        }
-                    `}</style>
-                </Html>
+                <Float speed={2} floatIntensity={0.2}>
+                    <group position={[0, -0.8, 0]}>
+                        <mesh
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                handleThrowBall();
+                            }}
+                            onPointerEnter={(e) => {
+                                e.stopPropagation();
+                            }}
+                        >
+                            <circleGeometry args={[0.15, 32]} />
+                            <meshStandardMaterial
+                                color="#ff6b35"
+                                emissive="#ff6b35"
+                                emissiveIntensity={0.8}
+                            />
+                        </mesh>
+                        <mesh>
+                            <ringGeometry args={[0.15, 0.18, 32]} />
+                            <meshBasicMaterial
+                                color="white"
+                                transparent
+                                opacity={0.8}
+                            />
+                        </mesh>
+                        <Text
+                            position={[0, 0, 0.01]}
+                            fontSize={0.12}
+                            anchorX="center"
+                            anchorY="middle"
+                            color="white"
+                        >
+                            🎯
+                        </Text>
+                    </group>
+                </Float>
             )}
 
             {/* Name Tag with emotion color */}
