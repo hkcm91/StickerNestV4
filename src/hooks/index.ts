@@ -44,6 +44,17 @@ export {
 } from './useFriendshipNotifications';
 export type { FriendshipEvent, UseFriendshipNotificationsOptions } from './useFriendshipNotifications';
 
+// Direct Message realtime hooks
+export {
+  useDirectMessageRealtime,
+  useMyDMUpdates,
+  useTypingIndicator,
+} from './useDirectMessageRealtime';
+export type {
+  UseDirectMessageRealtimeOptions,
+  UseTypingIndicatorOptions,
+} from './useDirectMessageRealtime';
+
 // Event Bus hooks
 export {
   useEventBus,
