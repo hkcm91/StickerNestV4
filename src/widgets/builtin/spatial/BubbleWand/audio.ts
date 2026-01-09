@@ -7,6 +7,25 @@
 
 let audioContext: AudioContext | null = null;
 let masterGain: GainNode | null = null;
+let gestureListenerAdded = false;
+
+/** Resume AudioContext on user gesture (required by browser autoplay policy) */
+function setupGestureListener(): void {
+  if (gestureListenerAdded || typeof window === 'undefined') return;
+  gestureListenerAdded = true;
+
+  const resumeOnGesture = () => {
+    if (audioContext && audioContext.state === 'suspended') {
+      audioContext.resume().catch(() => {});
+    }
+  };
+
+  // Listen for various user gestures
+  const events = ['click', 'touchstart', 'keydown', 'pointerdown'];
+  events.forEach((event) => {
+    document.addEventListener(event, resumeOnGesture, { once: false, passive: true });
+  });
+}
 
 /** Get or create the AudioContext (lazy initialization) */
 function getAudioContext(): AudioContext | null {
@@ -18,15 +37,12 @@ function getAudioContext(): AudioContext | null {
       masterGain = audioContext.createGain();
       masterGain.gain.value = 0.5;
       masterGain.connect(audioContext.destination);
+      // Set up gesture listener to resume if needed
+      setupGestureListener();
     } catch {
       console.warn('[BubbleAudio] Web Audio API not supported');
       return null;
     }
-  }
-
-  // Resume if suspended (browser autoplay policy)
-  if (audioContext.state === 'suspended') {
-    audioContext.resume().catch(() => {});
   }
 
   return audioContext;
@@ -358,10 +374,9 @@ function createNoiseBuffer(ctx: AudioContext, duration: number): AudioBuffer {
 // =============================================================================
 
 export function initBubbleAudio(): void {
-  const ctx = getAudioContext();
-  if (ctx && ctx.state === 'suspended') {
-    ctx.resume().catch(() => {});
-  }
+  // Set up gesture listener for resuming AudioContext when user interacts
+  // AudioContext will be lazily created on first sound play
+  setupGestureListener();
 }
 
 // =============================================================================
