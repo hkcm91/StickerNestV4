@@ -139,6 +139,25 @@ function isWebGLAvailable(): boolean {
   }
 }
 
+/**
+ * Detect if we're on a VR headset browser viewing the 2D site.
+ * On headset browsers, we should NOT auto-mount the WebGL canvas
+ * as it can cause performance issues and crashes.
+ * The user can still manually enter VR/AR mode if they want.
+ */
+function isHeadsetBrowser(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent.toLowerCase();
+  return (
+    ua.includes('quest') ||
+    ua.includes('oculus') ||
+    ua.includes('pico') ||
+    ua.includes('vive focus') ||
+    // Meta Quest browser specifically
+    (ua.includes('oculusbrowser') || ua.includes('meta'))
+  );
+}
+
 // ============================================================================
 // XR Renderer Setup - Ensures WebGL renderer is configured for XR
 // ============================================================================
@@ -334,6 +353,15 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
   // that may fail WebGL context creation
   if (!webGLAvailable) {
     console.warn('[SpatialCanvas] WebGL not available, skipping 3D canvas');
+    return null;
+  }
+
+  // On headset browsers (Quest, Pico, etc.), don't auto-mount the WebGL canvas
+  // when browsing the 2D site. This prevents crashes and performance issues.
+  // The canvas will only mount if the user explicitly enters VR/AR mode.
+  const onHeadset = isHeadsetBrowser();
+  if (onHeadset && !active && sessionState !== 'active' && sessionState !== 'requesting') {
+    console.log('[SpatialCanvas] Headset browser detected, skipping WebGL canvas for 2D browsing');
     return null;
   }
 
