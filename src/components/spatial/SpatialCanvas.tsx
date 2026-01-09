@@ -272,6 +272,9 @@ interface SpatialCanvasProps {
 }
 
 export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) {
+  // IMMEDIATE DEBUG LOG - should appear on every render
+  console.log('%c[SpatialCanvas] RENDER', 'background: #ff0; color: #000; font-size: 14px;', { active });
+
   const setActiveMode = useSpatialModeStore((s) => s.setActiveMode);
   const setSessionState = useSpatialModeStore((s) => s.setSessionState);
   const setCapabilities = useSpatialModeStore((s) => s.setCapabilities);
@@ -530,6 +533,12 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
             <XRSessionMonitor />
 
             {/* XROrigin is provided by VRTeleport in SpatialScene for locomotion support */}
+
+            {/* DEBUG: Test cube to verify WebGL is working */}
+            <mesh position={[0, 1.5, -2]}>
+              <boxGeometry args={[0.5, 0.5, 0.5]} />
+              <meshStandardMaterial color="hotpink" />
+            </mesh>
 
             {/* Lighting */}
             <ambientLight intensity={1.2} />
