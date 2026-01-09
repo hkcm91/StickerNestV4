@@ -256,19 +256,20 @@ function MenuButton({ icon, label, onClick, active, disabled }: MenuButtonProps)
                            disabled ? '#555' :
                            'linear-gradient(135deg, #f093fb 0%, #f5576c 100%)',
                 border: active ? '2px solid #fff' : 'none',
-                borderRadius: '12px',
-                padding: '10px 16px',
+                borderRadius: '16px',
+                padding: '16px 24px',
                 color: 'white',
-                fontSize: '14px',
+                fontSize: '28px',
                 fontWeight: 'bold',
                 cursor: disabled ? 'not-allowed' : 'pointer',
                 display: 'flex',
                 alignItems: 'center',
-                gap: '8px',
+                gap: '12px',
                 boxShadow: '0 4px 15px rgba(0,0,0,0.3)',
                 transition: 'all 0.2s ease',
                 opacity: disabled ? 0.5 : 1,
-                minWidth: '140px',
+                minWidth: '220px',
+                minHeight: '64px',
             }}
             onPointerEnter={(e) => {
                 if (!disabled) {
@@ -281,7 +282,7 @@ function MenuButton({ icon, label, onClick, active, disabled }: MenuButtonProps)
                 e.currentTarget.style.boxShadow = '0 4px 15px rgba(0,0,0,0.3)';
             }}
         >
-            <span style={{ fontSize: '18px' }}>{icon}</span>
+            <span style={{ fontSize: '28px' }}>{icon}</span>
             <span>{label}</span>
         </button>
     );
@@ -348,13 +349,13 @@ function FloatingMenu({
                     background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
                     border: 'none',
                     borderRadius: '50%',
-                    width: '50px',
-                    height: '50px',
+                    width: '70px',
+                    height: '70px',
                     color: 'white',
-                    fontSize: '24px',
+                    fontSize: '36px',
                     cursor: 'pointer',
                     boxShadow: '0 4px 15px rgba(0,0,0,0.3)',
-                    marginBottom: '10px',
+                    marginBottom: '12px',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -1497,15 +1498,21 @@ export function Companion3D({
             ref={group}
             dispose={null}
             scale={scale}
-            onClick={handlePointerDown}
         >
             <primitive object={clone} />
 
-            {/* Floating Interactive Menu */}
+            {/* Small invisible hitbox for click interaction - prevents full-mesh raycasting
+                that was blocking VR controller movement (force field effect) */}
+            <mesh position={[0, 1.2, 0]} onClick={handlePointerDown}>
+                <boxGeometry args={[0.5, 0.8, 0.5]} />
+                <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+            </mesh>
+
+            {/* Floating Interactive Menu - positioned higher and with larger scale for VR readability */}
             <Html
-                position={[1.5, 1.5, 0]}
+                position={[2.0, 3.5, 0]}
                 center
-                distanceFactor={8}
+                distanceFactor={4}
                 style={{ pointerEvents: 'none' }}
             >
                 <FloatingMenu
@@ -1567,32 +1574,38 @@ export function Companion3D({
                 </Html>
             )}
 
-            {/* Name Tag with emotion color */}
+            {/* Name Tag with emotion color - positioned well above robot for VR visibility */}
             <Float speed={2} rotationIntensity={0.2} floatIntensity={0.3}>
                 <Text
-                    position={[0, 2.5, 0]}
-                    fontSize={0.2}
+                    position={[0, 4.5, 0.2]}
+                    fontSize={0.4}
                     color={getEmotionColor()}
                     anchorX="center"
                     anchorY="middle"
-                    outlineWidth={0.02}
+                    outlineWidth={0.04}
                     outlineColor="#000000"
                 >
                     {name}
                 </Text>
             </Float>
 
-            {/* Status/Emotion bubble */}
+            {/* Status/Emotion bubble - dialogue positioned clearly above robot head */}
             {statusText && (
                 <Float speed={4} rotationIntensity={0} floatIntensity={0.5}>
+                    {/* Background panel for better contrast */}
+                    <mesh position={[0, 5.2, 0.1]}>
+                        <planeGeometry args={[2.0, 0.8]} />
+                        <meshBasicMaterial color="#000000" opacity={0.6} transparent depthWrite={false} />
+                    </mesh>
                     <Text
-                        position={[0.5, 2.8, 0]}
-                        fontSize={0.25}
+                        position={[0, 5.2, 0.2]}
+                        fontSize={0.45}
                         color="#ffffff"
                         anchorX="center"
                         anchorY="middle"
-                        outlineWidth={0.03}
+                        outlineWidth={0.05}
                         outlineColor="#000000"
+                        maxWidth={1.8}
                     >
                         {statusText}
                     </Text>
@@ -1603,11 +1616,13 @@ export function Companion3D({
             {emotion !== 'idle' && (
                 <Float speed={3} rotationIntensity={0.1} floatIntensity={0.4}>
                     <Text
-                        position={[0, 3.0, 0]}
-                        fontSize={0.15}
+                        position={[0.7, 4.5, 0.2]}
+                        fontSize={0.35}
                         color={getEmotionColor()}
                         anchorX="center"
                         anchorY="middle"
+                        outlineWidth={0.03}
+                        outlineColor="#000000"
                     >
                         {emotion === 'excited' ? '★' : emotion === 'happy' ? '♥' : '?'}
                     </Text>
@@ -1618,10 +1633,12 @@ export function Companion3D({
             {getModeIndicator() && (
                 <Float speed={1.5} rotationIntensity={0} floatIntensity={0.2}>
                     <Text
-                        position={[-0.4, 2.6, 0]}
-                        fontSize={0.12}
+                        position={[-0.7, 4.5, 0.2]}
+                        fontSize={0.3}
                         anchorX="center"
                         anchorY="middle"
+                        outlineWidth={0.03}
+                        outlineColor="#000000"
                     >
                         {getModeIndicator()}
                     </Text>
