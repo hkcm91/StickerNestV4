@@ -152,6 +152,10 @@ export function SpatialScene() {
     'stickernest.model-browser-3d',
     'stickernest.snare-drum',
     'stickernest.environment-theme-selector',
+    'stickernest.scene-lighting',
+    'stickernest.retro-tv-3d',
+    'stickernest.dart-board-game',
+    'stickernest.companion', // Robo companion with Floor is Lava game
   ]), []);
 
   // Filter widgets for SpatialWidgetContainer (exclude native 3D widgets)

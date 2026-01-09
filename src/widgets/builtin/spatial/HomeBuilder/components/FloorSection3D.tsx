@@ -201,12 +201,11 @@ export function FloorPreview({
             <bufferGeometry>
               <bufferAttribute
                 attach="attributes-position"
-                args={[
-                  new Float32Array(
-                    allPoints.flatMap((p) => [p[0], yPosition + 0.02, p[2]])
-                  ),
-                  3,
-                ]}
+                array={new Float32Array(
+                  allPoints.flatMap((p) => [p[0], yPosition + 0.02, p[2]])
+                )}
+                itemSize={3}
+                count={allPoints.length}
               />
             </bufferGeometry>
             <lineBasicMaterial color={valid ? '#22c55e' : '#ef4444'} />

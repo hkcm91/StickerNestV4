@@ -173,16 +173,18 @@ export function TVScreenModel({
   showStatic = false,
 }: TVScreenModelProps) {
   const meshRef = useRef<THREE.Mesh>(null);
-  const materialRef = useRef<THREE.ShaderMaterial>(null);
   const powerTransitionRef = useRef(power ? 1 : 0);
 
   const { depth, screenWidth, screenHeight } = TV_DIMENSIONS;
 
-  // Create CRT shader material
-  const crtMaterial = useMemo(() => {
-    return new THREE.ShaderMaterial({
+  // Create CRT shader material - use ref pattern for stable reference
+  const crtMaterialRef = useRef<THREE.ShaderMaterial | null>(null);
+
+  // Initialize material once
+  if (!crtMaterialRef.current) {
+    crtMaterialRef.current = new THREE.ShaderMaterial({
       uniforms: {
-        uVideoTexture: { value: videoTexture },
+        uVideoTexture: { value: null },
         uTime: { value: 0 },
         uPower: { value: power ? 1.0 : 0.0 },
         uPowerTransition: { value: power ? 1.0 : 0.0 },
@@ -197,50 +199,59 @@ export function TVScreenModel({
         uPhosphorGlow: { value: CRT_SHADER_DEFAULTS.uPhosphorGlow },
         uChannel: { value: channel },
         uShowStatic: { value: showStatic || isLoading },
-        uHasVideo: { value: videoTexture !== null },
+        uHasVideo: { value: false },
       },
       vertexShader: crtVertexShader,
       fragmentShader: crtFragmentShader,
       side: THREE.FrontSide,
     });
+  }
+
+  const crtMaterial = crtMaterialRef.current;
+
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => {
+      crtMaterialRef.current?.dispose();
+    };
   }, []);
 
-  // Update uniforms when props change
+  // Update uniforms when props change - use the ref directly
   useEffect(() => {
-    if (materialRef.current) {
-      materialRef.current.uniforms.uVideoTexture.value = videoTexture;
-      materialRef.current.uniforms.uHasVideo.value = videoTexture !== null;
+    if (crtMaterial) {
+      crtMaterial.uniforms.uVideoTexture.value = videoTexture;
+      crtMaterial.uniforms.uHasVideo.value = videoTexture !== null;
     }
-  }, [videoTexture]);
+  }, [videoTexture, crtMaterial]);
 
   useEffect(() => {
-    if (materialRef.current) {
-      materialRef.current.uniforms.uPower.value = power ? 1.0 : 0.0;
+    if (crtMaterial) {
+      crtMaterial.uniforms.uPower.value = power ? 1.0 : 0.0;
     }
-  }, [power]);
+  }, [power, crtMaterial]);
 
   useEffect(() => {
-    if (materialRef.current) {
-      materialRef.current.uniforms.uScanlineIntensity.value = effects.scanlines / 100;
-      materialRef.current.uniforms.uNoiseIntensity.value = effects.noise / 100;
-      materialRef.current.uniforms.uChromaticAberration.value = effects.chromaticAberration / 5000;
-      materialRef.current.uniforms.uScreenCurve.value = effects.screenCurve / 100;
-      materialRef.current.uniforms.uBrightness.value = effects.brightness / 100;
-      materialRef.current.uniforms.uContrast.value = effects.contrast / 100;
+    if (crtMaterial) {
+      crtMaterial.uniforms.uScanlineIntensity.value = effects.scanlines / 100;
+      crtMaterial.uniforms.uNoiseIntensity.value = effects.noise / 100;
+      crtMaterial.uniforms.uChromaticAberration.value = effects.chromaticAberration / 5000;
+      crtMaterial.uniforms.uScreenCurve.value = effects.screenCurve / 100;
+      crtMaterial.uniforms.uBrightness.value = effects.brightness / 100;
+      crtMaterial.uniforms.uContrast.value = effects.contrast / 100;
     }
-  }, [effects]);
+  }, [effects, crtMaterial]);
 
   useEffect(() => {
-    if (materialRef.current) {
-      materialRef.current.uniforms.uShowStatic.value = showStatic || isLoading;
+    if (crtMaterial) {
+      crtMaterial.uniforms.uShowStatic.value = showStatic || isLoading;
     }
-  }, [showStatic, isLoading]);
+  }, [showStatic, isLoading, crtMaterial]);
 
   // Animate uniforms each frame
   useFrame((state, delta) => {
-    if (materialRef.current) {
+    if (crtMaterial) {
       // Update time
-      materialRef.current.uniforms.uTime.value = state.clock.elapsedTime;
+      crtMaterial.uniforms.uTime.value = state.clock.elapsedTime;
 
       // Animate power transition
       const targetTransition = power ? 1.0 : 0.0;
@@ -252,7 +263,7 @@ export function TVScreenModel({
         delta * transitionSpeed
       );
 
-      materialRef.current.uniforms.uPowerTransition.value = powerTransitionRef.current;
+      crtMaterial.uniforms.uPowerTransition.value = powerTransitionRef.current;
     }
   });
 
@@ -263,9 +274,9 @@ export function TVScreenModel({
         ref={meshRef}
         position={[0, 0.02, (depth / 2) * scale + 0.008]}
         scale={scale}
+        material={crtMaterial}
       >
         <planeGeometry args={[screenWidth, screenHeight, 32, 32]} />
-        <primitive ref={materialRef} object={crtMaterial} attach="material" />
       </mesh>
 
       {/* Screen glass reflection overlay */}
