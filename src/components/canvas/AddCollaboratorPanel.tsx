@@ -74,6 +74,20 @@ export const AddCollaboratorPanel: React.FC<AddCollaboratorPanelProps> = ({
     }
   }, [isOpen]);
 
+  // Handle keyboard events (Escape to close)
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   // Reset state when panel closes
   useEffect(() => {
     if (!isOpen) {
@@ -84,6 +98,15 @@ export const AddCollaboratorPanel: React.FC<AddCollaboratorPanelProps> = ({
       setInviteError(null);
     }
   }, [isOpen]);
+
+  // Cleanup timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (searchTimeoutRef.current) {
+        clearTimeout(searchTimeoutRef.current);
+      }
+    };
+  }, []);
 
   // Debounced search
   const performSearch = useCallback(async (searchQuery: string) => {
@@ -200,14 +223,19 @@ export const AddCollaboratorPanel: React.FC<AddCollaboratorPanelProps> = ({
   return (
     <>
       {/* Overlay */}
-      <div style={styles.overlay} onClick={onClose} />
+      <div style={styles.overlay} onClick={onClose} aria-hidden="true" />
 
       {/* Panel */}
-      <div style={styles.panel}>
+      <div
+        style={styles.panel}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="add-collaborator-title"
+      >
         {/* Header */}
         <div style={styles.header}>
-          <h2 style={styles.title}>Add Collaborator</h2>
-          <SNIconButton icon="x" variant="ghost" size="sm" onClick={onClose} />
+          <h2 id="add-collaborator-title" style={styles.title}>Add Collaborator</h2>
+          <SNIconButton icon="x" variant="ghost" size="sm" onClick={onClose} aria-label="Close" />
         </div>
 
         {/* Search Mode Tabs */}

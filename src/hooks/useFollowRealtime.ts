@@ -133,50 +133,69 @@ export function useFollowRealtime(options: UseFollowRealtimeOptions): void {
     [userId, watchFollowers, watchFollowing, onNewFollower, onFollowerRemoved, onFollowed, onUnfollowed, eventBus]
   );
 
-  // Setup Supabase realtime subscription
+  // Setup Supabase realtime subscriptions
+  // Note: Supabase realtime doesn't support OR filters, so we create separate
+  // subscriptions for followers and following if both are requested
   useEffect(() => {
     if (isLocalDevMode || !supabaseClient || !userId) {
       return;
     }
 
-    // Build filter based on what we're watching
-    const filters: string[] = [];
-    if (watchFollowers) {
-      filters.push(`following_id=eq.${userId}`);
-    }
-    if (watchFollowing) {
-      filters.push(`follower_id=eq.${userId}`);
-    }
-
-    if (filters.length === 0) {
+    if (!watchFollowers && !watchFollowing) {
       return;
     }
 
-    // Create channel with unique name
-    const channelName = `follows:${userId}:${Date.now()}`;
+    const channels: ReturnType<typeof supabaseClient.channel>[] = [];
+    const timestamp = Date.now();
 
-    const channel = supabaseClient
-      .channel(channelName)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'follows',
-          filter: filters.join(','),
-        },
-        handleFollowChange
-      )
-      .subscribe((status) => {
-        if (status === 'SUBSCRIBED') {
-          console.log(`[useFollowRealtime] Subscribed to follows for user ${userId}`);
-        }
-      });
+    // Create channel for watching new followers
+    if (watchFollowers) {
+      const followersChannel = supabaseClient
+        .channel(`follows:followers:${userId}:${timestamp}`)
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'follows',
+            filter: `following_id=eq.${userId}`,
+          },
+          handleFollowChange
+        )
+        .subscribe((status) => {
+          if (status === 'SUBSCRIBED') {
+            console.log(`[useFollowRealtime] Subscribed to followers for user ${userId}`);
+          }
+        });
+      channels.push(followersChannel);
+    }
+
+    // Create channel for watching who this user follows
+    if (watchFollowing) {
+      const followingChannel = supabaseClient
+        .channel(`follows:following:${userId}:${timestamp}`)
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'follows',
+            filter: `follower_id=eq.${userId}`,
+          },
+          handleFollowChange
+        )
+        .subscribe((status) => {
+          if (status === 'SUBSCRIBED') {
+            console.log(`[useFollowRealtime] Subscribed to following for user ${userId}`);
+          }
+        });
+      channels.push(followingChannel);
+    }
 
     // Cleanup on unmount
     return () => {
       console.log(`[useFollowRealtime] Unsubscribing from follows for user ${userId}`);
-      supabaseClient.removeChannel(channel);
+      channels.forEach((channel) => supabaseClient.removeChannel(channel));
     };
   }, [userId, watchFollowers, watchFollowing, handleFollowChange]);
 
