@@ -37,6 +37,8 @@ import {
     GameHUD,
     type LavaGamePhase,
 } from './FloorIsLavaGame';
+import { RobotChatPanel } from './RobotChatPanel';
+import { useRobotAIStore } from '../../../../state/useRobotAIStore';
 
 // ============================================================================
 // Pre-allocated vectors for performance (avoid GC in render loops)
@@ -273,7 +275,7 @@ function Menu3DButton({ position, icon, label, onClick, active, disabled }: Menu
                 }}
                 scale={[scale, scale, 1]}
             >
-                <planeGeometry args={[0.6, 0.15]} />
+                <planeGeometry args={[0.8, 0.2]} />
                 <meshStandardMaterial
                     color={buttonColor}
                     emissive={buttonColor}
@@ -283,10 +285,10 @@ function Menu3DButton({ position, icon, label, onClick, active, disabled }: Menu
                 />
             </mesh>
 
-            {/* Icon text */}
+            {/* Icon text - larger for VR */}
             <Text
-                position={[-0.22, 0, 0.01]}
-                fontSize={0.08}
+                position={[-0.30, 0, 0.01]}
+                fontSize={0.10}
                 anchorX="center"
                 anchorY="middle"
                 color="white"
@@ -294,14 +296,14 @@ function Menu3DButton({ position, icon, label, onClick, active, disabled }: Menu
                 {icon}
             </Text>
 
-            {/* Label text */}
+            {/* Label text - larger for VR readability */}
             <Text
                 position={[0.05, 0, 0.01]}
-                fontSize={0.04}
+                fontSize={0.06}
                 anchorX="left"
                 anchorY="middle"
                 color="white"
-                maxWidth={0.4}
+                maxWidth={0.5}
             >
                 {label}
             </Text>
@@ -309,7 +311,7 @@ function Menu3DButton({ position, icon, label, onClick, active, disabled }: Menu
             {/* Highlight border for active */}
             {active && (
                 <mesh position={[0, 0, -0.001]}>
-                    <planeGeometry args={[0.62, 0.17]} />
+                    <planeGeometry args={[0.82, 0.22]} />
                     <meshBasicMaterial color="white" opacity={0.3} transparent />
                 </mesh>
             )}
@@ -327,9 +329,11 @@ interface FloatingMenu3DProps {
     onFetch: () => void;
     onPersonalityToggle: () => void;
     onPlayCatch: () => void;
+    onChat: () => void;
     isFollowing: boolean;
     isLavaActive: boolean;
     isCatchActive: boolean;
+    isChatOpen: boolean;
     personalityMode: PersonalityMode;
 }
 
@@ -343,9 +347,11 @@ function FloatingMenu3D({
     onFetch,
     onPersonalityToggle,
     onPlayCatch,
+    onChat,
     isFollowing,
     isLavaActive,
     isCatchActive,
+    isChatOpen,
     personalityMode,
 }: FloatingMenu3DProps) {
     const [expanded, setExpanded] = useState(true);
@@ -378,8 +384,8 @@ function FloatingMenu3D({
                 </mesh>
             )}
 
-            {/* Toggle button */}
-            <group position={[0, 0.7, 0]}>
+            {/* Toggle button - larger for VR */}
+            <group position={[0, 0.9, 0]}>
                 <mesh
                     onClick={(e) => {
                         e.stopPropagation();
@@ -395,7 +401,7 @@ function FloatingMenu3D({
                     }}
                     scale={toggleHovered ? 1.1 : 1}
                 >
-                    <circleGeometry args={[0.08, 32]} />
+                    <circleGeometry args={[0.12, 32]} />
                     <meshStandardMaterial
                         color="#667eea"
                         emissive="#667eea"
@@ -404,7 +410,7 @@ function FloatingMenu3D({
                 </mesh>
                 <Text
                     position={[0, 0, 0.01]}
-                    fontSize={0.08}
+                    fontSize={0.10}
                     anchorX="center"
                     anchorY="middle"
                     color="white"
@@ -416,46 +422,55 @@ function FloatingMenu3D({
             {/* Menu buttons */}
             {expanded && (
                 <>
+                    {/* AI Chat - featured at top */}
                     <Menu3DButton
                         position={[0, 0.5, 0]}
+                        icon="💬"
+                        label={isChatOpen ? 'Close Chat' : 'Chat (AI)'}
+                        onClick={onChat}
+                        active={isChatOpen}
+                    />
+
+                    <Menu3DButton
+                        position={[0, 0.32, 0]}
                         icon="🔗"
                         label={isFollowing ? 'Stop Follow' : 'Follow Me'}
                         onClick={onFollowToggle}
                         active={isFollowing}
                     />
                     <Menu3DButton
-                        position={[0, 0.32, 0]}
+                        position={[0, 0.14, 0]}
                         icon="🌋"
                         label={isLavaActive ? 'End Lava' : 'Floor is Lava'}
                         onClick={onLavaGame}
                         active={isLavaActive}
                     />
                     <Menu3DButton
-                        position={[0, 0.14, 0]}
+                        position={[0, -0.04, 0]}
                         icon="🎪"
                         label="Do a Trick"
                         onClick={onTrick}
                     />
                     <Menu3DButton
-                        position={[0, -0.04, 0]}
+                        position={[0, -0.22, 0]}
                         icon="💃"
                         label="Dance"
                         onClick={onDance}
                     />
                     <Menu3DButton
-                        position={[0, -0.22, 0]}
+                        position={[0, -0.40, 0]}
                         icon="✋"
                         label="High Five"
                         onClick={onHighFive}
                     />
                     <Menu3DButton
-                        position={[0, -0.40, 0]}
+                        position={[0, -0.58, 0]}
                         icon="🎾"
                         label="Fetch"
                         onClick={onFetch}
                     />
                     <Menu3DButton
-                        position={[0, -0.58, 0]}
+                        position={[0, -0.76, 0]}
                         icon="⚾"
                         label={isCatchActive ? 'Stop Catch' : 'Play Catch'}
                         onClick={onPlayCatch}
@@ -463,13 +478,13 @@ function FloatingMenu3D({
                     />
 
                     {/* Divider line */}
-                    <mesh position={[0, -0.68, 0]}>
+                    <mesh position={[0, -0.86, 0]}>
                         <planeGeometry args={[0.6, 0.005]} />
                         <meshBasicMaterial color="white" opacity={0.3} transparent />
                     </mesh>
 
                     <Menu3DButton
-                        position={[0, -0.82, 0]}
+                        position={[0, -1.0, 0]}
                         icon={getPersonalityIcon()}
                         label={`Mood: ${getPersonalityLabel()}`}
                         onClick={onPersonalityToggle}
@@ -555,6 +570,17 @@ export function Companion3D({
         isBeingHeld: false,
         holder: null,
     });
+    const [chatPanelOpen, setChatPanelOpen] = useState(false);
+
+    // AI Store for personality sync
+    const setAIPersonality = useRobotAIStore((state) => state.setPersonality);
+    const setAIRobotName = useRobotAIStore((state) => state.setRobotName);
+
+    // Sync personality with AI store
+    useEffect(() => {
+        setAIPersonality(personalityMode);
+        setAIRobotName(name);
+    }, [personalityMode, name, setAIPersonality, setAIRobotName]);
 
     // Access collision surfaces
     const getSurfacesByType = useCollisionStore((state) => state.getSurfacesByType);
@@ -594,6 +620,80 @@ export function Companion3D({
         hasBall: false,
         throwBackTimer: 0,
     });
+
+    // Message cooldown and variety tracking to prevent spam
+    const lastMessageTime = useRef(0);
+    const recentMessages = useRef<string[]>([]);
+    const MAX_RECENT_MESSAGES = 5;
+
+    // Get a varied message, avoiding recently used ones
+    const getVariedMessage = useCallback((messages: string[], minCooldown = 1500): string | null => {
+        const now = Date.now();
+        if (now - lastMessageTime.current < minCooldown) {
+            return null; // Still on cooldown
+        }
+
+        // Filter out recently used messages if possible
+        const availableMessages = messages.filter(m => !recentMessages.current.includes(m));
+        const pool = availableMessages.length > 0 ? availableMessages : messages;
+
+        const selected = pool[Math.floor(Math.random() * pool.length)];
+
+        // Track this message
+        recentMessages.current.push(selected);
+        if (recentMessages.current.length > MAX_RECENT_MESSAGES) {
+            recentMessages.current.shift();
+        }
+        lastMessageTime.current = now;
+
+        return selected;
+    }, []);
+
+    // Personality-specific message pools
+    const messagesByPersonality = useMemo(() => ({
+        greetings: {
+            playful: ['Hey hey! 👋', 'Hiii! ✨', 'Yooo!', 'Hi hi hi!', '*bounces*', 'Heya!', 'Ooh hi!'],
+            calm: ['Hello there', 'Hi :)', 'Hey', 'Greetings', '*nods*', 'Hello~'],
+            energetic: ['HI!!!', 'HELLO!', 'HEY! 🎉', 'HIYA!', '*zooms over*', 'HEYO!'],
+            shy: ['H-hi...', 'Oh, hello', '*waves timidly*', 'Um, hi', '...hi', '*peeks*'],
+        },
+        reactions: {
+            playful: ['Wheee!', 'Yay! 🎉', 'Woohoo!', '*happy spin*', 'Fun!', 'Hehe!', '✨✨✨'],
+            calm: ['Nice :)', 'Okay~', 'Sure', '*content*', 'Alright', 'Mm'],
+            energetic: ['YEAH!', 'AWESOME!', 'LET\'S GO!', '🔥🔥🔥', 'WOOOO!', 'YES!!!'],
+            shy: ['Oh!', '*blush*', 'R-really?', 'Eep!', '*hides*', 'Um okay'],
+        },
+        idle: {
+            playful: ['*hums*', 'La la la~', '*looks around*', 'Doo dee doo', '*wiggles*', 'Bored...'],
+            calm: ['...', '*relaxing*', 'Peaceful', '*stretches*', 'Hmm', '*sighs contentedly*'],
+            energetic: ['*taps foot*', 'SO BORED', '*jumps in place*', 'Do something!', '*restless*'],
+            shy: ['*fidgets*', '...', '*glances around*', '*quiet*', '*twiddling*'],
+        },
+        curious: {
+            playful: ['Ooh what\'s that? 👀', 'Interesting!', 'Gonna check it out!', '*sniff sniff*'],
+            calm: ['Hmm, curious...', 'Let me see...', 'What\'s this?', '*examines*'],
+            energetic: ['WHAT IS IT?!', 'GOTTA SEE!', '*rushes over*', 'EXPLORING!'],
+            shy: ['W-what\'s that?', '*cautious approach*', 'Is it safe?', '*peeks*'],
+        },
+        followStart: {
+            playful: ['Following you! 🏃', 'Wait for me!', 'Coming!', 'Adventure time!'],
+            calm: ['I\'ll follow', 'Coming along', 'Right behind you', 'Lead the way'],
+            energetic: ['FOLLOWING!!!', 'LET\'S GO TOGETHER!', 'RUNNING!', 'WHEEE!'],
+            shy: ['O-okay, following...', 'I\'ll stay close', '*follows quietly*'],
+        },
+        thankYou: {
+            playful: ['Thanks! 🎁', 'Yay thanks!', 'You\'re the best!', '*happy dance*'],
+            calm: ['Thank you', 'Appreciated', 'Thanks :)', '*grateful nod*'],
+            energetic: ['THANK YOUUU!', 'AMAZING!', 'YOU\'RE AWESOME!', '💖💖💖'],
+            shy: ['T-thanks...', 'Thank you...', '*appreciative*', '*small smile*'],
+        },
+        ballCatch: {
+            playful: ['Got it! ⚾', 'Nice throw!', 'Catch!', '*catches dramatically*', 'Woohoo!'],
+            calm: ['Caught it', 'Got it', '*catches*', 'Here we go'],
+            energetic: ['I GOT IT!!!', 'YESSSS!', 'AMAZING CATCH!', 'WOOO!'],
+            shy: ['I-I caught it!', 'Got it...', '*catches nervously*', 'Phew'],
+        },
+    }), []);
 
     // Head tracking target rotation
     const headTargetRotation = useRef({ x: 0, y: 0 });
@@ -823,8 +923,17 @@ export function Companion3D({
                 current.isPerching = false;
                 setCurrentState('Jump');
                 current.nextDecisionTime = now + 1500;
-                setStatusText('!');
-                setTimeout(() => setStatusText(''), 1000);
+                const jumpDownMessages = {
+                    playful: ['Wheee!', '*jumps*', 'Down I go!', 'Boing!'],
+                    calm: ['*hops down*', 'Okay', 'Time to move', '*stretches*'],
+                    energetic: ['JUMP!', 'WHEEE!', 'YEEHAW!', '*leaps*'],
+                    shy: ['*careful jump*', 'Eep', '*hops*', '...'],
+                };
+                const jumpMsg = getVariedMessage(jumpDownMessages[personalityMode], 0);
+                if (jumpMsg) {
+                    setStatusText(jumpMsg);
+                    setTimeout(() => setStatusText(''), 1500);
+                }
             }
             // Stay at perch height
             robotPos.y = current.perchSurfaceY;
@@ -905,8 +1014,12 @@ export function Companion3D({
                 current.lastWaveTime = now;
                 current.nextDecisionTime = now + 2500;
                 setEmotion('happy');
-                setStatusText('Hi there!');
-                setTimeout(() => setStatusText(''), 2000);
+                // Use varied personality-specific greetings
+                const greeting = getVariedMessage(messagesByPersonality.greetings[personalityMode], 0);
+                if (greeting) {
+                    setStatusText(greeting);
+                    setTimeout(() => setStatusText(''), 2500);
+                }
             }
         }
 
@@ -951,8 +1064,17 @@ export function Companion3D({
             userDistance < PROXIMITY_MEDIUM && current.state === 'Idle') {
             if (Math.random() < 0.1) {
                 setCurrentState('Wave');
-                setStatusText('You ok?');
-                setTimeout(() => setStatusText(''), 2000);
+                const curiousMessages = {
+                    playful: ['You ok? 🤔', 'Whatcha doing?', 'Bored?', '*tilts head*', 'Hello~?'],
+                    calm: ['Everything alright?', 'You ok?', '*patient look*', 'Hmm?'],
+                    energetic: ['HEY! You ok?!', 'WHAT\'S UP?', 'DO SOMETHING!', '*pokes*'],
+                    shy: ['U-um, you ok?', '*worried look*', '...?', '*fidgets*'],
+                };
+                const msg = getVariedMessage(curiousMessages[personalityMode], 3000);
+                if (msg) {
+                    setStatusText(msg);
+                    setTimeout(() => setStatusText(''), 2500);
+                }
                 current.nextDecisionTime = now + 2500;
                 current.userStillTime = 0;
             }
@@ -973,8 +1095,12 @@ export function Companion3D({
                     ['Wave']; // shy
 
                 setCurrentState(boredomActions[Math.floor(Math.random() * boredomActions.length)]);
-                setStatusText(personalityMode === 'shy' ? '...' : '~');
-                setTimeout(() => setStatusText(''), 1500);
+                // Use varied idle messages instead of generic "~"
+                const idleMsg = getVariedMessage(messagesByPersonality.idle[personalityMode], 5000);
+                if (idleMsg) {
+                    setStatusText(idleMsg);
+                    setTimeout(() => setStatusText(''), 2000);
+                }
                 current.nextDecisionTime = now + 3000;
                 current.idleStartTime = now;
             }
@@ -1041,9 +1167,12 @@ export function Companion3D({
                 }));
 
                 setCurrentState('ThumbsUp');
-                setStatusText('Got it!');
+                const catchMsg = getVariedMessage(messagesByPersonality.ballCatch[personalityMode], 0);
+                if (catchMsg) {
+                    setStatusText(catchMsg);
+                    setTimeout(() => setStatusText(''), 2000);
+                }
                 setEmotion('excited');
-                setTimeout(() => setStatusText(''), 1500);
                 current.nextDecisionTime = now + 2500;
             } else {
                 // Move toward ball
@@ -1190,8 +1319,12 @@ export function Companion3D({
 
             current.target = target;
             setCurrentState('Walking');
-            setStatusText('?');
-            setTimeout(() => setStatusText(''), 1500);
+            // Use curious messages for investigation
+            const investigateMsg = getVariedMessage(messagesByPersonality.curious[personalityMode], 2000);
+            if (investigateMsg) {
+                setStatusText(investigateMsg);
+                setTimeout(() => setStatusText(''), 2000);
+            }
             current.nextDecisionTime = Number.MAX_VALUE;
             return;
         }
@@ -1201,8 +1334,17 @@ export function Companion3D({
             const randomTable = tableSurfaces[Math.floor(Math.random() * tableSurfaces.length)];
             current.target = new THREE.Vector3(randomTable.centroid.x, 0, randomTable.centroid.z);
             setCurrentState('Walking');
-            setStatusText('~');
-            setTimeout(() => setStatusText(''), 1500);
+            const exploreMessages = {
+                playful: ['Ooh a spot!', 'Going there~', '*explores*', 'Adventure!'],
+                calm: ['Let me rest there', '*walks over*', 'A good spot', 'Heading over'],
+                energetic: ['GONNA SIT THERE!', '*zooms*', 'NEW SPOT!', 'MOVING!'],
+                shy: ['M-maybe over there...', '*shuffles*', '...', '*wanders*'],
+            };
+            const exploreMsg = getVariedMessage(exploreMessages[personalityMode], 3000);
+            if (exploreMsg) {
+                setStatusText(exploreMsg);
+                setTimeout(() => setStatusText(''), 2000);
+            }
             current.nextDecisionTime = Number.MAX_VALUE;
             return;
         }
@@ -1353,8 +1495,17 @@ export function Companion3D({
                     0,
                     camera.position.z
                 );
-                setStatusText('Got it!');
-                setTimeout(() => setStatusText(''), 1500);
+                const fetchMessages = {
+                    playful: ['Found it! 🎾', 'Got it!', 'Bringing it back!', 'Fetch complete!'],
+                    calm: ['Retrieved', 'Here you go', 'Got it', 'Found it'],
+                    energetic: ['I GOT IT!!!', 'FOUND IT!', 'YESSS!', 'BRINGING IT!'],
+                    shy: ['F-found it...', 'Got it...', '*returns*', 'Here...'],
+                };
+                const fetchMsg = getVariedMessage(fetchMessages[personalityMode], 0);
+                if (fetchMsg) {
+                    setStatusText(fetchMsg);
+                    setTimeout(() => setStatusText(''), 2000);
+                }
             }
         }, 3000);
 
@@ -1417,6 +1568,36 @@ export function Companion3D({
         setTimeout(() => setStatusText(''), 2000);
         current.nextDecisionTime = Date.now() + 2000;
     }, [catchGameActive, camera]);
+
+    // Chat panel toggle
+    const handleChatToggle = useCallback(() => {
+        setChatPanelOpen(prev => !prev);
+        if (!chatPanelOpen) {
+            setStatusText('Let\'s chat! 💬');
+            setEmotion('happy');
+            setTimeout(() => setStatusText(''), 2000);
+        }
+    }, [chatPanelOpen]);
+
+    // Handle AI-suggested actions from chat
+    const handleAIAction = useCallback((action: string) => {
+        const actionMap: Record<string, () => void> = {
+            'DANCE': () => setCurrentState('Dance'),
+            'WAVE': () => setCurrentState('Wave'),
+            'JUMP': () => setCurrentState('Jump'),
+            'HIGHFIVE': () => setCurrentState('ThumbsUp'),
+            'THUMBSUP': () => setCurrentState('ThumbsUp'),
+            'TRICK': () => setCurrentState('Punch'),
+            'YES': () => setCurrentState('Yes'),
+            'NO': () => setCurrentState('No'),
+        };
+
+        const handler = actionMap[action.toUpperCase()];
+        if (handler) {
+            handler();
+            stateRef.current.nextDecisionTime = Date.now() + 3000;
+        }
+    }, []);
 
     const handleThrowBall = useCallback(() => {
         if (!catchGameActive || !ballState.isBeingHeld) return;
@@ -1505,13 +1686,17 @@ export function Companion3D({
                 current.isFollowingUser = newFollowMode;
 
                 if (newFollowMode) {
-                    setStatusText('Following!');
+                    const msg = getVariedMessage(messagesByPersonality.followStart[personalityMode], 0);
+                    if (msg) {
+                        setStatusText(msg);
+                        setTimeout(() => setStatusText(''), 2500);
+                    }
                     setCurrentState('Jump');
                 } else {
-                    setStatusText('Free roam');
+                    setStatusText('Free roam~');
                     setCurrentState('Wave');
+                    setTimeout(() => setStatusText(''), 2000);
                 }
-                setTimeout(() => setStatusText(''), 2000);
                 clickCount.current = 0;
                 current.nextDecisionTime = now + 2000;
                 return;
@@ -1521,21 +1706,27 @@ export function Companion3D({
         }
         lastClickTime.current = now;
 
-        // Normal single click - random reaction
-        const reactions: CompanionState[] = ['Wave', 'Dance', 'Jump', 'ThumbsUp', 'Yes'];
-        const randomReaction = reactions[Math.floor(Math.random() * reactions.length)];
+        // Normal single click - use cooldown to prevent spam
+        const reactionMessages = lavaGameActive
+            ? ['HELP!', '🔥🔥🔥', 'HOT HOT HOT!', 'AAAH!', '😱', 'THE FLOOR!', 'BURNING!', '*panics*']
+            : messagesByPersonality.reactions[personalityMode];
 
-        setCurrentState(randomReaction);
-        setEmotion(lavaGameActive ? 'panic' : 'excited');
-        current.emotion = lavaGameActive ? 'panic' : 'excited';
-        current.nextDecisionTime = now + 3000;
+        const message = getVariedMessage(reactionMessages, 1500); // 1.5s cooldown
 
-        const messages = lavaGameActive
-            ? ['HELP!', '🔥🔥🔥', 'HOT!', 'AAAH!', '😱']
-            : ['Hi!', '♪♪♪', 'Yay!', ':D', '!!!'];
-        setStatusText(messages[Math.floor(Math.random() * messages.length)]);
-        setTimeout(() => setStatusText(''), 2000);
-    }, [lavaGameActive]);
+        // Only react if cooldown has passed
+        if (message) {
+            const reactions: CompanionState[] = ['Wave', 'Dance', 'Jump', 'ThumbsUp', 'Yes'];
+            const randomReaction = reactions[Math.floor(Math.random() * reactions.length)];
+
+            setCurrentState(randomReaction);
+            setEmotion(lavaGameActive ? 'panic' : 'excited');
+            current.emotion = lavaGameActive ? 'panic' : 'excited';
+            current.nextDecisionTime = now + 3000;
+
+            setStatusText(message);
+            setTimeout(() => setStatusText(''), 2000);
+        }
+    }, [lavaGameActive, personalityMode, getVariedMessage, messagesByPersonality]);
 
     // Get mode indicator
     const getModeIndicator = useCallback(() => {
@@ -1550,13 +1741,19 @@ export function Companion3D({
             ref={group}
             dispose={null}
             scale={scale}
-            onClick={handlePointerDown}
         >
             <primitive object={clone} />
 
-            {/* 3D Floating Interactive Menu */}
+            {/* Small invisible hitbox for click interaction - prevents full-mesh raycasting
+                that was blocking VR controller movement (force field effect) */}
+            <mesh position={[0, 1.2, 0]} onClick={handlePointerDown}>
+                <boxGeometry args={[0.5, 0.8, 0.5]} />
+                <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+            </mesh>
+
+            {/* 3D Floating Interactive Menu - positioned higher for VR visibility */}
             <FloatingMenu3D
-                position={[1.2, 1.5, 0]}
+                position={[1.5, 2.5, 0]}
                 onFollowToggle={handleFollowToggle}
                 onLavaGame={handleLavaGameToggle}
                 onTrick={handleTrick}
@@ -1565,10 +1762,22 @@ export function Companion3D({
                 onFetch={handleFetch}
                 onPersonalityToggle={handlePersonalityToggle}
                 onPlayCatch={handlePlayCatch}
+                onChat={handleChatToggle}
                 isFollowing={followMode}
                 isLavaActive={lavaGameActive}
                 isCatchActive={catchGameActive}
+                isChatOpen={chatPanelOpen}
                 personalityMode={personalityMode}
+            />
+
+            {/* AI Chat Panel - floating panel for conversations */}
+            <RobotChatPanel
+                position={[-1.8, 2.0, 0]}
+                visible={chatPanelOpen}
+                onClose={() => setChatPanelOpen(false)}
+                onAction={handleAIAction}
+                robotName={name}
+                personality={personalityMode}
             />
 
             {/* 3D Throw Ball Button (when user has ball) */}
@@ -1612,32 +1821,38 @@ export function Companion3D({
                 </Float>
             )}
 
-            {/* Name Tag with emotion color */}
+            {/* Name Tag with emotion color - positioned well above robot for VR visibility */}
             <Float speed={2} rotationIntensity={0.2} floatIntensity={0.3}>
                 <Text
-                    position={[0, 2.5, 0]}
-                    fontSize={0.2}
+                    position={[0, 4.5, 0.2]}
+                    fontSize={0.4}
                     color={getEmotionColor()}
                     anchorX="center"
                     anchorY="middle"
-                    outlineWidth={0.02}
+                    outlineWidth={0.04}
                     outlineColor="#000000"
                 >
                     {name}
                 </Text>
             </Float>
 
-            {/* Status/Emotion bubble */}
+            {/* Status/Emotion bubble - dialogue positioned clearly above robot head */}
             {statusText && (
                 <Float speed={4} rotationIntensity={0} floatIntensity={0.5}>
+                    {/* Background panel for better contrast */}
+                    <mesh position={[0, 5.2, 0.1]}>
+                        <planeGeometry args={[2.0, 0.8]} />
+                        <meshBasicMaterial color="#000000" opacity={0.6} transparent depthWrite={false} />
+                    </mesh>
                     <Text
-                        position={[0.5, 2.8, 0]}
-                        fontSize={0.25}
+                        position={[0, 5.2, 0.2]}
+                        fontSize={0.45}
                         color="#ffffff"
                         anchorX="center"
                         anchorY="middle"
-                        outlineWidth={0.03}
+                        outlineWidth={0.05}
                         outlineColor="#000000"
+                        maxWidth={1.8}
                     >
                         {statusText}
                     </Text>
@@ -1648,11 +1863,13 @@ export function Companion3D({
             {emotion !== 'idle' && (
                 <Float speed={3} rotationIntensity={0.1} floatIntensity={0.4}>
                     <Text
-                        position={[0, 3.0, 0]}
-                        fontSize={0.15}
+                        position={[0.7, 4.5, 0.2]}
+                        fontSize={0.35}
                         color={getEmotionColor()}
                         anchorX="center"
                         anchorY="middle"
+                        outlineWidth={0.03}
+                        outlineColor="#000000"
                     >
                         {emotion === 'excited' ? '★' : emotion === 'happy' ? '♥' : '?'}
                     </Text>
@@ -1663,10 +1880,12 @@ export function Companion3D({
             {getModeIndicator() && (
                 <Float speed={1.5} rotationIntensity={0} floatIntensity={0.2}>
                     <Text
-                        position={[-0.4, 2.6, 0]}
-                        fontSize={0.12}
+                        position={[-0.7, 4.5, 0.2]}
+                        fontSize={0.3}
                         anchorX="center"
                         anchorY="middle"
+                        outlineWidth={0.03}
+                        outlineColor="#000000"
                     >
                         {getModeIndicator()}
                     </Text>
