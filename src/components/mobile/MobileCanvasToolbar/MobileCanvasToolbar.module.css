@@ -137,8 +137,16 @@
   color: white;
 }
 
-/* Hide on tablet and up */
-@media (min-width: 768px) {
+/* Hide on desktop devices with mouse */
+/* Show on: 1) Small screens (<768px), OR 2) Touch-primary devices (<1024px) */
+@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
+  .toolbar {
+    display: none;
+  }
+}
+
+/* Also hide on large touch devices (tablets in landscape, etc) */
+@media (min-width: 1024px) {
   .toolbar {
     display: none;
   }

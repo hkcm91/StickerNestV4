@@ -84,10 +84,28 @@ function getViewportSize(): ViewportSize {
   const width = window.innerWidth;
   const height = window.innerHeight;
 
+  // Detect touch-primary devices (phones/tablets)
+  // Modern phones often have viewport width >= 768px but are still mobile devices
+  const hasCoarsePointer = window.matchMedia('(pointer: coarse)').matches;
+  const hasFinePointer = window.matchMedia('(pointer: fine)').matches;
+  const hasHover = window.matchMedia('(hover: hover)').matches;
+  const isTouchPrimary = hasCoarsePointer && !hasFinePointer;
+
   const breakpoint = getBreakpoint(width);
-  const isMobile = width < BREAKPOINTS.md;
-  const isTablet = width >= BREAKPOINTS.md && width < BREAKPOINTS.lg;
-  const isDesktop = width >= BREAKPOINTS.lg;
+
+  // isMobile: true if either:
+  // 1. Screen width is small (< 768px), OR
+  // 2. Device is touch-primary (coarse pointer, no fine pointer) AND width is reasonable for a phone (< 1024px)
+  // This catches high-DPI phones that report viewports >= 768px
+  const isMobile = width < BREAKPOINTS.md || (isTouchPrimary && width < BREAKPOINTS.lg);
+
+  // isTablet: touch-primary device with medium screen size, or traditional tablet width
+  const isTablet = !isMobile && (
+    (isTouchPrimary && width >= BREAKPOINTS.lg) ||
+    (width >= BREAKPOINTS.md && width < BREAKPOINTS.lg)
+  );
+
+  const isDesktop = !isMobile && !isTablet && width >= BREAKPOINTS.lg;
   const isLandscape = width > height;
   const isPortrait = height >= width;
 
