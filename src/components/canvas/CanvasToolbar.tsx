@@ -1,8 +1,9 @@
 /**
- * StickerNest v2 - Canvas Toolbar
+ * StickerNest v3 - Canvas Toolbar
  *
  * Horizontal toolbar integrated into the navigation bar.
- * Provides tool selection and entity actions connected to the canvas/entity protocol.
+ * Provides tool selection, clipboard operations (cut/copy/paste), and entity actions.
+ * Integrates with both CanvasEntityStore (for shapes/text) and ClipboardStore (for widgets).
  */
 
 import React, { useCallback, useState, useRef, useEffect } from 'react';
@@ -20,6 +21,8 @@ import {
   Trash2,
   Copy,
   Clipboard,
+  ClipboardPaste,
+  Scissors,
   ArrowUpToLine,
   ArrowDownToLine,
   ChevronDown,
@@ -35,6 +38,9 @@ import {
 import { useToolStore, useActiveTool, useShapeSubmenuOpen } from '../../state/useToolStore';
 import { useCanvasEntityStore, useHasSelection, useSelectionCount, useSelectedEntities } from '../../state/useCanvasEntityStore';
 import { useCanvasStore } from '../../state/useCanvasStore';
+import { useClipboardStore, useHasClipboard, useClipboardCount } from '../../state/useClipboardStore';
+import { createPasteCommand } from '../../canvas/history/commands/ClipboardCommand';
+import { useStickerStore } from '../../state/useStickerStore';
 import type { VectorShapeType } from '../../types/entities';
 import type { LucideIcon } from 'lucide-react';
 import styles from './CanvasToolbar.module.css';
@@ -108,6 +114,10 @@ interface ActionButtonProps {
   onClick: () => void;
   disabled?: boolean;
   danger?: boolean;
+  /** Optional badge count to show */
+  badge?: number;
+  /** Highlight style for active clipboard state */
+  highlight?: boolean;
 }
 
 const ActionButton: React.FC<ActionButtonProps> = ({
@@ -116,15 +126,20 @@ const ActionButton: React.FC<ActionButtonProps> = ({
   onClick,
   disabled = false,
   danger = false,
+  badge,
+  highlight = false,
 }) => (
   <button
-    className={`${styles.actionButton} ${danger ? styles.danger : ''} ${disabled ? styles.disabled : ''}`}
+    className={`${styles.actionButton} ${danger ? styles.danger : ''} ${disabled ? styles.disabled : ''} ${highlight ? styles.highlight : ''}`}
     onClick={onClick}
     disabled={disabled}
     title={label}
     aria-label={label}
   >
     <Icon size={14} strokeWidth={1.5} />
+    {badge !== undefined && badge > 0 && (
+      <span className={styles.actionBadge}>{badge > 9 ? '9+' : badge}</span>
+    )}
   </button>
 );
 
@@ -207,27 +222,54 @@ export const CanvasToolbar: React.FC = () => {
   const toggleShapeSubmenu = useToolStore((s) => s.toggleShapeSubmenu);
   const closeAllSubmenus = useToolStore((s) => s.closeAllSubmenus);
 
-  // Entity store state and actions
-  const hasSelection = useHasSelection();
-  const selectionCount = useSelectionCount();
+  // Entity store state and actions (for canvas shapes/text/images)
+  const hasEntitySelection = useHasSelection();
+  const entitySelectionCount = useSelectionCount();
   const selectedEntities = useSelectedEntities();
   const {
-    deleteSelected,
-    copySelected,
-    paste,
+    deleteSelected: deleteSelectedEntities,
+    copySelected: copySelectedEntities,
+    cutSelected: cutSelectedEntities,
+    paste: pasteEntities,
     duplicateSelected,
-    bringToFront,
-    sendToBack,
-    lockSelected,
-    unlockSelected,
-    hideSelected,
-    showSelected,
-    deselectAll,
+    bringToFront: bringEntityToFront,
+    sendToBack: sendEntityToBack,
+    lockSelected: lockSelectedEntities,
+    unlockSelected: unlockSelectedEntities,
+    hideSelected: hideSelectedEntities,
+    showSelected: showSelectedEntities,
+    deselectAll: deselectAllEntities,
   } = useCanvasEntityStore();
 
-  // Canvas mode
+  // Widget clipboard store (for widgets and stickers)
+  const hasWidgetClipboard = useHasClipboard();
+  const widgetClipboardCount = useClipboardCount();
+  const copyToWidgetClipboard = useClipboardStore((s) => s.copyToClipboard);
+  const cutToWidgetClipboard = useClipboardStore((s) => s.cutToClipboard);
+  const pasteFromWidgetClipboard = useClipboardStore((s) => s.pasteFromClipboard);
+
+  // Widget store for getting selected widgets
+  const widgetSelection = useCanvasStore((s) => s.selection);
+  const getSelectedWidgets = useCanvasStore((s) => s.getSelectedWidgets);
+  const addWidget = useCanvasStore((s) => s.addWidget);
+  const removeWidget = useCanvasStore((s) => s.removeWidget);
+  const recordCommand = useCanvasStore((s) => s.recordCommand);
+  const selectMultiple = useCanvasStore((s) => s.selectMultiple);
+
+  // Sticker store for sticker operations
+  const addSticker = useStickerStore((s) => s.addSticker);
+  const removeSticker = useStickerStore((s) => s.removeSticker);
+  const selectSticker = useStickerStore((s) => s.selectSticker);
+
+  // Canvas mode and ID
   const mode = useCanvasStore((s) => s.mode);
+  const canvasId = useCanvasStore((s) => s.canvasId);
   const isEditMode = mode === 'edit';
+
+  // Combined selection state (entities OR widgets)
+  const hasWidgetSelection = widgetSelection.selectedIds.size > 0;
+  const hasSelection = hasEntitySelection || hasWidgetSelection;
+  const selectionCount = entitySelectionCount + widgetSelection.selectedIds.size;
 
   // Local state for shape dropdown
   const [showShapeDropdown, setShowShapeDropdown] = useState(false);
@@ -279,20 +321,92 @@ export const CanvasToolbar: React.FC = () => {
 
   // Entity action handlers
   const handleDelete = useCallback(() => {
-    if (hasSelection) {
-      deleteSelected();
+    if (hasEntitySelection) {
+      deleteSelectedEntities();
     }
-  }, [hasSelection, deleteSelected]);
+    // Widget deletion is handled by keyboard shortcuts - they have their own commands
+  }, [hasEntitySelection, deleteSelectedEntities]);
 
   const handleCopy = useCallback(() => {
-    if (hasSelection) {
-      copySelected();
+    // Copy entities (shapes/text/images)
+    if (hasEntitySelection) {
+      copySelectedEntities();
     }
-  }, [hasSelection, copySelected]);
+    // Copy widgets
+    if (hasWidgetSelection) {
+      const widgets = getSelectedWidgets();
+      if (widgets.length > 0) {
+        copyToWidgetClipboard({ widgets, stickers: [] }, canvasId || 'default');
+      }
+    }
+  }, [hasEntitySelection, hasWidgetSelection, copySelectedEntities, getSelectedWidgets, copyToWidgetClipboard, canvasId]);
+
+  const handleCut = useCallback(() => {
+    // Cut entities (shapes/text/images)
+    if (hasEntitySelection) {
+      cutSelectedEntities();
+    }
+    // Cut widgets
+    if (hasWidgetSelection) {
+      const widgets = getSelectedWidgets();
+      if (widgets.length > 0) {
+        cutToWidgetClipboard({ widgets, stickers: [] }, canvasId || 'default');
+      }
+    }
+  }, [hasEntitySelection, hasWidgetSelection, cutSelectedEntities, getSelectedWidgets, cutToWidgetClipboard, canvasId]);
 
   const handlePaste = useCallback(() => {
-    paste({ x: 20, y: 20 });
-  }, [paste]);
+    // Paste entities
+    pasteEntities({ x: 20, y: 20 });
+
+    // Paste widgets from widget clipboard
+    if (hasWidgetClipboard) {
+      const targetCanvasId = canvasId || 'default';
+      const result = pasteFromWidgetClipboard(targetCanvasId);
+
+      if (result) {
+        // Get original cut items for undo restoration
+        const cutWidgets = result.wasCut
+          ? result.cutSourceIds
+              .map((id) => useCanvasStore.getState().getWidget(id))
+              .filter(Boolean) as any[]
+          : undefined;
+        const cutStickers = result.wasCut
+          ? result.cutSourceIds
+              .map((id) => useStickerStore.getState().getSticker(id))
+              .filter(Boolean) as any[]
+          : undefined;
+
+        // Create command for undo support
+        const command = createPasteCommand(
+          {
+            widgets: result.widgets,
+            stickers: result.stickers,
+            wasCut: result.wasCut,
+            cutSourceIds: result.cutSourceIds,
+            cutWidgets,
+            cutStickers,
+          },
+          addWidget,
+          removeWidget,
+          addSticker,
+          removeSticker
+        );
+
+        // Execute the paste via command
+        command.execute();
+        recordCommand(command);
+
+        // Select the pasted items
+        if (result.widgets.length > 0) {
+          selectMultiple(result.widgets.map((w) => w.id));
+        }
+        if (result.stickers.length > 0 && result.stickers[0]) {
+          selectSticker(result.stickers[0].id);
+        }
+      }
+    }
+  }, [pasteEntities, hasWidgetClipboard, canvasId, pasteFromWidgetClipboard, addWidget, removeWidget, addSticker, removeSticker, recordCommand, selectMultiple, selectSticker]);
 
   const handleDuplicate = useCallback(() => {
     if (hasSelection) {
@@ -302,31 +416,31 @@ export const CanvasToolbar: React.FC = () => {
 
   const handleBringToFront = useCallback(() => {
     if (selectedEntities.length === 1) {
-      bringToFront(selectedEntities[0].id);
+      bringEntityToFront(selectedEntities[0].id);
     }
-  }, [selectedEntities, bringToFront]);
+  }, [selectedEntities, bringEntityToFront]);
 
   const handleSendToBack = useCallback(() => {
     if (selectedEntities.length === 1) {
-      sendToBack(selectedEntities[0].id);
+      sendEntityToBack(selectedEntities[0].id);
     }
-  }, [selectedEntities, sendToBack]);
+  }, [selectedEntities, sendEntityToBack]);
 
   const handleToggleLock = useCallback(() => {
     if (allLocked) {
-      unlockSelected();
+      unlockSelectedEntities();
     } else {
-      lockSelected();
+      lockSelectedEntities();
     }
-  }, [allLocked, lockSelected, unlockSelected]);
+  }, [allLocked, lockSelectedEntities, unlockSelectedEntities]);
 
   const handleToggleVisibility = useCallback(() => {
     if (allHidden) {
-      showSelected();
+      showSelectedEntities();
     } else {
-      hideSelected();
+      hideSelectedEntities();
     }
-  }, [allHidden, hideSelected, showSelected]);
+  }, [allHidden, hideSelectedEntities, showSelectedEntities]);
 
   // Close dropdown when clicking elsewhere
   const handleCloseDropdown = useCallback(() => {
@@ -393,7 +507,13 @@ export const CanvasToolbar: React.FC = () => {
               </span>
             )}
 
-            {/* Copy/Paste */}
+            {/* Cut/Copy/Paste - Full clipboard operations */}
+            <ActionButton
+              icon={Scissors}
+              label="Cut (Ctrl+X)"
+              onClick={handleCut}
+              disabled={!hasSelection}
+            />
             <ActionButton
               icon={Copy}
               label="Copy (Ctrl+C)"
@@ -401,9 +521,12 @@ export const CanvasToolbar: React.FC = () => {
               disabled={!hasSelection}
             />
             <ActionButton
-              icon={Clipboard}
-              label="Paste (Ctrl+V)"
+              icon={ClipboardPaste}
+              label={hasWidgetClipboard ? `Paste ${widgetClipboardCount} item${widgetClipboardCount > 1 ? 's' : ''} (Ctrl+V)` : 'Paste (Ctrl+V)'}
               onClick={handlePaste}
+              disabled={!hasWidgetClipboard}
+              badge={widgetClipboardCount}
+              highlight={hasWidgetClipboard}
             />
 
             {/* Z-Order */}

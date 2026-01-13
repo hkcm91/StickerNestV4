@@ -197,6 +197,7 @@
   color: var(--sn-text-secondary, #94a3b8);
   cursor: pointer;
   transition: all 150ms ease;
+  position: relative;
 }
 
 .actionButton:hover:not(.disabled) {
@@ -212,6 +213,50 @@
 .actionButton.danger:hover:not(.disabled) {
   background: rgba(239, 68, 68, 0.15);
   color: var(--sn-error, #ef4444);
+}
+
+/* Highlight style for active clipboard state */
+.actionButton.highlight {
+  color: var(--sn-accent-primary, #8b5cf6);
+  background: rgba(139, 92, 246, 0.1);
+}
+
+.actionButton.highlight:hover:not(.disabled) {
+  background: rgba(139, 92, 246, 0.25);
+  color: var(--sn-accent-secondary, #a78bfa);
+}
+
+/* =============================================================================
+   Action Badge (Clipboard count indicator)
+   ============================================================================= */
+
+.actionBadge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  background: var(--sn-accent-primary, #8b5cf6);
+  color: white;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+  border-radius: 7px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  animation: badgePop 200ms var(--sn-ease-spring-snappy, cubic-bezier(0.34, 1.56, 0.64, 1));
+}
+
+@keyframes badgePop {
+  from {
+    transform: scale(0);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
 }
 
 /* =============================================================================
