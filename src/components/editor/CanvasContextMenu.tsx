@@ -8,7 +8,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useCanvasStore } from '../../state/useCanvasStore';
 import { useCanvasExtendedStore } from '../../state/useCanvasExtendedStore';
+import { useStickerStore } from '../../state/useStickerStore';
+import { useClipboardStore } from '../../state/useClipboardStore';
 import { useClickOutside } from '../../hooks/useClickOutside';
+import { createPasteCommand } from '../../canvas/history/commands/ClipboardCommand';
 
 // ============================================================================
 // TYPES
@@ -152,8 +155,25 @@ export function CanvasContextMenu({
   const groupSelectedWidgets = useCanvasStore(state => state.groupSelectedWidgets);
   const ungroupSelectedWidgets = useCanvasStore(state => state.ungroupSelectedWidgets);
   const getWidget = useCanvasStore(state => state.getWidget);
+  const getSelectedWidgets = useCanvasStore(state => state.getSelectedWidgets);
+  const addWidget = useCanvasStore(state => state.addWidget);
+  const removeWidget = useCanvasStore(state => state.removeWidget);
+  const canvasId = useCanvasStore(state => state.canvasId);
+  const selectMultiple = useCanvasStore(state => state.selectMultiple);
+  const recordCommand = useCanvasStore(state => state.recordCommand);
 
   const isCanvasLocked = useCanvasExtendedStore(state => state.isCanvasLocked);
+
+  // Sticker store
+  const addSticker = useStickerStore(state => state.addSticker);
+  const removeSticker = useStickerStore(state => state.removeSticker);
+  const selectSticker = useStickerStore(state => state.selectSticker);
+
+  // Clipboard store
+  const copyToClipboard = useClipboardStore(state => state.copyToClipboard);
+  const cutToClipboard = useClipboardStore(state => state.cutToClipboard);
+  const pasteFromClipboard = useClipboardStore(state => state.pasteFromClipboard);
+  const hasClipboard = useClipboardStore(state => state.hasClipboard);
 
   // Get target widget info
   const targetWidget = targetWidgetId ? getWidget(targetWidgetId) : null;
@@ -206,6 +226,91 @@ export function CanvasContextMenu({
     return () => document.removeEventListener('keydown', handleEscape);
   }, [onClose]);
 
+  // Clipboard action handlers
+  const handleCopy = useCallback(() => {
+    const widgets = getSelectedWidgets();
+    if (widgets.length > 0) {
+      copyToClipboard({ widgets, stickers: [] }, canvasId || 'default');
+    }
+    onClose();
+  }, [getSelectedWidgets, copyToClipboard, canvasId, onClose]);
+
+  const handleCut = useCallback(() => {
+    const widgets = getSelectedWidgets();
+    if (widgets.length > 0) {
+      cutToClipboard({ widgets, stickers: [] }, canvasId || 'default');
+    }
+    onClose();
+  }, [getSelectedWidgets, cutToClipboard, canvasId, onClose]);
+
+  const handlePaste = useCallback(() => {
+    if (!hasClipboard()) {
+      onClose();
+      return;
+    }
+
+    const targetCanvasId = canvasId || 'default';
+    // Use the right-click position as paste target
+    const pastePosition = position ? { x: position.x, y: position.y } : undefined;
+    const result = pasteFromClipboard(targetCanvasId, pastePosition);
+
+    if (result) {
+      // Get original cut items for undo restoration (before they are deleted)
+      const cutWidgets = result.wasCut
+        ? result.cutSourceIds
+            .map((id) => useCanvasStore.getState().getWidget(id))
+            .filter(Boolean) as any[]
+        : undefined;
+      const cutStickers = result.wasCut
+        ? result.cutSourceIds
+            .map((id) => useStickerStore.getState().getSticker(id))
+            .filter(Boolean) as any[]
+        : undefined;
+
+      // Create command for undo support
+      const command = createPasteCommand(
+        {
+          widgets: result.widgets,
+          stickers: result.stickers,
+          wasCut: result.wasCut,
+          cutSourceIds: result.cutSourceIds,
+          cutWidgets,
+          cutStickers,
+        },
+        addWidget,
+        removeWidget,
+        addSticker,
+        removeSticker
+      );
+
+      // Execute the paste via command
+      command.execute();
+      recordCommand(command);
+
+      // Select the pasted items
+      if (result.widgets.length > 0) {
+        selectMultiple(result.widgets.map((w) => w.id));
+      }
+      if (result.stickers.length > 0 && result.stickers[0]) {
+        selectSticker(result.stickers[0].id);
+      }
+    }
+    onClose();
+  }, [
+    hasClipboard,
+    canvasId,
+    position,
+    pasteFromClipboard,
+    addWidget,
+    removeWidget,
+    addSticker,
+    removeSticker,
+    recordCommand,
+    selectMultiple,
+    selectSticker,
+    onClose,
+  ]);
+
   // Build menu items
   const menuItems: MenuItem[] = [
     // Edit operations
@@ -215,6 +320,7 @@ export function CanvasContextMenu({
       shortcut: `${cmdKey}X`,
       icon: Icons.cut,
       disabled: !hasSelection || canvasLocked,
+      action: handleCut,
     },
     {
       id: 'copy',
@@ -222,13 +328,15 @@ export function CanvasContextMenu({
       shortcut: `${cmdKey}C`,
       icon: Icons.copy,
       disabled: !hasSelection,
+      action: handleCopy,
     },
     {
       id: 'paste',
       label: 'Paste',
       shortcut: `${cmdKey}V`,
       icon: Icons.paste,
-      disabled: canvasLocked,
+      disabled: canvasLocked || !hasClipboard(),
+      action: handlePaste,
     },
     {
       id: 'duplicate',

@@ -8,6 +8,8 @@ import { useEffect, useCallback, useRef } from 'react';
 import { useCanvasStore } from '../state/useCanvasStore';
 import { useCanvasExtendedStore } from '../state/useCanvasExtendedStore';
 import { useStickerStore } from '../state/useStickerStore';
+import { useClipboardStore } from '../state/useClipboardStore';
+import { createPasteCommand } from '../canvas/history/commands/ClipboardCommand';
 
 /**
  * Keyboard shortcut configuration
@@ -101,6 +103,20 @@ export function useCanvasKeyboardShortcuts(
   // Sticker store actions
   const removeSticker = useStickerStore(s => s.removeSticker);
   const selectSticker = useStickerStore(s => s.selectSticker);
+  const addSticker = useStickerStore(s => s.addSticker);
+  const getSticker = useStickerStore(s => s.getSticker);
+
+  // Clipboard store actions
+  const copyToClipboard = useClipboardStore(s => s.copyToClipboard);
+  const cutToClipboard = useClipboardStore(s => s.cutToClipboard);
+  const pasteFromClipboard = useClipboardStore(s => s.pasteFromClipboard);
+  const hasClipboard = useClipboardStore(s => s.hasClipboard);
+
+  // Canvas store for adding widgets
+  const addWidget = useCanvasStore(s => s.addWidget);
+  const removeWidget = useCanvasStore(s => s.removeWidget);
+  const canvasId = useCanvasStore(s => s.canvasId);
+  const recordCommand = useCanvasStore(s => s.recordCommand);
 
   // Selection state
   const getSelection = useCallback(() => {
@@ -153,6 +169,117 @@ export function useCanvasKeyboardShortcuts(
         description: 'Duplicate selection',
         category: 'edit',
         action: duplicateSelectedWidgets,
+      },
+      // Clipboard shortcuts
+      {
+        key: 'c',
+        ctrl: true,
+        description: 'Copy selection',
+        category: 'edit',
+        action: () => {
+          const selection = getSelection();
+          if (selection.selectedIds.size === 0) return;
+
+          const selectedStickerId = getSelectedStickerId();
+          const widgets = useCanvasStore.getState().getSelectedWidgets();
+          const stickers: typeof widgets extends any[] ? ReturnType<typeof getSticker>[] : never[] = [];
+
+          // Get selected sticker if any
+          if (selectedStickerId) {
+            const sticker = getSticker(selectedStickerId);
+            if (sticker) stickers.push(sticker);
+          }
+
+          if (widgets.length > 0 || stickers.length > 0) {
+            copyToClipboard(
+              { widgets, stickers: stickers.filter(Boolean) as any[] },
+              canvasId || 'default'
+            );
+          }
+        },
+      },
+      {
+        key: 'x',
+        ctrl: true,
+        description: 'Cut selection',
+        category: 'edit',
+        action: () => {
+          const selection = getSelection();
+          if (selection.selectedIds.size === 0 && !getSelectedStickerId()) return;
+          if (isCanvasLocked()) return;
+
+          const selectedStickerId = getSelectedStickerId();
+          const widgets = useCanvasStore.getState().getSelectedWidgets();
+          const stickers: ReturnType<typeof getSticker>[] = [];
+
+          // Get selected sticker if any
+          if (selectedStickerId) {
+            const sticker = getSticker(selectedStickerId);
+            if (sticker) stickers.push(sticker);
+          }
+
+          if (widgets.length > 0 || stickers.length > 0) {
+            cutToClipboard(
+              { widgets, stickers: stickers.filter(Boolean) as any[] },
+              canvasId || 'default'
+            );
+          }
+        },
+      },
+      {
+        key: 'v',
+        ctrl: true,
+        description: 'Paste',
+        category: 'edit',
+        action: () => {
+          if (isCanvasLocked()) return;
+          if (!hasClipboard()) return;
+
+          const targetCanvasId = canvasId || 'default';
+          const result = pasteFromClipboard(targetCanvasId);
+
+          if (result) {
+            // Get original cut items for undo restoration
+            const cutWidgets = result.wasCut
+              ? result.cutSourceIds
+                  .map((id) => useCanvasStore.getState().getWidget(id))
+                  .filter(Boolean) as any[]
+              : undefined;
+            const cutStickers = result.wasCut
+              ? result.cutSourceIds
+                  .map((id) => useStickerStore.getState().getSticker(id))
+                  .filter(Boolean) as any[]
+              : undefined;
+
+            // Create command for undo support
+            const command = createPasteCommand(
+              {
+                widgets: result.widgets,
+                stickers: result.stickers,
+                wasCut: result.wasCut,
+                cutSourceIds: result.cutSourceIds,
+                cutWidgets,
+                cutStickers,
+              },
+              addWidget,
+              removeWidget,
+              addSticker,
+              removeSticker
+            );
+
+            // Execute the paste via command
+            command.execute();
+            recordCommand(command);
+
+            // Select the pasted items
+            if (result.widgets.length > 0) {
+              useCanvasStore.getState().selectMultiple(result.widgets.map((w) => w.id));
+            }
+            if (result.stickers.length > 0 && result.stickers[0]) {
+              selectSticker(result.stickers[0].id);
+            }
+          }
+        },
       },
       {
         key: 'Delete',
@@ -483,6 +610,17 @@ export function useCanvasKeyboardShortcuts(
     removeSticker,
     selectSticker,
     getSelectedStickerId,
+    // Clipboard dependencies
+    copyToClipboard,
+    cutToClipboard,
+    pasteFromClipboard,
+    hasClipboard,
+    addWidget,
+    removeWidget,
+    addSticker,
+    getSticker,
+    canvasId,
+    recordCommand,
   ]);
 
   // Handle keydown events
