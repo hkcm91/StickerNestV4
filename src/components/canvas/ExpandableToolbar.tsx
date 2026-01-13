@@ -208,10 +208,10 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
     [entitySelection.selectedIds, entities]
   );
 
-  // Clipboard - avoid calling functions inside selector
+  // Clipboard - avoid calling functions inside selector, use safe optional chaining
   const clipboard = useClipboardStore((s) => s.clipboard);
-  const hasClipboard = clipboard !== null && clipboard.widgets.length > 0;
-  const clipboardCount = clipboard?.widgets.length || 0;
+  const hasClipboard = Boolean(clipboard?.widgets?.length);
+  const clipboardCount = clipboard?.widgets?.length ?? 0;
 
   // Spatial mode
   const spatialMode = useActiveSpatialMode();
