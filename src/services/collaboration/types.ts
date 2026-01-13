@@ -90,7 +90,9 @@ export type CollaborationEventType =
   | 'widget:deleted'
   | 'widget:moved'
   | 'widget:resized'
-  | 'canvas:updated';
+  | 'canvas:updated'
+  | 'conflict:detected'
+  | 'conflict:resolved';
 
 export type CollaborationEventHandler = (event: {
   type: CollaborationEventType;

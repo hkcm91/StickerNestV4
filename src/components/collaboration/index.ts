@@ -8,3 +8,11 @@ export { CursorOverlay } from './CursorOverlay';
 export { SelectionHighlight } from './SelectionHighlight';
 export { CollaboratorAvatars } from './CollaboratorAvatars';
 export { PresenceBadge } from './PresenceBadge';
+
+// Conflict UI
+export { ConflictToast, ConflictToastContainer } from './ConflictToast';
+export type { CollaborationConflict, ConflictType } from './ConflictToast';
+export {
+  CollaborationConflictProvider,
+  useCollaborationConflictContext,
+} from './CollaborationConflictProvider';
