@@ -30,6 +30,9 @@ import { ThemedAppBackground } from '../components/ThemedAppBackground';
 import { landingStyles as styles, landingAnimationsCSS } from './LandingPage.styles';
 import { FullscreenPreview, NavigationHint } from '../components/LandingCanvas';
 import { LandingControlsBar } from './components';
+import { CanvasToolbar } from '../components/canvas/CanvasToolbar';
+import { ExpandableToolbar } from '../components/canvas/ExpandableToolbar';
+import { MobileCanvasToolbar } from '../components/mobile/MobileCanvasToolbar';
 import {
   Save,
   Plus,
@@ -153,6 +156,9 @@ const LandingPage: React.FC = () => {
   // Create tab dialog state
   const [isCreateTabDialogOpen, setIsCreateTabDialogOpen] = useState(false);
   const [showInviteDialog, setShowInviteDialog] = useState(false);
+
+  // Expandable toolbar state
+  const [isToolbarExpanded, setIsToolbarExpanded] = useState(false);
 
   const hasParallaxBackground = currentTheme?.appBackground?.type === 'parallax';
   const accentColor = currentTheme?.colors?.accent?.primary || '#8b5cf6';
@@ -731,6 +737,38 @@ const LandingPage: React.FC = () => {
           onSizeChange={handleSizeChange}
         />
 
+        {/* Canvas Toolbar - Desktop only */}
+        {!isMobile && !isControlsBarCollapsed && (
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            padding: '4px 12px',
+            background: 'rgba(15, 15, 25, 0.6)',
+            backdropFilter: 'blur(12px)',
+            borderBottom: '1px solid rgba(139, 92, 246, 0.1)',
+          }}>
+            <CanvasToolbar />
+          </div>
+        )}
+
+        {/* Expandable Toolbar - Desktop only */}
+        {!isMobile && !isControlsBarCollapsed && (
+          <ExpandableToolbar
+            isExpanded={isToolbarExpanded}
+            onToggle={() => setIsToolbarExpanded(!isToolbarExpanded)}
+            onOpenStickers={() => togglePanel()}
+            onOpenDock={() => docker.toggle()}
+            onOpenSettings={() => {}}
+            onOpenProperties={() => {}}
+            onOpenLayers={() => {}}
+            onEnterFullscreen={handleFullscreenToggle}
+            onOpenCanvasSize={() => {}}
+            isPropertiesOpen={false}
+            isDockOpen={docker.visible}
+          />
+        )}
+
         <div className="canvas-container" style={{ flex: 1, position: 'relative', overflow: 'hidden', background: 'transparent', margin: hasParallaxBackground ? 16 : 0, cursor: mode === 'view' ? (isPanning ? 'grabbing' : 'grab') : 'default', zIndex: 1 }} onMouseDown={() => mode === 'view' && setIsPanning(true)} onMouseUp={() => setIsPanning(false)} onMouseLeave={() => setIsPanning(false)}>
           <MainCanvas
             ref={canvasRef}
@@ -868,6 +906,16 @@ const LandingPage: React.FC = () => {
           accentColor={accentColor}
         />
       ))}
+
+      {/* Mobile Canvas Toolbar */}
+      {isMobile && !isFullscreen && (
+        <MobileCanvasToolbar
+          mode={mode}
+          onModeChange={handleModeChange}
+          onOpenWidgetLibrary={() => togglePanel()}
+          onOpenLayers={() => {}}
+        />
+      )}
 
       <style>{landingAnimationsCSS}</style>
     </div>
