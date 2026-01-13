@@ -5,6 +5,7 @@
 
 import { useCollaborationStore, type CollaboratorRole } from '../../state/useCollaborationStore';
 import { useCanvasStore } from '../../state/useCanvasStore';
+import { useCanvasExtendedStore } from '../../state/useCanvasExtendedStore';
 import { EventBus } from '../../runtime/EventBus';
 import type { WSMessage, RemoteUser, CollaborationConfig, CollaborationEventType } from './types';
 
@@ -324,5 +325,36 @@ export function handleRemoteWidgetState(
     type: 'collaboration:widget:state',
     scope: 'canvas',
     payload: { widgetId, state, partial },
+  });
+}
+
+/**
+ * Handle remote canvas update (name, description, visibility, background, settings)
+ */
+export function handleRemoteCanvasUpdate(
+  message: WSMessage & Record<string, unknown>,
+  context: MessageHandlerContext
+): void {
+  const canvasId = message.canvasId as string;
+  const changes = message.changes as {
+    name?: string;
+    description?: string;
+    visibility?: string;
+    background?: string;
+    settings?: Record<string, unknown>;
+  };
+
+  if (!canvasId || !changes) return;
+
+  // Update canvas in extended store
+  const canvasExtendedStore = useCanvasExtendedStore.getState();
+  canvasExtendedStore.updateCanvas(canvasId, changes);
+
+  context.emitEvent({ type: 'canvas:updated', data: { canvasId, changes } });
+
+  context.eventBus?.emit({
+    type: 'collaboration:canvas:updated',
+    scope: 'canvas',
+    payload: { canvasId, changes },
   });
 }
