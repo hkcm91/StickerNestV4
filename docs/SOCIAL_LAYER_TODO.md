@@ -1,6 +1,6 @@
 # StickerNest Social Layer - Implementation Status
 
-> Last updated: 2026-01-09 (Phase 2 & 3 Complete)
+> Last updated: 2026-01-13 (Phase 2 Profile Integration Complete)
 
 This document tracks the implementation status of all social features in StickerNest.
 
@@ -336,11 +336,17 @@ src/
 - [x] Privacy settings
 
 ### Phase 2: Engagement ✅
-- [x] Notification center
-- [x] Friends list UI
-- [x] Pending invitations panel
-- [x] "Now friends" notification
-- [x] Block/mute UI
+- [x] Notification center component
+- [x] Friends list UI component
+- [x] Pending invitations panel component
+- [x] "Now friends" notification component
+- [x] Block/mute UI components
+- [x] **INTEGRATED: Add "Message" button to ProfileHeader**
+- [x] **INTEGRATED: Make follower/following stats clickable**
+- [x] **INTEGRATED: Add Block/Report to "More" dropdown**
+- [x] **INTEGRATED: Trigger FriendshipToast on mutual follow**
+- [x] **INTEGRATED: Add friend badge indicator on profiles**
+- [ ] Wire up NotificationCenter to navbar (separate from profile)
 
 ### Phase 3: Communication ✅
 - [x] Direct messaging UI

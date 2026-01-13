@@ -1,9 +1,10 @@
 /**
  * ProfileHeader Component
  * Full profile header with banner, avatar, stats, and actions
+ * Includes social integrations: DM, Block, Followers modal, Friend badge
  */
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { SNIcon } from '../../shared-ui/SNIcon';
 import { SNButton } from '../../shared-ui/SNButton';
@@ -13,6 +14,13 @@ import { UserAvatar } from './UserAvatar';
 import { ProfileStats } from './ProfileStats';
 import { FollowButton } from './FollowButton';
 import { ShareModal } from './ShareModal';
+import { FollowersListModal } from '../social/FollowersListModal';
+import { BlockUserPanel } from '../social/BlockUserPanel';
+import { FriendshipToast } from '../social/FriendshipToast';
+import { useDirectMessageStore } from '../../state/useDirectMessageStore';
+import { useFriendshipNotifications, type FriendshipEvent } from '../../hooks/useFriendshipNotifications';
+import { checkAreFriends } from '../../hooks/useFriends';
+import { useAuth } from '../../contexts/AuthContext';
 
 interface ProfileHeaderProps {
   profile: PublicProfile;
@@ -32,7 +40,99 @@ export const ProfileHeader: React.FC<ProfileHeaderProps> = ({
   onSearchClick,
 }) => {
   const navigate = useNavigate();
+  const { user } = useAuth();
+
+  // Modal states
   const [showShareModal, setShowShareModal] = useState(false);
+  const [showFollowersModal, setShowFollowersModal] = useState(false);
+  const [followersModalMode, setFollowersModalMode] = useState<'followers' | 'following'>('followers');
+  const [showBlockPanel, setShowBlockPanel] = useState(false);
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
+
+  // Friend status
+  const [isFriend, setIsFriend] = useState(false);
+
+  // Friendship toast state
+  const [friendshipToast, setFriendshipToast] = useState<FriendshipEvent | null>(null);
+
+  // DM store
+  const startConversation = useDirectMessageStore((s) => s.startConversation);
+  const [isStartingDM, setIsStartingDM] = useState(false);
+
+  // Check friend status on mount
+  useEffect(() => {
+    if (!isOwnProfile && user?.id && profile.id) {
+      checkAreFriends(user.id, profile.id).then(setIsFriend);
+    }
+  }, [isOwnProfile, user?.id, profile.id]);
+
+  // Close more menu when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
+        setShowMoreMenu(false);
+      }
+    };
+    if (showMoreMenu) {
+      document.addEventListener('mousedown', handleClickOutside);
+      return () => document.removeEventListener('mousedown', handleClickOutside);
+    }
+  }, [showMoreMenu]);
+
+  // Handle friendship notifications
+  const handleNewFriend = useCallback((event: FriendshipEvent) => {
+    if (event.friendId === profile.id) {
+      setIsFriend(true);
+      setFriendshipToast({
+        ...event,
+        friendDisplayName: profile.displayName,
+        friendAvatarUrl: profile.avatarUrl,
+      });
+    }
+  }, [profile.id, profile.displayName, profile.avatarUrl]);
+
+  const handleLostFriend = useCallback((event: FriendshipEvent) => {
+    if (event.friendId === profile.id) {
+      setIsFriend(false);
+    }
+  }, [profile.id]);
+
+  // Subscribe to friendship events
+  useFriendshipNotifications({
+    userId: user?.id || '',
+    onNewFriend: handleNewFriend,
+    onLostFriend: handleLostFriend,
+  });
+
+  // Handle DM button click
+  const handleMessageClick = async () => {
+    if (isStartingDM) return;
+    setIsStartingDM(true);
+
+    try {
+      const conversationId = await startConversation(profile.id);
+      if (conversationId) {
+        // Navigate to messages or open DM panel
+        navigate('/messages');
+      }
+    } catch (error) {
+      console.error('Failed to start conversation:', error);
+    } finally {
+      setIsStartingDM(false);
+    }
+  };
+
+  // Handle followers/following click
+  const handleFollowersClick = () => {
+    setFollowersModalMode('followers');
+    setShowFollowersModal(true);
+  };
+
+  const handleFollowingClick = () => {
+    setFollowersModalMode('following');
+    setShowFollowersModal(true);
+  };
 
   const formatDate = (dateStr: string): string => {
     return new Date(dateStr).toLocaleDateString('en-US', {
@@ -79,6 +179,12 @@ export const ProfileHeader: React.FC<ProfileHeaderProps> = ({
             <div style={styles.nameRow}>
               <div style={styles.nameGroup}>
                 <h1 style={styles.displayName}>{profile.displayName}</h1>
+                {isFriend && !isOwnProfile && (
+                  <div style={styles.friendBadge}>
+                    <SNIcon name="users" size={12} />
+                    <span>Friend</span>
+                  </div>
+                )}
                 {profile.isCreator && (
                   <div style={styles.creatorBadge}>
                     <SNIcon name="ai" size={12} />
@@ -98,12 +204,23 @@ export const ProfileHeader: React.FC<ProfileHeaderProps> = ({
                     Edit Profile
                   </SNButton>
                 ) : (
-                  <FollowButton
-                    isFollowing={isFollowing}
-                    isLoading={followLoading}
-                    onClick={onFollowToggle}
-                    showIcon
-                  />
+                  <>
+                    <FollowButton
+                      isFollowing={isFollowing}
+                      isLoading={followLoading}
+                      onClick={onFollowToggle}
+                      showIcon
+                    />
+                    <SNButton
+                      variant="secondary"
+                      size="sm"
+                      onClick={handleMessageClick}
+                      disabled={isStartingDM}
+                    >
+                      <SNIcon name="mail" size={14} />
+                      {isStartingDM ? 'Opening...' : 'Message'}
+                    </SNButton>
+                  </>
                 )}
                 <SNIconButton
                   icon="share"
@@ -121,12 +238,55 @@ export const ProfileHeader: React.FC<ProfileHeaderProps> = ({
                     tooltip="Find people"
                   />
                 )}
-                <SNIconButton
-                  icon="moreHorizontal"
-                  variant="ghost"
-                  size="sm"
-                  tooltip="More options"
-                />
+                {/* More options dropdown */}
+                <div ref={moreMenuRef} style={styles.moreMenuContainer}>
+                  <SNIconButton
+                    icon="moreHorizontal"
+                    variant="ghost"
+                    size="sm"
+                    tooltip="More options"
+                    onClick={() => setShowMoreMenu(!showMoreMenu)}
+                  />
+                  {showMoreMenu && (
+                    <div style={styles.moreMenu}>
+                      {!isOwnProfile && (
+                        <>
+                          <button
+                            style={styles.menuItem}
+                            onClick={() => {
+                              setShowMoreMenu(false);
+                              setShowBlockPanel(true);
+                            }}
+                          >
+                            <SNIcon name="userX" size={14} color="#ef4444" />
+                            <span>Block User</span>
+                          </button>
+                          <button
+                            style={styles.menuItem}
+                            onClick={() => {
+                              setShowMoreMenu(false);
+                              // TODO: Implement report modal
+                              alert('Report feature coming soon');
+                            }}
+                          >
+                            <SNIcon name="flag" size={14} color="#f59e0b" />
+                            <span>Report User</span>
+                          </button>
+                        </>
+                      )}
+                      <button
+                        style={styles.menuItem}
+                        onClick={() => {
+                          setShowMoreMenu(false);
+                          navigator.clipboard.writeText(profileUrl);
+                        }}
+                      >
+                        <SNIcon name="copy" size={14} />
+                        <span>Copy Profile Link</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -231,6 +391,8 @@ export const ProfileHeader: React.FC<ProfileHeaderProps> = ({
           <ProfileStats
             stats={profile.stats}
             size="md"
+            onFollowersClick={handleFollowersClick}
+            onFollowingClick={handleFollowingClick}
           />
         </div>
       </div>
@@ -247,6 +409,47 @@ export const ProfileHeader: React.FC<ProfileHeaderProps> = ({
           image: profile.avatarUrl,
         }}
       />
+
+      {/* Followers/Following Modal */}
+      <FollowersListModal
+        isOpen={showFollowersModal}
+        onClose={() => setShowFollowersModal(false)}
+        userId={profile.id}
+        username={profile.username}
+        mode={followersModalMode}
+        currentUserId={user?.id}
+      />
+
+      {/* Block User Panel */}
+      <BlockUserPanel
+        isOpen={showBlockPanel}
+        onClose={() => setShowBlockPanel(false)}
+        mode="block"
+        userToBlock={{
+          id: profile.id,
+          username: profile.username,
+          displayName: profile.displayName,
+          avatarUrl: profile.avatarUrl,
+        }}
+        onBlocked={() => {
+          // Optionally navigate away or show message
+          navigate('/');
+        }}
+      />
+
+      {/* Friendship Toast */}
+      {friendshipToast && (
+        <FriendshipToast
+          type={friendshipToast.type}
+          displayName={friendshipToast.friendDisplayName || profile.displayName}
+          avatarUrl={friendshipToast.friendAvatarUrl || profile.avatarUrl}
+          onDismiss={() => setFriendshipToast(null)}
+          onViewProfile={() => {
+            setFriendshipToast(null);
+            // Already on profile, just dismiss
+          }}
+        />
+      )}
     </>
   );
 };
@@ -326,10 +529,52 @@ const styles: Record<string, React.CSSProperties> = {
     fontWeight: 600,
     color: '#a78bfa',
   },
+  friendBadge: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 4,
+    padding: '4px 10px',
+    background: 'linear-gradient(135deg, rgba(236, 72, 153, 0.2) 0%, rgba(244, 114, 182, 0.2) 100%)',
+    borderRadius: 20,
+    fontSize: 12,
+    fontWeight: 600,
+    color: '#f472b6',
+  },
   actionButtons: {
     display: 'flex',
     alignItems: 'center',
     gap: 8,
+  },
+  moreMenuContainer: {
+    position: 'relative',
+  },
+  moreMenu: {
+    position: 'absolute',
+    top: '100%',
+    right: 0,
+    marginTop: 8,
+    minWidth: 180,
+    background: 'rgba(30, 30, 46, 0.98)',
+    backdropFilter: 'blur(20px)',
+    borderRadius: 12,
+    border: '1px solid rgba(139, 92, 246, 0.2)',
+    boxShadow: '0 8px 32px rgba(0, 0, 0, 0.4)',
+    overflow: 'hidden',
+    zIndex: 100,
+  },
+  menuItem: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 10,
+    width: '100%',
+    padding: '12px 16px',
+    background: 'none',
+    border: 'none',
+    color: '#f1f5f9',
+    fontSize: 14,
+    textAlign: 'left',
+    cursor: 'pointer',
+    transition: 'background 0.15s',
   },
 
   username: {
