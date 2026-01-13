@@ -5,3 +5,4 @@
 
 export * from './types';
 export { CollaborationService, initializeCollaboration, disconnectCollaboration } from './CollaborationService';
+export * from './canvasOperationsService';

@@ -8,6 +8,7 @@ import { useCanvasStore } from '../../state/useCanvasStore';
 import { useCanvasExtendedStore } from '../../state/useCanvasExtendedStore';
 import { EventBus } from '../../runtime/EventBus';
 import type { WSMessage, RemoteUser, CollaborationConfig, CollaborationEventType } from './types';
+import { logOperation, type CanvasOperationType } from './canvasOperationsService';
 
 type EventEmitter = (event: { type: CollaborationEventType; data?: unknown }) => void;
 
@@ -199,6 +200,18 @@ export function handleRemoteWidgetCreate(
       isLocked: widget.isLocked ?? false,
       isVisible: widget.isVisible ?? true,
     });
+
+    // Persist operation to database
+    logOperation({
+      canvasId: currentCanvasId,
+      operationType: 'widget:create' as CanvasOperationType,
+      targetId: widget.id,
+      vectorClock: {},
+      payload: { data: widget },
+      userId: message.userId as string | undefined,
+      sessionId: message.sessionId as string | undefined,
+      clientTimestamp: message.timestamp ? new Date(message.timestamp).toISOString() : undefined,
+    }).catch((err) => console.warn('[MessageHandlers] Failed to log widget:create operation:', err));
   }
 
   context.emitEvent({ type: 'widget:created', data: widget });
@@ -224,7 +237,25 @@ export function handleRemoteWidgetUpdate(
 
   // Update canvas store directly for real-time sync
   const canvasStore = useCanvasStore.getState();
+  const currentCanvasId = context.currentCanvasId;
+
+  // Get widget state before update for logging
+  const beforeState = canvasStore.getWidget(widgetId);
   canvasStore.updateWidget(widgetId, changes);
+
+  // Persist operation to database
+  if (currentCanvasId) {
+    logOperation({
+      canvasId: currentCanvasId,
+      operationType: 'widget:update' as CanvasOperationType,
+      targetId: widgetId,
+      vectorClock: {},
+      payload: { before: beforeState, changes },
+      userId: message.userId as string | undefined,
+      sessionId: message.sessionId as string | undefined,
+      clientTimestamp: message.timestamp ? new Date(message.timestamp).toISOString() : undefined,
+    }).catch((err) => console.warn('[MessageHandlers] Failed to log widget:update operation:', err));
+  }
 
   context.emitEvent({ type: 'widget:updated', data: { widgetId, changes } });
 
@@ -247,7 +278,25 @@ export function handleRemoteWidgetDelete(
 
   // Remove widget from canvas store
   const canvasStore = useCanvasStore.getState();
+  const currentCanvasId = context.currentCanvasId;
+
+  // Get widget state before delete for logging
+  const beforeState = canvasStore.getWidget(widgetId);
   canvasStore.removeWidget(widgetId);
+
+  // Persist operation to database
+  if (currentCanvasId) {
+    logOperation({
+      canvasId: currentCanvasId,
+      operationType: 'widget:delete' as CanvasOperationType,
+      targetId: widgetId,
+      vectorClock: {},
+      payload: { data: beforeState },
+      userId: message.userId as string | undefined,
+      sessionId: message.sessionId as string | undefined,
+      clientTimestamp: message.timestamp ? new Date(message.timestamp).toISOString() : undefined,
+    }).catch((err) => console.warn('[MessageHandlers] Failed to log widget:delete operation:', err));
+  }
 
   context.emitEvent({ type: 'widget:deleted', data: { widgetId } });
 
@@ -270,11 +319,31 @@ export function handleRemoteWidgetMove(
 
   if (!widgetId || !position) return;
 
-  context.emitEvent({ type: 'widget:moved', data: { widgetId, position } });
-
   // Update canvas store directly for smooth movement
   const canvasStore = useCanvasStore.getState();
+  const currentCanvasId = context.currentCanvasId;
+
+  const beforeState = canvasStore.getWidget(widgetId);
   canvasStore.updateWidget(widgetId, { position });
+
+  // Persist operation to database
+  if (currentCanvasId) {
+    logOperation({
+      canvasId: currentCanvasId,
+      operationType: 'widget:move' as CanvasOperationType,
+      targetId: widgetId,
+      vectorClock: {},
+      payload: {
+        before: beforeState ? { position: beforeState.position } : {},
+        after: { position },
+      },
+      userId: message.userId as string | undefined,
+      sessionId: message.sessionId as string | undefined,
+      clientTimestamp: message.timestamp ? new Date(message.timestamp).toISOString() : undefined,
+    }).catch((err) => console.warn('[MessageHandlers] Failed to log widget:move operation:', err));
+  }
+
+  context.emitEvent({ type: 'widget:moved', data: { widgetId, position } });
 }
 
 /**
@@ -289,11 +358,31 @@ export function handleRemoteWidgetResize(
 
   if (!widgetId || !dimensions) return;
 
-  context.emitEvent({ type: 'widget:resized', data: { widgetId, dimensions } });
-
   // Update canvas store directly
   const canvasStore = useCanvasStore.getState();
+  const currentCanvasId = context.currentCanvasId;
+
+  const beforeState = canvasStore.getWidget(widgetId);
   canvasStore.updateWidget(widgetId, dimensions);
+
+  // Persist operation to database
+  if (currentCanvasId) {
+    logOperation({
+      canvasId: currentCanvasId,
+      operationType: 'widget:resize' as CanvasOperationType,
+      targetId: widgetId,
+      vectorClock: {},
+      payload: {
+        before: beforeState ? { width: beforeState.width, height: beforeState.height } : {},
+        after: dimensions,
+      },
+      userId: message.userId as string | undefined,
+      sessionId: message.sessionId as string | undefined,
+      clientTimestamp: message.timestamp ? new Date(message.timestamp).toISOString() : undefined,
+    }).catch((err) => console.warn('[MessageHandlers] Failed to log widget:resize operation:', err));
+  }
+
+  context.emitEvent({ type: 'widget:resized', data: { widgetId, dimensions } });
 }
 
 /**
@@ -311,14 +400,30 @@ export function handleRemoteWidgetState(
 
   // Update widget state in canvas store
   const canvasStore = useCanvasStore.getState();
+  const currentCanvasId = context.currentCanvasId;
   const widget = canvasStore.getWidget(widgetId);
 
   if (widget) {
+    const beforeState = widget.state;
     // If partial, merge with existing state; otherwise replace entirely
     const newState = partial
       ? { ...widget.state, ...state }
       : state;
     canvasStore.updateWidget(widgetId, { state: newState });
+
+    // Persist operation to database
+    if (currentCanvasId) {
+      logOperation({
+        canvasId: currentCanvasId,
+        operationType: 'widget:state' as CanvasOperationType,
+        targetId: widgetId,
+        vectorClock: {},
+        payload: { before: beforeState, after: newState, changes: state, partial },
+        userId: message.userId as string | undefined,
+        sessionId: message.sessionId as string | undefined,
+        clientTimestamp: message.timestamp ? new Date(message.timestamp).toISOString() : undefined,
+      }).catch((err) => console.warn('[MessageHandlers] Failed to log widget:state operation:', err));
+    }
   }
 
   context.eventBus?.emit({
@@ -349,6 +454,18 @@ export function handleRemoteCanvasUpdate(
   // Update canvas in extended store
   const canvasExtendedStore = useCanvasExtendedStore.getState();
   canvasExtendedStore.updateCanvas(canvasId, changes);
+
+  // Persist operation to database
+  logOperation({
+    canvasId: canvasId,
+    operationType: 'canvas:update' as CanvasOperationType,
+    targetId: canvasId,
+    vectorClock: {},
+    payload: { changes },
+    userId: message.userId as string | undefined,
+    sessionId: message.sessionId as string | undefined,
+    clientTimestamp: message.timestamp ? new Date(message.timestamp).toISOString() : undefined,
+  }).catch((err) => console.warn('[MessageHandlers] Failed to log canvas:update operation:', err));
 
   context.emitEvent({ type: 'canvas:updated', data: { canvasId, changes } });
 
