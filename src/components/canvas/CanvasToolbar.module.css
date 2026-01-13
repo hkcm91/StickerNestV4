@@ -197,6 +197,7 @@
   color: var(--sn-text-secondary, #94a3b8);
   cursor: pointer;
   transition: all 150ms ease;
+  position: relative;
 }
 
 .actionButton:hover:not(.disabled) {
@@ -212,6 +213,160 @@
 .actionButton.danger:hover:not(.disabled) {
   background: rgba(239, 68, 68, 0.15);
   color: var(--sn-error, #ef4444);
+}
+
+/* Highlight style for active clipboard state */
+.actionButton.highlight {
+  color: var(--sn-accent-primary, #8b5cf6);
+  background: rgba(139, 92, 246, 0.1);
+}
+
+.actionButton.highlight:hover:not(.disabled) {
+  background: rgba(139, 92, 246, 0.25);
+  color: var(--sn-accent-secondary, #a78bfa);
+}
+
+/* Active state for dropdown toggles */
+.actionButton.active {
+  background: var(--sn-accent-primary, #8b5cf6);
+  color: #ffffff;
+}
+
+.actionButton.active:hover {
+  background: var(--sn-accent-secondary, #a78bfa);
+}
+
+/* =============================================================================
+   Action Badge (Clipboard count indicator)
+   ============================================================================= */
+
+.actionBadge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  background: var(--sn-accent-primary, #8b5cf6);
+  color: white;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+  border-radius: 7px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  animation: badgePop 200ms var(--sn-ease-spring-snappy, cubic-bezier(0.34, 1.56, 0.64, 1));
+}
+
+@keyframes badgePop {
+  from {
+    transform: scale(0);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+/* =============================================================================
+   Alignment Dropdown
+   ============================================================================= */
+
+.alignmentDropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 200px;
+  padding: 8px;
+  background: var(--sn-bg-elevated, #2a2a42);
+  border: 1px solid var(--sn-border-primary, rgba(139, 92, 246, 0.3));
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  z-index: 1000;
+  animation: dropdownFadeIn 150ms ease;
+}
+
+.dropdownSection {
+  margin-bottom: 8px;
+}
+
+.dropdownSection:last-child {
+  margin-bottom: 0;
+}
+
+.dropdownSectionHeader {
+  display: block;
+  padding: 4px 6px;
+  color: var(--sn-text-muted, #64748b);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 4px;
+}
+
+.dropdownSectionGrid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+
+.dropdownSectionRow {
+  display: flex;
+  gap: 4px;
+}
+
+.alignmentOption {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 8px;
+  border: none;
+  border-radius: 6px;
+  background: rgba(139, 92, 246, 0.08);
+  color: var(--sn-text-primary, #e2e8f0);
+  cursor: pointer;
+  transition: all 100ms ease;
+}
+
+.alignmentOption:hover:not(.disabled) {
+  background: rgba(139, 92, 246, 0.2);
+  color: var(--sn-accent-primary, #8b5cf6);
+}
+
+.alignmentOption.disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.alignmentOptionWide {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: 1;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 6px;
+  background: rgba(139, 92, 246, 0.08);
+  color: var(--sn-text-primary, #e2e8f0);
+  font-size: 11px;
+  cursor: pointer;
+  transition: all 100ms ease;
+}
+
+.alignmentOptionWide:hover:not(.disabled) {
+  background: rgba(139, 92, 246, 0.2);
+  color: var(--sn-accent-primary, #8b5cf6);
+}
+
+.alignmentOptionWide.disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
 }
 
 /* =============================================================================
@@ -245,6 +400,25 @@
   .shapeOption {
     padding: 6px 8px;
     font-size: 11px;
+  }
+
+  .alignmentDropdown {
+    min-width: 180px;
+    padding: 6px;
+  }
+
+  .alignmentOption {
+    padding: 6px;
+  }
+
+  .alignmentOptionWide {
+    padding: 6px 8px;
+    font-size: 10px;
+  }
+
+  .dropdownSectionHeader {
+    font-size: 9px;
+    padding: 3px 4px;
   }
 }
 

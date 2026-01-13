@@ -76,3 +76,22 @@ export {
   type GroupCommandType,
   type GroupOperationData,
 } from './GroupCommand';
+
+// Clipboard commands
+export {
+  createPasteCommand,
+  createPasteWidgetsCommand,
+  createCutCommand,
+  type PasteCommandData,
+} from './ClipboardCommand';
+
+// Z-Index commands
+export {
+  createBringToFrontCommand,
+  createSendToBackCommand,
+  createBringForwardCommand,
+  createSendBackwardCommand,
+  createBatchZIndexCommand,
+  createSetZIndexCommand,
+  type ZIndexChange,
+} from './ZIndexCommand';

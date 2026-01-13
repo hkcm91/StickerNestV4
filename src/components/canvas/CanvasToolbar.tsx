@@ -1,8 +1,9 @@
 /**
- * StickerNest v2 - Canvas Toolbar
+ * StickerNest v3 - Canvas Toolbar
  *
  * Horizontal toolbar integrated into the navigation bar.
- * Provides tool selection and entity actions connected to the canvas/entity protocol.
+ * Provides tool selection, clipboard operations (cut/copy/paste), and entity actions.
+ * Integrates with both CanvasEntityStore (for shapes/text) and ClipboardStore (for widgets).
  */
 
 import React, { useCallback, useState, useRef, useEffect } from 'react';
@@ -20,6 +21,8 @@ import {
   Trash2,
   Copy,
   Clipboard,
+  ClipboardPaste,
+  Scissors,
   ArrowUpToLine,
   ArrowDownToLine,
   ChevronDown,
@@ -31,10 +34,24 @@ import {
   ArrowRight,
   RectangleHorizontal,
   Maximize2,
+  // Alignment icons
+  AlignStartVertical,
+  AlignCenterVertical,
+  AlignEndVertical,
+  AlignStartHorizontal,
+  AlignCenterHorizontal,
+  AlignEndHorizontal,
+  Rows3,
+  Columns3,
+  RulerIcon,
+  GalleryVerticalEnd,
 } from 'lucide-react';
 import { useToolStore, useActiveTool, useShapeSubmenuOpen } from '../../state/useToolStore';
 import { useCanvasEntityStore, useHasSelection, useSelectionCount, useSelectedEntities } from '../../state/useCanvasEntityStore';
 import { useCanvasStore } from '../../state/useCanvasStore';
+import { useClipboardStore, useHasClipboard, useClipboardCount } from '../../state/useClipboardStore';
+import { createPasteCommand } from '../../canvas/history/commands/ClipboardCommand';
+import { useStickerStore } from '../../state/useStickerStore';
 import type { VectorShapeType } from '../../types/entities';
 import type { LucideIcon } from 'lucide-react';
 import styles from './CanvasToolbar.module.css';
@@ -108,6 +125,10 @@ interface ActionButtonProps {
   onClick: () => void;
   disabled?: boolean;
   danger?: boolean;
+  /** Optional badge count to show */
+  badge?: number;
+  /** Highlight style for active clipboard state */
+  highlight?: boolean;
 }
 
 const ActionButton: React.FC<ActionButtonProps> = ({
@@ -116,15 +137,20 @@ const ActionButton: React.FC<ActionButtonProps> = ({
   onClick,
   disabled = false,
   danger = false,
+  badge,
+  highlight = false,
 }) => (
   <button
-    className={`${styles.actionButton} ${danger ? styles.danger : ''} ${disabled ? styles.disabled : ''}`}
+    className={`${styles.actionButton} ${danger ? styles.danger : ''} ${disabled ? styles.disabled : ''} ${highlight ? styles.highlight : ''}`}
     onClick={onClick}
     disabled={disabled}
     title={label}
     aria-label={label}
   >
     <Icon size={14} strokeWidth={1.5} />
+    {badge !== undefined && badge > 0 && (
+      <span className={styles.actionBadge}>{badge > 9 ? '9+' : badge}</span>
+    )}
   </button>
 );
 
@@ -195,6 +221,151 @@ const ShapeDropdown: React.FC<ShapeDropdownProps> = ({
 };
 
 // =============================================================================
+// AlignmentDropdown Component
+// =============================================================================
+
+interface AlignmentDropdownProps {
+  isOpen: boolean;
+  onClose: () => void;
+  selectionCount: number;
+  onAlign: (alignment: 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom') => void;
+  onDistribute: (direction: 'horizontal' | 'vertical') => void;
+  onMatchSize: (dimension: 'width' | 'height' | 'both') => void;
+}
+
+const alignmentOptions = [
+  { key: 'left', icon: AlignStartVertical, label: 'Align Left' },
+  { key: 'center', icon: AlignCenterVertical, label: 'Align Center' },
+  { key: 'right', icon: AlignEndVertical, label: 'Align Right' },
+  { key: 'top', icon: AlignStartHorizontal, label: 'Align Top' },
+  { key: 'middle', icon: AlignCenterHorizontal, label: 'Align Middle' },
+  { key: 'bottom', icon: AlignEndHorizontal, label: 'Align Bottom' },
+] as const;
+
+const distributeOptions = [
+  { key: 'horizontal', icon: Columns3, label: 'Distribute Horizontally' },
+  { key: 'vertical', icon: Rows3, label: 'Distribute Vertically' },
+] as const;
+
+const matchSizeOptions = [
+  { key: 'width', icon: RulerIcon, label: 'Match Width' },
+  { key: 'height', icon: GalleryVerticalEnd, label: 'Match Height' },
+  { key: 'both', icon: Square, label: 'Match Both' },
+] as const;
+
+const AlignmentDropdown: React.FC<AlignmentDropdownProps> = ({
+  isOpen,
+  onClose,
+  selectionCount,
+  onAlign,
+  onDistribute,
+  onMatchSize,
+}) => {
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleClickOutside = (e: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        onClose();
+      }
+    };
+
+    // Delay adding listener to avoid immediate close
+    const timer = setTimeout(() => {
+      document.addEventListener('mousedown', handleClickOutside);
+    }, 0);
+
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [isOpen, onClose]);
+
+  if (!isOpen) return null;
+
+  const canAlign = selectionCount >= 2;
+  const canDistribute = selectionCount >= 3;
+  const canMatchSize = selectionCount >= 2;
+
+  return (
+    <div ref={dropdownRef} className={styles.alignmentDropdown}>
+      {/* Align Section */}
+      <div className={styles.dropdownSection}>
+        <span className={styles.dropdownSectionHeader}>Align</span>
+        <div className={styles.dropdownSectionGrid}>
+          {alignmentOptions.map(({ key, icon: Icon, label }) => (
+            <button
+              key={key}
+              className={`${styles.alignmentOption} ${!canAlign ? styles.disabled : ''}`}
+              onClick={() => {
+                if (canAlign) {
+                  onAlign(key);
+                  onClose();
+                }
+              }}
+              disabled={!canAlign}
+              title={canAlign ? label : `${label} (select 2+ items)`}
+            >
+              <Icon size={16} strokeWidth={1.5} />
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Distribute Section */}
+      <div className={styles.dropdownSection}>
+        <span className={styles.dropdownSectionHeader}>Distribute</span>
+        <div className={styles.dropdownSectionRow}>
+          {distributeOptions.map(({ key, icon: Icon, label }) => (
+            <button
+              key={key}
+              className={`${styles.alignmentOptionWide} ${!canDistribute ? styles.disabled : ''}`}
+              onClick={() => {
+                if (canDistribute) {
+                  onDistribute(key);
+                  onClose();
+                }
+              }}
+              disabled={!canDistribute}
+              title={canDistribute ? label : `${label} (select 3+ items)`}
+            >
+              <Icon size={16} strokeWidth={1.5} />
+              <span>{key === 'horizontal' ? 'Horizontal' : 'Vertical'}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Match Size Section */}
+      <div className={styles.dropdownSection}>
+        <span className={styles.dropdownSectionHeader}>Match Size</span>
+        <div className={styles.dropdownSectionRow}>
+          {matchSizeOptions.map(({ key, icon: Icon, label }) => (
+            <button
+              key={key}
+              className={`${styles.alignmentOptionWide} ${!canMatchSize ? styles.disabled : ''}`}
+              onClick={() => {
+                if (canMatchSize) {
+                  onMatchSize(key);
+                  onClose();
+                }
+              }}
+              disabled={!canMatchSize}
+              title={canMatchSize ? label : `${label} (select 2+ items)`}
+            >
+              <Icon size={16} strokeWidth={1.5} />
+              <span>{key.charAt(0).toUpperCase() + key.slice(1)}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// =============================================================================
 // Main CanvasToolbar Component
 // =============================================================================
 
@@ -207,30 +378,64 @@ export const CanvasToolbar: React.FC = () => {
   const toggleShapeSubmenu = useToolStore((s) => s.toggleShapeSubmenu);
   const closeAllSubmenus = useToolStore((s) => s.closeAllSubmenus);
 
-  // Entity store state and actions
-  const hasSelection = useHasSelection();
-  const selectionCount = useSelectionCount();
+  // Entity store state and actions (for canvas shapes/text/images)
+  const hasEntitySelection = useHasSelection();
+  const entitySelectionCount = useSelectionCount();
   const selectedEntities = useSelectedEntities();
   const {
-    deleteSelected,
-    copySelected,
-    paste,
+    deleteSelected: deleteSelectedEntities,
+    copySelected: copySelectedEntities,
+    cutSelected: cutSelectedEntities,
+    paste: pasteEntities,
     duplicateSelected,
-    bringToFront,
-    sendToBack,
-    lockSelected,
-    unlockSelected,
-    hideSelected,
-    showSelected,
-    deselectAll,
+    bringToFront: bringEntityToFront,
+    sendToBack: sendEntityToBack,
+    lockSelected: lockSelectedEntities,
+    unlockSelected: unlockSelectedEntities,
+    hideSelected: hideSelectedEntities,
+    showSelected: showSelectedEntities,
+    deselectAll: deselectAllEntities,
   } = useCanvasEntityStore();
 
-  // Canvas mode
+  // Widget clipboard store (for widgets and stickers)
+  const hasWidgetClipboard = useHasClipboard();
+  const widgetClipboardCount = useClipboardCount();
+  const copyToWidgetClipboard = useClipboardStore((s) => s.copyToClipboard);
+  const cutToWidgetClipboard = useClipboardStore((s) => s.cutToClipboard);
+  const pasteFromWidgetClipboard = useClipboardStore((s) => s.pasteFromClipboard);
+
+  // Widget store for getting selected widgets
+  const widgetSelection = useCanvasStore((s) => s.selection);
+  const getSelectedWidgets = useCanvasStore((s) => s.getSelectedWidgets);
+  const addWidget = useCanvasStore((s) => s.addWidget);
+  const removeWidget = useCanvasStore((s) => s.removeWidget);
+  const recordCommand = useCanvasStore((s) => s.recordCommand);
+  const selectMultiple = useCanvasStore((s) => s.selectMultiple);
+
+  // Alignment actions for widgets
+  const alignSelectedWidgets = useCanvasStore((s) => s.alignSelectedWidgets);
+  const distributeSelectedWidgets = useCanvasStore((s) => s.distributeSelectedWidgets);
+  const matchSelectedWidgetsSize = useCanvasStore((s) => s.matchSelectedWidgetsSize);
+
+  // Sticker store for sticker operations
+  const addSticker = useStickerStore((s) => s.addSticker);
+  const removeSticker = useStickerStore((s) => s.removeSticker);
+  const selectSticker = useStickerStore((s) => s.selectSticker);
+
+  // Canvas mode and ID
   const mode = useCanvasStore((s) => s.mode);
+  const canvasId = useCanvasStore((s) => s.canvasId);
   const isEditMode = mode === 'edit';
+
+  // Combined selection state (entities OR widgets)
+  const hasWidgetSelection = widgetSelection.selectedIds.size > 0;
+  const hasSelection = hasEntitySelection || hasWidgetSelection;
+  const selectionCount = entitySelectionCount + widgetSelection.selectedIds.size;
 
   // Local state for shape dropdown
   const [showShapeDropdown, setShowShapeDropdown] = useState(false);
+  // Local state for alignment dropdown
+  const [showAlignmentDropdown, setShowAlignmentDropdown] = useState(false);
 
   // Get current shape type
   const currentShapeType = activeTool.shapeType || 'rectangle';
@@ -279,20 +484,92 @@ export const CanvasToolbar: React.FC = () => {
 
   // Entity action handlers
   const handleDelete = useCallback(() => {
-    if (hasSelection) {
-      deleteSelected();
+    if (hasEntitySelection) {
+      deleteSelectedEntities();
     }
-  }, [hasSelection, deleteSelected]);
+    // Widget deletion is handled by keyboard shortcuts - they have their own commands
+  }, [hasEntitySelection, deleteSelectedEntities]);
 
   const handleCopy = useCallback(() => {
-    if (hasSelection) {
-      copySelected();
+    // Copy entities (shapes/text/images)
+    if (hasEntitySelection) {
+      copySelectedEntities();
     }
-  }, [hasSelection, copySelected]);
+    // Copy widgets
+    if (hasWidgetSelection) {
+      const widgets = getSelectedWidgets();
+      if (widgets.length > 0) {
+        copyToWidgetClipboard({ widgets, stickers: [] }, canvasId || 'default');
+      }
+    }
+  }, [hasEntitySelection, hasWidgetSelection, copySelectedEntities, getSelectedWidgets, copyToWidgetClipboard, canvasId]);
+
+  const handleCut = useCallback(() => {
+    // Cut entities (shapes/text/images)
+    if (hasEntitySelection) {
+      cutSelectedEntities();
+    }
+    // Cut widgets
+    if (hasWidgetSelection) {
+      const widgets = getSelectedWidgets();
+      if (widgets.length > 0) {
+        cutToWidgetClipboard({ widgets, stickers: [] }, canvasId || 'default');
+      }
+    }
+  }, [hasEntitySelection, hasWidgetSelection, cutSelectedEntities, getSelectedWidgets, cutToWidgetClipboard, canvasId]);
 
   const handlePaste = useCallback(() => {
-    paste({ x: 20, y: 20 });
-  }, [paste]);
+    // Paste entities
+    pasteEntities({ x: 20, y: 20 });
+
+    // Paste widgets from widget clipboard
+    if (hasWidgetClipboard) {
+      const targetCanvasId = canvasId || 'default';
+      const result = pasteFromWidgetClipboard(targetCanvasId);
+
+      if (result) {
+        // Get original cut items for undo restoration
+        const cutWidgets = result.wasCut
+          ? result.cutSourceIds
+              .map((id) => useCanvasStore.getState().getWidget(id))
+              .filter(Boolean) as any[]
+          : undefined;
+        const cutStickers = result.wasCut
+          ? result.cutSourceIds
+              .map((id) => useStickerStore.getState().getSticker(id))
+              .filter(Boolean) as any[]
+          : undefined;
+
+        // Create command for undo support
+        const command = createPasteCommand(
+          {
+            widgets: result.widgets,
+            stickers: result.stickers,
+            wasCut: result.wasCut,
+            cutSourceIds: result.cutSourceIds,
+            cutWidgets,
+            cutStickers,
+          },
+          addWidget,
+          removeWidget,
+          addSticker,
+          removeSticker
+        );
+
+        // Execute the paste via command
+        command.execute();
+        recordCommand(command);
+
+        // Select the pasted items
+        if (result.widgets.length > 0) {
+          selectMultiple(result.widgets.map((w) => w.id));
+        }
+        if (result.stickers.length > 0 && result.stickers[0]) {
+          selectSticker(result.stickers[0].id);
+        }
+      }
+    }
+  }, [pasteEntities, hasWidgetClipboard, canvasId, pasteFromWidgetClipboard, addWidget, removeWidget, addSticker, removeSticker, recordCommand, selectMultiple, selectSticker]);
 
   const handleDuplicate = useCallback(() => {
     if (hasSelection) {
@@ -302,36 +579,67 @@ export const CanvasToolbar: React.FC = () => {
 
   const handleBringToFront = useCallback(() => {
     if (selectedEntities.length === 1) {
-      bringToFront(selectedEntities[0].id);
+      bringEntityToFront(selectedEntities[0].id);
     }
-  }, [selectedEntities, bringToFront]);
+  }, [selectedEntities, bringEntityToFront]);
 
   const handleSendToBack = useCallback(() => {
     if (selectedEntities.length === 1) {
-      sendToBack(selectedEntities[0].id);
+      sendEntityToBack(selectedEntities[0].id);
     }
-  }, [selectedEntities, sendToBack]);
+  }, [selectedEntities, sendEntityToBack]);
 
   const handleToggleLock = useCallback(() => {
     if (allLocked) {
-      unlockSelected();
+      unlockSelectedEntities();
     } else {
-      lockSelected();
+      lockSelectedEntities();
     }
-  }, [allLocked, lockSelected, unlockSelected]);
+  }, [allLocked, lockSelectedEntities, unlockSelectedEntities]);
 
   const handleToggleVisibility = useCallback(() => {
     if (allHidden) {
-      showSelected();
+      showSelectedEntities();
     } else {
-      hideSelected();
+      hideSelectedEntities();
     }
-  }, [allHidden, hideSelected, showSelected]);
+  }, [allHidden, hideSelectedEntities, showSelectedEntities]);
 
   // Close dropdown when clicking elsewhere
   const handleCloseDropdown = useCallback(() => {
     setShowShapeDropdown(false);
   }, []);
+
+  const handleCloseAlignmentDropdown = useCallback(() => {
+    setShowAlignmentDropdown(false);
+  }, []);
+
+  // Alignment handlers
+  const handleAlignmentClick = useCallback(() => {
+    setShowAlignmentDropdown((prev) => !prev);
+    setShowShapeDropdown(false);
+  }, []);
+
+  const handleAlign = useCallback(
+    (alignment: 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom') => {
+      alignSelectedWidgets(alignment);
+    },
+    [alignSelectedWidgets]
+  );
+
+  const handleDistribute = useCallback(
+    (direction: 'horizontal' | 'vertical') => {
+      distributeSelectedWidgets(direction);
+    },
+    [distributeSelectedWidgets]
+  );
+
+  const handleMatchSize = useCallback(
+    (dimension: 'width' | 'height' | 'both') => {
+      matchSelectedWidgetsSize(dimension);
+    },
+    [matchSelectedWidgetsSize]
+  );
 
   return (
     <div className={styles.toolbar}>
@@ -393,7 +701,13 @@ export const CanvasToolbar: React.FC = () => {
               </span>
             )}
 
-            {/* Copy/Paste */}
+            {/* Cut/Copy/Paste - Full clipboard operations */}
+            <ActionButton
+              icon={Scissors}
+              label="Cut (Ctrl+X)"
+              onClick={handleCut}
+              disabled={!hasSelection}
+            />
             <ActionButton
               icon={Copy}
               label="Copy (Ctrl+C)"
@@ -401,9 +715,12 @@ export const CanvasToolbar: React.FC = () => {
               disabled={!hasSelection}
             />
             <ActionButton
-              icon={Clipboard}
-              label="Paste (Ctrl+V)"
+              icon={ClipboardPaste}
+              label={hasWidgetClipboard ? `Paste ${widgetClipboardCount} item${widgetClipboardCount > 1 ? 's' : ''} (Ctrl+V)` : 'Paste (Ctrl+V)'}
               onClick={handlePaste}
+              disabled={!hasWidgetClipboard}
+              badge={widgetClipboardCount}
+              highlight={hasWidgetClipboard}
             />
 
             {/* Z-Order */}
@@ -419,6 +736,31 @@ export const CanvasToolbar: React.FC = () => {
               onClick={handleSendToBack}
               disabled={selectionCount !== 1}
             />
+
+            {/* Alignment Dropdown */}
+            <div className={styles.dropdownContainer}>
+              <button
+                className={`${styles.actionButton} ${showAlignmentDropdown ? styles.active : ''} ${selectionCount < 2 ? styles.disabled : ''}`}
+                onClick={handleAlignmentClick}
+                disabled={selectionCount < 2}
+                title={selectionCount < 2 ? 'Alignment (select 2+ items)' : 'Alignment'}
+                aria-label="Alignment"
+              >
+                <AlignCenterVertical size={14} strokeWidth={1.5} />
+                <ChevronDown
+                  size={10}
+                  className={`${styles.dropdownIndicator} ${showAlignmentDropdown ? styles.open : ''}`}
+                />
+              </button>
+              <AlignmentDropdown
+                isOpen={showAlignmentDropdown}
+                onClose={handleCloseAlignmentDropdown}
+                selectionCount={selectionCount}
+                onAlign={handleAlign}
+                onDistribute={handleDistribute}
+                onMatchSize={handleMatchSize}
+              />
+            </div>
 
             {/* Lock/Visibility */}
             <ActionButton

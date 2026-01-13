@@ -213,6 +213,7 @@ export interface CanvasActions {
   duplicateSelectedWidgets: () => void;
   alignSelectedWidgets: (alignment: 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom') => void;
   distributeSelectedWidgets: (direction: 'horizontal' | 'vertical') => void;
+  matchSelectedWidgetsSize: (dimension: 'width' | 'height' | 'both') => void;
 
   // Z-index operations
   bringToFront: (id: string) => void;

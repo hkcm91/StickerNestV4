@@ -503,6 +503,32 @@ export const useCanvasStore = create<CanvasStore>()(
           get().saveSnapshot();
         },
 
+        matchSelectedWidgetsSize: (dimension: 'width' | 'height' | 'both') => {
+          const selectedWidgets = get().getSelectedWidgets();
+          if (selectedWidgets.length < 2) return;
+
+          // Use the primary selected widget (first one) as the reference
+          const primaryId = get().selection.primaryId;
+          const referenceWidget = primaryId
+            ? selectedWidgets.find(w => w.id === primaryId) || selectedWidgets[0]
+            : selectedWidgets[0];
+
+          const widgets = new Map(get().widgets);
+          selectedWidgets.forEach(widget => {
+            if (widget.id === referenceWidget.id) return; // Skip reference widget
+            const updates: Partial<typeof widget> = {};
+            if (dimension === 'width' || dimension === 'both') {
+              updates.width = referenceWidget.width;
+            }
+            if (dimension === 'height' || dimension === 'both') {
+              updates.height = referenceWidget.height;
+            }
+            widgets.set(widget.id, { ...widget, ...updates });
+          });
+          set({ widgets });
+          get().saveSnapshot();
+        },
+
         // ==================
         // Z-index Operations
         // ==================
