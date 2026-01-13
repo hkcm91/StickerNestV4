@@ -1,0 +1,185 @@
+/**
+ * StickerNest v3 - Mobile Canvas Toolbar Styles
+ *
+ * Bottom-fixed swipeable toolbar for mobile devices.
+ */
+
+.toolbar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: var(--sn-glass-bg, rgba(15, 15, 25, 0.95));
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-top: 1px solid var(--sn-border-primary, rgba(139, 92, 246, 0.2));
+  box-shadow:
+    0 -4px 20px rgba(0, 0, 0, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  z-index: 1000;
+  /* Prevent flickering */
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+  will-change: transform;
+  transform: translateZ(0);
+}
+
+/* Pages Container - Horizontal scroll */
+.pagesContainer {
+  overflow: hidden;
+  touch-action: pan-x;
+}
+
+.pagesWrapper {
+  display: flex;
+  will-change: transform;
+}
+
+/* Single Page */
+.page {
+  flex: 0 0 100%;
+  display: flex;
+  justify-content: space-around;
+  align-items: center;
+  padding: 8px 12px;
+  min-height: 64px;
+  gap: 4px;
+}
+
+/* Shape Submenu Overlay */
+.submenuOverlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.3);
+  z-index: 1001;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Shape Submenu */
+.shapeSubmenu {
+  position: fixed;
+  bottom: calc(140px + env(safe-area-inset-bottom, 0px));
+  left: 16px;
+  right: 16px;
+  max-width: 320px;
+  background: var(--sn-bg-secondary, #1a1a2e);
+  border: 1px solid var(--sn-border-primary, rgba(139, 92, 246, 0.3));
+  border-radius: 16px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+  z-index: 1002;
+  animation: slideUp 0.2s ease-out;
+}
+
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.submenuHeader {
+  padding: 12px 16px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--sn-text-secondary, #94a3b8);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  border-bottom: 1px solid var(--sn-border-primary, rgba(139, 92, 246, 0.2));
+}
+
+.submenuGrid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  padding: 8px;
+}
+
+.submenuItem {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 12px 8px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--sn-text-primary, #e2e8f0);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.submenuItem span {
+  font-size: 10px;
+  color: var(--sn-text-secondary, #94a3b8);
+}
+
+.submenuItem:active {
+  transform: scale(0.95);
+  background: rgba(139, 92, 246, 0.15);
+}
+
+.submenuItem.active {
+  background: var(--sn-accent-primary, #8b5cf6);
+  color: white;
+}
+
+.submenuItem.active span {
+  color: white;
+}
+
+/* Hide on tablet and up */
+@media (min-width: 768px) {
+  .toolbar {
+    display: none;
+  }
+}
+
+/* Responsive adjustments for small phones */
+@media (max-width: 375px) {
+  .page {
+    padding: 6px 8px;
+    min-height: 56px;
+    gap: 2px;
+  }
+
+  .submenuGrid {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 2px;
+    padding: 6px;
+  }
+
+  .submenuItem {
+    padding: 10px 6px;
+  }
+}
+
+/* Prevent double-tap zoom */
+.toolbar,
+.pagesContainer,
+.page {
+  touch-action: manipulation;
+}
+
+/* Animation for toolbar appearance */
+@keyframes toolbarSlideUp {
+  from {
+    transform: translateY(100%) translateZ(0);
+  }
+  to {
+    transform: translateY(0) translateZ(0);
+  }
+}
+
+.toolbar {
+  animation: toolbarSlideUp 0.3s cubic-bezier(0.32, 0.72, 0, 1) forwards;
+}
