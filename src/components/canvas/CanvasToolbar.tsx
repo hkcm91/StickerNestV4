@@ -34,6 +34,17 @@ import {
   ArrowRight,
   RectangleHorizontal,
   Maximize2,
+  // Alignment icons
+  AlignStartVertical,
+  AlignCenterVertical,
+  AlignEndVertical,
+  AlignStartHorizontal,
+  AlignCenterHorizontal,
+  AlignEndHorizontal,
+  Rows3,
+  Columns3,
+  RulerIcon,
+  GalleryVerticalEnd,
 } from 'lucide-react';
 import { useToolStore, useActiveTool, useShapeSubmenuOpen } from '../../state/useToolStore';
 import { useCanvasEntityStore, useHasSelection, useSelectionCount, useSelectedEntities } from '../../state/useCanvasEntityStore';
@@ -210,6 +221,151 @@ const ShapeDropdown: React.FC<ShapeDropdownProps> = ({
 };
 
 // =============================================================================
+// AlignmentDropdown Component
+// =============================================================================
+
+interface AlignmentDropdownProps {
+  isOpen: boolean;
+  onClose: () => void;
+  selectionCount: number;
+  onAlign: (alignment: 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom') => void;
+  onDistribute: (direction: 'horizontal' | 'vertical') => void;
+  onMatchSize: (dimension: 'width' | 'height' | 'both') => void;
+}
+
+const alignmentOptions = [
+  { key: 'left', icon: AlignStartVertical, label: 'Align Left' },
+  { key: 'center', icon: AlignCenterVertical, label: 'Align Center' },
+  { key: 'right', icon: AlignEndVertical, label: 'Align Right' },
+  { key: 'top', icon: AlignStartHorizontal, label: 'Align Top' },
+  { key: 'middle', icon: AlignCenterHorizontal, label: 'Align Middle' },
+  { key: 'bottom', icon: AlignEndHorizontal, label: 'Align Bottom' },
+] as const;
+
+const distributeOptions = [
+  { key: 'horizontal', icon: Columns3, label: 'Distribute Horizontally' },
+  { key: 'vertical', icon: Rows3, label: 'Distribute Vertically' },
+] as const;
+
+const matchSizeOptions = [
+  { key: 'width', icon: RulerIcon, label: 'Match Width' },
+  { key: 'height', icon: GalleryVerticalEnd, label: 'Match Height' },
+  { key: 'both', icon: Square, label: 'Match Both' },
+] as const;
+
+const AlignmentDropdown: React.FC<AlignmentDropdownProps> = ({
+  isOpen,
+  onClose,
+  selectionCount,
+  onAlign,
+  onDistribute,
+  onMatchSize,
+}) => {
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleClickOutside = (e: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        onClose();
+      }
+    };
+
+    // Delay adding listener to avoid immediate close
+    const timer = setTimeout(() => {
+      document.addEventListener('mousedown', handleClickOutside);
+    }, 0);
+
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [isOpen, onClose]);
+
+  if (!isOpen) return null;
+
+  const canAlign = selectionCount >= 2;
+  const canDistribute = selectionCount >= 3;
+  const canMatchSize = selectionCount >= 2;
+
+  return (
+    <div ref={dropdownRef} className={styles.alignmentDropdown}>
+      {/* Align Section */}
+      <div className={styles.dropdownSection}>
+        <span className={styles.dropdownSectionHeader}>Align</span>
+        <div className={styles.dropdownSectionGrid}>
+          {alignmentOptions.map(({ key, icon: Icon, label }) => (
+            <button
+              key={key}
+              className={`${styles.alignmentOption} ${!canAlign ? styles.disabled : ''}`}
+              onClick={() => {
+                if (canAlign) {
+                  onAlign(key);
+                  onClose();
+                }
+              }}
+              disabled={!canAlign}
+              title={canAlign ? label : `${label} (select 2+ items)`}
+            >
+              <Icon size={16} strokeWidth={1.5} />
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Distribute Section */}
+      <div className={styles.dropdownSection}>
+        <span className={styles.dropdownSectionHeader}>Distribute</span>
+        <div className={styles.dropdownSectionRow}>
+          {distributeOptions.map(({ key, icon: Icon, label }) => (
+            <button
+              key={key}
+              className={`${styles.alignmentOptionWide} ${!canDistribute ? styles.disabled : ''}`}
+              onClick={() => {
+                if (canDistribute) {
+                  onDistribute(key);
+                  onClose();
+                }
+              }}
+              disabled={!canDistribute}
+              title={canDistribute ? label : `${label} (select 3+ items)`}
+            >
+              <Icon size={16} strokeWidth={1.5} />
+              <span>{key === 'horizontal' ? 'Horizontal' : 'Vertical'}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Match Size Section */}
+      <div className={styles.dropdownSection}>
+        <span className={styles.dropdownSectionHeader}>Match Size</span>
+        <div className={styles.dropdownSectionRow}>
+          {matchSizeOptions.map(({ key, icon: Icon, label }) => (
+            <button
+              key={key}
+              className={`${styles.alignmentOptionWide} ${!canMatchSize ? styles.disabled : ''}`}
+              onClick={() => {
+                if (canMatchSize) {
+                  onMatchSize(key);
+                  onClose();
+                }
+              }}
+              disabled={!canMatchSize}
+              title={canMatchSize ? label : `${label} (select 2+ items)`}
+            >
+              <Icon size={16} strokeWidth={1.5} />
+              <span>{key.charAt(0).toUpperCase() + key.slice(1)}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// =============================================================================
 // Main CanvasToolbar Component
 // =============================================================================
 
@@ -256,6 +412,11 @@ export const CanvasToolbar: React.FC = () => {
   const recordCommand = useCanvasStore((s) => s.recordCommand);
   const selectMultiple = useCanvasStore((s) => s.selectMultiple);
 
+  // Alignment actions for widgets
+  const alignSelectedWidgets = useCanvasStore((s) => s.alignSelectedWidgets);
+  const distributeSelectedWidgets = useCanvasStore((s) => s.distributeSelectedWidgets);
+  const matchSelectedWidgetsSize = useCanvasStore((s) => s.matchSelectedWidgetsSize);
+
   // Sticker store for sticker operations
   const addSticker = useStickerStore((s) => s.addSticker);
   const removeSticker = useStickerStore((s) => s.removeSticker);
@@ -273,6 +434,8 @@ export const CanvasToolbar: React.FC = () => {
 
   // Local state for shape dropdown
   const [showShapeDropdown, setShowShapeDropdown] = useState(false);
+  // Local state for alignment dropdown
+  const [showAlignmentDropdown, setShowAlignmentDropdown] = useState(false);
 
   // Get current shape type
   const currentShapeType = activeTool.shapeType || 'rectangle';
@@ -447,6 +610,37 @@ export const CanvasToolbar: React.FC = () => {
     setShowShapeDropdown(false);
   }, []);
 
+  const handleCloseAlignmentDropdown = useCallback(() => {
+    setShowAlignmentDropdown(false);
+  }, []);
+
+  // Alignment handlers
+  const handleAlignmentClick = useCallback(() => {
+    setShowAlignmentDropdown((prev) => !prev);
+    setShowShapeDropdown(false);
+  }, []);
+
+  const handleAlign = useCallback(
+    (alignment: 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom') => {
+      alignSelectedWidgets(alignment);
+    },
+    [alignSelectedWidgets]
+  );
+
+  const handleDistribute = useCallback(
+    (direction: 'horizontal' | 'vertical') => {
+      distributeSelectedWidgets(direction);
+    },
+    [distributeSelectedWidgets]
+  );
+
+  const handleMatchSize = useCallback(
+    (dimension: 'width' | 'height' | 'both') => {
+      matchSelectedWidgetsSize(dimension);
+    },
+    [matchSelectedWidgetsSize]
+  );
+
   return (
     <div className={styles.toolbar}>
       {/* Tool Selection Section */}
@@ -542,6 +736,31 @@ export const CanvasToolbar: React.FC = () => {
               onClick={handleSendToBack}
               disabled={selectionCount !== 1}
             />
+
+            {/* Alignment Dropdown */}
+            <div className={styles.dropdownContainer}>
+              <button
+                className={`${styles.actionButton} ${showAlignmentDropdown ? styles.active : ''} ${selectionCount < 2 ? styles.disabled : ''}`}
+                onClick={handleAlignmentClick}
+                disabled={selectionCount < 2}
+                title={selectionCount < 2 ? 'Alignment (select 2+ items)' : 'Alignment'}
+                aria-label="Alignment"
+              >
+                <AlignCenterVertical size={14} strokeWidth={1.5} />
+                <ChevronDown
+                  size={10}
+                  className={`${styles.dropdownIndicator} ${showAlignmentDropdown ? styles.open : ''}`}
+                />
+              </button>
+              <AlignmentDropdown
+                isOpen={showAlignmentDropdown}
+                onClose={handleCloseAlignmentDropdown}
+                selectionCount={selectionCount}
+                onAlign={handleAlign}
+                onDistribute={handleDistribute}
+                onMatchSize={handleMatchSize}
+              />
+            </div>
 
             {/* Lock/Visibility */}
             <ActionButton
