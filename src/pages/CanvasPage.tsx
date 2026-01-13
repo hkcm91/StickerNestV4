@@ -938,6 +938,17 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
           </div>
         )}
 
+        {/* Social toggle - Desktop only */}
+        {!isMobile && (
+          <button
+            onClick={() => setShowSocialSidebar(!showSocialSidebar)}
+            className={`sn-touch-target ${styles.secondaryButton} ${showSocialSidebar ? styles.active : ''}`}
+            title="Social features"
+          >
+            👥 Social
+          </button>
+        )}
+
         {/* User menu */}
         <div className={styles.userMenu}>
           {!isMobile && (
@@ -957,6 +968,27 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
           )}
         </div>
       </header>
+      )}
+
+      {/* Expandable Toolbar - Desktop only (hidden in fullscreen) */}
+      {!isMobile && !isFullscreen && (
+        <ExpandableToolbar
+          isExpanded={isToolbarExpanded}
+          onToggle={() => setIsToolbarExpanded(!isToolbarExpanded)}
+          onOpenStickers={() => setShowStickerLibrary(true)}
+          onOpenDock={() => {
+            if (mainDockZone) {
+              updateDockZone(mainDockZone.id, { visible: !mainDockZone.visible });
+            }
+          }}
+          onOpenSettings={() => setShowSettingsDialog(true)}
+          onOpenProperties={() => setPropertiesPanelOpen(!isPropertiesPanelOpen)}
+          onOpenLayers={() => {}}
+          onEnterFullscreen={enterFullscreen}
+          onOpenCanvasSize={() => setShowSizeDialog(true)}
+          isPropertiesOpen={isPropertiesPanelOpen}
+          isDockOpen={mainDockZone?.visible}
+        />
       )}
 
       {/* Context Toolbar - Desktop only (hidden in fullscreen) */}
@@ -1292,6 +1324,14 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
               payload: { stickerId }
             });
           }}
+        />
+      )}
+
+      {/* Social Sidebar - Desktop only */}
+      {!isMobile && (
+        <SocialSidebar
+          isOpen={showSocialSidebar}
+          onToggle={() => setShowSocialSidebar(!showSocialSidebar)}
         />
       )}
     </div>

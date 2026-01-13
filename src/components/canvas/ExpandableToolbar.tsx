@@ -20,10 +20,6 @@ import {
   Type,
   Image,
   Box,
-  // 3D icons
-  Cube,
-  Cylinder,
-  Torus,
   // Transform icons
   Scissors,
   Copy,
@@ -125,11 +121,11 @@ const SHAPES: Array<{ type: VectorShapeType; icon: React.ElementType; label: str
 ];
 
 const OBJECTS_3D = [
-  { type: 'cube', icon: Cube, label: 'Cube' },
+  { type: 'cube', icon: Box, label: 'Cube' },
   { type: 'sphere', icon: Circle, label: 'Sphere' },
-  { type: 'cylinder', icon: Cylinder, label: 'Cylinder' },
+  { type: 'cylinder', icon: Square, label: 'Cylinder' },
   { type: 'cone', icon: Triangle, label: 'Cone' },
-  { type: 'torus', icon: Torus, label: 'Torus' },
+  { type: 'torus', icon: Circle, label: 'Torus' },
   { type: 'plane', icon: Square, label: 'Plane' },
 ];
 
