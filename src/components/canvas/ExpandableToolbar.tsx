@@ -190,9 +190,7 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
 
   // Entity store
   const entitySelection = useCanvasEntityStore((s) => s.selection);
-  const selectedEntities = useCanvasEntityStore((s) =>
-    Array.from(s.selection.selectedIds).map(id => s.entities.get(id)).filter(Boolean)
-  );
+  const entities = useCanvasEntityStore((s) => s.entities);
   const deleteSelected = useCanvasEntityStore((s) => s.deleteSelected);
   const copySelected = useCanvasEntityStore((s) => s.copySelected);
   const cutSelected = useCanvasEntityStore((s) => s.cutSelected);
@@ -204,9 +202,16 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
   const hideSelected = useCanvasEntityStore((s) => s.hideSelected);
   const showSelected = useCanvasEntityStore((s) => s.showSelected);
 
-  // Clipboard
-  const hasClipboard = useClipboardStore((s) => s.hasClipboard());
-  const clipboardCount = useClipboardStore((s) => s.clipboard?.widgets.length || 0);
+  // Compute selected entities outside selector to avoid creating new arrays in selector
+  const selectedEntities = useMemo(() =>
+    Array.from(entitySelection.selectedIds).map(id => entities.get(id)).filter(Boolean),
+    [entitySelection.selectedIds, entities]
+  );
+
+  // Clipboard - avoid calling functions inside selector
+  const clipboard = useClipboardStore((s) => s.clipboard);
+  const hasClipboard = clipboard !== null && clipboard.widgets.length > 0;
+  const clipboardCount = clipboard?.widgets.length || 0;
 
   // Spatial mode
   const spatialMode = useActiveSpatialMode();
