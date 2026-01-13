@@ -9,6 +9,9 @@ import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { SNIcon, type IconName } from '../shared-ui/SNIcon';
 import { SNIconButton } from '../shared-ui/SNIconButton';
+import { NotificationCenter } from './social/NotificationCenter';
+import { FriendsListPanel } from './social/FriendsListPanel';
+import { PendingInvitationsPanel } from './social/PendingInvitationsPanel';
 
 interface NavItem {
   id: string;
@@ -45,9 +48,11 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
 }) => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { isAuthenticated, profile, signOut, isLocalDevMode } = useAuth();
+  const { isAuthenticated, profile, signOut, isLocalDevMode, user } = useAuth();
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showMobileMenu, setShowMobileMenu] = useState(false);
+  const [showFriendsPanel, setShowFriendsPanel] = useState(false);
+  const [showInvitationsPanel, setShowInvitationsPanel] = useState(false);
   const userMenuRef = useRef<HTMLDivElement>(null);
 
   // Close menus when clicking outside
@@ -215,6 +220,21 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
 
           {/* Additional Actions */}
           {actions}
+
+          {/* Notification Center */}
+          {isAuthenticated && (
+            <NotificationCenter
+              userId={user?.id}
+              userEmail={user?.email}
+              onNotificationClick={(notification) => {
+                if (notification.actionUrl) {
+                  navigate(notification.actionUrl);
+                }
+              }}
+              onOpenFriends={() => setShowFriendsPanel(true)}
+              onOpenInvitations={() => setShowInvitationsPanel(true)}
+            />
+          )}
 
           {/* Mobile Menu Toggle */}
           <SNIconButton
@@ -389,6 +409,29 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
           .sn-nav-label { display: none; }
         }
       `}</style>
+
+      {/* Friends Panel */}
+      <FriendsListPanel
+        isOpen={showFriendsPanel}
+        onClose={() => setShowFriendsPanel(false)}
+        userId={user?.id}
+        onMessage={(friend) => {
+          setShowFriendsPanel(false);
+          navigate('/messages');
+        }}
+      />
+
+      {/* Pending Invitations Panel */}
+      <PendingInvitationsPanel
+        isOpen={showInvitationsPanel}
+        onClose={() => setShowInvitationsPanel(false)}
+        userId={user?.id}
+        userEmail={user?.email}
+        onViewCanvas={(canvasId) => {
+          setShowInvitationsPanel(false);
+          navigate(`/create/${canvasId}`);
+        }}
+      />
     </>
   );
 };

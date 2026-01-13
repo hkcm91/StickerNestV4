@@ -346,7 +346,7 @@ src/
 - [x] **INTEGRATED: Add Block/Report to "More" dropdown**
 - [x] **INTEGRATED: Trigger FriendshipToast on mutual follow**
 - [x] **INTEGRATED: Add friend badge indicator on profiles**
-- [ ] Wire up NotificationCenter to navbar (separate from profile)
+- [x] **INTEGRATED: Wire up NotificationCenter to navbar with Friends & Invitations panels**
 
 ### Phase 3: Communication ✅
 - [x] Direct messaging UI
