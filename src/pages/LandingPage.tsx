@@ -737,8 +737,8 @@ const LandingPage: React.FC = () => {
           onSizeChange={handleSizeChange}
         />
 
-        {/* Canvas Toolbar - Desktop only */}
-        {!isMobile && !isControlsBarCollapsed && (
+        {/* Canvas Toolbar - Desktop only, wait for page load */}
+        {!isMobile && !isControlsBarCollapsed && isLoaded && (
           <div style={{
             display: 'flex',
             alignItems: 'center',
@@ -752,8 +752,8 @@ const LandingPage: React.FC = () => {
           </div>
         )}
 
-        {/* Expandable Toolbar - Desktop only */}
-        {!isMobile && !isControlsBarCollapsed && (
+        {/* Expandable Toolbar - Desktop only, wait for page load */}
+        {!isMobile && !isControlsBarCollapsed && isLoaded && (
           <ExpandableToolbar
             isExpanded={isToolbarExpanded}
             onToggle={() => setIsToolbarExpanded(!isToolbarExpanded)}
@@ -907,8 +907,8 @@ const LandingPage: React.FC = () => {
         />
       ))}
 
-      {/* Mobile Canvas Toolbar */}
-      {isMobile && !isFullscreen && (
+      {/* Mobile Canvas Toolbar - wait for page load */}
+      {isMobile && !isFullscreen && isLoaded && (
         <MobileCanvasToolbar
           mode={mode}
           onModeChange={handleModeChange}
