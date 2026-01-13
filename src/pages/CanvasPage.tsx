@@ -32,6 +32,8 @@ import { StickerPropertiesPanel } from '../components/StickerPropertiesPanel';
 import { DockPanel } from '../components/DockPanel';
 import { CreativeToolbar } from '../components/CreativeToolbar';
 import { CanvasToolbar } from '../components/canvas/CanvasToolbar';
+import { ExpandableToolbar } from '../components/canvas/ExpandableToolbar';
+import { SocialSidebar } from '../components/SocialSidebar/SocialSidebar';
 import { DEFAULT_CANVAS_SETTINGS, CanvasSettings } from '../types/domain';
 import { useStickerStore } from '../state/useStickerStore';
 import { useViewport } from '../hooks/useResponsive';
@@ -153,6 +155,10 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
   const [showSettingsDialog, setShowSettingsDialog] = useState(false);
   const [showCollaboratorManager, setShowCollaboratorManager] = useState(false);
   const [showInviteDialog, setShowInviteDialog] = useState(false);
+
+  // Expandable toolbar and social sidebar state
+  const [isToolbarExpanded, setIsToolbarExpanded] = useState(false);
+  const [showSocialSidebar, setShowSocialSidebar] = useState(false);
 
   // Permission state
   const [permissions, setPermissions] = useState<PermissionCheckResult>({
@@ -932,6 +938,17 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
           </div>
         )}
 
+        {/* Social toggle - Desktop only */}
+        {!isMobile && (
+          <button
+            onClick={() => setShowSocialSidebar(!showSocialSidebar)}
+            className={`sn-touch-target ${styles.secondaryButton} ${showSocialSidebar ? styles.active : ''}`}
+            title="Social features"
+          >
+            👥 Social
+          </button>
+        )}
+
         {/* User menu */}
         <div className={styles.userMenu}>
           {!isMobile && (
@@ -951,6 +968,27 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
           )}
         </div>
       </header>
+      )}
+
+      {/* Expandable Toolbar - Desktop only (hidden in fullscreen) */}
+      {!isMobile && !isFullscreen && (
+        <ExpandableToolbar
+          isExpanded={isToolbarExpanded}
+          onToggle={() => setIsToolbarExpanded(!isToolbarExpanded)}
+          onOpenStickers={() => setShowStickerLibrary(true)}
+          onOpenDock={() => {
+            if (mainDockZone) {
+              updateDockZone(mainDockZone.id, { visible: !mainDockZone.visible });
+            }
+          }}
+          onOpenSettings={() => setShowSettingsDialog(true)}
+          onOpenProperties={() => setPropertiesPanelOpen(!isPropertiesPanelOpen)}
+          onOpenLayers={() => {}}
+          onEnterFullscreen={enterFullscreen}
+          onOpenCanvasSize={() => setShowSizeDialog(true)}
+          isPropertiesOpen={isPropertiesPanelOpen}
+          isDockOpen={mainDockZone?.visible}
+        />
       )}
 
       {/* Context Toolbar - Desktop only (hidden in fullscreen) */}
@@ -1286,6 +1324,14 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
               payload: { stickerId }
             });
           }}
+        />
+      )}
+
+      {/* Social Sidebar - Desktop only */}
+      {!isMobile && (
+        <SocialSidebar
+          isOpen={showSocialSidebar}
+          onToggle={() => setShowSocialSidebar(!showSocialSidebar)}
         />
       )}
     </div>
