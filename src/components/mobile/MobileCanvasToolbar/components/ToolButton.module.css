@@ -1,0 +1,129 @@
+/**
+ * StickerNest v3 - Mobile Tool Button Styles
+ */
+
+.button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--sn-text-secondary, #94a3b8);
+  cursor: pointer;
+  position: relative;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform 0.1s ease, background 0.15s ease;
+  /* Prevent flickering */
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+  transform: translateZ(0);
+}
+
+.button:focus {
+  outline: none;
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--sn-accent-primary, #8b5cf6);
+  outline-offset: 2px;
+}
+
+/* Pressed state */
+.button.pressed {
+  transform: scale(0.92) translateZ(0);
+  background: rgba(139, 92, 246, 0.15);
+}
+
+/* Active tool */
+.button.active {
+  background: var(--sn-accent-primary, #8b5cf6);
+  color: white;
+}
+
+.button.active .label {
+  color: white;
+}
+
+/* Disabled state */
+.button.disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.button.disabled.pressed {
+  transform: none;
+  background: transparent;
+}
+
+/* Danger variant */
+.button.danger {
+  color: var(--sn-error, #ef4444);
+}
+
+.button.danger.pressed {
+  background: rgba(239, 68, 68, 0.15);
+}
+
+/* Icon */
+.button svg {
+  flex-shrink: 0;
+}
+
+/* Label */
+.label {
+  font-size: 9px;
+  font-weight: 500;
+  color: var(--sn-text-tertiary, #64748b);
+  white-space: nowrap;
+  max-width: 48px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Submenu indicator */
+.submenuIndicator {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  opacity: 0.6;
+}
+
+/* Badge */
+.badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 4px;
+  border-radius: 7px;
+  background: var(--sn-accent-primary, #8b5cf6);
+  color: white;
+  font-size: 9px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Hover states for hybrid devices */
+@media (hover: hover) and (pointer: fine) {
+  .button:hover:not(.disabled) {
+    background: rgba(139, 92, 246, 0.1);
+  }
+
+  .button.active:hover:not(.disabled) {
+    background: var(--sn-accent-secondary, #a78bfa);
+  }
+
+  .button.danger:hover:not(.disabled) {
+    background: rgba(239, 68, 68, 0.1);
+  }
+}

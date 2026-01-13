@@ -36,6 +36,7 @@ import { DEFAULT_CANVAS_SETTINGS, CanvasSettings } from '../types/domain';
 import { useStickerStore } from '../state/useStickerStore';
 import { useViewport } from '../hooks/useResponsive';
 import { MobileBottomSheet, MobileActionButton } from '../components/MobileNav';
+import { MobileCanvasToolbar } from '../components/mobile/MobileCanvasToolbar';
 import { useDebugShortcuts, useShowShortcutsHint } from '../hooks/useDebugShortcuts';
 import { useCanvasKeyboardShortcuts } from '../hooks/useCanvasKeyboardShortcuts';
 import { debug } from '../utils/debug';
@@ -1168,14 +1169,15 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
         </div>
       )}
 
-      {/* Mobile FAB */}
-      {isMobile && (
-        <MobileActionButton
-          icon="add"
-          label="Add Widget"
-          onClick={() => setShowMobileWidgetLibrary(true)}
-          position="right"
-          variant="primary"
+      {/* Mobile Canvas Toolbar */}
+      {isMobile && !isFullscreen && (
+        <MobileCanvasToolbar
+          mode={storeMode}
+          onModeChange={handleCanvasModeChange}
+          onOpenWidgetLibrary={() => setShowMobileWidgetLibrary(true)}
+          onOpenLayers={() => {
+            // TODO: Implement layers panel for mobile
+          }}
         />
       )}
 
