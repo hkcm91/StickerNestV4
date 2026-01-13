@@ -170,10 +170,35 @@ export function handleRemoteWidgetCreate(
     width: number;
     height: number;
     zIndex: number;
+    rotation?: number;
+    sizePreset?: string;
     state?: Record<string, unknown>;
+    isLocked?: boolean;
+    isVisible?: boolean;
   };
 
   if (!widget) return;
+
+  // Update canvas store to add the widget locally
+  const canvasStore = useCanvasStore.getState();
+  const currentCanvasId = context.currentCanvasId;
+
+  if (currentCanvasId) {
+    canvasStore.addWidget({
+      id: widget.id,
+      widgetDefId: widget.widgetDefId,
+      canvasId: currentCanvasId,
+      position: widget.position,
+      width: widget.width,
+      height: widget.height,
+      zIndex: widget.zIndex,
+      rotation: widget.rotation ?? 0,
+      sizePreset: (widget.sizePreset as 'auto' | 'sm' | 'md' | 'lg' | 'xl') ?? 'auto',
+      state: widget.state ?? {},
+      isLocked: widget.isLocked ?? false,
+      isVisible: widget.isVisible ?? true,
+    });
+  }
 
   context.emitEvent({ type: 'widget:created', data: widget });
 
@@ -196,6 +221,10 @@ export function handleRemoteWidgetUpdate(
 
   if (!widgetId || !changes) return;
 
+  // Update canvas store directly for real-time sync
+  const canvasStore = useCanvasStore.getState();
+  canvasStore.updateWidget(widgetId, changes);
+
   context.emitEvent({ type: 'widget:updated', data: { widgetId, changes } });
 
   context.eventBus?.emit({
@@ -214,6 +243,10 @@ export function handleRemoteWidgetDelete(
 ): void {
   const widgetId = message.widgetId as string;
   if (!widgetId) return;
+
+  // Remove widget from canvas store
+  const canvasStore = useCanvasStore.getState();
+  canvasStore.removeWidget(widgetId);
 
   context.emitEvent({ type: 'widget:deleted', data: { widgetId } });
 
@@ -274,6 +307,18 @@ export function handleRemoteWidgetState(
   const partial = message.partial as boolean;
 
   if (!widgetId || !state) return;
+
+  // Update widget state in canvas store
+  const canvasStore = useCanvasStore.getState();
+  const widget = canvasStore.getWidget(widgetId);
+
+  if (widget) {
+    // If partial, merge with existing state; otherwise replace entirely
+    const newState = partial
+      ? { ...widget.state, ...state }
+      : state;
+    canvasStore.updateWidget(widgetId, { state: newState });
+  }
 
   context.eventBus?.emit({
     type: 'collaboration:widget:state',
