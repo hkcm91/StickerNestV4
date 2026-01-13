@@ -1,0 +1,275 @@
+/**
+ * StickerNest v3 - Expandable Toolbar Styles
+ *
+ * Collapsible secondary toolbar that slides up/down
+ */
+
+.container {
+  position: relative;
+  background: var(--sn-bg-secondary, #1a1a2e);
+  border-bottom: 1px solid var(--sn-border-primary, rgba(139, 92, 246, 0.2));
+  transition: max-height 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  overflow: hidden;
+  z-index: 99;
+}
+
+.collapsed {
+  max-height: 36px;
+}
+
+.expanded {
+  max-height: 200px;
+}
+
+/* Toggle Button */
+.toggleButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  padding: 8px 16px;
+  background: transparent;
+  border: none;
+  color: var(--sn-text-secondary, #94a3b8);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.toggleButton:hover {
+  background: rgba(139, 92, 246, 0.1);
+  color: var(--sn-text-primary, #e2e8f0);
+}
+
+.toggleButton svg {
+  transition: transform 0.2s ease;
+}
+
+/* Expandable Content */
+.expandableContent {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--sn-border-primary, rgba(139, 92, 246, 0.15));
+}
+
+/* Tab Navigation */
+.tabNav {
+  display: flex;
+  gap: 2px;
+  padding: 4px 8px;
+  background: rgba(0, 0, 0, 0.2);
+  border-bottom: 1px solid var(--sn-border-primary, rgba(139, 92, 246, 0.15));
+}
+
+.tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  color: var(--sn-text-secondary, #94a3b8);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.tab:hover {
+  background: rgba(139, 92, 246, 0.1);
+  color: var(--sn-text-primary, #e2e8f0);
+}
+
+.tab.activeTab {
+  background: var(--sn-accent-primary, #8b5cf6);
+  color: white;
+}
+
+/* Tab Content */
+.tabContentWrapper {
+  padding: 8px 12px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.tabContent {
+  display: flex;
+  gap: 24px;
+  min-width: max-content;
+}
+
+/* Tool Groups */
+.toolGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.groupLabel {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--sn-text-tertiary, #64748b);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  padding: 0 4px;
+  margin-bottom: 2px;
+}
+
+.toolGroup > div:not(.dropdownWrapper),
+.toolGroup > button {
+  display: inline-flex;
+}
+
+.toolGroup {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+
+.toolGroup .groupLabel {
+  width: 100%;
+  margin-bottom: 4px;
+}
+
+/* Tool Button */
+.toolButton {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  background: rgba(139, 92, 246, 0.08);
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--sn-text-primary, #e2e8f0);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.toolButton:hover:not(.disabled) {
+  background: rgba(139, 92, 246, 0.15);
+  border-color: rgba(139, 92, 246, 0.3);
+}
+
+.toolButton.active {
+  background: var(--sn-accent-primary, #8b5cf6);
+  color: white;
+}
+
+.toolButton.disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.toolLabel {
+  display: inline;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  background: var(--sn-accent-primary, #8b5cf6);
+  border-radius: 8px;
+  font-size: 10px;
+  font-weight: 600;
+  color: white;
+}
+
+.toolButton.active .badge {
+  background: white;
+  color: var(--sn-accent-primary, #8b5cf6);
+}
+
+.dropdownIcon {
+  opacity: 0.6;
+  margin-left: 2px;
+}
+
+/* Dropdown */
+.dropdownWrapper {
+  position: relative;
+}
+
+.dropdown {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  margin-top: 4px;
+  min-width: 160px;
+  background: var(--sn-bg-secondary, #1a1a2e);
+  border: 1px solid var(--sn-border-primary, rgba(139, 92, 246, 0.3));
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  padding: 4px;
+  z-index: 1000;
+  animation: dropdownFadeIn 0.15s ease;
+}
+
+@keyframes dropdownFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.dropdownItem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 12px;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  color: var(--sn-text-primary, #e2e8f0);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.1s ease;
+}
+
+.dropdownItem:hover {
+  background: rgba(139, 92, 246, 0.15);
+}
+
+.dropdownItem.active {
+  background: var(--sn-accent-primary, #8b5cf6);
+  color: white;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+  .container {
+    display: none;
+  }
+}
+
+@media (max-width: 1024px) {
+  .toolLabel {
+    display: none;
+  }
+
+  .toolButton {
+    padding: 8px;
+  }
+
+  .tab span {
+    display: none;
+  }
+
+  .tab {
+    padding: 8px 12px;
+  }
+}
