@@ -46,6 +46,7 @@ import userRoutes from './routes/user.routes.js';
 import proxyRoutes from './routes/proxy.routes.js';
 import commerceRoutes from './routes/commerce.routes.js';
 import socialRoutes from './routes/social.routes.js';
+import healthRoutes from './routes/health.routes.js';
 
 // Job processor imports
 import { initializeJobProcessors } from './jobs/index.js';
@@ -226,6 +227,7 @@ function createApp(): Express {
   app.use('/api/proxy', proxyRoutes);
   app.use('/api/commerce', commerceRoutes);
   app.use('/api/social', socialRoutes);
+  app.use('/api/health', healthRoutes); // Kubernetes-style health endpoints
 
   // Serve test assets in development mode (for commerce testing)
   if (isDevelopment) {

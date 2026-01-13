@@ -218,6 +218,15 @@ class CollaborationServiceClass {
   }
 
   // ==================
+  // Canvas Broadcasting
+  // ==================
+
+  broadcastCanvasUpdate(changes: { name?: string; description?: string; visibility?: string; background?: string; settings?: Record<string, unknown> }): void {
+    if (!this.canBroadcast()) return;
+    this.send({ type: 'canvas:update', id: this.generateMessageId(), canvasId: this.currentCanvasId!, timestamp: Date.now(), ...{ changes } } as WSMessage & { changes: typeof changes });
+  }
+
+  // ==================
   // Presence Broadcasting
   // ==================
 
@@ -307,6 +316,7 @@ class CollaborationServiceClass {
       case 'widget:move': handlers.handleRemoteWidgetMove(message, context); break;
       case 'widget:resize': handlers.handleRemoteWidgetResize(message, context); break;
       case 'widget:state': handlers.handleRemoteWidgetState(message, context); break;
+      case 'canvas:update': handlers.handleRemoteCanvasUpdate(message, context); break;
       default: console.log('[CollaborationService] Unhandled message type:', message.type);
     }
   }
