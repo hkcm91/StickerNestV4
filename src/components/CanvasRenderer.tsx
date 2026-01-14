@@ -141,14 +141,14 @@ export const CanvasRenderer: React.FC<CanvasRendererProps> = ({
     enabled: true,
   });
 
-  // Store state
-  const selection = useCanvasStore(state => state.selection);
+  // Store state - with defensive checks for store hydration
+  const selection = useCanvasStore(state => state?.selection ?? { selectedIds: new Set(), primaryId: null, mode: 'single', isSelecting: false, selectionBox: null });
   const select = useCanvasStore(state => state.select);
   const selectMultiple = useCanvasStore(state => state.selectMultiple);
   const deselectAll = useCanvasStore(state => state.deselectAll);
   const setSelectionBox = useCanvasStore(state => state.setSelectionBox);
   const moveSelectedWidgets = useCanvasStore(state => state.moveSelectedWidgets);
-  const grid = useCanvasStore(state => state.grid);
+  const grid = useCanvasStore(state => state?.grid ?? { snapToGrid: false, gridSize: 10, showGrid: false, snapToCenter: true, showCenterGuides: true });
   const setGrid = useCanvasStore(state => state.setGrid);
   const storeUpdateWidget = useCanvasStore(state => state.updateWidget);
   const duplicateSelectedWidgets = useCanvasStore(state => state.duplicateSelectedWidgets);

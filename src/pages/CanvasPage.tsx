@@ -137,10 +137,10 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
   // Get current canvas data for dimensions
   const currentCanvas = canvases.find(c => c.id === activeCanvasId);
 
-  // Canvas store integration
-  const storeMode = useCanvasStore(state => state.mode);
+  // Canvas store integration - with defensive checks for store hydration
+  const storeMode = useCanvasStore(state => state?.mode ?? 'view');
   const setStoreMode = useCanvasStore(state => state.setMode);
-  const isPropertiesPanelOpen = useCanvasStore(state => state.isPropertiesPanelOpen);
+  const isPropertiesPanelOpen = useCanvasStore(state => state?.isPropertiesPanelOpen ?? false);
   const setPropertiesPanelOpen = useCanvasStore(state => state.setPropertiesPanelOpen);
   const initialize = useCanvasStore(state => state.initialize);
   const storeWidgets = useCanvasStore(state => state?.widgets ?? new Map());

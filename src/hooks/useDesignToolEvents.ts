@@ -74,7 +74,8 @@ export function useDesignToolEvents({
   const addWidget = useCanvasStore(state => state.addWidget);
   const updateWidget = useCanvasStore(state => state.updateWidget);
   const getSelectedWidgets = useCanvasStore(state => state.getSelectedWidgets);
-  const selection = useCanvasStore(state => state.selection);
+  // Added defensive check for store hydration
+  const selection = useCanvasStore(state => state?.selection ?? { selectedIds: new Set(), primaryId: null, mode: 'single', isSelecting: false, selectionBox: null });
   const saveSnapshot = useCanvasStore(state => state.saveSnapshot);
 
   // Generate unique ID

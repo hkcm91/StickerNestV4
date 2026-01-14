@@ -38,10 +38,11 @@ export const MarqueeSelection: React.FC<MarqueeSelectionProps> = ({
   const startPositionRef = useRef<{ x: number; y: number } | null>(null);
 
   // Canvas store - use widgetsMap and memoize to prevent infinite loops
-  const widgetsMap = useCanvasStore(state => state.widgets);
+  // Added defensive check for store hydration
+  const widgetsMap = useCanvasStore(state => state?.widgets ?? new Map());
   const widgets = useMemo(() => Array.from(widgetsMap.values()), [widgetsMap]);
   const selectMultiple = useCanvasStore(state => state.selectMultiple);
-  const mode = useCanvasStore(state => state.mode);
+  const mode = useCanvasStore(state => state?.mode ?? 'view');
 
   const isEditMode = mode === 'edit';
 

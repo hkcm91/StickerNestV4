@@ -95,13 +95,13 @@ export const WidgetInteractionWrapper = memo(function WidgetInteractionWrapper({
   const [currentRotation, setCurrentRotation] = useState(widget.rotation || 0);
   const [activeHandle, setActiveHandle] = useState<ResizeHandle | null>(null);
 
-  // Store access
+  // Store access - with defensive checks for store hydration
   const updateWidget = useCanvasStore(state => state.updateWidget);
   const select = useCanvasStore(state => state.select);
   const getSelectedWidgets = useCanvasStore(state => state.getSelectedWidgets);
   const recordCommand = useCanvasStore(state => state.recordCommand);
-  const viewport = useCanvasStore(state => state.viewport);
-  const grid = useCanvasStore(state => state.grid);
+  const viewport = useCanvasStore(state => state?.viewport ?? { panX: 0, panY: 0, zoom: 1, width: 0, height: 0 });
+  const grid = useCanvasStore(state => state?.grid ?? { snapToGrid: false, gridSize: 10, showGrid: false, snapToCenter: true, showCenterGuides: true });
   const isCanvasLocked = useCanvasExtendedStore(state => state.isCanvasLocked);
 
   // Snap to grid helper
