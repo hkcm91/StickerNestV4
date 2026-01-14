@@ -44,9 +44,9 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 // Demo user for local dev mode
 const DEMO_USER: UserProfile = {
-  id: 'demo-user-123',
+  id: 'user_alpha_kimber_001',
   email: 'kimbermaddox@gmail.com',
-  username: 'kimbermaddox',
+  username: 'kimber',
   role: 'admin',
   createdAt: new Date().toISOString(),
 };
@@ -93,15 +93,38 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Initialize auth state
   useEffect(() => {
-    // Demo mode flag - set to false for real authentication with API
-    // When true, bypasses auth but causes API calls to fail (no token)
+    // Demo mode flag - set to true to force demo user without checking storage
     const FORCE_DEMO_MODE = false;
 
     console.log('[Auth] Initializing, FORCE_DEMO_MODE:', FORCE_DEMO_MODE, 'isLocalDevMode:', isLocalDevMode);
 
-    if (FORCE_DEMO_MODE || isLocalDevMode) {
-      // In local dev mode, use demo user
+    if (FORCE_DEMO_MODE) {
+      // Force demo mode - always use demo user
       console.log('[Auth] Setting demo user (forced)');
+      setState({
+        user: DEMO_USER,
+        isLoading: false,
+        isAuthenticated: true,
+      });
+      syncIdentity(DEMO_USER);
+      return;
+    }
+
+    // In local dev mode, check if user was previously signed out
+    if (isLocalDevMode) {
+      const wasSignedOut = localStorage.getItem('stickernest:signed_out') === 'true';
+      if (wasSignedOut) {
+        console.log('[Auth] Local dev mode - user previously signed out, staying signed out');
+        setState({
+          user: null,
+          isLoading: false,
+          isAuthenticated: false,
+        });
+        syncIdentity(null);
+        return;
+      }
+      // Auto-login with demo user in local dev mode (first time / not signed out)
+      console.log('[Auth] Local dev mode - using demo user');
       setState({
         user: DEMO_USER,
         isLoading: false,
@@ -179,6 +202,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
           // Handle OAuth sign-in events
           if ((event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'INITIAL_SESSION') && session?.user) {
+            // For INITIAL_SESSION (page refresh), check if user explicitly signed out
+            if (event === 'INITIAL_SESSION') {
+              const wasSignedOut = localStorage.getItem('stickernest:signed_out') === 'true';
+              if (wasSignedOut) {
+                console.log('[Auth] INITIAL_SESSION ignored - user previously signed out');
+                // Clear the Supabase session since user wants to stay signed out
+                supabaseClient?.auth.signOut({ scope: 'local' });
+                return;
+              }
+            }
+
             // Check if we already have this user in state to avoid unnecessary updates
             const currentUser = getCachedUser();
             if (currentUser?.id === session.user.id) {
@@ -186,7 +220,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               return;
             }
 
-            console.log('[Auth] Updating state with Supabase user:', session.user.email);
+            console.log('[Auth] Updating state with Supabase user:', session.user.email, 'event:', event);
+            // Clear signed out flag since user is now signed in
+            localStorage.removeItem('stickernest:signed_out');
             const user = supabaseUserToProfile(session.user);
             setState({
               user,
@@ -215,6 +251,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Sign in with email/password using backend API
   const signIn = useCallback(async (email: string, password: string) => {
+    // Clear signed out flag
+    localStorage.removeItem('stickernest:signed_out');
+
     if (isLocalDevMode) {
       setState({
         user: DEMO_USER,
@@ -261,6 +300,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     username?: string,
     inviteCode?: string
   ) => {
+    // Clear signed out flag
+    localStorage.removeItem('stickernest:signed_out');
+
     if (isLocalDevMode) {
       setState({
         user: DEMO_USER,
@@ -307,6 +349,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Sign in with OAuth provider (Google, GitHub) using popup to bypass cached sessions
   const signInWithOAuth = useCallback(async (provider: 'google' | 'github') => {
+    // Clear signed out flag
+    localStorage.removeItem('stickernest:signed_out');
+
     if (isLocalDevMode || !supabaseClient) {
       console.log('[Auth] Local dev mode - using demo user');
       setState({
@@ -409,41 +454,48 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Sign out using backend API
   const signOut = useCallback(async () => {
-    if (isLocalDevMode) {
-      // In dev mode, actually sign out (clear auth state)
-      setState({
-        user: null,
-        isLoading: false,
-        isAuthenticated: false,
-      });
-      return;
-    }
+    console.log('[Auth] Starting sign out...');
 
-    try {
-      // Call backend logout
-      await authApi.logout();
-    } catch (err) {
-      console.error('[Auth] Logout error:', err);
-    }
+    // Mark as signed out (for local dev mode persistence)
+    localStorage.setItem('stickernest:signed_out', 'true');
 
-    // Also sign out of Supabase if available (for OAuth sessions)
-    if (supabaseClient) {
-      try {
-        await supabaseClient.auth.signOut({ scope: 'global' });
-      } catch (err) {
-        console.error('[Auth] Supabase logout error:', err);
-      }
-    }
-
-    // Clear all auth data
+    // Clear auth data FIRST to prevent any race conditions
     clearAuthData();
     syncIdentity(null);
 
+    // Update state immediately
     setState({
       user: null,
       isLoading: false,
       isAuthenticated: false,
     });
+
+    if (isLocalDevMode) {
+      console.log('[Auth] Dev mode sign out complete');
+      return;
+    }
+
+    // Sign out of Supabase first (for OAuth sessions)
+    if (supabaseClient) {
+      try {
+        await supabaseClient.auth.signOut({ scope: 'local' });
+        console.log('[Auth] Supabase sign out complete');
+      } catch (err) {
+        console.error('[Auth] Supabase logout error:', err);
+      }
+    }
+
+    // Then call backend logout to clear refresh token cookie
+    try {
+      await authApi.logout();
+      console.log('[Auth] Backend logout complete');
+    } catch (err) {
+      console.error('[Auth] Backend logout error:', err);
+    }
+
+    // Clear auth data again to be safe
+    clearAuthData();
+    console.log('[Auth] Sign out complete');
   }, [syncIdentity]);
 
   // Refresh user data from backend

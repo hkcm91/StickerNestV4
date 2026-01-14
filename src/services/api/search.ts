@@ -23,6 +23,36 @@ export interface EnhancedUserSearchResult extends ExtendedUserProfile {
 
 // Mock users for local development when backend is unavailable
 const MOCK_USERS: ExtendedUserProfile[] = [
+  // Real test users
+  {
+    id: 'user_alpha_kimber_001',
+    username: 'kimber',
+    displayName: 'Kimber Maddox',
+    email: 'kimbermaddox@gmail.com',
+    avatarUrl: null,
+    bio: 'StickerNest creator and developer',
+    isVerified: true,
+    isCreator: true,
+    followersCount: 100,
+    followingCount: 50,
+    canvasCount: 10,
+    createdAt: new Date().toISOString(),
+  },
+  {
+    id: 'user_alpha_woahitskimber_002',
+    username: 'woahitskimber',
+    displayName: 'Woah Its Kimber',
+    email: 'woahitskimber@gmail.com',
+    avatarUrl: null,
+    bio: 'Creative studio and mood boards',
+    isVerified: false,
+    isCreator: true,
+    followersCount: 75,
+    followingCount: 30,
+    canvasCount: 5,
+    createdAt: new Date().toISOString(),
+  },
+  // Demo users
   {
     id: 'mock-user-1',
     username: 'alice_demo',

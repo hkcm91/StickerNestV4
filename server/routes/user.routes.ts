@@ -1,6 +1,7 @@
 import { Router } from 'express';
-import { authenticate } from '../middleware/auth.middleware.js';
+import { authenticate, optionalAuth } from '../middleware/auth.middleware.js';
 import { getStats, updateProfile, getUsage } from '../controllers/user.controller.js';
+import { searchUsers } from '../controllers/search.controller.js';
 
 const router = Router();
 
@@ -120,5 +121,30 @@ router.put('/profile', authenticate, updateProfile);
  *         description: Not authenticated
  */
 router.get('/usage', authenticate, getUsage);
+
+/**
+ * @swagger
+ * /api/user/search:
+ *   get:
+ *     summary: Search for users by username or display name
+ *     tags: [User]
+ *     parameters:
+ *       - name: q
+ *         in: query
+ *         required: true
+ *         schema:
+ *           type: string
+ *         description: Search query
+ *       - name: limit
+ *         in: query
+ *         schema:
+ *           type: integer
+ *           default: 20
+ *         description: Maximum results to return
+ *     responses:
+ *       200:
+ *         description: Search results
+ */
+router.get('/search', optionalAuth, searchUsers);
 
 export default router;

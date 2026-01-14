@@ -117,12 +117,37 @@ export const updateProfile = asyncHandler(async (req: Request, res: Response) =>
 
   // Validate username if provided
   if (username !== undefined) {
-    if (typeof username !== 'string' || username.length < 2 || username.length > 50) {
+    // Username format: 3-30 chars, starts with letter, lowercase letters/numbers/underscores only
+    const USERNAME_REGEX = /^[a-z][a-z0-9_]{2,29}$/;
+
+    if (typeof username !== 'string') {
       res.status(400).json({
         success: false,
         error: {
           code: 'VALIDATION_ERROR',
-          message: 'Username must be between 2 and 50 characters',
+          message: 'Username must be a string',
+        },
+      });
+      return;
+    }
+
+    if (username.length < 3 || username.length > 30) {
+      res.status(400).json({
+        success: false,
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: 'Username must be between 3 and 30 characters',
+        },
+      });
+      return;
+    }
+
+    if (!USERNAME_REGEX.test(username)) {
+      res.status(400).json({
+        success: false,
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: 'Username must start with a letter and contain only lowercase letters, numbers, and underscores',
         },
       });
       return;

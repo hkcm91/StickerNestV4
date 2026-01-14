@@ -863,7 +863,7 @@ async function main() {
     },
     {
       id: 'user_alpha_tester_004',
-      username: 'alpha-tester-4',
+      username: 'alpha_tester_4',
       email: 'alpha4@stickernest.dev',
       password: hashedPassword,
     },

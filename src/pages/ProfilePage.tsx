@@ -54,20 +54,20 @@ const isLocalDevMode = import.meta.env.DEV && !import.meta.env.VITE_API_URL;
 // =============================================================================
 
 const mockProfile: ExtendedUserProfile = {
-  id: 'user-1',
-  email: 'demo@example.com',
-  username: 'creativecoder',
-  displayName: 'Creative Coder',
+  id: 'user_alpha_kimber_001',
+  email: 'kimbermaddox@gmail.com',
+  username: 'kimber',
+  displayName: 'Kimber Maddox',
   avatarUrl: undefined,
-  bio: 'Designer & developer building interactive experiences. Love exploring new creative tools.',
-  website: 'https://creativecoder.dev',
+  bio: 'StickerNest creator and developer. Building interactive spatial experiences.',
+  website: 'https://stickernest.dev',
   role: 'creator',
   createdAt: '2024-01-15T00:00:00Z',
   isCreator: true,
   stats: {
-    publicCanvases: 12,
-    followers: 234,
-    following: 89,
+    publicCanvases: 10,
+    followers: 100,
+    following: 50,
     totalViews: 5420,
   },
 };

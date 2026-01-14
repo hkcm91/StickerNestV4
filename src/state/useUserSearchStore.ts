@@ -85,6 +85,30 @@ const initialState: UserSearchState = {
 // ============================================
 
 const MOCK_USERS: SearchableUser[] = [
+  // Real test users
+  {
+    id: 'user_alpha_kimber_001',
+    username: 'kimber',
+    displayName: 'Kimber Maddox',
+    avatarUrl: undefined,
+    bio: 'StickerNest creator and developer',
+    isVerified: true,
+    isCreator: true,
+    followerCount: 100,
+    canvasCount: 10,
+  },
+  {
+    id: 'user_alpha_woahitskimber_002',
+    username: 'woahitskimber',
+    displayName: 'Woah Its Kimber',
+    avatarUrl: undefined,
+    bio: 'Creative studio and mood boards',
+    isVerified: false,
+    isCreator: true,
+    followerCount: 75,
+    canvasCount: 5,
+  },
+  // Demo users
   {
     id: 'user-1',
     username: 'creativecoder',

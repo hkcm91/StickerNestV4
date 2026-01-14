@@ -36,6 +36,24 @@ export const ProfileSettings: React.FC<ProfileSettingsProps> = ({ user, onUpdate
 
   const [saving, setSaving] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [usernameError, setUsernameError] = useState<string | null>(null);
+
+  // Username validation: lowercase letters, numbers, underscores only
+  const validateUsername = (value: string): string | null => {
+    if (!value) return 'Username is required';
+    if (value.length < 3) return 'Username must be at least 3 characters';
+    if (value.length > 30) return 'Username must be 30 characters or less';
+    if (!/^[a-z]/.test(value)) return 'Username must start with a letter';
+    if (!/^[a-z][a-z0-9_]*$/.test(value)) return 'Only lowercase letters, numbers, and underscores allowed';
+    return null;
+  };
+
+  const handleUsernameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    // Auto-lowercase and strip invalid characters
+    const value = e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '');
+    setUsername(value);
+    setUsernameError(validateUsername(value));
+  };
 
   useEffect(() => {
     setUsername(user?.username || '');
@@ -142,6 +160,8 @@ export const ProfileSettings: React.FC<ProfileSettingsProps> = ({ user, onUpdate
     github !== (user?.socialLinks?.github || '') ||
     discord !== (user?.socialLinks?.discord || '');
 
+  const isFormValid = !usernameError;
+
   return (
     <div style={styles.settingsPanel}>
       <h2 style={styles.panelTitle}>Profile Settings</h2>
@@ -186,10 +206,19 @@ export const ProfileSettings: React.FC<ProfileSettingsProps> = ({ user, onUpdate
             <input
               type="text"
               value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              style={styles.input}
-              placeholder="Your username"
+              onChange={handleUsernameChange}
+              style={{
+                ...styles.input,
+                ...(usernameError ? { borderColor: '#f87171' } : {}),
+              }}
+              placeholder="your_username"
             />
+            <p style={{
+              ...styles.fieldHint,
+              color: usernameError ? '#f87171' : '#64748b',
+            }}>
+              {usernameError || 'Lowercase letters, numbers, and underscores only'}
+            </p>
           </div>
 
           <div style={styles.formGroup}>
@@ -362,7 +391,7 @@ export const ProfileSettings: React.FC<ProfileSettingsProps> = ({ user, onUpdate
         <SNButton
           variant="primary"
           onClick={handleSave}
-          disabled={saving || !hasChanges}
+          disabled={saving || !hasChanges || !isFormValid}
         >
           {saving ? 'Saving...' : 'Save Changes'}
         </SNButton>
