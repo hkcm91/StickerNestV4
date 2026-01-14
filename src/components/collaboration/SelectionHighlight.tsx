@@ -168,8 +168,8 @@ export const SelectionHighlight: React.FC<SelectionHighlightProps> = ({
   // Track remote selections
   const [selections, setSelections] = useState<Map<string, SelectionData>>(new Map());
 
-  // Get widget bounds from canvas store
-  const widgets = useCanvasStore((s) => s.widgets);
+  // Get widget bounds from canvas store - with defensive check for hydration
+  const widgets = useCanvasStore((s) => s?.widgets ?? new Map());
 
   // Get collaborators from collaboration store
   const collaborators = useCollaborationStore((s) => Array.from(s.collaborators.values()));

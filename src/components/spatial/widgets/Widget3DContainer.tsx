@@ -104,8 +104,8 @@ export function Widget3DContainer({
 }: Widget3DContainerProps) {
   const spatialMode = useActiveSpatialMode();
 
-  // Get canvas widgets directly from store
-  const widgetsMap = useCanvasStore((state) => state.widgets);
+  // Get canvas widgets directly from store - with defensive check for hydration
+  const widgetsMap = useCanvasStore((state) => state?.widgets ?? new Map());
   const canvasWidgets = useMemo(
     () => Array.from(widgetsMap.values()).filter(w => w.visible !== false),
     [widgetsMap]

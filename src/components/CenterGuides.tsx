@@ -35,11 +35,12 @@ export const CenterGuides: React.FC<CenterGuidesProps> = ({
   guideColor = 'rgba(74, 158, 255, 0.6)',
 }) => {
   // Use primitive selectors to avoid reference changes causing re-renders
-  const selectedIdsSize = useCanvasStore(state => state.selection.selectedIds.size);
-  const primaryId = useCanvasStore(state => state.selection.primaryId);
-  const snapToCenter = useCanvasStore(state => state.grid.snapToCenter);
-  const showCenterGuides = useCanvasStore(state => state.grid.showCenterGuides);
-  const mode = useCanvasStore(state => state.mode);
+  // Added defensive checks for store hydration
+  const selectedIdsSize = useCanvasStore(state => state?.selection?.selectedIds?.size ?? 0);
+  const primaryId = useCanvasStore(state => state?.selection?.primaryId ?? null);
+  const snapToCenter = useCanvasStore(state => state?.grid?.snapToCenter ?? true);
+  const showCenterGuides = useCanvasStore(state => state?.grid?.showCenterGuides ?? true);
+  const mode = useCanvasStore(state => state?.mode ?? 'view');
 
   // Calculate guide line positions - use getState() inside to avoid Map/Set deps
   const guides = useMemo((): GuideLineState => {

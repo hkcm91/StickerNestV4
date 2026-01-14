@@ -586,8 +586,8 @@ export function Companion3D({
     const getSurfacesByType = useCollisionStore((state) => state.getSurfacesByType);
     const getActiveSurfaces = useCollisionStore((state) => state.getActiveSurfaces);
 
-    // Access widgets for obstacle avoidance
-    const widgets = useCanvasStore((state) => state.widgets);
+    // Access widgets for obstacle avoidance - with defensive check for hydration
+    const widgets = useCanvasStore((state) => state?.widgets ?? new Map());
 
     // Refs for state without re-rendering loop
     const stateRef = useRef<CompanionInternalState>({

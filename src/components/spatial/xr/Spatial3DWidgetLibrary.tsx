@@ -324,7 +324,7 @@ export function Spatial3DWidgetLibrary({
   const addWidget = useCanvasStore((s) => s.addWidget);
   const removeWidget = useCanvasStore((s) => s.removeWidget);
   const canvasId = useCanvasStore((s) => s.canvasId);
-  const widgetsMap = useCanvasStore((s) => s.widgets);
+  const widgetsMap = useCanvasStore((s) => s?.widgets ?? new Map());
 
   // Track which widget types are currently on canvas
   const widgetsOnCanvas = React.useMemo(() => {
