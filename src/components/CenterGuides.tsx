@@ -62,9 +62,15 @@ export const CenterGuides: React.FC<CenterGuidesProps> = ({
     }
 
     // Get current widgets from store at calculation time (avoids Map reference dep)
+    // Added defensive checks for store hydration
     const storeState = useCanvasStore.getState();
-    const widgets = storeState.widgets;
-    const selection = storeState.selection;
+    const widgets = storeState?.widgets;
+    const selection = storeState?.selection;
+
+    // Guard against undefined state during store hydration
+    if (!widgets || !selection?.selectedIds) {
+      return result;
+    }
 
     const selectedId = Array.from(selection.selectedIds)[0];
     const selectedWidget = widgets.get(selectedId);
