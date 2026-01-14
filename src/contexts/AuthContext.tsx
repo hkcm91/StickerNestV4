@@ -281,11 +281,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Sign in with OAuth provider (Google, GitHub) using popup to bypass cached sessions
   const signInWithOAuth = useCallback(async (provider: 'google' | 'github') => {
+    console.log('[Auth] signInWithOAuth called for:', provider);
+
     // Clear signed out flag
     localStorage.removeItem('stickernest:signed_out');
 
     if (!supabaseClient) {
-      return { error: { message: 'OAuth not available' } };
+      console.error('[Auth] supabaseClient is null - OAuth not available');
+      alert('OAuth sign-in is not available. Please check your Supabase configuration.');
+      return { error: { message: 'OAuth not available - Supabase not configured' } };
     }
 
     console.log('[Auth] Starting OAuth flow for:', provider);
@@ -325,6 +329,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // Check if popup was blocked
       if (!popup || popup.closed || typeof popup.closed === 'undefined') {
         console.warn('[Auth] Popup was blocked, falling back to redirect');
+        alert('Popup was blocked. Redirecting to Google sign-in...');
         // Fallback to redirect flow
         window.location.href = data.url;
         return { error: null };
