@@ -104,8 +104,9 @@ export const MobileCanvasToolbar: React.FC<MobileCanvasToolbarProps> = ({
 
   // Clipboard store (for widgets)
   const clipboard = useClipboardStore((s) => s.clipboard);
-  const hasClipboard = clipboard !== null && clipboard.widgets.length > 0;
-  const clipboardCount = clipboard?.widgets.length || 0;
+  // Defensive check for undefined clipboard
+  const hasClipboard = clipboard != null && clipboard.widgets?.length > 0;
+  const clipboardCount = clipboard?.widgets?.length || 0;
   const copyToClipboard = useClipboardStore((s) => s.copyToClipboard);
   const cutToClipboard = useClipboardStore((s) => s.cutToClipboard);
   const pasteFromClipboard = useClipboardStore((s) => s.pasteFromClipboard);
