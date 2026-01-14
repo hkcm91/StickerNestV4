@@ -195,7 +195,9 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
 
   // Spatial mode
   const spatialMode = useActiveSpatialMode();
-  const setSpatialMode = useSpatialModeStore((s) => s.setMode);
+  const sessionState = useSpatialModeStore((s) => s.sessionState);
+  const setActiveMode = useSpatialModeStore((s) => s.setActiveMode);
+  const enterPreviewMode = useSpatialModeStore((s) => s.enterPreviewMode);
 
   // Computed
   const isEditMode = mode === 'edit';
@@ -413,25 +415,25 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
               icon={Monitor}
               label="2D"
               active={spatialMode === 'desktop'}
-              onClick={() => setSpatialMode('desktop')}
+              onClick={() => setActiveMode('desktop')}
             />
             <ToolButton
               icon={Box}
               label="3D"
-              active={spatialMode === '3d-preview'}
-              onClick={() => setSpatialMode('3d-preview')}
+              active={spatialMode === 'vr' && sessionState === 'none'}
+              onClick={() => enterPreviewMode('vr')}
             />
             <ToolButton
               icon={Glasses}
               label="VR"
-              active={spatialMode === 'vr'}
-              onClick={() => setSpatialMode('vr')}
+              active={spatialMode === 'vr' && sessionState === 'active'}
+              onClick={() => setActiveMode('vr')}
             />
             <ToolButton
               icon={Smartphone}
               label="AR"
               active={spatialMode === 'ar'}
-              onClick={() => setSpatialMode('ar')}
+              onClick={() => setActiveMode('ar')}
             />
           </div>
 
