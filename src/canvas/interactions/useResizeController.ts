@@ -76,7 +76,8 @@ export function useResizeController(options: ResizeControllerOptions) {
   const [activeHandle, setActiveHandle] = useState<ResizeHandle | null>(null);
 
   const updateWidget = useCanvasStore(state => state.updateWidget);
-  const viewport = useCanvasStore(state => state.viewport);
+  // Added defensive check for store hydration
+  const viewport = useCanvasStore(state => state?.viewport ?? { panX: 0, panY: 0, zoom: 1, width: 0, height: 0 });
 
   // Calculate new bounds based on handle, delta, and modifiers
   const calculateNewBounds = useCallback((

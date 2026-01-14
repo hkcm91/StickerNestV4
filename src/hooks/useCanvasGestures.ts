@@ -80,7 +80,8 @@ export function useCanvasGestures(
 
   const pan = useCanvasStore(state => state.pan);
   const zoom = useCanvasStore(state => state.zoom);
-  const viewport = useCanvasStore(state => state.viewport);
+  // Added defensive check for store hydration
+  const viewport = useCanvasStore(state => state?.viewport ?? { panX: 0, panY: 0, zoom: 1, width: 0, height: 0 });
   const setViewport = useCanvasStore(state => state.setViewport);
   const resetViewport = useCanvasStore(state => state.resetViewport);
 

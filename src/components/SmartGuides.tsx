@@ -38,10 +38,11 @@ export const SmartGuides: React.FC<SmartGuidesProps> = ({
   enabled = true,
 }) => {
   // Use widgetsMap and memoize to prevent infinite loops
-  const widgetsMap = useCanvasStore(state => state.widgets);
+  // Added defensive checks for store hydration
+  const widgetsMap = useCanvasStore(state => state?.widgets ?? new Map());
   const widgets = useMemo(() => Array.from(widgetsMap.values()), [widgetsMap]);
-  const selection = useCanvasStore(state => state.selection);
-  const grid = useCanvasStore(state => state.grid);
+  const selection = useCanvasStore(state => state?.selection ?? { selectedIds: new Set(), primaryId: null, mode: 'single', isSelecting: false, selectionBox: null });
+  const grid = useCanvasStore(state => state?.grid ?? { snapToGrid: false, gridSize: 10, showGrid: false, snapToCenter: true, showCenterGuides: true });
 
   // Calculate guides based on widget positions
   const guides = useMemo((): Guide[] => {

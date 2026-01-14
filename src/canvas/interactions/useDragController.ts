@@ -55,11 +55,11 @@ export function useDragController(options: DragControllerOptions) {
   const rafIdRef = useRef<number | null>(null);
   const pendingUpdateRef = useRef<Position | null>(null);
 
-  // Store actions
+  // Store actions - with defensive check for store hydration
   const updateWidget = useCanvasStore(state => state.updateWidget);
   const getSelectedWidgets = useCanvasStore(state => state.getSelectedWidgets);
   const executeCommand = useCanvasStore(state => state.executeCommand);
-  const viewport = useCanvasStore(state => state.viewport);
+  const viewport = useCanvasStore(state => state?.viewport ?? { panX: 0, panY: 0, zoom: 1, width: 0, height: 0 });
 
   // Snap value to grid
   const snap = useCallback((value: number): number => {

@@ -50,7 +50,8 @@ export const CanvasMinimap: React.FC<CanvasMinimapProps> = ({
   const [isHovered, setIsHovered] = useState(false);
 
   // Get viewport and pan function from store (fallback if not provided externally)
-  const storeViewport = useCanvasStore(state => state.viewport);
+  // Added defensive check for store hydration
+  const storeViewport = useCanvasStore(state => state?.viewport ?? { panX: 0, panY: 0, zoom: 1, width: 0, height: 0 });
   const setStoreViewport = useCanvasStore(state => state.setViewport);
 
   // Use external viewport if provided, otherwise use store

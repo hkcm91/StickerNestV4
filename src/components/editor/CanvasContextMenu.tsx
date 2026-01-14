@@ -144,8 +144,8 @@ export function CanvasContextMenu({
   const menuRef = useRef<HTMLDivElement>(null);
   const [adjustedPosition, setAdjustedPosition] = useState(position);
 
-  // Store actions
-  const selection = useCanvasStore(state => state.selection);
+  // Store actions - with defensive check for store hydration
+  const selection = useCanvasStore(state => state?.selection ?? { selectedIds: new Set(), primaryId: null, mode: 'single', isSelecting: false, selectionBox: null });
   const bringToFront = useCanvasStore(state => state.bringToFront);
   const sendToBack = useCanvasStore(state => state.sendToBack);
   const bringForward = useCanvasStore(state => state.bringForward);

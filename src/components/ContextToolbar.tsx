@@ -18,11 +18,11 @@ interface ContextToolbarProps {
 }
 
 export const ContextToolbar: React.FC<ContextToolbarProps> = ({ className = '' }) => {
-  // Selection state
-  const selection = useCanvasStore(state => state.selection);
-  const mode = useCanvasStore(state => state.mode);
-  const grid = useCanvasStore(state => state.grid);
-  const canvasId = useCanvasStore(state => state.canvasId);
+  // Selection state - with defensive checks for store hydration
+  const selection = useCanvasStore(state => state?.selection ?? { selectedIds: new Set(), primaryId: null, mode: 'single', isSelecting: false, selectionBox: null });
+  const mode = useCanvasStore(state => state?.mode ?? 'view');
+  const grid = useCanvasStore(state => state?.grid ?? { snapToGrid: false, gridSize: 10, showGrid: false, snapToCenter: true, showCenterGuides: true });
+  const canvasId = useCanvasStore(state => state?.canvasId ?? '');
 
   // Panel store
   const createPanel = usePanelsStore(state => state.createPanel);
