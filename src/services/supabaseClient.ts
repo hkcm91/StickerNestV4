@@ -4,6 +4,13 @@ import { WidgetManifest } from '../types/manifest';
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
+// Debug: Log raw env values
+console.log('[Supabase] Raw env check:', {
+    VITE_SUPABASE_URL: SUPABASE_URL ? `${SUPABASE_URL.substring(0, 30)}...` : 'NOT SET',
+    VITE_SUPABASE_ANON_KEY: SUPABASE_ANON_KEY ? `${SUPABASE_ANON_KEY.substring(0, 20)}...` : 'NOT SET',
+    allEnvKeys: Object.keys(import.meta.env).filter(k => k.startsWith('VITE_')),
+});
+
 // Helper function to validate URL format
 const isValidUrl = (url: string | undefined): boolean => {
     if (!url) return false;
@@ -22,7 +29,7 @@ const hasValidKey = !!SUPABASE_ANON_KEY && SUPABASE_ANON_KEY.trim() !== '';
 export const isLocalDevMode = !hasValidUrl || !hasValidKey;
 
 // Debug log
-console.log('[Supabase] isLocalDevMode:', isLocalDevMode, 'URL:', hasValidUrl ? 'valid' : SUPABASE_URL ? 'invalid' : 'not set');
+console.log('[Supabase] isLocalDevMode:', isLocalDevMode, 'hasValidUrl:', hasValidUrl, 'hasValidKey:', hasValidKey);
 
 // Create a mock or real client based on environment
 // Session persistence is needed for OAuth to work (popup flow).
