@@ -419,7 +419,10 @@ export const useCanvasStore = create<CanvasStore>()(
         },
 
         deleteSelectedWidgets: () => {
-          const selectedIds = Array.from(get().selection.selectedIds);
+          const selection = get().selection;
+          // Defensive check for store hydration
+          if (!selection?.selectedIds) return;
+          const selectedIds = Array.from(selection.selectedIds);
           selectedIds.forEach(id => get().removeWidget(id));
           get().deselectAll();
         },
@@ -512,7 +515,8 @@ export const useCanvasStore = create<CanvasStore>()(
           if (selectedWidgets.length < 2) return;
 
           // Use the primary selected widget (first one) as the reference
-          const primaryId = get().selection.primaryId;
+          // Defensive check for store hydration
+          const primaryId = get().selection?.primaryId;
           const referenceWidget = primaryId
             ? selectedWidgets.find(w => w.id === primaryId) || selectedWidgets[0]
             : selectedWidgets[0];
@@ -775,20 +779,24 @@ export const useCanvasStore = create<CanvasStore>()(
         },
 
         lockSelectedWidgets: () => {
-          get().selection.selectedIds.forEach(id => get().setLocked(id, true));
+          // Defensive check for store hydration
+          get().selection?.selectedIds?.forEach(id => get().setLocked(id, true));
         },
 
         unlockSelectedWidgets: () => {
-          get().selection.selectedIds.forEach(id => get().setLocked(id, false));
+          // Defensive check for store hydration
+          get().selection?.selectedIds?.forEach(id => get().setLocked(id, false));
         },
 
         hideSelectedWidgets: () => {
-          get().selection.selectedIds.forEach(id => get().setVisible(id, false));
+          // Defensive check for store hydration
+          get().selection?.selectedIds?.forEach(id => get().setVisible(id, false));
           get().deselectAll();
         },
 
         showSelectedWidgets: () => {
-          get().selection.selectedIds.forEach(id => get().setVisible(id, true));
+          // Defensive check for store hydration
+          get().selection?.selectedIds?.forEach(id => get().setVisible(id, true));
         },
 
         // ==================
