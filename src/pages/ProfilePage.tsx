@@ -46,111 +46,6 @@ interface CanvasItem {
 
 type GalleryTab = 'public' | 'private' | 'favorites';
 
-// Local dev mode check
-const isLocalDevMode = import.meta.env.DEV && !import.meta.env.VITE_API_URL;
-
-// =============================================================================
-// Mock Data (for local development)
-// =============================================================================
-
-const mockProfile: ExtendedUserProfile = {
-  id: 'user_alpha_kimber_001',
-  email: 'kimbermaddox@gmail.com',
-  username: 'kimber',
-  displayName: 'Kimber Maddox',
-  avatarUrl: undefined,
-  bio: 'StickerNest creator and developer. Building interactive spatial experiences.',
-  website: 'https://stickernest.dev',
-  role: 'creator',
-  createdAt: '2024-01-15T00:00:00Z',
-  isCreator: true,
-  stats: {
-    publicCanvases: 10,
-    followers: 100,
-    following: 50,
-    totalViews: 5420,
-  },
-};
-
-const mockCanvases: CanvasItem[] = [
-  {
-    id: '1',
-    name: 'Portfolio Dashboard',
-    thumbnailUrl: undefined,
-    visibility: 'public',
-    viewCount: 1250,
-    createdAt: '2024-11-01T00:00:00Z',
-    updatedAt: '2024-12-05T00:00:00Z',
-  },
-  {
-    id: '2',
-    name: 'Project Tracker',
-    thumbnailUrl: undefined,
-    visibility: 'public',
-    viewCount: 890,
-    createdAt: '2024-10-15T00:00:00Z',
-    updatedAt: '2024-12-01T00:00:00Z',
-  },
-  {
-    id: '3',
-    name: 'Design System Showcase',
-    thumbnailUrl: undefined,
-    visibility: 'public',
-    viewCount: 2100,
-    createdAt: '2024-09-20T00:00:00Z',
-    updatedAt: '2024-11-28T00:00:00Z',
-  },
-  {
-    id: '4',
-    name: 'Personal Notes',
-    thumbnailUrl: undefined,
-    visibility: 'private',
-    viewCount: 45,
-    createdAt: '2024-11-10T00:00:00Z',
-    updatedAt: '2024-12-04T00:00:00Z',
-  },
-  {
-    id: '5',
-    name: 'Draft Ideas',
-    thumbnailUrl: undefined,
-    visibility: 'private',
-    viewCount: 12,
-    createdAt: '2024-11-25T00:00:00Z',
-    updatedAt: '2024-12-03T00:00:00Z',
-  },
-];
-
-const mockFavorites: CanvasItem[] = [
-  {
-    id: 'fav-1',
-    name: 'Amazing Dashboard by Sarah',
-    thumbnailUrl: undefined,
-    visibility: 'public',
-    viewCount: 5600,
-    createdAt: '2024-08-10T00:00:00Z',
-    updatedAt: '2024-11-20T00:00:00Z',
-    creator: {
-      id: 'user-2',
-      username: 'sarahdesigns',
-      avatarUrl: undefined,
-    },
-  },
-  {
-    id: 'fav-2',
-    name: 'Interactive Tutorial',
-    thumbnailUrl: undefined,
-    visibility: 'public',
-    viewCount: 3200,
-    createdAt: '2024-07-15T00:00:00Z',
-    updatedAt: '2024-10-30T00:00:00Z',
-    creator: {
-      id: 'user-3',
-      username: 'techteacher',
-      avatarUrl: undefined,
-    },
-  },
-];
-
 // =============================================================================
 // Component
 // =============================================================================
@@ -192,12 +87,6 @@ const ProfilePage: React.FC = () => {
   const loadProfile = useCallback(async (profileUsername?: string) => {
     setLoading(true);
     try {
-      if (isLocalDevMode) {
-        // Use mock data in local dev mode
-        setProfile(mockProfile);
-        return;
-      }
-
       let response;
       if (profileUsername) {
         response = await userApi.getProfileByUsername(profileUsername);
@@ -212,10 +101,6 @@ const ProfilePage: React.FC = () => {
       }
     } catch (error) {
       console.error('Failed to load profile:', error);
-      // Fall back to mock data if API fails
-      if (isLocalDevMode) {
-        setProfile(mockProfile);
-      }
     } finally {
       setLoading(false);
     }
@@ -223,18 +108,6 @@ const ProfilePage: React.FC = () => {
 
   const loadCanvases = useCallback(async (tab: GalleryTab) => {
     try {
-      if (isLocalDevMode) {
-        // Use mock data in local dev mode
-        if (tab === 'public') {
-          setCanvases(mockCanvases.filter(c => c.visibility === 'public'));
-        } else if (tab === 'private') {
-          setCanvases(mockCanvases.filter(c => c.visibility === 'private'));
-        } else if (tab === 'favorites') {
-          setCanvases(mockFavorites);
-        }
-        return;
-      }
-
       if (tab === 'favorites') {
         const response = await favoritesApi.list();
         if (response.success && response.data) {
@@ -266,21 +139,10 @@ const ProfilePage: React.FC = () => {
       }
     } catch (error) {
       console.error('Failed to load canvases:', error);
-      // Fall back to mock data
-      if (isLocalDevMode) {
-        if (tab === 'public') {
-          setCanvases(mockCanvases.filter(c => c.visibility === 'public'));
-        } else if (tab === 'private') {
-          setCanvases(mockCanvases.filter(c => c.visibility === 'private'));
-        } else if (tab === 'favorites') {
-          setCanvases(mockFavorites);
-        }
-      }
     }
   }, [profile]);
 
   const checkFollowStatus = async (userId: string) => {
-    if (isLocalDevMode) return;
     try {
       const response = await followApi.isFollowing(userId);
       if (response.success && response.data) {

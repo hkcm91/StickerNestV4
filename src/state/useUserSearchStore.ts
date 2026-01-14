@@ -6,7 +6,7 @@
 import { create } from 'zustand';
 import { devtools } from 'zustand/middleware';
 import { userApi } from '../services/api';
-import { isLocalDevMode, supabaseClient } from '../services/supabaseClient';
+import { supabaseClient } from '../services/supabaseClient';
 
 // ============================================
 // Types
@@ -80,91 +80,6 @@ const initialState: UserSearchState = {
   suggestedUsers: [],
 };
 
-// ============================================
-// Mock Data (for local dev mode)
-// ============================================
-
-const MOCK_USERS: SearchableUser[] = [
-  // Real test users
-  {
-    id: 'user_alpha_kimber_001',
-    username: 'kimber',
-    displayName: 'Kimber Maddox',
-    avatarUrl: undefined,
-    bio: 'StickerNest creator and developer',
-    isVerified: true,
-    isCreator: true,
-    followerCount: 100,
-    canvasCount: 10,
-  },
-  {
-    id: 'user_alpha_woahitskimber_002',
-    username: 'woahitskimber',
-    displayName: 'Woah Its Kimber',
-    avatarUrl: undefined,
-    bio: 'Creative studio and mood boards',
-    isVerified: false,
-    isCreator: true,
-    followerCount: 75,
-    canvasCount: 5,
-  },
-  // Demo users
-  {
-    id: 'user-1',
-    username: 'creativecoder',
-    displayName: 'Creative Coder',
-    avatarUrl: undefined,
-    bio: 'Designer & developer building interactive experiences',
-    isVerified: true,
-    isCreator: true,
-    followerCount: 1234,
-    canvasCount: 12,
-  },
-  {
-    id: 'user-2',
-    username: 'sarahdesigns',
-    displayName: 'Sarah Chen',
-    avatarUrl: undefined,
-    bio: 'UI/UX designer passionate about digital art',
-    isVerified: false,
-    isCreator: true,
-    followerCount: 5600,
-    canvasCount: 28,
-  },
-  {
-    id: 'user-3',
-    username: 'techteacher',
-    displayName: 'Alex Thompson',
-    avatarUrl: undefined,
-    bio: 'Teaching tech through interactive tutorials',
-    isVerified: true,
-    isCreator: true,
-    followerCount: 3200,
-    canvasCount: 15,
-  },
-  {
-    id: 'user-4',
-    username: 'artisan_dev',
-    displayName: 'Artisan Developer',
-    avatarUrl: undefined,
-    bio: 'Crafting beautiful code and experiences',
-    isVerified: false,
-    isCreator: false,
-    followerCount: 890,
-    canvasCount: 5,
-  },
-  {
-    id: 'user-5',
-    username: 'pixelperfect',
-    displayName: 'Pixel Perfect',
-    avatarUrl: undefined,
-    bio: 'Obsessed with the details',
-    isVerified: false,
-    isCreator: true,
-    followerCount: 2100,
-    canvasCount: 18,
-  },
-];
 
 // ============================================
 // Store
@@ -196,22 +111,6 @@ export const useUserSearchStore = create<UserSearchState & UserSearchActions>()(
         set({ isLoading: true, error: null, query }, false, 'searchUsers:start');
 
         try {
-          if (isLocalDevMode) {
-            // Simulate API delay
-            await new Promise(resolve => setTimeout(resolve, 300));
-
-            // Filter mock users by query
-            const lowerQuery = query.toLowerCase();
-            const results = MOCK_USERS.filter(
-              user =>
-                user.username.toLowerCase().includes(lowerQuery) ||
-                user.displayName.toLowerCase().includes(lowerQuery)
-            );
-
-            set({ results, isLoading: false }, false, 'searchUsers:mock');
-            return;
-          }
-
           // Try backend API first
           try {
             const response = await userApi.searchUsers(query);
@@ -328,13 +227,6 @@ export const useUserSearchStore = create<UserSearchState & UserSearchActions>()(
 
       loadSuggestedUsers: async () => {
         try {
-          if (isLocalDevMode) {
-            // Return random selection of mock users
-            const shuffled = [...MOCK_USERS].sort(() => Math.random() - 0.5);
-            set({ suggestedUsers: shuffled.slice(0, 3) }, false, 'loadSuggestedUsers:mock');
-            return;
-          }
-
           const response = await userApi.getSuggestedUsers();
           if (response.success && response.data) {
             set({ suggestedUsers: response.data.users }, false, 'loadSuggestedUsers:success');

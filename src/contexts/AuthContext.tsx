@@ -42,15 +42,6 @@ interface AuthContextValue extends AuthState {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-// Demo user for local dev mode
-const DEMO_USER: UserProfile = {
-  id: 'user_alpha_kimber_001',
-  email: 'kimbermaddox@gmail.com',
-  username: 'kimber',
-  role: 'admin',
-  createdAt: new Date().toISOString(),
-};
-
 /**
  * Convert Supabase user to UserProfile
  */
@@ -93,46 +84,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Initialize auth state
   useEffect(() => {
-    // Demo mode flag - set to true to force demo user without checking storage
-    const FORCE_DEMO_MODE = false;
-
-    console.log('[Auth] Initializing, FORCE_DEMO_MODE:', FORCE_DEMO_MODE, 'isLocalDevMode:', isLocalDevMode);
-
-    if (FORCE_DEMO_MODE) {
-      // Force demo mode - always use demo user
-      console.log('[Auth] Setting demo user (forced)');
-      setState({
-        user: DEMO_USER,
-        isLoading: false,
-        isAuthenticated: true,
-      });
-      syncIdentity(DEMO_USER);
-      return;
-    }
-
-    // In local dev mode, check if user was previously signed out
-    if (isLocalDevMode) {
-      const wasSignedOut = localStorage.getItem('stickernest:signed_out') === 'true';
-      if (wasSignedOut) {
-        console.log('[Auth] Local dev mode - user previously signed out, staying signed out');
-        setState({
-          user: null,
-          isLoading: false,
-          isAuthenticated: false,
-        });
-        syncIdentity(null);
-        return;
-      }
-      // Auto-login with demo user in local dev mode (first time / not signed out)
-      console.log('[Auth] Local dev mode - using demo user');
-      setState({
-        user: DEMO_USER,
-        isLoading: false,
-        isAuthenticated: true,
-      });
-      syncIdentity(DEMO_USER);
-      return;
-    }
+    console.log('[Auth] Initializing, isLocalDevMode:', isLocalDevMode);
 
     // Check for existing JWT token first (backend auth)
     const initAuth = async () => {
@@ -254,16 +206,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // Clear signed out flag
     localStorage.removeItem('stickernest:signed_out');
 
-    if (isLocalDevMode) {
-      setState({
-        user: DEMO_USER,
-        isLoading: false,
-        isAuthenticated: true,
-      });
-      syncIdentity(DEMO_USER);
-      return { error: null };
-    }
-
     try {
       const response = await authApi.login(email, password);
 
@@ -302,16 +244,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   ) => {
     // Clear signed out flag
     localStorage.removeItem('stickernest:signed_out');
-
-    if (isLocalDevMode) {
-      setState({
-        user: DEMO_USER,
-        isLoading: false,
-        isAuthenticated: true,
-      });
-      syncIdentity(DEMO_USER);
-      return { error: null };
-    }
 
     try {
       const response = await authApi.register({
@@ -352,14 +284,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // Clear signed out flag
     localStorage.removeItem('stickernest:signed_out');
 
-    if (isLocalDevMode || !supabaseClient) {
-      console.log('[Auth] Local dev mode - using demo user');
-      setState({
-        user: DEMO_USER,
-        isLoading: false,
-        isAuthenticated: true,
-      });
-      return { error: null };
+    if (!supabaseClient) {
+      return { error: { message: 'OAuth not available' } };
     }
 
     console.log('[Auth] Starting OAuth flow for:', provider);
@@ -456,9 +382,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const signOut = useCallback(async () => {
     console.log('[Auth] Starting sign out...');
 
-    // Mark as signed out (for local dev mode persistence)
-    localStorage.setItem('stickernest:signed_out', 'true');
-
     // Clear auth data FIRST to prevent any race conditions
     clearAuthData();
     syncIdentity(null);
@@ -469,11 +392,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       isLoading: false,
       isAuthenticated: false,
     });
-
-    if (isLocalDevMode) {
-      console.log('[Auth] Dev mode sign out complete');
-      return;
-    }
 
     // Sign out of Supabase first (for OAuth sessions)
     if (supabaseClient) {
@@ -500,8 +418,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Refresh user data from backend
   const refreshUser = useCallback(async () => {
-    if (isLocalDevMode) return;
-
     try {
       const response = await authApi.getCurrentUser();
 
@@ -552,10 +468,7 @@ export const useAuth = (): AuthContextValue => {
 };
 
 // Legacy compatibility - getCurrentUser function for existing code
-export const getCurrentUser = (): UserProfile => {
-  if (isLocalDevMode) {
-    return DEMO_USER;
-  }
+export const getCurrentUser = (): UserProfile | null => {
   // Try to get from localStorage cache
   try {
     const cached = localStorage.getItem('stickernest:current-user');
@@ -565,5 +478,5 @@ export const getCurrentUser = (): UserProfile => {
   } catch {
     // Ignore parse errors
   }
-  return DEMO_USER;
+  return null;
 };

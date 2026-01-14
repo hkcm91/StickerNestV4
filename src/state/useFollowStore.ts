@@ -6,7 +6,6 @@
 import { create } from 'zustand';
 import { devtools, persist } from 'zustand/middleware';
 import { followApi } from '../services/api';
-import { isLocalDevMode } from '../services/supabaseClient';
 
 // ============================================
 // Types
@@ -69,9 +68,6 @@ interface FollowActions {
   // Load current user's following list
   loadFollowing: () => Promise<void>;
 
-  // Initialize with mock data
-  initializeMockData: () => void;
-
   // Reset state
   reset: () => void;
 }
@@ -87,26 +83,6 @@ const initialState: FollowState = {
   isTogglingFollow: null,
 };
 
-// ============================================
-// Mock Data (for local dev mode)
-// ============================================
-
-const MOCK_USER_STATS: Record<string, { followers: number; following: number }> = {
-  'user_alpha_kimber_001': { followers: 100, following: 50 },
-  'user_alpha_woahitskimber_002': { followers: 75, following: 30 },
-  'user-1': { followers: 1234, following: 567 },
-  'user-2': { followers: 890, following: 234 },
-  'user-3': { followers: 456, following: 123 },
-  'user-4': { followers: 5678, following: 890 },
-  'user-5': { followers: 2345, following: 456 },
-  'mock-user-1': { followers: 150, following: 75 },
-  'mock-user-2': { followers: 89, following: 42 },
-  'mock-user-3': { followers: 234, following: 156 },
-  'mock-user-4': { followers: 67, following: 120 },
-  'mock-user-5': { followers: 45, following: 200 },
-};
-
-const MOCK_FOLLOWING: string[] = [];
 
 // ============================================
 // Store
@@ -158,22 +134,17 @@ export const useFollowStore = create<FollowState & FollowActions>()(
           );
 
           try {
-            if (!isLocalDevMode) {
-              // Call API
-              if (isCurrentlyFollowing) {
-                const response = await followApi.unfollow(userId);
-                if (!response.success) {
-                  throw new Error(response.error?.message || 'Failed to unfollow');
-                }
-              } else {
-                const response = await followApi.follow(userId);
-                if (!response.success) {
-                  throw new Error(response.error?.message || 'Failed to follow');
-                }
+            // Call API
+            if (isCurrentlyFollowing) {
+              const response = await followApi.unfollow(userId);
+              if (!response.success) {
+                throw new Error(response.error?.message || 'Failed to unfollow');
               }
             } else {
-              // Simulate API delay in local dev mode
-              await new Promise(resolve => setTimeout(resolve, 300));
+              const response = await followApi.follow(userId);
+              if (!response.success) {
+                throw new Error(response.error?.message || 'Failed to follow');
+              }
             }
 
             set(
@@ -214,25 +185,23 @@ export const useFollowStore = create<FollowState & FollowActions>()(
         // ==================
 
         checkFollowStatus: async (userId) => {
-          if (!isLocalDevMode) {
-            try {
-              const response = await followApi.isFollowing(userId);
-              if (response.success && response.data) {
-                const { followingIds } = get();
-                const newFollowingIds = new Set(followingIds);
+          try {
+            const response = await followApi.isFollowing(userId);
+            if (response.success && response.data) {
+              const { followingIds } = get();
+              const newFollowingIds = new Set(followingIds);
 
-                if (response.data.isFollowing) {
-                  newFollowingIds.add(userId);
-                } else {
-                  newFollowingIds.delete(userId);
-                }
-
-                set({ followingIds: newFollowingIds }, false, 'checkFollowStatus');
-                return response.data.isFollowing;
+              if (response.data.isFollowing) {
+                newFollowingIds.add(userId);
+              } else {
+                newFollowingIds.delete(userId);
               }
-            } catch (error) {
-              console.error('Failed to check follow status:', error);
+
+              set({ followingIds: newFollowingIds }, false, 'checkFollowStatus');
+              return response.data.isFollowing;
             }
+          } catch (error) {
+            console.error('Failed to check follow status:', error);
           }
 
           return get().followingIds.has(userId);
@@ -249,31 +218,11 @@ export const useFollowStore = create<FollowState & FollowActions>()(
             const { userStats } = get();
             const newStats = new Map(userStats);
 
-            if (!isLocalDevMode) {
-              // In production, check each user's follow status
-              for (const userId of userIds) {
-                if (!newStats.has(userId)) {
-                  // API doesn't have a bulk endpoint, so we use defaults
-                  // The profile endpoint should return follower counts
-                  newStats.set(userId, { followers: 0, following: 0 });
-                }
+            // Initialize stats for users not yet in cache
+            for (const userId of userIds) {
+              if (!newStats.has(userId)) {
+                newStats.set(userId, { followers: 0, following: 0 });
               }
-            } else {
-              // Local dev mode - use mock data
-              await new Promise(resolve => setTimeout(resolve, 150));
-              userIds.forEach((id) => {
-                if (!newStats.has(id)) {
-                  const mockStats = MOCK_USER_STATS[id];
-                  if (mockStats) {
-                    newStats.set(id, mockStats);
-                  } else {
-                    newStats.set(id, {
-                      followers: Math.floor(Math.random() * 1000),
-                      following: Math.floor(Math.random() * 500),
-                    });
-                  }
-                }
-              });
             }
 
             set(
@@ -295,57 +244,21 @@ export const useFollowStore = create<FollowState & FollowActions>()(
           set({ isLoading: true }, false, 'loadFollowing:start');
 
           try {
-            if (!isLocalDevMode) {
-              const response = await followApi.getFollowing();
-              if (response.success && response.data) {
-                const followingIds = new Set(response.data.items.map(user => user.id));
-                set(
-                  { followingIds, isLoading: false },
-                  false,
-                  'loadFollowing:success'
-                );
-                return;
-              }
+            const response = await followApi.getFollowing();
+            if (response.success && response.data) {
+              const followingIds = new Set(response.data.items.map(user => user.id));
+              set(
+                { followingIds, isLoading: false },
+                false,
+                'loadFollowing:success'
+              );
+              return;
             }
-
-            // Local dev mode - use mock data
-            await new Promise(resolve => setTimeout(resolve, 200));
-            set(
-              { followingIds: new Set(MOCK_FOLLOWING), isLoading: false },
-              false,
-              'loadFollowing:mock'
-            );
+            set({ isLoading: false }, false, 'loadFollowing:empty');
           } catch (error) {
             console.error('Failed to load following:', error);
             set({ isLoading: false }, false, 'loadFollowing:error');
           }
-        },
-
-        // ==================
-        // Initialize Mock Data
-        // ==================
-
-        initializeMockData: () => {
-          const { followingIds, userStats } = get();
-
-          // Only initialize if empty
-          if (followingIds.size > 0) return;
-
-          const newFollowingIds = new Set(MOCK_FOLLOWING);
-          const newStats = new Map<string, { followers: number; following: number }>();
-
-          Object.entries(MOCK_USER_STATS).forEach(([id, stats]) => {
-            newStats.set(id, stats);
-          });
-
-          set(
-            {
-              followingIds: newFollowingIds,
-              userStats: newStats,
-            },
-            false,
-            'initializeMockData'
-          );
         },
 
         // ==================
