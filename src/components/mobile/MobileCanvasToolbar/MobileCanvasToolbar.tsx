@@ -29,6 +29,7 @@ import { useToolStore } from '../../../state/useToolStore';
 import { useCanvasStore } from '../../../state/useCanvasStore';
 import { useCanvasEntityStore } from '../../../state/useCanvasEntityStore';
 import { useClipboardStore } from '../../../state/useClipboardStore';
+import { shallow } from 'zustand/shallow';
 import { useStickerStore } from '../../../state/useStickerStore';
 import type { VectorShapeType } from '../../../types/entities';
 import type { CanvasMode } from '../../../types/runtime';
@@ -83,9 +84,12 @@ export const MobileCanvasToolbar: React.FC<MobileCanvasToolbarProps> = ({
 
   // Entity store (shapes, text, images)
   const entitySelection = useCanvasEntityStore((s) => s.selection);
-  const selectedEntities = useCanvasEntityStore((s) =>
-    s.selection.selectedIds.size > 0 ? Array.from(s.selection.selectedIds).map(id => s.entities.get(id)).filter(Boolean) : []
-  );
+  const selectedEntityIds = useCanvasEntityStore((s) => s.selection.selectedIds);
+  const entities = useCanvasEntityStore((s) => s.entities);
+  const selectedEntities = useMemo(() => {
+    if (selectedEntityIds.size === 0) return [];
+    return Array.from(selectedEntityIds).map(id => entities.get(id)).filter(Boolean);
+  }, [selectedEntityIds, entities]);
   const deleteSelectedEntities = useCanvasEntityStore((s) => s.deleteSelected);
   const copySelectedEntities = useCanvasEntityStore((s) => s.copySelected);
   const cutSelectedEntities = useCanvasEntityStore((s) => s.cutSelected);
@@ -99,8 +103,9 @@ export const MobileCanvasToolbar: React.FC<MobileCanvasToolbarProps> = ({
   const deselectAllEntities = useCanvasEntityStore((s) => s.deselectAll);
 
   // Clipboard store (for widgets)
-  const hasClipboard = useClipboardStore((s) => s.hasClipboard());
-  const clipboardCount = useClipboardStore((s) => s.clipboard?.widgets.length || 0);
+  const clipboard = useClipboardStore((s) => s.clipboard);
+  const hasClipboard = clipboard !== null && clipboard.widgets.length > 0;
+  const clipboardCount = clipboard?.widgets.length || 0;
   const copyToClipboard = useClipboardStore((s) => s.copyToClipboard);
   const cutToClipboard = useClipboardStore((s) => s.cutToClipboard);
   const pasteFromClipboard = useClipboardStore((s) => s.pasteFromClipboard);
