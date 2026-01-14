@@ -34,6 +34,9 @@ interface ImportMetaEnv {
 
   /** OAuth callback URL override */
   readonly VITE_OAUTH_CALLBACK_URL?: string;
+
+  /** Application URL (for OAuth redirects in production) */
+  readonly VITE_APP_URL?: string;
 }
 
 interface ImportMeta {

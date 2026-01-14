@@ -18,6 +18,17 @@ const AuthCallbackPage: React.FC = () => {
       // Check if we're in a popup window (opened by OAuth flow)
       const isPopup = window.opener !== null;
 
+      // Detect if we were incorrectly redirected to localhost (Supabase misconfiguration)
+      if (window.location.hostname === 'localhost' && !import.meta.env.DEV) {
+        console.error('[AuthCallback] Detected redirect to localhost in production - Supabase Site URL misconfiguration');
+        setStatus('error');
+        setErrorMessage(
+          'OAuth redirect error: Your Supabase project\'s Site URL is set to localhost. ' +
+          'Please update it in Supabase Dashboard > Project Settings > Authentication.'
+        );
+        return;
+      }
+
       if (!supabaseClient) {
         if (isPopup) {
           window.close();
