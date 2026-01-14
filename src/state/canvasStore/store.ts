@@ -848,6 +848,25 @@ export const useCanvasStore = create<CanvasStore>()(
           pipelines: state.pipelines,
           grid: state.grid,
         }),
+        // Custom merge function to handle corrupted localStorage data
+        // This ensures widgets, entities, pipelines, and groups are always Maps
+        // even if localStorage has undefined or invalid values
+        merge: (persistedState, currentState) => {
+          const persisted = persistedState as Partial<typeof currentState> | undefined;
+          return {
+            ...currentState,
+            ...persisted,
+            // Ensure Map properties are always valid Maps
+            widgets: persisted?.widgets instanceof Map ? persisted.widgets : currentState.widgets,
+            entities: persisted?.entities instanceof Map ? persisted.entities : currentState.entities,
+            pipelines: persisted?.pipelines instanceof Map ? persisted.pipelines : currentState.pipelines,
+            groups: persisted?.groups instanceof Map ? persisted.groups : currentState.groups,
+            // Ensure selection is always valid
+            selection: persisted?.selection && persisted.selection.selectedIds instanceof Set
+              ? persisted.selection
+              : currentState.selection,
+          };
+        },
       }
     ),
     { name: 'CanvasStore', enabled: import.meta.env.DEV }
