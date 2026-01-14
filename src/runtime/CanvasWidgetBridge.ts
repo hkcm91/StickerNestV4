@@ -334,10 +334,12 @@ export class CanvasWidgetBridge {
     // Subscribe to canvas store changes for widget updates
     const canvasStore = useCanvasStore.getState();
 
-    // Watch for selection changes
+    // Watch for selection changes - with defensive checks for hydration
     const unsubSelection = useCanvasStore.subscribe(
-      (state) => state.selection,
+      (state) => state?.selection,
       (selection, prevSelection) => {
+        // Skip if either state is undefined during hydration
+        if (!selection || !prevSelection) return;
         if (selection.selectedIds !== prevSelection.selectedIds ||
             selection.primaryId !== prevSelection.primaryId) {
           this.emitOutput('selection.changed', {
@@ -349,10 +351,12 @@ export class CanvasWidgetBridge {
     );
     this.storeUnsubscribes.push(unsubSelection);
 
-    // Watch for viewport changes
+    // Watch for viewport changes - with defensive checks for hydration
     const unsubViewport = useCanvasStore.subscribe(
-      (state) => state.viewport,
+      (state) => state?.viewport,
       (viewport, prevViewport) => {
+        // Skip if either state is undefined during hydration
+        if (!viewport || !prevViewport) return;
         if (viewport.zoom !== prevViewport.zoom ||
             viewport.panX !== prevViewport.panX ||
             viewport.panY !== prevViewport.panY) {
@@ -362,10 +366,12 @@ export class CanvasWidgetBridge {
     );
     this.storeUnsubscribes.push(unsubViewport);
 
-    // Watch for mode changes
+    // Watch for mode changes - with defensive checks for hydration
     const unsubMode = useCanvasStore.subscribe(
-      (state) => state.mode,
+      (state) => state?.mode,
       (mode, prevMode) => {
+        // Skip if either state is undefined during hydration
+        if (mode === undefined || prevMode === undefined) return;
         if (mode !== prevMode) {
           this.emitOutput('canvas.modeChanged', mode);
         }

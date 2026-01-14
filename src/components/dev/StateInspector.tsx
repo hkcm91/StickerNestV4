@@ -273,8 +273,8 @@ export const StateInspector: React.FC<StateInspectorProps> = ({ isOpen, onClose 
       >
         <span>
           {activeStore === 'canvas'
-            ? `${canvasState.widgets.size} widgets`
-            : `${stickerState.stickers.size} stickers`}
+            ? `${canvasState?.widgets?.size ?? 0} widgets`
+            : `${stickerState?.stickers?.size ?? 0} stickers`}
         </span>
         <span>Last update: {new Date().toLocaleTimeString()}</span>
       </div>
