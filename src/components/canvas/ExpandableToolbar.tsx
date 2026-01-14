@@ -2,10 +2,10 @@
  * StickerNest v3 - Expandable Toolbar
  *
  * Collapsible secondary toolbar that slides up/down below the header.
- * Contains tabbed organization: Tools, Transform, Canvas, More
+ * All tools displayed on a single scrollable row.
  */
 
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import {
   // Tool icons
   MousePointer2,
@@ -30,14 +30,12 @@ import {
   Unlock,
   Eye,
   EyeOff,
-  AlignCenterVertical,
   Trash2,
   Undo2,
   Redo2,
   // Canvas icons
   Monitor,
   Smartphone,
-  Tablet,
   Glasses,
   // More icons
   Maximize2,
@@ -47,11 +45,6 @@ import {
   Layers,
   ChevronDown,
   ChevronUp,
-  // Tab icons
-  Wrench,
-  Move,
-  Layout,
-  MoreHorizontal,
 } from 'lucide-react';
 import { useToolStore } from '../../state/useToolStore';
 import { useCanvasStore } from '../../state/useCanvasStore';
@@ -64,8 +57,6 @@ import styles from './ExpandableToolbar.module.css';
 // =============================================================================
 // Types
 // =============================================================================
-
-type TabId = 'tools' | 'transform' | 'canvas' | 'more';
 
 interface ToolButtonProps {
   icon: React.ElementType;
@@ -129,16 +120,6 @@ const OBJECTS_3D = [
   { type: 'plane', icon: Square, label: 'Plane' },
 ];
 
-// =============================================================================
-// Tab Definitions
-// =============================================================================
-
-const TABS: Array<{ id: TabId; label: string; icon: React.ElementType }> = [
-  { id: 'tools', label: 'Tools', icon: Wrench },
-  { id: 'transform', label: 'Transform', icon: Move },
-  { id: 'canvas', label: 'Canvas', icon: Layout },
-  { id: 'more', label: 'More', icon: MoreHorizontal },
-];
 
 // =============================================================================
 // Main Component
@@ -171,9 +152,8 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
   isPropertiesOpen = false,
   isDockOpen = false,
 }) => {
-  const [activeTab, setActiveTab] = useState<TabId>('tools');
-  const [showShapeDropdown, setShowShapeDropdown] = useState(false);
-  const [show3DDropdown, setShow3DDropdown] = useState(false);
+  const [showShapeDropdown, setShowShapeDropdown] = React.useState(false);
+  const [show3DDropdown, setShow3DDropdown] = React.useState(false);
 
   // Tool store
   const activeTool = useToolStore((s) => s.activeTool);
@@ -239,284 +219,6 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
     setShow3DDropdown(false);
   }, []);
 
-  // =============================================================================
-  // Tools Tab Content
-  // =============================================================================
-
-  const renderToolsTab = () => (
-    <div className={styles.tabContent}>
-      <div className={styles.toolGroup}>
-        <span className={styles.groupLabel}>Selection</span>
-        <ToolButton
-          icon={MousePointer2}
-          label="Select"
-          active={activeTool.category === 'select'}
-          onClick={() => setActiveTool({ category: 'select' })}
-        />
-      </div>
-
-      <div className={styles.toolGroup}>
-        <span className={styles.groupLabel}>Create</span>
-        <div className={styles.dropdownWrapper}>
-          <ToolButton
-            icon={CurrentShapeIcon}
-            label="Shape"
-            active={activeTool.category === 'shape'}
-            disabled={!isEditMode}
-            onClick={() => {
-              if (activeTool.category === 'shape') {
-                setShowShapeDropdown(!showShapeDropdown);
-              } else {
-                selectShapeTool(currentShapeType);
-              }
-            }}
-            hasDropdown
-          />
-          {showShapeDropdown && (
-            <div className={styles.dropdown}>
-              {SHAPES.map(({ type, icon: Icon, label }) => (
-                <button
-                  key={type}
-                  className={`${styles.dropdownItem} ${currentShapeType === type ? styles.active : ''}`}
-                  onClick={() => handleShapeSelect(type)}
-                >
-                  <Icon size={16} />
-                  <span>{label}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-        <ToolButton
-          icon={Type}
-          label="Text"
-          active={activeTool.category === 'text'}
-          disabled={!isEditMode}
-          onClick={() => setActiveTool({ category: 'text' })}
-        />
-        <ToolButton
-          icon={Image}
-          label="Image"
-          active={activeTool.category === 'image'}
-          disabled={!isEditMode}
-          onClick={() => setActiveTool({ category: 'image' })}
-        />
-      </div>
-
-      <div className={styles.toolGroup}>
-        <span className={styles.groupLabel}>3D Objects</span>
-        <div className={styles.dropdownWrapper}>
-          <ToolButton
-            icon={Box}
-            label="3D"
-            disabled={!isEditMode || spatialMode === 'desktop'}
-            onClick={() => setShow3DDropdown(!show3DDropdown)}
-            hasDropdown
-          />
-          {show3DDropdown && (
-            <div className={styles.dropdown}>
-              {OBJECTS_3D.map(({ type, icon: Icon, label }) => (
-                <button
-                  key={type}
-                  className={styles.dropdownItem}
-                  onClick={() => handle3DSelect(type)}
-                >
-                  <Icon size={16} />
-                  <span>{label}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-
-  // =============================================================================
-  // Transform Tab Content
-  // =============================================================================
-
-  const renderTransformTab = () => (
-    <div className={styles.tabContent}>
-      <div className={styles.toolGroup}>
-        <span className={styles.groupLabel}>History</span>
-        <ToolButton
-          icon={Undo2}
-          label="Undo"
-          disabled={!canUndo()}
-          onClick={undo}
-        />
-        <ToolButton
-          icon={Redo2}
-          label="Redo"
-          disabled={!canRedo()}
-          onClick={redo}
-        />
-      </div>
-
-      <div className={styles.toolGroup}>
-        <span className={styles.groupLabel}>Clipboard</span>
-        <ToolButton
-          icon={Scissors}
-          label="Cut"
-          disabled={!hasSelection}
-          onClick={cutSelected}
-        />
-        <ToolButton
-          icon={Copy}
-          label="Copy"
-          disabled={!hasSelection}
-          onClick={copySelected}
-        />
-        <ToolButton
-          icon={ClipboardPaste}
-          label="Paste"
-          disabled={!hasClipboard}
-          badge={clipboardCount}
-          onClick={() => paste({ x: 20, y: 20 })}
-        />
-      </div>
-
-      <div className={styles.toolGroup}>
-        <span className={styles.groupLabel}>Arrange</span>
-        <ToolButton
-          icon={ArrowUpToLine}
-          label="Front"
-          disabled={selectionCount !== 1}
-          onClick={() => {
-            if (selectedEntities.length === 1 && selectedEntities[0]) {
-              bringToFront(selectedEntities[0].id);
-            }
-          }}
-        />
-        <ToolButton
-          icon={ArrowDownToLine}
-          label="Back"
-          disabled={selectionCount !== 1}
-          onClick={() => {
-            if (selectedEntities.length === 1 && selectedEntities[0]) {
-              sendToBack(selectedEntities[0].id);
-            }
-          }}
-        />
-        <ToolButton
-          icon={allLocked ? Unlock : Lock}
-          label={allLocked ? 'Unlock' : 'Lock'}
-          disabled={!hasSelection}
-          onClick={() => allLocked ? unlockSelected() : lockSelected()}
-        />
-        <ToolButton
-          icon={allHidden ? Eye : EyeOff}
-          label={allHidden ? 'Show' : 'Hide'}
-          disabled={!hasSelection}
-          onClick={() => allHidden ? showSelected() : hideSelected()}
-        />
-      </div>
-
-      <div className={styles.toolGroup}>
-        <span className={styles.groupLabel}>Delete</span>
-        <ToolButton
-          icon={Trash2}
-          label="Delete"
-          disabled={!hasSelection}
-          onClick={deleteSelected}
-        />
-      </div>
-    </div>
-  );
-
-  // =============================================================================
-  // Canvas Tab Content
-  // =============================================================================
-
-  const renderCanvasTab = () => (
-    <div className={styles.tabContent}>
-      <div className={styles.toolGroup}>
-        <span className={styles.groupLabel}>Spatial Mode</span>
-        <ToolButton
-          icon={Monitor}
-          label="2D"
-          active={spatialMode === 'desktop'}
-          onClick={() => setSpatialMode('desktop')}
-        />
-        <ToolButton
-          icon={Box}
-          label="3D"
-          active={spatialMode === '3d-preview'}
-          onClick={() => setSpatialMode('3d-preview')}
-        />
-        <ToolButton
-          icon={Glasses}
-          label="VR"
-          active={spatialMode === 'vr'}
-          onClick={() => setSpatialMode('vr')}
-        />
-        <ToolButton
-          icon={Smartphone}
-          label="AR"
-          active={spatialMode === 'ar'}
-          onClick={() => setSpatialMode('ar')}
-        />
-      </div>
-
-      <div className={styles.toolGroup}>
-        <span className={styles.groupLabel}>Canvas</span>
-        <ToolButton
-          icon={Maximize2}
-          label="Size"
-          onClick={() => onOpenCanvasSize?.()}
-        />
-        <ToolButton
-          icon={Settings}
-          label="Settings"
-          onClick={() => onOpenSettings?.()}
-        />
-      </div>
-    </div>
-  );
-
-  // =============================================================================
-  // More Tab Content
-  // =============================================================================
-
-  const renderMoreTab = () => (
-    <div className={styles.tabContent}>
-      <div className={styles.toolGroup}>
-        <span className={styles.groupLabel}>Panels</span>
-        <ToolButton
-          icon={Palette}
-          label="Stickers"
-          onClick={() => onOpenStickers?.()}
-        />
-        <ToolButton
-          icon={PanelRight}
-          label="Dock"
-          active={isDockOpen}
-          onClick={() => onOpenDock?.()}
-        />
-        <ToolButton
-          icon={Layers}
-          label="Layers"
-          onClick={() => onOpenLayers?.()}
-        />
-        <ToolButton
-          icon={Settings}
-          label="Properties"
-          active={isPropertiesOpen}
-          onClick={() => onOpenProperties?.()}
-        />
-      </div>
-
-      <div className={styles.toolGroup}>
-        <span className={styles.groupLabel}>View</span>
-        <ToolButton
-          icon={Maximize2}
-          label="Fullscreen"
-          onClick={() => onEnterFullscreen?.()}
-        />
-      </div>
-    </div>
-  );
 
   // =============================================================================
   // Render
@@ -534,28 +236,251 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
         <span>{isExpanded ? 'Less' : 'More Tools'}</span>
       </button>
 
-      {/* Expandable Content */}
+      {/* Expandable Content - All tools on single page */}
       <div className={styles.expandableContent}>
-        {/* Tab Navigation */}
-        <div className={styles.tabNav}>
-          {TABS.map(({ id, label, icon: Icon }) => (
-            <button
-              key={id}
-              className={`${styles.tab} ${activeTab === id ? styles.activeTab : ''}`}
-              onClick={() => setActiveTab(id)}
-            >
-              <Icon size={16} />
-              <span>{label}</span>
-            </button>
-          ))}
-        </div>
+        <div className={styles.allToolsWrapper}>
+          {/* Selection */}
+          <div className={styles.toolGroup}>
+            <span className={styles.groupLabel}>Selection</span>
+            <ToolButton
+              icon={MousePointer2}
+              label="Select"
+              active={activeTool.category === 'select'}
+              onClick={() => setActiveTool({ category: 'select' })}
+            />
+          </div>
 
-        {/* Tab Content */}
-        <div className={styles.tabContentWrapper}>
-          {activeTab === 'tools' && renderToolsTab()}
-          {activeTab === 'transform' && renderTransformTab()}
-          {activeTab === 'canvas' && renderCanvasTab()}
-          {activeTab === 'more' && renderMoreTab()}
+          {/* Create */}
+          <div className={styles.toolGroup}>
+            <span className={styles.groupLabel}>Create</span>
+            <div className={styles.dropdownWrapper}>
+              <ToolButton
+                icon={CurrentShapeIcon}
+                label="Shape"
+                active={activeTool.category === 'shape'}
+                disabled={!isEditMode}
+                onClick={() => {
+                  if (activeTool.category === 'shape') {
+                    setShowShapeDropdown(!showShapeDropdown);
+                  } else {
+                    selectShapeTool(currentShapeType);
+                  }
+                }}
+                hasDropdown
+              />
+              {showShapeDropdown && (
+                <div className={styles.dropdown}>
+                  {SHAPES.map(({ type, icon: Icon, label }) => (
+                    <button
+                      key={type}
+                      className={`${styles.dropdownItem} ${currentShapeType === type ? styles.active : ''}`}
+                      onClick={() => handleShapeSelect(type)}
+                    >
+                      <Icon size={16} />
+                      <span>{label}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <ToolButton
+              icon={Type}
+              label="Text"
+              active={activeTool.category === 'text'}
+              disabled={!isEditMode}
+              onClick={() => setActiveTool({ category: 'text' })}
+            />
+            <ToolButton
+              icon={Image}
+              label="Image"
+              active={activeTool.category === 'image'}
+              disabled={!isEditMode}
+              onClick={() => setActiveTool({ category: 'image' })}
+            />
+            <div className={styles.dropdownWrapper}>
+              <ToolButton
+                icon={Box}
+                label="3D"
+                disabled={!isEditMode || spatialMode === 'desktop'}
+                onClick={() => setShow3DDropdown(!show3DDropdown)}
+                hasDropdown
+              />
+              {show3DDropdown && (
+                <div className={styles.dropdown}>
+                  {OBJECTS_3D.map(({ type, icon: Icon, label }) => (
+                    <button
+                      key={type}
+                      className={styles.dropdownItem}
+                      onClick={() => handle3DSelect(type)}
+                    >
+                      <Icon size={16} />
+                      <span>{label}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* History */}
+          <div className={styles.toolGroup}>
+            <span className={styles.groupLabel}>History</span>
+            <ToolButton
+              icon={Undo2}
+              label="Undo"
+              disabled={!canUndo()}
+              onClick={undo}
+            />
+            <ToolButton
+              icon={Redo2}
+              label="Redo"
+              disabled={!canRedo()}
+              onClick={redo}
+            />
+          </div>
+
+          {/* Clipboard */}
+          <div className={styles.toolGroup}>
+            <span className={styles.groupLabel}>Clipboard</span>
+            <ToolButton
+              icon={Scissors}
+              label="Cut"
+              disabled={!hasSelection}
+              onClick={cutSelected}
+            />
+            <ToolButton
+              icon={Copy}
+              label="Copy"
+              disabled={!hasSelection}
+              onClick={copySelected}
+            />
+            <ToolButton
+              icon={ClipboardPaste}
+              label="Paste"
+              disabled={!hasClipboard}
+              badge={clipboardCount}
+              onClick={() => paste({ x: 20, y: 20 })}
+            />
+          </div>
+
+          {/* Arrange */}
+          <div className={styles.toolGroup}>
+            <span className={styles.groupLabel}>Arrange</span>
+            <ToolButton
+              icon={ArrowUpToLine}
+              label="Front"
+              disabled={selectionCount !== 1}
+              onClick={() => {
+                if (selectedEntities.length === 1 && selectedEntities[0]) {
+                  bringToFront(selectedEntities[0].id);
+                }
+              }}
+            />
+            <ToolButton
+              icon={ArrowDownToLine}
+              label="Back"
+              disabled={selectionCount !== 1}
+              onClick={() => {
+                if (selectedEntities.length === 1 && selectedEntities[0]) {
+                  sendToBack(selectedEntities[0].id);
+                }
+              }}
+            />
+            <ToolButton
+              icon={allLocked ? Unlock : Lock}
+              label={allLocked ? 'Unlock' : 'Lock'}
+              disabled={!hasSelection}
+              onClick={() => allLocked ? unlockSelected() : lockSelected()}
+            />
+            <ToolButton
+              icon={allHidden ? Eye : EyeOff}
+              label={allHidden ? 'Show' : 'Hide'}
+              disabled={!hasSelection}
+              onClick={() => allHidden ? showSelected() : hideSelected()}
+            />
+            <ToolButton
+              icon={Trash2}
+              label="Delete"
+              disabled={!hasSelection}
+              onClick={deleteSelected}
+            />
+          </div>
+
+          {/* Spatial Mode */}
+          <div className={styles.toolGroup}>
+            <span className={styles.groupLabel}>Spatial Mode</span>
+            <ToolButton
+              icon={Monitor}
+              label="2D"
+              active={spatialMode === 'desktop'}
+              onClick={() => setSpatialMode('desktop')}
+            />
+            <ToolButton
+              icon={Box}
+              label="3D"
+              active={spatialMode === '3d-preview'}
+              onClick={() => setSpatialMode('3d-preview')}
+            />
+            <ToolButton
+              icon={Glasses}
+              label="VR"
+              active={spatialMode === 'vr'}
+              onClick={() => setSpatialMode('vr')}
+            />
+            <ToolButton
+              icon={Smartphone}
+              label="AR"
+              active={spatialMode === 'ar'}
+              onClick={() => setSpatialMode('ar')}
+            />
+          </div>
+
+          {/* Canvas */}
+          <div className={styles.toolGroup}>
+            <span className={styles.groupLabel}>Canvas</span>
+            <ToolButton
+              icon={Maximize2}
+              label="Size"
+              onClick={() => onOpenCanvasSize?.()}
+            />
+            <ToolButton
+              icon={Settings}
+              label="Settings"
+              onClick={() => onOpenSettings?.()}
+            />
+          </div>
+
+          {/* Panels */}
+          <div className={styles.toolGroup}>
+            <span className={styles.groupLabel}>Panels</span>
+            <ToolButton
+              icon={Palette}
+              label="Stickers"
+              onClick={() => onOpenStickers?.()}
+            />
+            <ToolButton
+              icon={PanelRight}
+              label="Dock"
+              active={isDockOpen}
+              onClick={() => onOpenDock?.()}
+            />
+            <ToolButton
+              icon={Layers}
+              label="Layers"
+              onClick={() => onOpenLayers?.()}
+            />
+            <ToolButton
+              icon={Settings}
+              label="Properties"
+              active={isPropertiesOpen}
+              onClick={() => onOpenProperties?.()}
+            />
+            <ToolButton
+              icon={Maximize2}
+              label="Fullscreen"
+              onClick={() => onEnterFullscreen?.()}
+            />
+          </div>
         </div>
       </div>
     </div>
