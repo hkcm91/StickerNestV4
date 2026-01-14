@@ -330,7 +330,8 @@ export const useCanvasEntityStore = create<CanvasEntityState & CanvasEntityActio
         });
       },
 
-      getEntity: (id) => get().entities.get(id),
+      // Defensive check for store hydration
+      getEntity: (id) => get().entities?.get(id),
 
       // === Factory Methods ===
       createVector: (overrides) => {

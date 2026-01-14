@@ -141,8 +141,9 @@ export const useCanvasStore = create<CanvasStore>()(
           set({ entities });
         },
 
-        getEntity: (id: string) => get().entities.get(id),
-        getEntities: () => Array.from(get().entities.values()),
+        // Defensive checks for store hydration
+        getEntity: (id: string) => get().entities?.get(id),
+        getEntities: () => Array.from(get().entities?.values() ?? []),
         getEntitiesByType: (type: EntityType) => get().getEntities().filter(e => e.type === type),
         getEntitiesByWidget: (widgetId: string) => get().getEntities().filter(e => e.widgetInstanceId === widgetId),
 
@@ -171,8 +172,9 @@ export const useCanvasStore = create<CanvasStore>()(
           set({ pipelines });
         },
 
-        getPipeline: (id: string) => get().pipelines.get(id),
-        getPipelines: () => Array.from(get().pipelines.values()),
+        // Defensive checks for store hydration
+        getPipeline: (id: string) => get().pipelines?.get(id),
+        getPipelines: () => Array.from(get().pipelines?.values() ?? []),
 
         // ==================
         // Selection
@@ -712,8 +714,9 @@ export const useCanvasStore = create<CanvasStore>()(
           get().saveSnapshot();
         },
 
-        getGroup: (groupId: string) => get().groups.get(groupId),
-        getGroups: () => Array.from(get().groups.values()),
+        // Defensive checks for store hydration
+        getGroup: (groupId: string) => get().groups?.get(groupId),
+        getGroups: () => Array.from(get().groups?.values() ?? []),
         getWidgetsInGroup: (groupId: string) => {
           const groups = get().groups;
           const widgets = get().widgets;
