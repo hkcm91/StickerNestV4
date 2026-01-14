@@ -1,22 +1,92 @@
 /**
- * StickerNest v2 - Canvas Toolbar Styles
+ * StickerNest v3 - Canvas Toolbar Styles
  *
- * Horizontal toolbar for tool selection and entity actions
+ * Glassmorphism toolbar with gradient borders and glow effects
+ * Matches the design system from CanvasHeader
  */
 
 /* =============================================================================
-   Main Toolbar Container
+   Main Toolbar Container - Glassmorphism Style
    ============================================================================= */
 
 .toolbar {
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px 8px;
-  background: var(--sn-bg-tertiary, #252538);
-  border-radius: 8px;
-  border: 1px solid var(--sn-accent-primary, #8b5cf6);
-  box-shadow: 0 0 8px rgba(139, 92, 246, 0.3);
+  gap: 6px;
+  padding: 10px 16px;
+  min-height: 48px;
+
+  /* Glassmorphism background */
+  background: linear-gradient(
+    135deg,
+    rgba(30, 20, 50, 0.85) 0%,
+    rgba(40, 25, 65, 0.75) 50%,
+    rgba(35, 20, 55, 0.85) 100%
+  );
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+
+  /* Rounded pill shape */
+  border-radius: 16px;
+  margin: 0 16px 12px;
+
+  /* Gradient border using pseudo-element */
+  position: relative;
+  border: 1px solid transparent;
+  background-clip: padding-box;
+
+  /* Outer glow */
+  box-shadow:
+    0 4px 24px rgba(139, 92, 246, 0.15),
+    0 8px 32px rgba(236, 72, 153, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+/* Gradient border effect */
+.toolbar::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: 17px;
+  padding: 1px;
+  background: linear-gradient(
+    135deg,
+    rgba(139, 92, 246, 0.6) 0%,
+    rgba(168, 85, 247, 0.4) 25%,
+    rgba(236, 72, 153, 0.5) 50%,
+    rgba(168, 85, 247, 0.4) 75%,
+    rgba(139, 92, 246, 0.6) 100%
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+/* Bottom glow effect */
+.toolbar::after {
+  content: '';
+  position: absolute;
+  bottom: -8px;
+  left: 15%;
+  right: 15%;
+  height: 16px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(236, 72, 153, 0.4) 30%,
+    rgba(168, 85, 247, 0.5) 50%,
+    rgba(236, 72, 153, 0.4) 70%,
+    transparent 100%
+  );
+  filter: blur(12px);
+  border-radius: 50%;
+  pointer-events: none;
 }
 
 /* =============================================================================
@@ -26,53 +96,64 @@
 .toolSection {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
 }
 
 /* =============================================================================
-   Tool Button
+   Tool Button - Gradient Icon Effect
    ============================================================================= */
 
 .toolButton {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  width: 32px;
-  height: 28px;
+  gap: 3px;
+  width: 36px;
+  height: 32px;
   padding: 0;
   border: none;
-  border-radius: 6px;
+  border-radius: 8px;
   background: transparent;
-  color: var(--sn-text-secondary, #94a3b8);
+  color: #c084fc; /* Purple-pink gradient base */
   cursor: pointer;
-  transition: all 150ms ease;
+  transition: all 180ms ease;
   position: relative;
 }
 
 .toolButton:hover:not(.disabled) {
-  background: rgba(139, 92, 246, 0.15);
-  color: var(--sn-text-primary, #e2e8f0);
+  background: rgba(168, 85, 247, 0.15);
+  color: #e879f9;
 }
 
 .toolButton.active {
-  background: var(--sn-accent-primary, #8b5cf6);
+  background: linear-gradient(135deg, #8b5cf6 0%, #a855f7 100%);
   color: #ffffff;
+  box-shadow: 0 2px 8px rgba(139, 92, 246, 0.4);
 }
 
 .toolButton.active:hover {
-  background: var(--sn-accent-secondary, #a78bfa);
+  background: linear-gradient(135deg, #7c3aed 0%, #9333ea 100%);
 }
 
 .toolButton.disabled {
-  opacity: 0.4;
+  opacity: 0.35;
   cursor: not-allowed;
+}
+
+/* Tool buttons with pink accent (first few tools like in reference) */
+.toolSection .toolButton:nth-child(-n+3) {
+  color: #f472b6;
+}
+
+.toolSection .toolButton:nth-child(-n+3):hover:not(.disabled) {
+  color: #f9a8d4;
+  background: rgba(236, 72, 153, 0.15);
 }
 
 /* Dropdown indicator */
 .dropdownIndicator {
-  transition: transform 150ms ease;
-  margin-left: 1px;
+  transition: transform 180ms ease;
+  margin-left: 2px;
 }
 
 .dropdownIndicator.open {
@@ -88,27 +169,35 @@
 }
 
 /* =============================================================================
-   Shape Dropdown
+   Shape Dropdown - Glassmorphism
    ============================================================================= */
 
 .shapeDropdown {
   position: absolute;
-  top: calc(100% + 6px);
+  top: calc(100% + 8px);
   left: 0;
-  min-width: 140px;
-  padding: 4px;
-  background: var(--sn-bg-elevated, #2a2a42);
-  border: 1px solid var(--sn-border-primary, rgba(139, 92, 246, 0.3));
-  border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  min-width: 150px;
+  padding: 6px;
+  background: linear-gradient(
+    135deg,
+    rgba(30, 20, 50, 0.95) 0%,
+    rgba(40, 25, 65, 0.9) 100%
+  );
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(139, 92, 246, 0.3);
+  border-radius: 12px;
+  box-shadow:
+    0 8px 32px rgba(0, 0, 0, 0.4),
+    0 4px 16px rgba(139, 92, 246, 0.15);
   z-index: 1000;
-  animation: dropdownFadeIn 150ms ease;
+  animation: dropdownFadeIn 180ms ease;
 }
 
 @keyframes dropdownFadeIn {
   from {
     opacity: 0;
-    transform: translateY(-4px);
+    transform: translateY(-6px);
   }
   to {
     opacity: 1;
@@ -119,25 +208,27 @@
 .shapeOption {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   width: 100%;
-  padding: 8px 10px;
+  padding: 10px 12px;
   border: none;
-  border-radius: 6px;
+  border-radius: 8px;
   background: transparent;
-  color: var(--sn-text-primary, #e2e8f0);
-  font-size: 12px;
+  color: #e2e8f0;
+  font-size: 13px;
+  font-weight: 500;
   cursor: pointer;
-  transition: all 100ms ease;
+  transition: all 120ms ease;
   text-align: left;
 }
 
 .shapeOption:hover {
-  background: rgba(139, 92, 246, 0.2);
+  background: rgba(168, 85, 247, 0.2);
+  color: #f8fafc;
 }
 
 .shapeOption.active {
-  background: var(--sn-accent-primary, #8b5cf6);
+  background: linear-gradient(135deg, #8b5cf6 0%, #a855f7 100%);
   color: #ffffff;
 }
 
@@ -147,9 +238,14 @@
 
 .toolbarDivider {
   width: 1px;
-  height: 20px;
-  background: var(--sn-border-primary, rgba(139, 92, 246, 0.3));
-  margin: 0 6px;
+  height: 24px;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(139, 92, 246, 0.4) 50%,
+    transparent 100%
+  );
+  margin: 0 8px;
   flex-shrink: 0;
 }
 
@@ -160,7 +256,7 @@
 .actionSection {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
 }
 
 /* =============================================================================
@@ -170,70 +266,71 @@
 .selectionIndicator {
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px 8px;
+  gap: 5px;
+  padding: 5px 10px;
   background: rgba(139, 92, 246, 0.15);
-  border-radius: 4px;
-  color: var(--sn-accent-primary, #8b5cf6);
+  border: 1px solid rgba(139, 92, 246, 0.25);
+  border-radius: 6px;
+  color: #c084fc;
   font-size: 11px;
   font-weight: 600;
-  margin-right: 4px;
+  margin-right: 6px;
 }
 
 /* =============================================================================
-   Action Button
+   Action Button - Matching gradient style
    ============================================================================= */
 
 .actionButton {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: 30px;
+  height: 30px;
   padding: 0;
   border: none;
-  border-radius: 5px;
+  border-radius: 7px;
   background: transparent;
-  color: var(--sn-text-secondary, #94a3b8);
+  color: #a78bfa;
   cursor: pointer;
-  transition: all 150ms ease;
+  transition: all 180ms ease;
   position: relative;
 }
 
 .actionButton:hover:not(.disabled) {
-  background: rgba(139, 92, 246, 0.15);
-  color: var(--sn-text-primary, #e2e8f0);
+  background: rgba(168, 85, 247, 0.15);
+  color: #c4b5fd;
 }
 
 .actionButton.disabled {
-  opacity: 0.35;
+  opacity: 0.3;
   cursor: not-allowed;
 }
 
 .actionButton.danger:hover:not(.disabled) {
   background: rgba(239, 68, 68, 0.15);
-  color: var(--sn-error, #ef4444);
+  color: #f87171;
 }
 
 /* Highlight style for active clipboard state */
 .actionButton.highlight {
-  color: var(--sn-accent-primary, #8b5cf6);
-  background: rgba(139, 92, 246, 0.1);
+  color: #c084fc;
+  background: rgba(168, 85, 247, 0.12);
 }
 
 .actionButton.highlight:hover:not(.disabled) {
-  background: rgba(139, 92, 246, 0.25);
-  color: var(--sn-accent-secondary, #a78bfa);
+  background: rgba(168, 85, 247, 0.25);
+  color: #e879f9;
 }
 
 /* Active state for dropdown toggles */
 .actionButton.active {
-  background: var(--sn-accent-primary, #8b5cf6);
+  background: linear-gradient(135deg, #8b5cf6 0%, #a855f7 100%);
   color: #ffffff;
 }
 
 .actionButton.active:hover {
-  background: var(--sn-accent-secondary, #a78bfa);
+  background: linear-gradient(135deg, #7c3aed 0%, #9333ea 100%);
 }
 
 /* =============================================================================
@@ -242,20 +339,20 @@
 
 .actionBadge {
   position: absolute;
-  top: -4px;
-  right: -4px;
-  min-width: 14px;
-  height: 14px;
-  padding: 0 3px;
-  background: var(--sn-accent-primary, #8b5cf6);
+  top: -5px;
+  right: -5px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  background: linear-gradient(135deg, #ec4899 0%, #f472b6 100%);
   color: white;
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 700;
-  line-height: 14px;
+  line-height: 16px;
   text-align: center;
-  border-radius: 7px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
-  animation: badgePop 200ms var(--sn-ease-spring-snappy, cubic-bezier(0.34, 1.56, 0.64, 1));
+  border-radius: 8px;
+  box-shadow: 0 2px 6px rgba(236, 72, 153, 0.4);
+  animation: badgePop 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 @keyframes badgePop {
@@ -270,26 +367,34 @@
 }
 
 /* =============================================================================
-   Alignment Dropdown
+   Alignment Dropdown - Glassmorphism
    ============================================================================= */
 
 .alignmentDropdown {
   position: absolute;
-  top: calc(100% + 6px);
+  top: calc(100% + 8px);
   left: 50%;
   transform: translateX(-50%);
-  min-width: 200px;
-  padding: 8px;
-  background: var(--sn-bg-elevated, #2a2a42);
-  border: 1px solid var(--sn-border-primary, rgba(139, 92, 246, 0.3));
-  border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  min-width: 220px;
+  padding: 10px;
+  background: linear-gradient(
+    135deg,
+    rgba(30, 20, 50, 0.95) 0%,
+    rgba(40, 25, 65, 0.9) 100%
+  );
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(139, 92, 246, 0.3);
+  border-radius: 12px;
+  box-shadow:
+    0 8px 32px rgba(0, 0, 0, 0.4),
+    0 4px 16px rgba(139, 92, 246, 0.15);
   z-index: 1000;
-  animation: dropdownFadeIn 150ms ease;
+  animation: dropdownFadeIn 180ms ease;
 }
 
 .dropdownSection {
-  margin-bottom: 8px;
+  margin-bottom: 10px;
 }
 
 .dropdownSection:last-child {
@@ -298,24 +403,24 @@
 
 .dropdownSectionHeader {
   display: block;
-  padding: 4px 6px;
-  color: var(--sn-text-muted, #64748b);
+  padding: 5px 8px;
+  color: rgba(148, 163, 184, 0.7);
   font-size: 10px;
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
-  margin-bottom: 4px;
+  letter-spacing: 0.6px;
+  margin-bottom: 6px;
 }
 
 .dropdownSectionGrid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 4px;
+  gap: 5px;
 }
 
 .dropdownSectionRow {
   display: flex;
-  gap: 4px;
+  gap: 5px;
 }
 
 .alignmentOption {
@@ -324,22 +429,22 @@
   justify-content: center;
   width: 100%;
   aspect-ratio: 1;
-  padding: 8px;
+  padding: 10px;
   border: none;
-  border-radius: 6px;
+  border-radius: 8px;
   background: rgba(139, 92, 246, 0.08);
-  color: var(--sn-text-primary, #e2e8f0);
+  color: #e2e8f0;
   cursor: pointer;
-  transition: all 100ms ease;
+  transition: all 120ms ease;
 }
 
 .alignmentOption:hover:not(.disabled) {
-  background: rgba(139, 92, 246, 0.2);
-  color: var(--sn-accent-primary, #8b5cf6);
+  background: rgba(168, 85, 247, 0.2);
+  color: #c084fc;
 }
 
 .alignmentOption.disabled {
-  opacity: 0.35;
+  opacity: 0.3;
   cursor: not-allowed;
 }
 
@@ -347,25 +452,26 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 8px;
   flex: 1;
-  padding: 8px 10px;
+  padding: 10px 12px;
   border: none;
-  border-radius: 6px;
+  border-radius: 8px;
   background: rgba(139, 92, 246, 0.08);
-  color: var(--sn-text-primary, #e2e8f0);
+  color: #e2e8f0;
   font-size: 11px;
+  font-weight: 500;
   cursor: pointer;
-  transition: all 100ms ease;
+  transition: all 120ms ease;
 }
 
 .alignmentOptionWide:hover:not(.disabled) {
-  background: rgba(139, 92, 246, 0.2);
-  color: var(--sn-accent-primary, #8b5cf6);
+  background: rgba(168, 85, 247, 0.2);
+  color: #c084fc;
 }
 
 .alignmentOptionWide.disabled {
-  opacity: 0.35;
+  opacity: 0.3;
   cursor: not-allowed;
 }
 
@@ -375,50 +481,52 @@
 
 @media (max-width: 900px) {
   .toolbar {
-    padding: 4px 6px;
+    padding: 8px 12px;
+    margin: 0 12px 10px;
+    border-radius: 14px;
   }
 
   .toolButton {
-    width: 30px;
-    height: 26px;
+    width: 32px;
+    height: 28px;
   }
 
   .actionButton {
-    width: 24px;
-    height: 24px;
+    width: 26px;
+    height: 26px;
   }
 
   .selectionIndicator {
-    padding: 3px 6px;
+    padding: 4px 8px;
     font-size: 10px;
   }
 
   .shapeDropdown {
-    min-width: 130px;
+    min-width: 140px;
   }
 
   .shapeOption {
-    padding: 6px 8px;
-    font-size: 11px;
+    padding: 8px 10px;
+    font-size: 12px;
   }
 
   .alignmentDropdown {
-    min-width: 180px;
-    padding: 6px;
+    min-width: 200px;
+    padding: 8px;
   }
 
   .alignmentOption {
-    padding: 6px;
+    padding: 8px;
   }
 
   .alignmentOptionWide {
-    padding: 6px 8px;
+    padding: 8px 10px;
     font-size: 10px;
   }
 
   .dropdownSectionHeader {
     font-size: 9px;
-    padding: 3px 4px;
+    padding: 4px 6px;
   }
 }
 

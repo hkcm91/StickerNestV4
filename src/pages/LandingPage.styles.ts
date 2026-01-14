@@ -391,19 +391,30 @@ export const landingStyles: Record<string, React.CSSProperties> = {
   },
 
   // ==========================================================================
-  // Controls Bar
+  // Controls Bar - Glassmorphism with Gradient Border & Glow
   // ==========================================================================
   controlsBar: {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: '10px 20px',
-    // Sleeker glass controls bar with refined styling
-    background: 'linear-gradient(180deg, rgba(20, 15, 35, 0.75) 0%, rgba(15, 12, 28, 0.85) 100%)',
-    backdropFilter: 'blur(40px) saturate(200%)',
-    WebkitBackdropFilter: 'blur(40px) saturate(200%)',
-    borderBottom: '1px solid rgba(255, 255, 255, 0.06)',
-    boxShadow: '0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 4px 24px rgba(0, 0, 0, 0.12)',
+    padding: '12px 20px',
+    margin: '12px 16px 0',
+    // Glassmorphism background
+    background: 'linear-gradient(135deg, rgba(30, 20, 50, 0.85) 0%, rgba(40, 25, 65, 0.75) 50%, rgba(35, 20, 55, 0.85) 100%)',
+    backdropFilter: 'blur(24px) saturate(180%)',
+    WebkitBackdropFilter: 'blur(24px) saturate(180%)',
+    // Rounded pill shape
+    borderRadius: 16,
+    // Gradient border
+    border: '1px solid',
+    borderImage: 'linear-gradient(135deg, rgba(139, 92, 246, 0.5) 0%, rgba(236, 72, 153, 0.4) 50%, rgba(59, 130, 246, 0.5) 100%) 1',
+    // Glow effects
+    boxShadow: `
+      0 4px 24px rgba(139, 92, 246, 0.15),
+      0 8px 32px rgba(236, 72, 153, 0.1),
+      0 12px 40px rgba(59, 130, 246, 0.08),
+      inset 0 1px 0 rgba(255, 255, 255, 0.05)
+    `,
     flexShrink: 0,
     minHeight: 56,
     position: 'relative',
@@ -428,25 +439,32 @@ export const landingStyles: Record<string, React.CSSProperties> = {
     gap: 8,
   },
   
-  // Icon button - glass morphism style for all icon buttons
+  // Icon button - glassmorphism with lighter icons
   iconButton: {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    width: 36,
-    height: 36,
+    width: 34,
+    height: 34,
     padding: 0,
-    background: 'rgba(255, 255, 255, 0.04)',
-    backdropFilter: 'blur(8px)',
-    WebkitBackdropFilter: 'blur(8px)',
-    border: '1px solid rgba(255, 255, 255, 0.08)',
-    borderRadius: 10,
-    color: 'var(--sn-text-secondary, #94a3b8)',
+    background: 'transparent',
+    border: 'none',
+    borderRadius: 8,
+    // Default purple-pink color for icons (lighter appearance)
+    color: '#c084fc',
     cursor: 'pointer',
-    transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
+    transition: 'all 0.18s ease',
     touchAction: 'manipulation',
     WebkitTapHighlightColor: 'transparent',
-    boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.03)',
+    opacity: 0.85,
+  },
+  // Pink accent for first group of icons
+  iconButtonPink: {
+    color: '#f472b6',
+  },
+  // Blue accent for grid/layout icons
+  iconButtonBlue: {
+    color: '#60a5fa',
   },
 
   enterGalleryButton: {
@@ -471,31 +489,35 @@ export const landingStyles: Record<string, React.CSSProperties> = {
 
   modeToggle: {
     display: 'flex',
-    borderRadius: 12,
-    padding: 4,
-    gap: 4,
+    alignItems: 'center',
+    background: 'rgba(0, 0, 0, 0.25)',
+    borderRadius: 10,
+    padding: 3,
+    gap: 2,
   },
   modeButton: {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    width: 36,
-    height: 36,
+    width: 34,
+    height: 32,
     padding: 0,
     background: 'transparent',
     border: 'none',
-    borderRadius: 8,
-    color: 'var(--sn-text-muted)',
+    borderRadius: 7,
+    color: 'rgba(255, 255, 255, 0.5)',
+    fontSize: 12,
+    fontWeight: 500,
     cursor: 'pointer',
-    transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
+    transition: 'all 0.18s ease',
     touchAction: 'manipulation',
     WebkitTapHighlightColor: 'transparent',
   },
   modeButtonActive: {
-    background: 'rgba(139, 92, 246, 0.2)',
-    color: 'var(--sn-cozy-lavender)',
-    boxShadow: '0 0 16px rgba(139, 92, 246, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.08)',
-    border: '1px solid rgba(139, 92, 246, 0.3)',
+    background: 'rgba(255, 255, 255, 0.95)',
+    color: '#1a1a2e',
+    fontWeight: 600,
+    boxShadow: '0 2px 8px rgba(0, 0, 0, 0.2)',
   },
 
   pipelinesButton: {

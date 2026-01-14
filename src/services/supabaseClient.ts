@@ -25,9 +25,17 @@ export const isLocalDevMode = !hasValidUrl || !hasValidKey;
 console.log('[Supabase] isLocalDevMode:', isLocalDevMode, 'URL:', hasValidUrl ? 'valid' : SUPABASE_URL ? 'invalid' : 'not set');
 
 // Create a mock or real client based on environment
+// Session persistence is needed for OAuth to work (popup flow).
+// Auto sign-in prevention is handled in AuthContext via the 'stickernest:signed_out' flag.
 export const supabaseClient: SupabaseClient | null = isLocalDevMode
     ? null
-    : createClient(SUPABASE_URL!, SUPABASE_ANON_KEY!);
+    : createClient(SUPABASE_URL!, SUPABASE_ANON_KEY!, {
+        auth: {
+            persistSession: true,
+            autoRefreshToken: true,
+            detectSessionInUrl: true,
+        },
+    });
 
 export const BUCKETS = {
     WIDGETS: 'UserWidgets',

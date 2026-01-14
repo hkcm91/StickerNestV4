@@ -217,16 +217,15 @@ export const LandingControlsBar: React.FC<LandingControlsBarProps> = ({
 
   return (
     <>
-      <header 
+      <header
         ref={headerRef}
         onMouseEnter={() => setIsHoveringNavBar(true)}
         onMouseLeave={() => setIsHoveringNavBar(false)}
         style={{
-          ...styles.controlsBar,
           transform: isCollapsed ? 'translateY(-100%)' : 'translateY(0)',
           transition: 'transform 0.3s ease-in-out',
-        }} 
-        className="sn-controls-bar"
+        }}
+        className="sn-controls-bar sn-glass-toolbar sn-glass-navbar"
       >
         {/* Toggle collapse button - shown when NOT collapsed and hovering */}
         {onToggleCollapse && !isCollapsed && isHoveringNavBar && (
@@ -328,16 +327,14 @@ export const LandingControlsBar: React.FC<LandingControlsBarProps> = ({
           />
         )}
 
+        {/* Divider */}
+        {showAdvancedUI && <div className="sn-toolbar-divider" />}
+
         {/* Fullscreen Button - Desktop only */}
         {showAdvancedUI && (
           <button
             onClick={onFullscreenToggle}
-            style={{
-              ...styles.iconButton,
-              background: `${activeAccentColor}22`,
-              border: `1px solid ${activeAccentColor}33`,
-              color: 'var(--sn-cozy-lavender)',
-            }}
+            className="sn-icon-btn sn-icon-blue"
             aria-label="Enter fullscreen preview"
             title="Fullscreen"
           >
@@ -347,12 +344,8 @@ export const LandingControlsBar: React.FC<LandingControlsBarProps> = ({
 
         {/* Docker button */}
         <button
-          className="sn-docker-toggle"
+          className={`sn-icon-btn sn-icon-purple sn-docker-toggle ${dockerVisible ? 'active' : ''}`}
           onClick={onDockerToggle}
-          style={{
-            ...styles.iconButton,
-            ...(dockerVisible ? styles.pipelinesButtonActive : {}),
-          }}
           aria-label="Docker"
           title="Docker"
         >
@@ -361,9 +354,8 @@ export const LandingControlsBar: React.FC<LandingControlsBarProps> = ({
 
         {/* Widget Library button */}
         <button
-          className="sn-tray-toggle"
+          className={`sn-icon-btn sn-icon-purple sn-tray-toggle ${isPanelOpen ? 'active' : ''}`}
           onClick={onPanelToggle}
-          style={{ ...styles.iconButton, ...(isPanelOpen ? styles.pipelinesButtonActive : {}) }}
           aria-label="Sticker Library"
           title="Sticker Library"
         >
@@ -373,7 +365,7 @@ export const LandingControlsBar: React.FC<LandingControlsBarProps> = ({
         {/* Upload Image button */}
         <button
           onClick={() => fileInputRef.current?.click()}
-          style={styles.iconButton}
+          className="sn-icon-btn sn-icon-pink"
           aria-label="Upload image to canvas"
           title="Upload Image"
         >
@@ -384,11 +376,8 @@ export const LandingControlsBar: React.FC<LandingControlsBarProps> = ({
         <button
           onClick={onUndo}
           disabled={!canUndo}
-          style={{
-            ...styles.iconButton,
-            opacity: canUndo ? 1 : 0.5,
-            cursor: canUndo ? 'pointer' : 'not-allowed',
-          }}
+          className="sn-icon-btn sn-icon-purple"
+          style={{ opacity: canUndo ? 1 : 0.5, cursor: canUndo ? 'pointer' : 'not-allowed' }}
           aria-label="Undo"
           title="Undo (Ctrl+Z)"
         >
@@ -399,11 +388,8 @@ export const LandingControlsBar: React.FC<LandingControlsBarProps> = ({
         <button
           onClick={onRedo}
           disabled={!canRedo}
-          style={{
-            ...styles.iconButton,
-            opacity: canRedo ? 1 : 0.5,
-            cursor: canRedo ? 'pointer' : 'not-allowed',
-          }}
+          className="sn-icon-btn sn-icon-purple"
+          style={{ opacity: canRedo ? 1 : 0.5, cursor: canRedo ? 'pointer' : 'not-allowed' }}
           aria-label="Redo"
           title="Redo (Ctrl+Shift+Z)"
         >
@@ -413,7 +399,7 @@ export const LandingControlsBar: React.FC<LandingControlsBarProps> = ({
         {/* Create new tab button */}
         <button
           onClick={onCreateTab}
-          style={styles.iconButton}
+          className="sn-icon-btn sn-icon-blue"
           aria-label="Create new tab"
           title="Create new tab"
         >
@@ -424,7 +410,7 @@ export const LandingControlsBar: React.FC<LandingControlsBarProps> = ({
         {onInvite && (
           <button
             onClick={onInvite}
-            style={styles.iconButton}
+            className="sn-icon-btn sn-icon-blue"
             aria-label="Invite collaborators"
             title="Invite"
           >
@@ -432,23 +418,28 @@ export const LandingControlsBar: React.FC<LandingControlsBarProps> = ({
           </button>
         )}
 
+        {/* Divider */}
+        <div className="sn-toolbar-divider" />
+
         {/* Mode toggle */}
-        <div style={styles.modeToggle} className="sn-mode-toggle">
+        <div className="sn-mode-switcher">
           <button
             onClick={() => onModeChange('view')}
-            style={{ ...styles.modeButton, ...(mode === 'view' ? styles.modeButtonActive : {}) }}
+            className={mode === 'view' ? 'active' : ''}
             aria-label="Preview mode"
             title="Preview"
           >
-            <Eye size={16} />
+            <Eye size={14} />
+            <span>View</span>
           </button>
           <button
             onClick={() => onModeChange('edit')}
-            style={{ ...styles.modeButton, ...(mode === 'edit' ? styles.modeButtonActive : {}) }}
+            className={mode === 'edit' ? 'active' : ''}
             aria-label="Edit mode"
             title="Edit"
           >
-            <PenLine size={16} />
+            <PenLine size={14} />
+            <span>Edit</span>
           </button>
         </div>
 

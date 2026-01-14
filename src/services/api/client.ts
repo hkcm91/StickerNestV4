@@ -54,7 +54,7 @@ export function clearAuthData(): void {
   localStorage.removeItem(TOKEN_STORAGE_KEY);
   localStorage.removeItem(USER_STORAGE_KEY);
 
-  // Clear any Supabase auth keys from localStorage to prevent auto-login
+  // Clear Supabase auth keys from localStorage (but preserve stickernest: keys like signed_out)
   const localKeysToRemove: string[] = [];
   for (let i = 0; i < localStorage.length; i++) {
     const key = localStorage.key(i);
@@ -73,6 +73,19 @@ export function clearAuthData(): void {
     }
   }
   sessionKeysToRemove.forEach(key => sessionStorage.removeItem(key));
+
+  // Clear Supabase IndexedDB databases
+  if (typeof indexedDB !== 'undefined') {
+    indexedDB.databases?.().then(databases => {
+      databases.forEach(db => {
+        if (db.name && (db.name.includes('supabase') || db.name.startsWith('sb-'))) {
+          indexedDB.deleteDatabase(db.name);
+        }
+      });
+    }).catch(() => {
+      // indexedDB.databases() not supported in all browsers, ignore
+    });
+  }
 }
 
 /**

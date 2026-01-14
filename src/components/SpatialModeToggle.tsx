@@ -113,8 +113,8 @@ const styles = {
   container: {
     display: 'inline-flex',
     alignItems: 'center',
-    background: 'rgba(0, 0, 0, 0.4)',
-    borderRadius: 8,
+    background: 'rgba(0, 0, 0, 0.25)',
+    borderRadius: 10,
     padding: 3,
     gap: 2,
   },
@@ -123,25 +123,26 @@ const styles = {
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    padding: '6px 12px',
+    padding: '6px 14px',
     border: 'none',
-    borderRadius: 6,
+    borderRadius: 7,
     fontSize: 12,
     fontWeight: 500,
     cursor: 'pointer',
-    transition: 'all 0.15s ease',
+    transition: 'all 0.18s ease',
     whiteSpace: 'nowrap' as const,
     position: 'relative' as const,
   },
   buttonInactive: {
     background: 'transparent',
-    color: 'rgba(255, 255, 255, 0.6)',
+    color: 'rgba(255, 255, 255, 0.5)',
   },
   buttonCompact: {
     padding: '6px 10px',
   },
   icon: {
     flexShrink: 0,
+    strokeWidth: 1.5, // Lighter icon stroke
   },
   badge: {
     position: 'absolute' as const,
@@ -291,9 +292,11 @@ export const SpatialModeToggle = memo(function SpatialModeToggle({
     if (isActive) {
       return {
         ...baseStyle,
-        background: `${accentColor}33`,
-        color: '#fff',
-        boxShadow: `0 0 0 1px ${accentColor}66`,
+        // White background for active state (matching reference)
+        background: 'rgba(255, 255, 255, 0.95)',
+        color: '#1a1a2e',
+        fontWeight: 600,
+        boxShadow: '0 2px 8px rgba(0, 0, 0, 0.2)',
         ...(isRequesting ? { animation: 'pulse 1s infinite' } : {}),
       };
     }

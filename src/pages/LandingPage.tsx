@@ -28,9 +28,9 @@ import { WidgetSandboxHost, SandboxConfig } from '../runtime/WidgetSandboxHost';
 import { EventBus } from '../runtime/EventBus';
 import { ThemedAppBackground } from '../components/ThemedAppBackground';
 import { landingStyles as styles, landingAnimationsCSS } from './LandingPage.styles';
+import '../styles/GlassmorphismToolbar.css';
 import { FullscreenPreview, NavigationHint } from '../components/LandingCanvas';
 import { LandingControlsBar } from './components';
-import { CanvasToolbar } from '../components/canvas/CanvasToolbar';
 import { ExpandableToolbar } from '../components/canvas/ExpandableToolbar';
 import { MobileCanvasToolbar } from '../components/mobile/MobileCanvasToolbar';
 import {
@@ -736,21 +736,6 @@ const LandingPage: React.FC = () => {
           canvasName={activeCanvas?.name || 'New Canvas'}
           onSizeChange={handleSizeChange}
         />
-
-        {/* Canvas Toolbar - Desktop only, wait for page load */}
-        {!isMobile && !isControlsBarCollapsed && isLoaded && (
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 8,
-            padding: '4px 12px',
-            background: 'rgba(15, 15, 25, 0.6)',
-            backdropFilter: 'blur(12px)',
-            borderBottom: '1px solid rgba(139, 92, 246, 0.1)',
-          }}>
-            <CanvasToolbar />
-          </div>
-        )}
 
         {/* Expandable Toolbar - Desktop only, wait for page load */}
         {!isMobile && !isControlsBarCollapsed && isLoaded && (

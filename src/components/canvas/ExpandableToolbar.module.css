@@ -1,168 +1,226 @@
 /**
  * StickerNest v3 - Expandable Toolbar Styles
  *
- * Collapsible secondary toolbar that slides up/down
+ * Glassmorphism collapsible toolbar with gradient borders and glow effects
  */
 
 .container {
   position: relative;
-  background: var(--sn-bg-secondary, #1a1a2e);
-  border-bottom: 1px solid var(--sn-border-primary, rgba(139, 92, 246, 0.2));
-  transition: max-height 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  margin: 0;
+  border-radius: 0;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   overflow: hidden;
-  z-index: 99;
+  z-index: 90;
+  isolation: isolate;
+
+  /* Slightly darker than nav bar - nested effect */
+  background: linear-gradient(
+    180deg,
+    rgba(20, 15, 35, 0.7) 0%,
+    rgba(25, 18, 42, 0.8) 50%,
+    rgba(30, 22, 48, 0.85) 100%
+  );
+  backdrop-filter: blur(30px) saturate(1.6);
+  -webkit-backdrop-filter: blur(30px) saturate(1.6);
+
+  /* Top highlight to show it's nested under nav bar */
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+/* Bottom border line when expanded */
+.container::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(139, 92, 246, 0.4) 20%,
+    rgba(236, 72, 153, 0.5) 50%,
+    rgba(139, 92, 246, 0.4) 80%,
+    transparent 100%
+  );
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.container.expanded::after {
+  opacity: 1;
 }
 
 .collapsed {
-  max-height: 36px;
+  max-height: 28px;
 }
 
 .expanded {
-  max-height: 200px;
+  max-height: 320px;
 }
 
-/* Toggle Button */
+/* Toggle Button - Minimal arrow indicator */
 .toggleButton {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   width: 100%;
-  padding: 8px 16px;
+  padding: 4px 16px;
   background: transparent;
   border: none;
-  color: var(--sn-text-secondary, #94a3b8);
-  font-size: 12px;
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 10px;
   font-weight: 500;
   cursor: pointer;
   transition: all 0.2s ease;
+  position: relative;
+  z-index: 5;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
 }
 
 .toggleButton:hover {
-  background: rgba(139, 92, 246, 0.1);
-  color: var(--sn-text-primary, #e2e8f0);
+  background: rgba(168, 85, 247, 0.1);
+  color: #e2e8f0;
 }
 
 .toggleButton svg {
   transition: transform 0.2s ease;
+  color: #c084fc;
 }
 
 /* Expandable Content */
 .expandableContent {
   display: flex;
   flex-direction: column;
-  border-top: 1px solid var(--sn-border-primary, rgba(139, 92, 246, 0.15));
+  border-top: 1px solid rgba(139, 92, 246, 0.3);
+  position: relative;
+  z-index: 10;
+  background: rgba(20, 15, 35, 0.6);
 }
 
-/* Tab Navigation */
+/* Tab Navigation - centered */
 .tabNav {
   display: flex;
-  gap: 2px;
-  padding: 4px 8px;
-  background: rgba(0, 0, 0, 0.2);
-  border-bottom: 1px solid var(--sn-border-primary, rgba(139, 92, 246, 0.15));
+  justify-content: center;
+  gap: 4px;
+  padding: 8px 16px 8px 380px;
+  background: rgba(0, 0, 0, 0.3);
+  border-bottom: 1px solid rgba(139, 92, 246, 0.25);
+  position: relative;
+  z-index: 2;
 }
 
 .tab {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   padding: 8px 16px;
-  background: transparent;
-  border: none;
-  border-radius: 6px;
-  color: var(--sn-text-secondary, #94a3b8);
+  background: rgba(139, 92, 246, 0.3);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 8px;
+  color: #ffffff;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: all 0.18s ease;
+  position: relative;
+  z-index: 3;
 }
 
 .tab:hover {
-  background: rgba(139, 92, 246, 0.1);
-  color: var(--sn-text-primary, #e2e8f0);
+  background: rgba(168, 85, 247, 0.2);
+  color: #ffffff;
+  border-color: rgba(168, 85, 247, 0.4);
 }
 
 .tab.activeTab {
-  background: var(--sn-accent-primary, #8b5cf6);
-  color: white;
+  background: rgba(255, 255, 255, 0.95);
+  color: #1a1a2e;
+  border-color: transparent;
+  font-weight: 600;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
 }
 
 /* Tab Content */
 .tabContentWrapper {
-  padding: 8px 12px;
+  display: flex;
+  justify-content: center;
+  padding: 12px 16px 12px 380px;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
+  background: rgba(0, 0, 0, 0.1);
 }
 
 .tabContent {
   display: flex;
-  gap: 24px;
+  gap: 20px;
   min-width: max-content;
+  padding: 4px 0;
 }
 
-/* Tool Groups */
+/* Tool Groups - Clean grid layout */
 .toolGroup {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 8px;
+  min-width: 120px;
 }
 
 .groupLabel {
-  font-size: 10px;
-  font-weight: 600;
-  color: var(--sn-text-tertiary, #64748b);
+  font-size: 9px;
+  font-weight: 700;
+  color: rgba(244, 114, 182, 0.9);
   text-transform: uppercase;
-  letter-spacing: 0.5px;
-  padding: 0 4px;
-  margin-bottom: 2px;
+  letter-spacing: 0.8px;
+  padding: 0 6px;
+  border-left: 2px solid rgba(244, 114, 182, 0.6);
 }
 
-.toolGroup > div:not(.dropdownWrapper),
-.toolGroup > button {
-  display: inline-flex;
-}
-
-.toolGroup {
-  flex-direction: row;
+/* Button row within group */
+.toolGroup .buttonRow {
+  display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  gap: 6px;
+  align-items: center;
 }
 
-.toolGroup .groupLabel {
-  width: 100%;
-  margin-bottom: 4px;
-}
-
-/* Tool Button */
+/* Tool Button - Clear glass style */
 .toolButton {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
-  background: rgba(139, 92, 246, 0.08);
-  border: 1px solid transparent;
-  border-radius: 6px;
-  color: var(--sn-text-primary, #e2e8f0);
+  gap: 8px;
+  padding: 8px 14px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 10px;
+  color: #f1f5f9;
   font-size: 11px;
   font-weight: 500;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: all 0.18s ease;
   white-space: nowrap;
+  backdrop-filter: blur(8px);
 }
 
 .toolButton:hover:not(.disabled) {
-  background: rgba(139, 92, 246, 0.15);
-  border-color: rgba(139, 92, 246, 0.3);
+  background: rgba(168, 85, 247, 0.18);
+  border-color: rgba(168, 85, 247, 0.35);
+  color: #f8fafc;
 }
 
 .toolButton.active {
-  background: var(--sn-accent-primary, #8b5cf6);
+  background: linear-gradient(135deg, #8b5cf6 0%, #a855f7 100%);
+  border-color: transparent;
   color: white;
+  box-shadow: 0 2px 8px rgba(139, 92, 246, 0.35);
 }
 
 .toolButton.disabled {
-  opacity: 0.4;
+  opacity: 0.35;
   cursor: not-allowed;
 }
 
@@ -174,27 +232,30 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
-  background: var(--sn-accent-primary, #8b5cf6);
-  border-radius: 8px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  background: linear-gradient(135deg, #ec4899 0%, #f472b6 100%);
+  border-radius: 9px;
   font-size: 10px;
-  font-weight: 600;
+  font-weight: 700;
   color: white;
+  box-shadow: 0 2px 6px rgba(236, 72, 153, 0.35);
 }
 
 .toolButton.active .badge {
   background: white;
-  color: var(--sn-accent-primary, #8b5cf6);
+  color: #8b5cf6;
+  box-shadow: none;
 }
 
 .dropdownIcon {
   opacity: 0.6;
   margin-left: 2px;
+  color: #c084fc;
 }
 
-/* Dropdown */
+/* Dropdown - Glassmorphism */
 .dropdownWrapper {
   position: relative;
 }
@@ -203,21 +264,29 @@
   position: absolute;
   top: 100%;
   left: 0;
-  margin-top: 4px;
-  min-width: 160px;
-  background: var(--sn-bg-secondary, #1a1a2e);
-  border: 1px solid var(--sn-border-primary, rgba(139, 92, 246, 0.3));
-  border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
-  padding: 4px;
+  margin-top: 6px;
+  min-width: 180px;
+  background: linear-gradient(
+    135deg,
+    rgba(30, 20, 50, 0.95) 0%,
+    rgba(40, 25, 65, 0.9) 100%
+  );
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(139, 92, 246, 0.3);
+  border-radius: 12px;
+  box-shadow:
+    0 8px 32px rgba(0, 0, 0, 0.4),
+    0 4px 16px rgba(139, 92, 246, 0.15);
+  padding: 6px;
   z-index: 1000;
-  animation: dropdownFadeIn 0.15s ease;
+  animation: dropdownFadeIn 0.18s ease;
 }
 
 @keyframes dropdownFadeIn {
   from {
     opacity: 0;
-    transform: translateY(-4px);
+    transform: translateY(-6px);
   }
   to {
     opacity: 1;
@@ -228,24 +297,26 @@
 .dropdownItem {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   width: 100%;
-  padding: 8px 12px;
+  padding: 10px 14px;
   background: transparent;
   border: none;
-  border-radius: 4px;
-  color: var(--sn-text-primary, #e2e8f0);
+  border-radius: 8px;
+  color: #e2e8f0;
   font-size: 12px;
+  font-weight: 500;
   cursor: pointer;
-  transition: background 0.1s ease;
+  transition: all 0.12s ease;
 }
 
 .dropdownItem:hover {
-  background: rgba(139, 92, 246, 0.15);
+  background: rgba(168, 85, 247, 0.18);
+  color: #f8fafc;
 }
 
 .dropdownItem.active {
-  background: var(--sn-accent-primary, #8b5cf6);
+  background: linear-gradient(135deg, #8b5cf6 0%, #a855f7 100%);
   color: white;
 }
 
@@ -257,12 +328,22 @@
 }
 
 @media (max-width: 1024px) {
+  .container {
+    margin: 0;
+  }
+
+  .tabNav,
+  .tabContentWrapper {
+    padding-left: 320px;
+    padding-right: 24px;
+  }
+
   .toolLabel {
     display: none;
   }
 
   .toolButton {
-    padding: 8px;
+    padding: 8px 10px;
   }
 
   .tab span {

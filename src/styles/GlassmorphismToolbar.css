@@ -1,0 +1,420 @@
+/**
+ * StickerNest - Glassmorphism Toolbar Styles
+ *
+ * Creates floating glass panels with gradient borders and glow effects
+ * matching the reference design.
+ */
+
+/* =============================================================================
+   Base Glass Panel - Shared by all toolbars
+   ============================================================================= */
+
+.sn-glass-toolbar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 24px;
+  margin: 0;
+
+  /* TRUE FROSTED GLASS - lighter, more translucent */
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.1) 0%,
+    rgba(255, 255, 255, 0.05) 50%,
+    rgba(255, 255, 255, 0.02) 100%
+  ),
+  linear-gradient(
+    135deg,
+    rgba(139, 92, 246, 0.12) 0%,
+    rgba(168, 85, 247, 0.08) 50%,
+    rgba(139, 92, 246, 0.12) 100%
+  );
+
+  /* Strong blur for frosted effect */
+  backdrop-filter: blur(40px) saturate(1.8) brightness(1.1);
+  -webkit-backdrop-filter: blur(40px) saturate(1.8) brightness(1.1);
+
+  /* NO border-radius - full width bar */
+  border-radius: 0;
+
+  /* No visible border */
+  border: none;
+
+  /* Frosted glass inner highlight at top only */
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.15);
+
+  /* Stacking context for pseudo-elements */
+  isolation: isolate;
+  z-index: 100;
+}
+
+/* Top gradient line - subtle accent */
+.sn-glass-toolbar::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+
+  /* Purple to Pink to Blue gradient line */
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(139, 92, 246, 0.6) 20%,
+    rgba(236, 72, 153, 0.7) 50%,
+    rgba(139, 92, 246, 0.6) 80%,
+    transparent 100%
+  );
+
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Bottom shadow for depth - creates separation with More Tools */
+.sn-glass-toolbar::after {
+  content: '';
+  position: absolute;
+  bottom: -8px;
+  left: 0;
+  right: 0;
+  height: 8px;
+
+  /* Soft shadow gradient */
+  background: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 0.3) 0%,
+    rgba(0, 0, 0, 0.1) 50%,
+    transparent 100%
+  );
+
+  pointer-events: none;
+  z-index: 50;
+}
+
+/* =============================================================================
+   Top Navigation Bar Variant
+   ============================================================================= */
+
+.sn-glass-navbar {
+  justify-content: center;
+  min-height: 52px;
+  margin: 0;
+  padding-left: 380px;
+  padding-right: 16px;
+  gap: 6px;
+  overflow: visible;
+}
+
+/* Center nav bar content - hide left div, center right div */
+.sn-glass-navbar > div:first-child {
+  display: none;
+}
+
+.sn-glass-navbar > div:last-child {
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: center !important;
+  gap: 6px;
+  overflow: visible;
+}
+
+/* Tighter spacing for nav bar elements */
+.sn-glass-navbar .sn-icon-btn {
+  width: 28px;
+  height: 28px;
+}
+
+.sn-glass-navbar .sn-mode-switcher {
+  gap: 1px;
+}
+
+.sn-glass-navbar .sn-mode-switcher button {
+  padding: 4px 8px;
+  font-size: 11px;
+}
+
+/* Hide text labels in mode toggles for space - show only icons */
+.sn-glass-navbar .sn-mode-switcher button span {
+  display: none;
+}
+
+/* =============================================================================
+   Bottom Toolbar Variant
+   ============================================================================= */
+
+.sn-glass-bottom-toolbar {
+  justify-content: flex-start;
+  min-height: 48px;
+  margin-bottom: 12px;
+  gap: 6px;
+}
+
+/* =============================================================================
+   Icon Buttons - Gradient colored icons
+   ============================================================================= */
+
+.sn-glass-toolbar .sn-icon-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  opacity: 0.85;
+}
+
+.sn-glass-toolbar .sn-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  opacity: 1;
+}
+
+.sn-glass-toolbar .sn-icon-btn:active {
+  transform: scale(0.95);
+}
+
+/* Pink icons (first group - home, cursor, comment) */
+.sn-glass-toolbar .sn-icon-btn.sn-icon-pink {
+  color: #f472b6;
+}
+.sn-glass-toolbar .sn-icon-btn.sn-icon-pink:hover {
+  color: #f9a8d4;
+  background: rgba(244, 114, 182, 0.12);
+}
+
+/* Purple icons (middle group - search, undo, redo, clipboard) */
+.sn-glass-toolbar .sn-icon-btn.sn-icon-purple {
+  color: #c084fc;
+}
+.sn-glass-toolbar .sn-icon-btn.sn-icon-purple:hover {
+  color: #d8b4fe;
+  background: rgba(192, 132, 252, 0.12);
+}
+
+/* Blue icons (right group - grid layouts) */
+.sn-glass-toolbar .sn-icon-btn.sn-icon-blue {
+  color: #60a5fa;
+}
+.sn-glass-toolbar .sn-icon-btn.sn-icon-blue:hover {
+  color: #93c5fd;
+  background: rgba(96, 165, 250, 0.12);
+}
+
+/* Active state for icon buttons */
+.sn-glass-toolbar .sn-icon-btn.active {
+  background: rgba(255, 255, 255, 0.12);
+  box-shadow: 0 0 12px rgba(139, 92, 246, 0.3);
+}
+
+.sn-glass-toolbar .sn-icon-btn.active.sn-icon-pink {
+  color: #f9a8d4;
+  background: rgba(244, 114, 182, 0.18);
+  box-shadow: 0 0 12px rgba(244, 114, 182, 0.3);
+}
+
+.sn-glass-toolbar .sn-icon-btn.active.sn-icon-purple {
+  color: #d8b4fe;
+  background: rgba(192, 132, 252, 0.18);
+  box-shadow: 0 0 12px rgba(192, 132, 252, 0.3);
+}
+
+.sn-glass-toolbar .sn-icon-btn.active.sn-icon-blue {
+  color: #93c5fd;
+  background: rgba(96, 165, 250, 0.18);
+  box-shadow: 0 0 12px rgba(96, 165, 250, 0.3);
+}
+
+/* =============================================================================
+   Mode Switcher (2D | Mobile | AR | VR)
+   ============================================================================= */
+
+.sn-mode-switcher {
+  display: flex;
+  align-items: center;
+  background: rgba(0, 0, 0, 0.3);
+  border-radius: 10px;
+  padding: 3px;
+  gap: 2px;
+}
+
+.sn-mode-switcher button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border: none;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.sn-mode-switcher button:hover {
+  color: rgba(255, 255, 255, 0.75);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.sn-mode-switcher button.active {
+  background: rgba(255, 255, 255, 0.95);
+  color: #1a1a2e;
+  font-weight: 600;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+
+.sn-mode-switcher button svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.5;
+}
+
+/* =============================================================================
+   Zoom Controls (- 100% +)
+   ============================================================================= */
+
+.sn-zoom-controls {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 10px;
+  background: rgba(0, 0, 0, 0.3);
+  border-radius: 10px;
+}
+
+.sn-zoom-controls button {
+  width: 26px;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 16px;
+  font-weight: 300;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.sn-zoom-controls button:hover:not(:disabled) {
+  color: rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.sn-zoom-controls button:disabled {
+  color: rgba(255, 255, 255, 0.25);
+  cursor: not-allowed;
+}
+
+.sn-zoom-controls .sn-zoom-value {
+  min-width: 48px;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* =============================================================================
+   Dividers
+   ============================================================================= */
+
+.sn-toolbar-divider {
+  width: 1px;
+  height: 24px;
+  margin: 0 6px;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(139, 92, 246, 0.4) 50%,
+    transparent 100%
+  );
+}
+
+/* =============================================================================
+   Profile Button
+   ============================================================================= */
+
+.sn-profile-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 2px solid rgba(139, 92, 246, 0.6);
+  background: linear-gradient(135deg, #6366f1, #8b5cf6);
+  cursor: pointer;
+  transition: all 0.2s ease;
+  overflow: hidden;
+}
+
+.sn-profile-btn:hover {
+  border-color: rgba(168, 85, 247, 0.8);
+  box-shadow: 0 0 16px rgba(139, 92, 246, 0.4);
+  transform: scale(1.05);
+}
+
+.sn-profile-btn img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* =============================================================================
+   Hover Effects for Glass Toolbar
+   ============================================================================= */
+
+.sn-glass-toolbar:hover::before {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(139, 92, 246, 0.8) 20%,
+    rgba(236, 72, 153, 0.9) 50%,
+    rgba(139, 92, 246, 0.8) 80%,
+    transparent 100%
+  );
+}
+
+/* =============================================================================
+   Responsive Adjustments
+   ============================================================================= */
+
+@media (max-width: 900px) {
+  .sn-glass-toolbar {
+    padding: 8px 16px;
+  }
+
+  .sn-glass-navbar {
+    padding-left: 16px;
+  }
+
+  .sn-glass-toolbar .sn-icon-btn {
+    width: 28px;
+    height: 28px;
+  }
+
+  .sn-mode-switcher button {
+    padding: 5px 10px;
+    font-size: 11px;
+  }
+}
+
+@media (max-width: 600px) {
+  .sn-glass-toolbar {
+    padding: 6px 12px;
+    gap: 4px;
+  }
+
+  .sn-toolbar-divider {
+    display: none;
+  }
+}

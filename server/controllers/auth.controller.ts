@@ -15,6 +15,16 @@ const REFRESH_TOKEN_COOKIE_OPTIONS = {
 };
 
 /**
+ * Cookie clear options - must match set options for proper clearing
+ */
+const REFRESH_TOKEN_CLEAR_OPTIONS = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === 'production',
+  sameSite: 'lax' as const,
+  path: '/api/auth',
+};
+
+/**
  * Register a new user
  * POST /api/auth/register
  */
@@ -95,8 +105,8 @@ export const logout = asyncHandler(async (req: Request, res: Response) => {
     await authService.logout(refreshToken);
   }
 
-  // Clear the refresh token cookie
-  res.clearCookie('refreshToken', { path: '/api/auth' });
+  // Clear the refresh token cookie - must match all options used when setting
+  res.clearCookie('refreshToken', REFRESH_TOKEN_CLEAR_OPTIONS);
 
   res.json({
     success: true,
@@ -122,8 +132,8 @@ export const logoutAll = asyncHandler(async (req: Request, res: Response) => {
 
   await authService.logoutAll(req.user.userId);
 
-  // Clear the refresh token cookie
-  res.clearCookie('refreshToken', { path: '/api/auth' });
+  // Clear the refresh token cookie - must match all options used when setting
+  res.clearCookie('refreshToken', REFRESH_TOKEN_CLEAR_OPTIONS);
 
   res.json({
     success: true,
@@ -176,7 +186,7 @@ export const changePassword = asyncHandler(async (req: Request, res: Response) =
   await authService.changePassword(req.user.userId, currentPassword, newPassword);
 
   // Clear the refresh token cookie since all sessions are invalidated
-  res.clearCookie('refreshToken', { path: '/api/auth' });
+  res.clearCookie('refreshToken', REFRESH_TOKEN_CLEAR_OPTIONS);
 
   res.json({
     success: true,
