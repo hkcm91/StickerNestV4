@@ -282,13 +282,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Sign in with OAuth provider (Google, GitHub) using popup to bypass cached sessions
   const signInWithOAuth = useCallback(async (provider: 'google' | 'github') => {
     console.log('[Auth] signInWithOAuth called for:', provider);
+    console.log('[Auth] supabaseClient value:', supabaseClient);
+    console.log('[Auth] isLocalDevMode:', isLocalDevMode);
 
     // Clear signed out flag
     localStorage.removeItem('stickernest:signed_out');
 
     if (!supabaseClient) {
       console.error('[Auth] supabaseClient is null - OAuth not available');
-      alert('OAuth sign-in is not available. Please check your Supabase configuration.');
+      console.error('[Auth] This should not happen if isLocalDevMode is false');
+      alert(`OAuth sign-in is not available.\n\nDebug info:\n- isLocalDevMode: ${isLocalDevMode}\n- supabaseClient: ${supabaseClient}`);
       return { error: { message: 'OAuth not available - Supabase not configured' } };
     }
 
