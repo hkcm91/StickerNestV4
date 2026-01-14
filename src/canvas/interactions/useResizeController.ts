@@ -229,7 +229,8 @@ export function useResizeController(options: ResizeControllerOptions) {
         if (!resizeStateRef.current?.isResizing) return;
 
         const { startBounds } = resizeStateRef.current;
-        const widget = useCanvasStore.getState().widgets.get(widgetId);
+        const storeWidgets = useCanvasStore.getState().widgets ?? new Map();
+        const widget = storeWidgets.get(widgetId);
         const endBounds: Bounds = widget
           ? { x: widget.position.x, y: widget.position.y, width: widget.width, height: widget.height }
           : startBounds;

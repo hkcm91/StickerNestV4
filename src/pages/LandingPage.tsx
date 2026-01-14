@@ -283,7 +283,9 @@ const LandingPage: React.FC = () => {
         const canvasWidgets = canvasRef.current.getWidgets();
         const store = useCanvasStore.getState();
 
-        const storeWidgetIds = Array.from(store.widgets.keys());
+        // Defensive check for store hydration
+        const storeWidgets = store.widgets ?? new Map();
+        const storeWidgetIds = Array.from(storeWidgets.keys());
         storeWidgetIds.forEach(id => store.removeWidget(id));
         canvasWidgets.forEach(widget => store.addWidget(widget));
       }
@@ -448,11 +450,13 @@ const LandingPage: React.FC = () => {
         setWidgets(canvasWidgets);
 
         const store = useCanvasStore.getState();
-        const storeWidgetIds = new Set(store.widgets.keys());
+        // Defensive check for store hydration
+        const storeWidgets = store.widgets ?? new Map();
+        const storeWidgetIds = new Set(storeWidgets.keys());
         const canvasWidgetIds = new Set(canvasWidgets.map(w => w.id));
 
         canvasWidgets.forEach(widget => {
-          const existing = store.widgets.get(widget.id);
+          const existing = storeWidgets.get(widget.id);
           if (!existing) {
             store.addWidget(widget);
           } else if (existing.position.x !== widget.position.x || existing.position.y !== widget.position.y) {
@@ -464,7 +468,7 @@ const LandingPage: React.FC = () => {
         // EXCEPT spatial/3D widgets which are managed by Native3DWidgetManager
         storeWidgetIds.forEach(id => {
           if (!canvasWidgetIds.has(id)) {
-            const widget = store.widgets.get(id);
+            const widget = storeWidgets.get(id);
             const isSpatial = widget?.metadata?.spatial === true;
             if (!isSpatial) {
               store.removeWidget(id);
