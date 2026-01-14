@@ -92,14 +92,21 @@ const initialState: FollowState = {
 // ============================================
 
 const MOCK_USER_STATS: Record<string, { followers: number; following: number }> = {
-  'user-alice': { followers: 1234, following: 567 },
-  'user-bob': { followers: 890, following: 234 },
-  'user-charlie': { followers: 456, following: 123 },
-  'user-designer': { followers: 5678, following: 890 },
-  'user-developer': { followers: 2345, following: 456 },
+  'user_alpha_kimber_001': { followers: 100, following: 50 },
+  'user_alpha_woahitskimber_002': { followers: 75, following: 30 },
+  'user-1': { followers: 1234, following: 567 },
+  'user-2': { followers: 890, following: 234 },
+  'user-3': { followers: 456, following: 123 },
+  'user-4': { followers: 5678, following: 890 },
+  'user-5': { followers: 2345, following: 456 },
+  'mock-user-1': { followers: 150, following: 75 },
+  'mock-user-2': { followers: 89, following: 42 },
+  'mock-user-3': { followers: 234, following: 156 },
+  'mock-user-4': { followers: 67, following: 120 },
+  'mock-user-5': { followers: 45, following: 200 },
 };
 
-const MOCK_FOLLOWING = ['user-alice', 'user-designer'];
+const MOCK_FOLLOWING: string[] = [];
 
 // ============================================
 // Store

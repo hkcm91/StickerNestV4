@@ -18,7 +18,7 @@ import {
   useSuggestedUsers,
   type SearchableUser,
 } from '../state/useUserSearchStore';
-import { useFollowStore } from '../state/useFollowStore';
+import { useFollowStore, useIsFollowing } from '../state/useFollowStore';
 
 // ============================================
 // User Search Modal Component
@@ -146,7 +146,6 @@ export const UserSearchModal: React.FC = () => {
                   <UserCard
                     key={user.id}
                     user={user}
-                    isFollowing={isFollowing(user.id)}
                     onUserClick={() => handleUserClick(user)}
                     onFollowClick={(e) => handleFollowClick(e, user.id)}
                   />
@@ -199,7 +198,6 @@ export const UserSearchModal: React.FC = () => {
                   <UserCard
                     key={user.id}
                     user={user}
-                    isFollowing={isFollowing(user.id)}
                     onUserClick={() => handleUserClick(user)}
                     onFollowClick={(e) => handleFollowClick(e, user.id)}
                   />
@@ -227,17 +225,18 @@ export const UserSearchModal: React.FC = () => {
 
 interface UserCardProps {
   user: SearchableUser;
-  isFollowing: boolean;
   onUserClick: () => void;
   onFollowClick: (e: React.MouseEvent) => void;
 }
 
 const UserCard: React.FC<UserCardProps> = ({
   user,
-  isFollowing,
   onUserClick,
   onFollowClick,
 }) => {
+  // Subscribe to follow state reactively
+  const isFollowing = useIsFollowing(user.id);
+
   return (
     <div style={styles.userCard} onClick={onUserClick}>
       <div style={styles.userAvatar}>
