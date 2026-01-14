@@ -135,9 +135,10 @@ export class CanvasManager {
         // Always use current background from extended store (if set)
         backgroundConfig: currentBackground || existing?.canvas.backgroundConfig || { type: 'color', color: '#0f0f19' },
       },
-      widgets: Array.from(store.widgets.values()),
-      pipelines: Array.from(store.pipelines.values()),
-      entities: Array.from(store.entities.values()),
+      // Defensive checks for store hydration
+      widgets: Array.from((store.widgets ?? new Map()).values()),
+      pipelines: Array.from((store.pipelines ?? new Map()).values()),
+      entities: Array.from((store.entities ?? new Map()).values()),
       stickers: canvasStickers,
       dockZones: canvasDockZones,
     };
@@ -198,12 +199,12 @@ export class CanvasManager {
     // Initialize with canvas ID and user ID
     store.initialize(data.canvas.id, data.canvas.userId);
 
-    // Clear existing widgets
-    const existingWidgets = Array.from(store.widgets.keys());
+    // Clear existing widgets - with defensive check for hydration
+    const existingWidgets = Array.from((store.widgets ?? new Map()).keys());
     existingWidgets.forEach(id => store.removeWidget(id));
 
-    // Clear existing pipelines
-    const existingPipelines = Array.from(store.pipelines.keys());
+    // Clear existing pipelines - with defensive check for hydration
+    const existingPipelines = Array.from((store.pipelines ?? new Map()).keys());
     existingPipelines.forEach(id => store.removePipeline(id));
 
     // Add loaded widgets
