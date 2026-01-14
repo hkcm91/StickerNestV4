@@ -160,13 +160,13 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
   const setActiveTool = useToolStore((s) => s.setActiveTool);
   const selectShapeTool = useToolStore((s) => s.selectShapeTool);
 
-  // Canvas store
-  const mode = useCanvasStore((s) => s.mode);
+  // Canvas store - with defensive checks for store hydration
+  const mode = useCanvasStore((s) => s?.mode ?? 'view');
   const undo = useCanvasStore((s) => s.undo);
   const redo = useCanvasStore((s) => s.redo);
   const canUndo = useCanvasStore((s) => s.canUndo);
   const canRedo = useCanvasStore((s) => s.canRedo);
-  const selection = useCanvasStore((s) => s.selection);
+  const selection = useCanvasStore((s) => s?.selection ?? { selectedIds: new Set(), primaryId: null, mode: 'single', isSelecting: false, selectionBox: null });
 
   // Entity store
   const entitySelection = useCanvasEntityStore((s) => s.selection);

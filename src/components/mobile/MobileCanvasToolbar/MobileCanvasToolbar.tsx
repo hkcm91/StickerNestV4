@@ -69,9 +69,9 @@ export const MobileCanvasToolbar: React.FC<MobileCanvasToolbarProps> = ({
   const setActiveTool = useToolStore((s) => s.setActiveTool);
   const selectShapeTool = useToolStore((s) => s.selectShapeTool);
 
-  // Canvas store
-  const canvasId = useCanvasStore((s) => s.canvasId);
-  const selection = useCanvasStore((s) => s.selection);
+  // Canvas store - with defensive checks for store hydration
+  const canvasId = useCanvasStore((s) => s?.canvasId ?? '');
+  const selection = useCanvasStore((s) => s?.selection ?? { selectedIds: new Set(), primaryId: null, mode: 'single', isSelecting: false, selectionBox: null });
   const undo = useCanvasStore((s) => s.undo);
   const redo = useCanvasStore((s) => s.redo);
   const canUndo = useCanvasStore((s) => s.canUndo);

@@ -123,7 +123,8 @@ export function usePanelActions(canvasId: string) {
   const getPanelPresets = usePanelsStore((s) => s.getPanelPresets);
   const panels = usePanelsByCanvas(canvasId);
 
-  const viewport = useCanvasStore((s) => s.viewport);
+  // Added defensive check for store hydration
+  const viewport = useCanvasStore((s) => s?.viewport ?? { panX: 0, panY: 0, zoom: 1, width: 0, height: 0 });
 
   const create = useCallback((options?: Partial<Omit<CreatePanelOptions, 'canvasId'>>) => {
     // Calculate a cascade position if there are existing panels
