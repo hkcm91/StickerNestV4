@@ -4,6 +4,7 @@
  * Supports widgets, stickers, and canvas entities with Ctrl+click multi-select
  */
 
+import { useMemo } from 'react';
 import { create } from 'zustand';
 
 // ==================
@@ -405,18 +406,47 @@ export const useSelectionStore = create<SelectionState & SelectionActions>((set,
 /** Get current mode */
 export const useSelectionMode = () => useSelectionStore(state => state.mode);
 
-/** Get selected IDs */
-export const useSelectedIds = () => useSelectionStore(state => Array.from(state.selectedIds));
+/** Get selected IDs - memoized to prevent infinite loops */
+export const useSelectedIds = () => {
+  const selectedIds = useSelectionStore(state => state.selectedIds);
+  return useMemo(() => Array.from(selectedIds), [selectedIds]);
+};
 
-/** Get selected entities with types */
-export const useSelectedEntities = () => useSelectionStore(state => state.getSelectedEntities());
+/** Get selected entities with types - memoized to prevent infinite loops */
+export const useSelectedEntities = () => {
+  const selectedIds = useSelectionStore(state => state.selectedIds);
+  const entityTypes = useSelectionStore(state => state.entityTypes);
+  return useMemo(() => {
+    return Array.from(selectedIds).map(id => ({
+      id,
+      type: entityTypes.get(id) || 'widget' as SelectableEntityType,
+    }));
+  }, [selectedIds, entityTypes]);
+};
 
-/** Get selected entities of a specific type */
-export const useSelectedByType = (type: SelectableEntityType) =>
-  useSelectionStore(state => state.getSelectedByType(type));
+/** Get selected entities of a specific type - memoized to prevent infinite loops */
+export const useSelectedByType = (type: SelectableEntityType) => {
+  const selectedIds = useSelectionStore(state => state.selectedIds);
+  const entityTypes = useSelectionStore(state => state.entityTypes);
+  return useMemo(() => {
+    return Array.from(selectedIds)
+      .filter(id => entityTypes.get(id) === type);
+  }, [selectedIds, entityTypes, type]);
+};
 
-/** Get primary selected entity */
-export const usePrimarySelected = () => useSelectionStore(state => state.getPrimarySelected());
+/** Get primary selected entity - memoized to prevent infinite loops */
+export const usePrimarySelected = () => {
+  const primaryId = useSelectionStore(state => state.primaryId);
+  const selectedIds = useSelectionStore(state => state.selectedIds);
+  const entityTypes = useSelectionStore(state => state.entityTypes);
+  return useMemo(() => {
+    if (!primaryId || !selectedIds.has(primaryId)) return null;
+    return {
+      id: primaryId,
+      type: entityTypes.get(primaryId) || 'widget' as SelectableEntityType,
+    };
+  }, [primaryId, selectedIds, entityTypes]);
+};
 
 /** Get selection count */
 export const useSelectionCount = () => useSelectionStore(state => state.selectedIds.size);

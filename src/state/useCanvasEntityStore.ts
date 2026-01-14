@@ -8,8 +8,10 @@
  * For pure data entities, see entityStore.ts.
  */
 
+import { useMemo } from 'react';
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
+import { shallow } from 'zustand/shallow';
 import type {
   CanvasEntity,
   CanvasEntityType,
@@ -658,13 +660,15 @@ export const useCanvasEntitiesByType = <T extends CanvasEntity>(type: CanvasEnti
 export const useSelectedEntityIds = () =>
   useCanvasEntityStore((state) => state.selection.selectedIds);
 
-/** Get selected entities */
+/** Get selected entities - memoized to prevent infinite loops */
 export const useSelectedEntities = () => {
   const entities = useCanvasEntityStore((state) => state.entities);
   const selectedIds = useCanvasEntityStore((state) => state.selection.selectedIds);
-  return Array.from(selectedIds)
-    .map((id) => entities.get(id))
-    .filter((e): e is CanvasEntity => e !== undefined);
+  return useMemo(() => {
+    return Array.from(selectedIds)
+      .map((id) => entities.get(id))
+      .filter((e): e is CanvasEntity => e !== undefined);
+  }, [entities, selectedIds]);
 };
 
 /** Get primary selected entity */
@@ -691,21 +695,24 @@ export const useSelectionCount = () =>
 export const useHasSelection = () =>
   useCanvasEntityStore((state) => state.selection.selectedIds.size > 0);
 
-/** Get entity actions */
+/** Get entity actions - uses shallow comparison to prevent unnecessary re-renders */
 export const useCanvasEntityActions = () =>
-  useCanvasEntityStore((state) => ({
-    addEntity: state.addEntity,
-    updateEntity: state.updateEntity,
-    removeEntity: state.removeEntity,
-    selectEntity: state.selectEntity,
-    deselectAll: state.deselectAll,
-    bringToFront: state.bringToFront,
-    sendToBack: state.sendToBack,
-    deleteSelected: state.deleteSelected,
-    duplicateSelected: state.duplicateSelected,
-    createVector: state.createVector,
-    createText: state.createText,
-    createImage: state.createImage,
-  }));
+  useCanvasEntityStore(
+    (state) => ({
+      addEntity: state.addEntity,
+      updateEntity: state.updateEntity,
+      removeEntity: state.removeEntity,
+      selectEntity: state.selectEntity,
+      deselectAll: state.deselectAll,
+      bringToFront: state.bringToFront,
+      sendToBack: state.sendToBack,
+      deleteSelected: state.deleteSelected,
+      duplicateSelected: state.duplicateSelected,
+      createVector: state.createVector,
+      createText: state.createText,
+      createImage: state.createImage,
+    }),
+    shallow
+  );
 
 export default useCanvasEntityStore;

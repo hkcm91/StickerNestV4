@@ -6,6 +6,7 @@
  */
 
 import { create } from 'zustand';
+import { shallow } from 'zustand/shallow';
 import type { WidgetInstance, StickerInstance } from '../types/domain';
 
 // ==================
@@ -390,14 +391,17 @@ export const useClipboardCount = () => useClipboardStore((state) => state.items.
 /** Check if clipboard is from cut operation */
 export const useIsCutClipboard = () => useClipboardStore((state) => state.isCut);
 
-/** Get clipboard actions */
+/** Get clipboard actions - uses shallow comparison to prevent unnecessary re-renders */
 export const useClipboardActions = () =>
-  useClipboardStore((state) => ({
-    copyToClipboard: state.copyToClipboard,
-    cutToClipboard: state.cutToClipboard,
-    pasteFromClipboard: state.pasteFromClipboard,
-    hasClipboard: state.hasClipboard,
-    clearClipboard: state.clearClipboard,
-  }));
+  useClipboardStore(
+    (state) => ({
+      copyToClipboard: state.copyToClipboard,
+      cutToClipboard: state.cutToClipboard,
+      pasteFromClipboard: state.pasteFromClipboard,
+      hasClipboard: state.hasClipboard,
+      clearClipboard: state.clearClipboard,
+    }),
+    shallow
+  );
 
 export default useClipboardStore;
