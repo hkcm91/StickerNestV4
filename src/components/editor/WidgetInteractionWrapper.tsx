@@ -194,10 +194,11 @@ export const WidgetInteractionWrapper = memo(function WidgetInteractionWrapper({
     const { initialPositions } = dragStateRef.current;
 
     // Record command for undo/redo
+    const storeWidgets = useCanvasStore.getState().widgets ?? new Map();
     if (initialPositions.size === 1) {
       // Single widget move
       const startPos = initialPositions.get(widget.id);
-      const currentWidget = useCanvasStore.getState().widgets.get(widget.id);
+      const currentWidget = storeWidgets.get(widget.id);
       if (startPos && currentWidget) {
         const hasMoved = startPos.x !== currentWidget.position.x || startPos.y !== currentWidget.position.y;
         if (hasMoved) {
@@ -214,7 +215,7 @@ export const WidgetInteractionWrapper = memo(function WidgetInteractionWrapper({
       }> = [];
 
       initialPositions.forEach((fromPos, id) => {
-        const currentWidget = useCanvasStore.getState().widgets.get(id);
+        const currentWidget = storeWidgets.get(id);
         if (currentWidget) {
           const hasMoved = fromPos.x !== currentWidget.position.x || fromPos.y !== currentWidget.position.y;
           if (hasMoved) {
@@ -349,7 +350,8 @@ export const WidgetInteractionWrapper = memo(function WidgetInteractionWrapper({
     if (!resizeStateRef.current) return;
 
     const { startBounds } = resizeStateRef.current;
-    const currentWidget = useCanvasStore.getState().widgets.get(widget.id);
+    const resizeStoreWidgets = useCanvasStore.getState().widgets ?? new Map();
+    const currentWidget = resizeStoreWidgets.get(widget.id);
 
     if (currentWidget) {
       const endBounds = {

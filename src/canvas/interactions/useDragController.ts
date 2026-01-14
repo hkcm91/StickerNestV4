@@ -201,8 +201,9 @@ export function useDragController(options: DragControllerOptions) {
     if (hasMoved) {
       if (initialPositions.size > 1) {
         // Multi-widget move
+        const storeWidgets = useCanvasStore.getState().widgets ?? new Map();
         const moves = Array.from(initialPositions.entries()).map(([id, fromPos]) => {
-          const widget = useCanvasStore.getState().widgets.get(id);
+          const widget = storeWidgets.get(id);
           const toPos = widget?.position || fromPos;
           return { widgetId: id, fromPosition: fromPos, toPosition: toPos };
         });

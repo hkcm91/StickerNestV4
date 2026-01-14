@@ -400,7 +400,7 @@ export function Spatial3DWidgetLibrary({
     // 2. A small delay for React to flush updates (setTimeout)
     requestAnimationFrame(() => {
       setTimeout(() => {
-        const storeWidgets = useCanvasStore.getState().widgets;
+        const storeWidgets = useCanvasStore.getState().widgets ?? new Map();
         const widgetExists = storeWidgets.has(widgetInstance.id);
         console.log('[Spatial3DWidgetLibrary] Verification check:', {
           widgetId: widgetInstance.id,

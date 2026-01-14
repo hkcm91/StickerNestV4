@@ -68,7 +68,8 @@ export function useWidgetSync({ runtime }: UseWidgetSyncOptions): UseWidgetSyncR
 
         // Get current store state imperatively (not reactively) to avoid infinite loops
         const store = useCanvasStore.getState();
-        const storeWidgets = store.widgets;
+        // Defensive check for store hydration
+        const storeWidgets = store.widgets ?? new Map();
 
         // Create sets for efficient comparison
         const runtimeIds = new Set(runtimeWidgets.map(w => w.id));
@@ -164,7 +165,9 @@ export function useWidgetSync({ runtime }: UseWidgetSyncOptions): UseWidgetSyncR
       const widgetId = event?.payload?.widgetInstanceId;
       if (widgetId) {
         const store = useCanvasStore.getState();
-        if (store.widgets.has(widgetId)) {
+        // Defensive check for store hydration
+        const storeWidgetsMap = store.widgets ?? new Map();
+        if (storeWidgetsMap.has(widgetId)) {
           store.removeWidget(widgetId);
           console.log(`[useWidgetSync] Explicitly removed widget ${widgetId} from store`);
         }

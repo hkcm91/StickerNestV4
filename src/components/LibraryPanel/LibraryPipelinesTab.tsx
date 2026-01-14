@@ -742,7 +742,7 @@ export const LibraryPipelinesTab: React.FC<LibraryPipelinesTabProps> = memo(({
       // Using setTimeout to let React state update propagate
       setTimeout(() => {
         // Get all widget instance IDs that match the definition IDs we want to dock
-        const currentWidgets = useCanvasStore.getState().widgets;
+        const currentWidgets = useCanvasStore.getState().widgets ?? new Map();
         const widgetsToDock: Array<{
           instanceId: string;
           position: { x: number; y: number };
