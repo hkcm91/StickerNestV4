@@ -167,6 +167,11 @@ export function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DW
     console.log('[Native3DWidgetManager] Setting up store subscription');
 
     const unsubscribe = useCanvasStore.subscribe((state, prevState) => {
+      // Guard against undefined state during store hydration
+      if (!state?.widgets || !prevState?.widgets) {
+        return;
+      }
+
       const currentSize = state.widgets.size;
       const prevSize = prevState.widgets.size;
 

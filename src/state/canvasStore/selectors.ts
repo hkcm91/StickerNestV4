@@ -10,62 +10,62 @@ import { useCanvasStore } from './store';
 // Widget Selectors
 // ==================
 
-/** Select widgets as array */
-export const useWidgets = () => useCanvasStore(state => state.getWidgets());
+/** Select widgets as array - with defensive check for hydration */
+export const useWidgets = () => useCanvasStore(state => state?.getWidgets?.() ?? []);
 
-/** Select a single widget */
-export const useWidget = (id: string) => useCanvasStore(state => state.widgets.get(id));
+/** Select a single widget - with defensive check for hydration */
+export const useWidget = (id: string) => useCanvasStore(state => state?.widgets?.get(id));
 
 // ==================
 // Selection Selectors
 // ==================
 
-/** Select current selection */
-export const useSelection = () => useCanvasStore(state => state.selection);
+/** Select current selection - with defensive check for hydration */
+export const useSelection = () => useCanvasStore(state => state?.selection ?? { selectedIds: new Set(), primaryId: null, mode: 'single', isSelecting: false, selectionBox: null });
 
-/** Select selected widget IDs */
-export const useSelectedIds = () => useCanvasStore(state => Array.from(state.selection.selectedIds));
+/** Select selected widget IDs - with defensive check for hydration */
+export const useSelectedIds = () => useCanvasStore(state => state?.selection?.selectedIds ? Array.from(state.selection.selectedIds) : []);
 
-/** Get selected widgets count */
-export const useSelectionCount = () => useCanvasStore(state => state.selection.selectedIds.size);
+/** Get selected widgets count - with defensive check for hydration */
+export const useSelectionCount = () => useCanvasStore(state => state?.selection?.selectedIds?.size ?? 0);
 
-/** Check if widget is selected */
+/** Check if widget is selected - with defensive check for hydration */
 export const useIsWidgetSelected = (id: string) =>
-  useCanvasStore(state => state.selection.selectedIds.has(id));
+  useCanvasStore(state => state?.selection?.selectedIds?.has(id) ?? false);
 
 // ==================
 // Mode Selectors
 // ==================
 
-/** Select canvas mode */
-export const useCanvasMode = () => useCanvasStore(state => state.mode);
+/** Select canvas mode - with defensive check for hydration */
+export const useCanvasMode = () => useCanvasStore(state => state?.mode ?? 'view');
 
-/** Check if in edit mode */
-export const useIsEditMode = () => useCanvasStore(state => state.mode === 'edit');
+/** Check if in edit mode - with defensive check for hydration */
+export const useIsEditMode = () => useCanvasStore(state => state?.mode === 'edit');
 
 // ==================
 // Viewport Selectors
 // ==================
 
-/** Select viewport */
-export const useViewport = () => useCanvasStore(state => state.viewport);
+/** Select viewport - with defensive check for hydration */
+export const useViewport = () => useCanvasStore(state => state?.viewport ?? { panX: 0, panY: 0, zoom: 1, width: 0, height: 0 });
 
 // ==================
 // Grid Selectors
 // ==================
 
-/** Select grid settings */
-export const useGridSettings = () => useCanvasStore(state => state.grid);
+/** Select grid settings - with defensive check for hydration */
+export const useGridSettings = () => useCanvasStore(state => state?.grid ?? { snapToGrid: false, gridSize: 10, showGrid: false, snapToCenter: true, showCenterGuides: true });
 
 // ==================
 // UI Selectors
 // ==================
 
-/** Check if in fullscreen mode */
-export const useIsFullscreen = () => useCanvasStore(state => state.isFullscreen);
+/** Check if in fullscreen mode - with defensive check for hydration */
+export const useIsFullscreen = () => useCanvasStore(state => state?.isFullscreen ?? false);
 
-/** Check if properties panel is open */
-export const useIsPropertiesPanelOpen = () => useCanvasStore(state => state.isPropertiesPanelOpen);
+/** Check if properties panel is open - with defensive check for hydration */
+export const useIsPropertiesPanelOpen = () => useCanvasStore(state => state?.isPropertiesPanelOpen ?? false);
 
-/** Check if AI sidebar is open */
-export const useIsAISidebarOpen = () => useCanvasStore(state => state.isAISidebarOpen);
+/** Check if AI sidebar is open - with defensive check for hydration */
+export const useIsAISidebarOpen = () => useCanvasStore(state => state?.isAISidebarOpen ?? false);

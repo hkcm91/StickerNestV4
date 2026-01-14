@@ -73,7 +73,7 @@ export const PublishCanvasDialog: React.FC<PublishCanvasDialogProps> = ({
 
   // Canvas state
   const canvasName = useCanvasStore((s) => s.canvasName) || 'Untitled Canvas';
-  const widgets = useCanvasStore((s) => Object.values(s.widgets));
+  const widgets = useCanvasStore((s) => s.widgets ? Array.from(s.widgets.values()) : []);
   const pipelines = useCanvasStore((s) => s.pipelines);
   const canvas = useCanvasStore((s) => s.canvas);
 
