@@ -99,8 +99,9 @@ export const useCanvasStore = create<CanvasStore>()(
           get().saveSnapshot();
         },
 
-        getWidget: (id: string) => get().widgets.get(id),
-        getWidgets: () => Array.from(get().widgets.values()),
+        // Defensive checks for store hydration - widgets may be undefined during rehydration
+        getWidget: (id: string) => get().widgets?.get(id),
+        getWidgets: () => Array.from(get().widgets?.values() ?? []),
 
         // ==================
         // Entity CRUD
@@ -232,12 +233,15 @@ export const useCanvasStore = create<CanvasStore>()(
         getSelectedWidgets: () => {
           const selection = get().selection;
           const widgets = get().widgets;
+          // Defensive check for store hydration
+          if (!selection?.selectedIds || !widgets) return [];
           return Array.from(selection.selectedIds)
             .map(id => widgets.get(id))
             .filter((w): w is WidgetInstance => w !== undefined);
         },
 
-        isSelected: (id: string) => get().selection.selectedIds.has(id),
+        // Defensive check for store hydration
+        isSelected: (id: string) => get().selection?.selectedIds?.has(id) ?? false,
 
         // ==================
         // Viewport
@@ -614,9 +618,12 @@ export const useCanvasStore = create<CanvasStore>()(
         },
 
         groupSelectedWidgets: () => {
-          const selectedIds = Array.from(get().selection.selectedIds);
-          if (selectedIds.length < 2) return null;
+          const selection = get().selection;
           const widgets = get().widgets;
+          // Defensive check for store hydration
+          if (!selection?.selectedIds || !widgets) return null;
+          const selectedIds = Array.from(selection.selectedIds);
+          if (selectedIds.length < 2) return null;
           const unlocked = selectedIds.filter(id => {
             const w = widgets.get(id);
             return w && !w.locked;
@@ -626,8 +633,11 @@ export const useCanvasStore = create<CanvasStore>()(
         },
 
         ungroupSelectedWidgets: () => {
-          const selectedIds = Array.from(get().selection.selectedIds);
+          const selection = get().selection;
           const widgets = get().widgets;
+          // Defensive check for store hydration
+          if (!selection?.selectedIds || !widgets) return;
+          const selectedIds = Array.from(selection.selectedIds);
           const groupIds = new Set<string>();
           selectedIds.forEach(id => {
             const widget = widgets.get(id);
@@ -684,9 +694,13 @@ export const useCanvasStore = create<CanvasStore>()(
         getGroup: (groupId: string) => get().groups.get(groupId),
         getGroups: () => Array.from(get().groups.values()),
         getWidgetsInGroup: (groupId: string) => {
-          const group = get().groups.get(groupId);
+          const groups = get().groups;
+          const widgets = get().widgets;
+          // Defensive check for store hydration
+          if (!groups || !widgets) return [];
+          const group = groups.get(groupId);
           if (!group) return [];
-          return group.widgetIds.map(id => get().widgets.get(id)).filter(Boolean) as WidgetInstance[];
+          return group.widgetIds.map(id => widgets.get(id)).filter(Boolean) as WidgetInstance[];
         },
 
         updateGroup: (groupId: string, updates: Partial<WidgetGroup>) => {
@@ -782,8 +796,12 @@ export const useCanvasStore = create<CanvasStore>()(
         // ==================
 
         getLayerOrder: () => {
-          const widgets = Array.from(get().widgets.values());
-          const groups = Array.from(get().groups.values());
+          const widgetsMap = get().widgets;
+          const groupsMap = get().groups;
+          // Defensive check for store hydration
+          if (!widgetsMap || !groupsMap) return [];
+          const widgets = Array.from(widgetsMap.values());
+          const groups = Array.from(groupsMap.values());
           const ungroupedWidgets = widgets.filter(w => !w.groupId);
           const layers: Array<{ id: string; type: 'widget' | 'group'; zIndex: number; name: string }> = [];
           groups.forEach(g => {
