@@ -297,11 +297,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     console.log('[Auth] Starting OAuth flow for:', provider);
 
+    // Use VITE_APP_URL if set (for production), otherwise use current origin
+    const appUrl = import.meta.env.VITE_APP_URL || window.location.origin;
+    const redirectTo = `${appUrl}/auth/callback`;
+    console.log('[Auth] OAuth redirectTo:', redirectTo);
+
     // Get the OAuth URL without redirecting
     const { data, error } = await supabaseClient.auth.signInWithOAuth({
       provider,
       options: {
-        redirectTo: `${window.location.origin}/auth/callback`,
+        redirectTo,
         skipBrowserRedirect: true,
         queryParams: provider === 'google' ? {
           prompt: 'select_account',
