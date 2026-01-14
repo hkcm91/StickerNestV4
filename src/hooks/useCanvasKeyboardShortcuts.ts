@@ -119,9 +119,9 @@ export function useCanvasKeyboardShortcuts(
   const canvasId = useCanvasStore(s => s?.canvasId ?? '');
   const recordCommand = useCanvasStore(s => s.recordCommand);
 
-  // Selection state
+  // Selection state - with defensive check for hydration
   const getSelection = useCallback(() => {
-    return useCanvasStore.getState().selection;
+    return useCanvasStore.getState().selection ?? { selectedIds: new Set(), primaryId: null, mode: 'single', isSelecting: false, selectionBox: null };
   }, []);
 
   // Get selected sticker

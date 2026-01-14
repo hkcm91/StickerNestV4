@@ -143,8 +143,8 @@ export const MarqueeSelection: React.FC<MarqueeSelectionProps> = ({
       const selectedIds = selectedWidgets.map(w => w.id);
 
       if (e.shiftKey) {
-        // Add to existing selection
-        const currentSelection = useCanvasStore.getState().selection.selectedIds;
+        // Add to existing selection - with defensive check for hydration
+        const currentSelection = useCanvasStore.getState().selection?.selectedIds ?? new Set();
         const newSelection = [...new Set([...Array.from(currentSelection), ...selectedIds])];
         selectMultiple(newSelection);
         onSelectionChange?.(newSelection);
