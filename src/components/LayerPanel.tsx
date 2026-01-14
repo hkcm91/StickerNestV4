@@ -408,8 +408,9 @@ export const LayerPanel: React.FC<LayerPanelProps> = ({ isOpen, onClose }) => {
   if (!isOpen) return null;
 
   const selectedCount = selection.selectedIds.size;
+  const layerPanelWidgets = useCanvasStore.getState().widgets ?? new Map();
   const hasGroupedSelection = Array.from(selection.selectedIds).some(id => {
-    const widget = useCanvasStore.getState().widgets.get(id);
+    const widget = layerPanelWidgets.get(id);
     return widget?.groupId;
   });
 

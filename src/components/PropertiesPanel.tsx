@@ -45,13 +45,15 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({ isOpen, onClos
 
   const [localValues, setLocalValues] = useState<Partial<WidgetInstance>>({});
 
-  // Get selected widget from store at render time
-  const selectedWidget = primaryId ? useCanvasStore.getState().widgets.get(primaryId) : undefined;
+  // Get selected widget from store at render time - with defensive check for hydration
+  const storeWidgets = useCanvasStore.getState().widgets ?? new Map();
+  const selectedWidget = primaryId ? storeWidgets.get(primaryId) : undefined;
 
   // Update local values when selection changes
   useEffect(() => {
-    // Get fresh widget data when primaryId changes
-    const widget = primaryId ? useCanvasStore.getState().widgets.get(primaryId) : undefined;
+    // Get fresh widget data when primaryId changes - with defensive check
+    const effectStoreWidgets = useCanvasStore.getState().widgets ?? new Map();
+    const widget = primaryId ? effectStoreWidgets.get(primaryId) : undefined;
     if (widget) {
       setLocalValues({
         position: { ...widget.position },
