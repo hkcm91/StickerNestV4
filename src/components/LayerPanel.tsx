@@ -185,15 +185,18 @@ export const LayerPanel: React.FC<LayerPanelProps> = ({ isOpen, onClose }) => {
   const handleItemClick = (item: LayerItem, e: React.MouseEvent) => {
     if (item.locked) return;
 
+    // Defensive check for selection during store hydration
+    const selectedIds = selection?.selectedIds ?? new Set<string>();
+
     if (e.shiftKey) {
       // Add to selection
-      const currentIds = Array.from(selection.selectedIds);
+      const currentIds = Array.from(selectedIds);
       if (!currentIds.includes(item.id)) {
         selectMultiple([...currentIds, item.id]);
       }
     } else if (e.ctrlKey || e.metaKey) {
       // Toggle in selection
-      const currentIds = Array.from(selection.selectedIds);
+      const currentIds = Array.from(selectedIds);
       if (currentIds.includes(item.id)) {
         selectMultiple(currentIds.filter(id => id !== item.id));
       } else {
@@ -251,7 +254,8 @@ export const LayerPanel: React.FC<LayerPanelProps> = ({ isOpen, onClose }) => {
   };
 
   const renderLayerItem = (item: LayerItem, depth = 0) => {
-    const isSelected = selection.selectedIds.has(item.id);
+    // Defensive check for selection during store hydration
+    const isSelected = selection?.selectedIds?.has(item.id) ?? false;
     const isDragging = draggedItem === item.id;
     const isDragOver = dragOverItem === item.id;
     const isExpanded = expandedGroups.has(item.id);
@@ -407,12 +411,15 @@ export const LayerPanel: React.FC<LayerPanelProps> = ({ isOpen, onClose }) => {
 
   if (!isOpen) return null;
 
-  const selectedCount = selection.selectedIds.size;
+  // Defensive checks for selection during store hydration
+  const selectedCount = selection?.selectedIds?.size ?? 0;
   const layerPanelWidgets = useCanvasStore.getState().widgets ?? new Map();
-  const hasGroupedSelection = Array.from(selection.selectedIds).some(id => {
-    const widget = layerPanelWidgets.get(id);
-    return widget?.groupId;
-  });
+  const hasGroupedSelection = selection?.selectedIds
+    ? Array.from(selection.selectedIds).some(id => {
+        const widget = layerPanelWidgets.get(id);
+        return widget?.groupId;
+      })
+    : false;
 
   // Responsive panel styles
   const panelStyle: React.CSSProperties = useMobileLayout
@@ -548,7 +555,7 @@ export const LayerPanel: React.FC<LayerPanelProps> = ({ isOpen, onClose }) => {
           tooltip="Bring to Front (Ctrl+])"
           disabled={selectedCount === 0}
           onClick={() => {
-            if (selection.primaryId) bringToFront(selection.primaryId);
+            if (selection?.primaryId) bringToFront(selection.primaryId);
           }}
         />
         <SNIconButton
@@ -558,7 +565,7 @@ export const LayerPanel: React.FC<LayerPanelProps> = ({ isOpen, onClose }) => {
           tooltip="Send to Back (Ctrl+[)"
           disabled={selectedCount === 0}
           onClick={() => {
-            if (selection.primaryId) sendToBack(selection.primaryId);
+            if (selection?.primaryId) sendToBack(selection.primaryId);
           }}
         />
         <div style={{ width: 1, height: 24, background: 'var(--sn-border-primary)', margin: '0 4px' }} />
@@ -569,7 +576,7 @@ export const LayerPanel: React.FC<LayerPanelProps> = ({ isOpen, onClose }) => {
           tooltip="Delete selected (Del)"
           disabled={selectedCount === 0}
           onClick={() => {
-            if (selection.primaryId) removeWidget(selection.primaryId);
+            if (selection?.primaryId) removeWidget(selection.primaryId);
           }}
         />
       </div>
