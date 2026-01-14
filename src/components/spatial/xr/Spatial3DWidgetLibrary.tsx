@@ -323,7 +323,7 @@ export function Spatial3DWidgetLibrary({
   const { camera } = useThree();
   const addWidget = useCanvasStore((s) => s.addWidget);
   const removeWidget = useCanvasStore((s) => s.removeWidget);
-  const canvasId = useCanvasStore((s) => s.canvasId);
+  const canvasId = useCanvasStore((s) => s?.canvasId ?? '');
   const widgetsMap = useCanvasStore((s) => s?.widgets ?? new Map());
 
   // Track which widget types are currently on canvas

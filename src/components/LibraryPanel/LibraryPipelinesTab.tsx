@@ -620,7 +620,7 @@ export const LibraryPipelinesTab: React.FC<LibraryPipelinesTabProps> = memo(({
 
   // Get existing widget definition IDs from the canvas (for deduplication) - with defensive check for hydration
   const canvasWidgets = useCanvasStore((state) => state?.widgets ?? new Map());
-  const currentCanvasId = useCanvasStore((state) => state.canvasId);
+  const currentCanvasId = useCanvasStore((state) => state?.canvasId ?? '');
   const existingWidgetDefIds = useMemo(() => {
     const ids = new Set<string>();
     canvasWidgets.forEach((widget) => {

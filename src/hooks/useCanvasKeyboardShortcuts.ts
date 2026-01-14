@@ -116,7 +116,7 @@ export function useCanvasKeyboardShortcuts(
   // Canvas store for adding widgets
   const addWidget = useCanvasStore(s => s.addWidget);
   const removeWidget = useCanvasStore(s => s.removeWidget);
-  const canvasId = useCanvasStore(s => s.canvasId);
+  const canvasId = useCanvasStore(s => s?.canvasId ?? '');
   const recordCommand = useCanvasStore(s => s.recordCommand);
 
   // Selection state

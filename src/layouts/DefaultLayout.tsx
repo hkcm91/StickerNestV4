@@ -357,7 +357,8 @@ export const DefaultLayout: React.FC<DefaultLayoutProps> = ({ children, activeTa
     const { profile } = useAuth();
     const userId = profile?.id || 'demo-user-123';
     const { canvases, currentCanvasId, isLoading: canvasLoading } = useCanvasManager(userId);
-    const storeCanvasId = useCanvasStore(state => state.canvasId);
+    // Added defensive check for store hydration
+    const storeCanvasId = useCanvasStore(state => state?.canvasId ?? '');
     const activeCanvasId = urlCanvasId || currentCanvasId || storeCanvasId || 'canvas-1';
     const currentCanvas = canvases.find(c => c.id === activeCanvasId);
 
