@@ -507,16 +507,19 @@ export const useCanvasExtendedStore = create<CanvasExtendedState & CanvasExtende
         set({ activeGroupId: id });
       },
 
-      getGroup: (id: string) => get().groups.get(id),
+      // Defensive checks for store hydration
+      getGroup: (id: string) => get().groups?.get(id),
 
       getGroups: () => {
         const canvasId = get().activeCanvasId;
-        return Array.from(get().groups.values())
+        const groups = get().groups;
+        if (!groups) return [];
+        return Array.from(groups.values())
           .filter(g => g.canvasId === canvasId);
       },
 
       getWidgetsInGroup: (groupId: string) => {
-        const group = get().groups.get(groupId);
+        const group = get().groups?.get(groupId);
         return group?.widgetIds || [];
       },
 
