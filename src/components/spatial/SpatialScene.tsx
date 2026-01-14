@@ -131,12 +131,12 @@ export function SpatialScene() {
   // These are the actual widgets that users have placed on their 2D canvas
   // IMPORTANT: Don't use useWidgets() or useSelectedIds() directly - they create new arrays every render causing infinite loops!
   // Access the raw Map/Set and convert to array with useMemo for stable references (same pattern as spatialStickers)
-  const widgetsMap = useCanvasStore((state) => state.widgets);
+  const widgetsMap = useCanvasStore((state) => state?.widgets ?? new Map());
   const canvasWidgets = useMemo(
     () => Array.from(widgetsMap.values()),
     [widgetsMap]
   );
-  const selectionSet = useCanvasStore((state) => state.selection.selectedIds);
+  const selectionSet = useCanvasStore((state) => state?.selection?.selectedIds ?? new Set());
   const selectedWidgetIds = useMemo(
     () => Array.from(selectionSet),
     [selectionSet]

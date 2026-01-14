@@ -47,9 +47,9 @@ export const SelectionBoundsOverlay: React.FC<SelectionBoundsOverlayProps> = ({
     widgetRotations: Map<string, number>;
   } | null>(null);
 
-  // Canvas store
-  const selectedIds = useCanvasStore(state => Array.from(state.selection.selectedIds));
-  const widgets = useCanvasStore(state => state.widgets);
+  // Canvas store - with defensive checks for store hydration
+  const selectedIds = useCanvasStore(state => state?.selection?.selectedIds ? Array.from(state.selection.selectedIds) : []);
+  const widgets = useCanvasStore(state => state?.widgets ?? new Map());
   const updateWidget = useCanvasStore(state => state.updateWidget);
   const saveSnapshot = useCanvasStore(state => state.saveSnapshot);
   const mode = useCanvasStore(state => state.mode);

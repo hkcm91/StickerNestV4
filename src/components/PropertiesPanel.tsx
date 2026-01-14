@@ -36,8 +36,9 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({ isOpen, onClos
   useScrollLock(isOpen && useMobileLayout);
 
   // Use primitive selectors to avoid Map/Set reference changes causing re-renders
-  const primaryId = useCanvasStore(state => state.selection.primaryId);
-  const selectionCount = useCanvasStore(state => state.selection.selectedIds.size);
+  // Added defensive checks for store hydration
+  const primaryId = useCanvasStore(state => state?.selection?.primaryId ?? null);
+  const selectionCount = useCanvasStore(state => state?.selection?.selectedIds?.size ?? 0);
   const updateWidget = useCanvasStore(state => state.updateWidget);
   const bringToFront = useCanvasStore(state => state.bringToFront);
   const sendToBack = useCanvasStore(state => state.sendToBack);

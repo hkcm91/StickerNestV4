@@ -39,8 +39,8 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
 }) => {
   const menuRef = useRef<HTMLDivElement>(null);
 
-  // Canvas store
-  const widgets = useCanvasStore(state => state.widgets);
+  // Canvas store - with defensive check for store hydration
+  const widgets = useCanvasStore(state => state?.widgets ?? new Map());
   const updateWidget = useCanvasStore(state => state.updateWidget);
   const deleteSelectedWidgets = useCanvasStore(state => state.deleteSelectedWidgets);
   const duplicateSelectedWidgets = useCanvasStore(state => state.duplicateSelectedWidgets);
@@ -57,7 +57,7 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
   const selectAll = useCanvasStore(state => state.selectAll);
   const deselectAll = useCanvasStore(state => state.deselectAll);
   const saveSnapshot = useCanvasStore(state => state.saveSnapshot);
-  const selectedIds = useCanvasStore(state => Array.from(state.selection.selectedIds));
+  const selectedIds = useCanvasStore(state => state?.selection?.selectedIds ? Array.from(state.selection.selectedIds) : []);
 
   const widget = widgetId ? widgets.get(widgetId) : null;
   const hasSelection = selectedIds.length > 0;

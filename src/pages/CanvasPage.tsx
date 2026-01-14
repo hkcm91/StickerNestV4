@@ -143,7 +143,7 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
   const isPropertiesPanelOpen = useCanvasStore(state => state.isPropertiesPanelOpen);
   const setPropertiesPanelOpen = useCanvasStore(state => state.setPropertiesPanelOpen);
   const initialize = useCanvasStore(state => state.initialize);
-  const storeWidgets = useCanvasStore(state => state.widgets);
+  const storeWidgets = useCanvasStore(state => state?.widgets ?? new Map());
 
   // Dashboard save/load state
   const [isSaving, setIsSaving] = useState(false);
