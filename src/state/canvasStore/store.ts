@@ -63,7 +63,13 @@ export const useCanvasStore = create<CanvasStore>()(
 
         addWidget: (widget: WidgetInstance) => {
           console.log('[CanvasStore] addWidget called:', widget.id, widget.widgetDefId);
-          const widgets = new Map(get().widgets);
+          // Defensive check for store hydration
+          const currentWidgets = get().widgets;
+          if (!currentWidgets) {
+            console.warn('[CanvasStore] addWidget skipped - store not hydrated');
+            return;
+          }
+          const widgets = new Map(currentWidgets);
           const widgetWithContentSize: WidgetInstance = widget.contentSize
             ? widget
             : { ...widget, contentSize: { width: widget.width, height: widget.height } };
@@ -74,7 +80,10 @@ export const useCanvasStore = create<CanvasStore>()(
         },
 
         updateWidget: (id: string, updates: Partial<WidgetInstance>) => {
-          const widgets = new Map(get().widgets);
+          // Defensive check for store hydration
+          const currentWidgets = get().widgets;
+          if (!currentWidgets) return;
+          const widgets = new Map(currentWidgets);
           const existing = widgets.get(id);
           if (existing) {
             widgets.set(id, { ...existing, ...updates });
@@ -85,10 +94,14 @@ export const useCanvasStore = create<CanvasStore>()(
         removeWidget: (id: string) => {
           console.log('[CanvasStore] removeWidget called:', id);
           console.trace('[CanvasStore] removeWidget stack trace');
-          const widgets = new Map(get().widgets);
+          // Defensive check for store hydration
+          const currentWidgets = get().widgets;
+          const currentSelection = get().selection;
+          if (!currentWidgets || !currentSelection) return;
+          const widgets = new Map(currentWidgets);
           widgets.delete(id);
-          const selection = { ...get().selection };
-          selection.selectedIds = new Set(selection.selectedIds);
+          const selection = { ...currentSelection };
+          selection.selectedIds = new Set(selection.selectedIds ?? new Set());
           selection.selectedIds.delete(id);
           if (selection.primaryId === id) {
             selection.primaryId = selection.selectedIds.size > 0
@@ -207,6 +220,8 @@ export const useCanvasStore = create<CanvasStore>()(
 
         toggleSelection: (id: string) => {
           const selection = get().selection;
+          // Defensive check for store hydration
+          if (!selection?.selectedIds) return;
           if (selection.selectedIds.has(id)) {
             get().deselect(id);
           } else {
@@ -314,6 +329,8 @@ export const useCanvasStore = create<CanvasStore>()(
 
         saveSnapshot: () => {
           const state = get();
+          // Defensive check for store hydration
+          if (!state.widgets || !state.entities || !state.pipelines) return;
           const snapshot: CanvasSnapshot = {
             widgets: new Map(state.widgets),
             entities: new Map(state.entities),
