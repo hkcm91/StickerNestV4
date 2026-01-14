@@ -37,7 +37,9 @@ export const SmartGuides: React.FC<SmartGuidesProps> = ({
   showCenterGuides = true,
   enabled = true,
 }) => {
-  const widgets = useCanvasStore(state => state.getWidgets());
+  // Use widgetsMap and memoize to prevent infinite loops
+  const widgetsMap = useCanvasStore(state => state.widgets);
+  const widgets = useMemo(() => Array.from(widgetsMap.values()), [widgetsMap]);
   const selection = useCanvasStore(state => state.selection);
   const grid = useCanvasStore(state => state.grid);
 

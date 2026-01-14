@@ -3,7 +3,7 @@
  * Provides drag-to-select functionality for selecting multiple widgets
  */
 
-import React, { useState, useCallback, useRef, useEffect } from 'react';
+import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { useCanvasStore } from '../state/useCanvasStore';
 
 interface MarqueeSelectionProps {
@@ -37,8 +37,9 @@ export const MarqueeSelection: React.FC<MarqueeSelectionProps> = ({
   const [selectionBox, setSelectionBox] = useState<SelectionBox | null>(null);
   const startPositionRef = useRef<{ x: number; y: number } | null>(null);
 
-  // Canvas store
-  const widgets = useCanvasStore(state => state.getWidgets());
+  // Canvas store - use widgetsMap and memoize to prevent infinite loops
+  const widgetsMap = useCanvasStore(state => state.widgets);
+  const widgets = useMemo(() => Array.from(widgetsMap.values()), [widgetsMap]);
   const selectMultiple = useCanvasStore(state => state.selectMultiple);
   const mode = useCanvasStore(state => state.mode);
 
