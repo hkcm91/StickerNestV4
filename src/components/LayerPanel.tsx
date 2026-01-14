@@ -48,9 +48,10 @@ export const LayerPanel: React.FC<LayerPanelProps> = ({ isOpen, onClose }) => {
   useScrollLock(isOpen && useMobileLayout);
 
   // Use primitive selectors to track changes without causing infinite loops
-  const widgetCount = useCanvasStore(state => state.widgets.size);
-  const groupCount = useCanvasStore(state => state.groups.size);
-  const selection = useCanvasStore(state => state.selection);
+  // Include defensive checks for store hydration
+  const widgetCount = useCanvasStore(state => state?.widgets?.size ?? 0);
+  const groupCount = useCanvasStore(state => state?.groups?.size ?? 0);
+  const selection = useCanvasStore(state => state?.selection);
   const {
     toggleLock,
     toggleVisibility,
@@ -72,7 +73,11 @@ export const LayerPanel: React.FC<LayerPanelProps> = ({ isOpen, onClose }) => {
     const groupedWidgetIds = new Set<string>();
 
     // Get data from store at calculation time (avoids Map reference deps)
+    // Include defensive checks for store hydration
     const storeState = useCanvasStore.getState();
+    if (!storeState?.widgets || !storeState?.groups) {
+      return [];
+    }
     const widgets = Array.from(storeState.widgets.values());
     const groups = Array.from(storeState.groups.values());
 
