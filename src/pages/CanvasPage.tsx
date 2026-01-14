@@ -370,7 +370,8 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
 
   // Broadcast selection changes when selection changes
   // Use the raw Set to avoid creating new array references on each render
-  const selectionSet = useCanvasStore((s) => s.selection);
+  // Added defensive check for store hydration
+  const selectionSet = useCanvasStore((s) => s?.selection?.selectedIds ?? new Set());
   const selectedWidgetIds = useMemo(() => Array.from(selectionSet), [selectionSet]);
   useEffect(() => {
     if (isCollabConnected) {

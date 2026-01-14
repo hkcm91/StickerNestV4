@@ -158,7 +158,7 @@ export function CanvasContextMenu({
   const getSelectedWidgets = useCanvasStore(state => state.getSelectedWidgets);
   const addWidget = useCanvasStore(state => state.addWidget);
   const removeWidget = useCanvasStore(state => state.removeWidget);
-  const canvasId = useCanvasStore(state => state.canvasId);
+  const canvasId = useCanvasStore(state => state?.canvasId ?? '');
   const selectMultiple = useCanvasStore(state => state.selectMultiple);
   const recordCommand = useCanvasStore(state => state.recordCommand);
 

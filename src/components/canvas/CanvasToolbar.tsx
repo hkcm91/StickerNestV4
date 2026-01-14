@@ -404,8 +404,8 @@ export const CanvasToolbar: React.FC = () => {
   const cutToWidgetClipboard = useClipboardStore((s) => s.cutToClipboard);
   const pasteFromWidgetClipboard = useClipboardStore((s) => s.pasteFromClipboard);
 
-  // Widget store for getting selected widgets
-  const widgetSelection = useCanvasStore((s) => s.selection);
+  // Widget store for getting selected widgets - with defensive checks for store hydration
+  const widgetSelection = useCanvasStore((s) => s?.selection ?? { selectedIds: new Set(), primaryId: null, mode: 'single', isSelecting: false, selectionBox: null });
   const getSelectedWidgets = useCanvasStore((s) => s.getSelectedWidgets);
   const addWidget = useCanvasStore((s) => s.addWidget);
   const removeWidget = useCanvasStore((s) => s.removeWidget);
@@ -422,9 +422,9 @@ export const CanvasToolbar: React.FC = () => {
   const removeSticker = useStickerStore((s) => s.removeSticker);
   const selectSticker = useStickerStore((s) => s.selectSticker);
 
-  // Canvas mode and ID
-  const mode = useCanvasStore((s) => s.mode);
-  const canvasId = useCanvasStore((s) => s.canvasId);
+  // Canvas mode and ID - with defensive checks for store hydration
+  const mode = useCanvasStore((s) => s?.mode ?? 'view');
+  const canvasId = useCanvasStore((s) => s?.canvasId ?? '');
   const isEditMode = mode === 'edit';
 
   // Combined selection state (entities OR widgets)

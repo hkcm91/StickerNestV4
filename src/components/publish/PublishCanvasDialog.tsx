@@ -71,11 +71,11 @@ export const PublishCanvasDialog: React.FC<PublishCanvasDialogProps> = ({
     clearMessages,
   } = usePublishStore();
 
-  // Canvas state
-  const canvasName = useCanvasStore((s) => s.canvasName) || 'Untitled Canvas';
-  const widgets = useCanvasStore((s) => s.widgets ? Array.from(s.widgets.values()) : []);
-  const pipelines = useCanvasStore((s) => s.pipelines);
-  const canvas = useCanvasStore((s) => s.canvas);
+  // Canvas state - with defensive checks for store hydration
+  const canvasName = useCanvasStore((s) => s?.canvasName ?? 'Untitled Canvas');
+  const widgets = useCanvasStore((s) => s?.widgets ? Array.from(s.widgets.values()) : []);
+  const pipelines = useCanvasStore((s) => s?.pipelines);
+  const canvas = useCanvasStore((s) => s?.canvas);
 
   // Use controlled or store state
   const isOpen = controlledIsOpen !== undefined ? controlledIsOpen : isDialogOpen;

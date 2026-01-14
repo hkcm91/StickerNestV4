@@ -88,7 +88,8 @@ export function useCanvasKeyboardShortcuts(
   const lockSelectedWidgets = useCanvasStore(s => s.lockSelectedWidgets);
   const unlockSelectedWidgets = useCanvasStore(s => s.unlockSelectedWidgets);
   const setMode = useCanvasStore(s => s.setMode);
-  const mode = useCanvasStore(s => s.mode);
+  // Added defensive check for store hydration
+  const mode = useCanvasStore(s => s?.mode ?? 'view');
   const moveSelectedWidgets = useCanvasStore(s => s.moveSelectedWidgets);
   const saveSnapshot = useCanvasStore(s => s.saveSnapshot);
 
@@ -115,7 +116,7 @@ export function useCanvasKeyboardShortcuts(
   // Canvas store for adding widgets
   const addWidget = useCanvasStore(s => s.addWidget);
   const removeWidget = useCanvasStore(s => s.removeWidget);
-  const canvasId = useCanvasStore(s => s.canvasId);
+  const canvasId = useCanvasStore(s => s?.canvasId ?? '');
   const recordCommand = useCanvasStore(s => s.recordCommand);
 
   // Selection state
