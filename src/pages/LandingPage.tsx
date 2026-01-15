@@ -116,7 +116,9 @@ const IS_OAUTH_POPUP = checkOAuthPopup();
 // Popup close component - separate to avoid hooks issues
 const OAuthPopupClose: React.FC = () => {
   React.useEffect(() => {
-    console.log('[OAuthPopupClose] Attempting to close window...');
+    console.log('[OAuthPopupClose] Setting completion flag and closing window...');
+    // Signal to parent that OAuth is complete - parent polls for this
+    localStorage.setItem('stickernest:oauth-complete', Date.now().toString());
     setTimeout(() => window.close(), 100);
   }, []);
 

@@ -350,9 +350,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return { error: null };
       }
 
-      console.log('[Auth] Popup opened, polling for close...');
+      console.log('[Auth] Popup opened, polling for completion...');
 
-      // Poll for popup close and check for auth
+      // Poll for OAuth completion flag (set by popup) or popup.closed
+      // Note: popup.closed may be blocked by COOP, so we also check localStorage
       let attempts = 0;
       const maxAttempts = 600; // 5 minutes max
       const pollTimer = setInterval(async () => {
@@ -360,15 +361,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (attempts > maxAttempts) {
           console.warn('[Auth] Popup polling timeout');
           clearInterval(pollTimer);
+          localStorage.removeItem('stickernest:oauth-complete');
           return;
         }
 
-        if (popup.closed) {
+        // Check for completion flag (more reliable than popup.closed due to COOP)
+        const completionFlag = localStorage.getItem('stickernest:oauth-complete');
+        const isComplete = completionFlag && (Date.now() - parseInt(completionFlag, 10)) < 60000;
+
+        // Also try popup.closed as backup (may be blocked by COOP)
+        let popupClosed = false;
+        try {
+          popupClosed = popup.closed;
+        } catch {
+          // COOP blocked - ignore
+        }
+
+        if (isComplete || popupClosed) {
           clearInterval(pollTimer);
-          console.log('[Auth] Popup closed, checking for session...');
+          localStorage.removeItem('stickernest:oauth-complete');
+          console.log('[Auth] OAuth complete detected, checking for session...');
 
           // Small delay to ensure session is persisted
-          await new Promise(resolve => setTimeout(resolve, 100));
+          await new Promise(resolve => setTimeout(resolve, 200));
 
           // Check if we got authenticated
           if (!supabaseClient) return;
@@ -380,7 +395,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
 
           if (sessionData?.session?.user) {
-            console.log('[Auth] Session found after popup close!', sessionData.session.user.email);
+            console.log('[Auth] Session found!', sessionData.session.user.email);
             const user = supabaseUserToProfile(sessionData.session.user);
             setState({
               user,
@@ -389,7 +404,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             });
             syncIdentity(user);
           } else {
-            console.warn('[Auth] No session found after popup close');
+            console.warn('[Auth] No session found after OAuth complete');
           }
         }
       }, 500);
