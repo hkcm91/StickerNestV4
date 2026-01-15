@@ -3,7 +3,7 @@
  * Minimal view for embedding canvases in iframes
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { CanvasRenderer } from '../components/CanvasRenderer';
 import { RuntimeContext } from '../runtime/RuntimeContext';
@@ -11,6 +11,7 @@ import { CanvasRuntime } from '../runtime/CanvasRuntime';
 import { getCanvasManager, type CanvasData } from '../services/canvasManager';
 import { useAuth } from '../contexts/AuthContext';
 import { DEFAULT_CANVAS_SETTINGS, type CanvasSettings } from '../types/domain';
+import { useContainerDimensions } from '../hooks/useDeviceCanvas';
 
 const EmbedCanvasPage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
@@ -21,6 +22,8 @@ const EmbedCanvasPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [requiresPassword, setRequiresPassword] = useState(false);
   const [passwordInput, setPasswordInput] = useState('');
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const containerDimensions = useContainerDimensions(containerRef);
 
   // Runtime instances
   const [runtime, setRuntime] = useState<RuntimeContext | null>(null);
@@ -142,14 +145,47 @@ const EmbedCanvasPage: React.FC = () => {
     background: canvasData.canvas.backgroundConfig,
   };
 
+  const hasCustomSize = !!(canvasData.canvas.width && canvasData.canvas.height
+    && (canvasData.canvas.width !== 1920 || canvasData.canvas.height !== 1080));
+  const isResponsive = canvasData.canvas.sizingMode
+    ? canvasData.canvas.sizingMode !== 'fixed'
+    : !hasCustomSize;
+  const previewScrollMode = canvasData.canvas.previewScrollMode || 'fixed';
+  const canvasSize = isResponsive && containerDimensions.measured
+    ? {
+        width: Math.max(320, Math.round(containerDimensions.width)),
+        height: Math.max(400, Math.round(containerDimensions.height)),
+      }
+    : {
+        width: canvasData.canvas.width || 1920,
+        height: canvasData.canvas.height || 1080,
+      };
+
+  const previewOverflow = (() => {
+    if (isResponsive) {
+      return { overflowX: 'hidden', overflowY: 'hidden' as const };
+    }
+    switch (previewScrollMode) {
+      case 'horizontal':
+        return { overflowX: 'auto', overflowY: 'hidden' as const };
+      case 'vertical':
+        return { overflowX: 'hidden' as const, overflowY: 'auto' };
+      case 'both':
+        return { overflowX: 'auto', overflowY: 'auto' as const };
+      case 'fixed':
+      default:
+        return { overflowX: 'hidden', overflowY: 'hidden' as const };
+    }
+  })();
+
   return (
-    <div style={styles.embedContainer}>
+    <div ref={containerRef} style={{ ...styles.embedContainer, ...previewOverflow }}>
       <CanvasRenderer
         runtime={runtime}
         canvasRuntime={canvasRuntime}
         mode="view"
-        canvasWidth={canvasData.canvas.width || 1920}
-        canvasHeight={canvasData.canvas.height || 1080}
+        canvasWidth={canvasSize.width}
+        canvasHeight={canvasSize.height}
         settings={canvasSettings}
       />
       {/* Subtle branding */}

@@ -43,7 +43,7 @@ const GalleryPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
 
   // View state
-  const [activeTab, setActiveTab] = useState<'public' | 'private' | 'favorites'>('public');
+  const [activeTab, setActiveTab] = useState<'public' | 'private' | 'favorites' | 'multiuser'>('public');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [sortBy, setSortBy] = useState<'updated' | 'created' | 'name'>('updated');
 
@@ -436,6 +436,7 @@ const GalleryPage: React.FC = () => {
     if (activeTab === 'public') return canvas.visibility === 'public';
     if (activeTab === 'private') return canvas.visibility === 'private' || canvas.visibility === 'unlisted';
     if (activeTab === 'favorites') return false; // TODO: Implement favorites
+    if (activeTab === 'multiuser') return canvas.visibility === 'public'; // TODO: Filter by hasCollaborators when available
     return true;
   });
 
@@ -544,6 +545,19 @@ const GalleryPage: React.FC = () => {
                   Favorites
                   <span style={styles.tabCount}>0</span>
                 </button>
+                <button
+                  style={{
+                    ...styles.tab,
+                    ...(activeTab === 'multiuser' ? styles.tabActive : {}),
+                  }}
+                  onClick={() => setActiveTab('multiuser')}
+                >
+                  <SNIcon name="users" size={16} />
+                  Multiuser
+                  <span style={styles.tabCount}>
+                    {canvases.filter(c => c.visibility === 'public').length}
+                  </span>
+                </button>
               </>
             )}
           </div>
@@ -553,7 +567,7 @@ const GalleryPage: React.FC = () => {
         <section style={styles.canvasesSection}>
           <div style={styles.sectionHeader}>
             <h2 style={styles.sectionTitle}>
-              {activeTab === 'public' ? 'Public Canvases' : activeTab === 'private' ? 'Private Canvases' : 'Favorites'}
+              {activeTab === 'public' ? 'Public Canvases' : activeTab === 'private' ? 'Private Canvases' : activeTab === 'multiuser' ? 'Multiuser Canvases' : 'Favorites'}
             </h2>
             <div style={styles.sectionActions}>
               <select
@@ -604,11 +618,13 @@ const GalleryPage: React.FC = () => {
           {sortedCanvases.length === 0 ? (
             <div style={styles.emptyState}>
               <div style={styles.emptyIcon}>
-                <SNIcon name={activeTab === 'favorites' ? 'heart' : 'canvas'} size="xl" />
+                <SNIcon name={activeTab === 'favorites' ? 'heart' : activeTab === 'multiuser' ? 'users' : 'canvas'} size="xl" />
               </div>
               <h3 style={styles.emptyTitle}>
                 {activeTab === 'favorites'
                   ? 'No favorites yet'
+                  : activeTab === 'multiuser'
+                  ? 'No multiuser canvases yet'
                   : activeTab === 'public'
                   ? isOwnProfile ? 'No public canvases yet' : `${profile?.displayName} hasn't published any canvases yet`
                   : 'No private canvases yet'}
@@ -616,11 +632,13 @@ const GalleryPage: React.FC = () => {
               <p style={styles.emptyText}>
                 {activeTab === 'favorites'
                   ? 'Canvases you favorite will appear here'
+                  : activeTab === 'multiuser'
+                  ? 'Create or join a collaborative canvas session'
                   : isOwnProfile
                   ? 'Create your first canvas to start building interactive experiences'
                   : 'Check back later for new content'}
               </p>
-              {isOwnProfile && activeTab !== 'favorites' && (
+              {isOwnProfile && activeTab !== 'favorites' && activeTab !== 'multiuser' && (
                 <SNButton variant="primary" onClick={() => setShowNewCanvasModal(true)}>
                   Create Canvas
                 </SNButton>

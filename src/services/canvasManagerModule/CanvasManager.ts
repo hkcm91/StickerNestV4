@@ -222,8 +222,12 @@ export class CanvasManager {
     // Restore canvas dimensions to extended store
     const width = data.canvas.width || 1920;
     const height = data.canvas.height || 1080;
+    const inferredSizingMode = data.canvas.sizingMode
+      || ((data.canvas.width && data.canvas.height && (data.canvas.width !== 1920 || data.canvas.height !== 1080))
+        ? 'fixed'
+        : 'responsive');
     extendedStore.setCanvasDimensions(width, height, false);
-    extendedStore.setCanvasSizingMode(data.canvas.sizingMode || 'responsive');
+    extendedStore.setCanvasSizingMode(inferredSizingMode);
     extendedStore.setPreviewScrollMode(data.canvas.previewScrollMode || 'fixed');
 
     // Restore background to extended store

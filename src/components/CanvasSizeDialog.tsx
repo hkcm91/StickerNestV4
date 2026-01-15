@@ -5,6 +5,7 @@
 
 import React, { useState, useMemo } from 'react';
 import { CANVAS_SIZE_PRESETS, type CanvasSizePreset } from '../types/domain';
+import { useCanvasExtendedStore } from '../state/useCanvasExtendedStore';
 
 interface CanvasSizeDialogProps {
   isOpen: boolean;
@@ -29,6 +30,10 @@ export const CanvasSizeDialog: React.FC<CanvasSizeDialogProps> = ({
   const [scaleWidgets, setScaleWidgets] = useState(true);
   const [isApplying, setIsApplying] = useState(false);
   const [activeCategory, setActiveCategory] = useState<'screen' | 'social' | 'print' | 'custom'>('screen');
+  const canvasSizingMode = useCanvasExtendedStore((s) => s.canvasSizingMode);
+  const setCanvasSizingMode = useCanvasExtendedStore((s) => s.setCanvasSizingMode);
+  const previewScrollMode = useCanvasExtendedStore((s) => s.previewScrollMode);
+  const setPreviewScrollMode = useCanvasExtendedStore((s) => s.setPreviewScrollMode);
 
   const aspectRatio = currentWidth / currentHeight;
 
@@ -60,11 +65,13 @@ export const CanvasSizeDialog: React.FC<CanvasSizeDialogProps> = ({
   const handlePresetSelect = (preset: CanvasSizePreset) => {
     setWidth(preset.width);
     setHeight(preset.height);
+    setCanvasSizingMode('fixed');
   };
 
   const handleApply = async () => {
     setIsApplying(true);
     try {
+      setCanvasSizingMode('fixed');
       await onResize(canvasId, width, height, scaleWidgets);
       onClose();
     } finally {
@@ -186,6 +193,57 @@ export const CanvasSizeDialog: React.FC<CanvasSizeDialogProps> = ({
               </div>
             </div>
           )}
+
+          <div style={styles.modeSection}>
+            <div style={styles.modeRow}>
+              <span style={styles.modeLabel}>Layout:</span>
+              <div style={styles.modeButtons}>
+                <button
+                  type="button"
+                  onClick={() => setCanvasSizingMode('responsive')}
+                  style={{
+                    ...styles.modeButton,
+                    ...(canvasSizingMode === 'responsive' ? styles.modeButtonActive : {}),
+                  }}
+                >
+                  Responsive
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCanvasSizingMode('fixed')}
+                  style={{
+                    ...styles.modeButton,
+                    ...(canvasSizingMode === 'fixed' ? styles.modeButtonActive : {}),
+                  }}
+                >
+                  Fixed
+                </button>
+              </div>
+            </div>
+            <div style={styles.modeRow}>
+              <span style={styles.modeLabel}>Preview Scroll:</span>
+              <div style={styles.modeButtons}>
+                {[
+                  { id: 'fixed', label: 'Fixed' },
+                  { id: 'horizontal', label: 'H' },
+                  { id: 'vertical', label: 'V' },
+                  { id: 'both', label: 'Both' },
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setPreviewScrollMode(opt.id as typeof previewScrollMode)}
+                    style={{
+                      ...styles.modeButton,
+                      ...(previewScrollMode === opt.id ? styles.modeButtonActive : {}),
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
 
           {/* Current size preview */}
           <div style={styles.preview}>
@@ -429,6 +487,45 @@ const styles: Record<string, React.CSSProperties> = {
     color: '#64748b',
     fontSize: 12,
     textAlign: 'center',
+  },
+  modeSection: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 10,
+    marginBottom: 20,
+  },
+  modeRow: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    padding: '10px 12px',
+    background: 'rgba(0, 0, 0, 0.2)',
+    borderRadius: 8,
+  },
+  modeLabel: {
+    color: '#94a3b8',
+    fontSize: 12,
+    fontWeight: 500,
+  },
+  modeButtons: {
+    display: 'flex',
+    gap: 6,
+  },
+  modeButton: {
+    padding: '6px 10px',
+    fontSize: 12,
+    borderRadius: 8,
+    border: '1px solid rgba(139, 92, 246, 0.2)',
+    background: 'transparent',
+    color: '#94a3b8',
+    cursor: 'pointer',
+    minWidth: 48,
+  },
+  modeButtonActive: {
+    background: 'rgba(139, 92, 246, 0.2)',
+    borderColor: 'rgba(139, 92, 246, 0.4)',
+    color: '#e2e8f0',
   },
   preview: {
     background: 'rgba(0, 0, 0, 0.2)',

@@ -19,7 +19,6 @@ import {
   User,
   Settings,
   LogOut,
-  ChevronUp,
   ChevronDown,
   Heart,
   UserPlus,
@@ -89,12 +88,6 @@ export const LandingControlsBar: React.FC<LandingControlsBarProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const createImage = useCanvasEntityStore((state) => state.createImage);
   const [isHoveringNavBar, setIsHoveringNavBar] = useState(false);
-  const [toggleButtonPosition, setToggleButtonPosition] = useState(50); // Percentage from left
-  const [isDraggingToggle, setIsDraggingToggle] = useState(false);
-  const headerRef = useRef<HTMLElement>(null);
-  const dragStartXRef = useRef(0);
-  const dragStartPositionRef = useRef(50);
-  const hasDraggedRef = useRef(false);
 
   // Handle image upload to canvas
   const handleImageUpload = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
@@ -164,61 +157,9 @@ export const LandingControlsBar: React.FC<LandingControlsBarProps> = ({
     await signOut();
   };
 
-  // Handle drag start for toggle button
-  const handleToggleDragStart = useCallback((e: React.MouseEvent<HTMLButtonElement> | React.TouchEvent<HTMLButtonElement>) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setIsDraggingToggle(true);
-    hasDraggedRef.current = false;
-    const clientX = 'touches' in e ? e.touches[0].clientX : e.clientX;
-    dragStartXRef.current = clientX;
-    dragStartPositionRef.current = toggleButtonPosition;
-  }, [toggleButtonPosition]);
-
-  // Handle drag move
-  useEffect(() => {
-    if (!isDraggingToggle) return;
-
-    const handleMove = (e: MouseEvent | TouchEvent) => {
-      if (!headerRef.current) return;
-      const clientX = 'touches' in e ? e.touches[0].clientX : e.clientX;
-      const deltaX = clientX - dragStartXRef.current;
-      // Mark as dragged if moved more than 5px
-      if (Math.abs(deltaX) > 5) {
-        hasDraggedRef.current = true;
-      }
-      const rect = headerRef.current.getBoundingClientRect();
-      const deltaPercentage = (deltaX / rect.width) * 100;
-      const newPosition = dragStartPositionRef.current + deltaPercentage;
-      // Constrain to 10% - 90% to keep button visible
-      setToggleButtonPosition(Math.max(10, Math.min(90, newPosition)));
-    };
-
-    const handleEnd = () => {
-      setIsDraggingToggle(false);
-      // Reset after a short delay to allow click handler to check
-      setTimeout(() => {
-        hasDraggedRef.current = false;
-      }, 100);
-    };
-
-    document.addEventListener('mousemove', handleMove);
-    document.addEventListener('mouseup', handleEnd);
-    document.addEventListener('touchmove', handleMove);
-    document.addEventListener('touchend', handleEnd);
-
-    return () => {
-      document.removeEventListener('mousemove', handleMove);
-      document.removeEventListener('mouseup', handleEnd);
-      document.removeEventListener('touchmove', handleMove);
-      document.removeEventListener('touchend', handleEnd);
-    };
-  }, [isDraggingToggle]);
-
   return (
     <>
       <header
-        ref={headerRef}
         onMouseEnter={() => setIsHoveringNavBar(true)}
         onMouseLeave={() => setIsHoveringNavBar(false)}
         style={{
@@ -227,65 +168,6 @@ export const LandingControlsBar: React.FC<LandingControlsBarProps> = ({
         }}
         className="sn-controls-bar sn-glass-toolbar sn-glass-navbar"
       >
-        {/* Toggle collapse button - shown when NOT collapsed and hovering */}
-        {onToggleCollapse && !isCollapsed && isHoveringNavBar && (
-          <button
-            onMouseDown={handleToggleDragStart}
-            onTouchStart={handleToggleDragStart}
-            onClick={(e) => {
-              // Only trigger collapse if we didn't drag
-              if (!hasDraggedRef.current) {
-                e.stopPropagation();
-                onToggleCollapse();
-                haptic('light');
-              }
-            }}
-            style={{
-              position: 'absolute',
-              bottom: -24,
-              left: `${toggleButtonPosition}%`,
-              transform: 'translateX(-50%)',
-              width: 40,
-              height: 24,
-              borderRadius: '0 0 8px 8px',
-              background: isDraggingToggle ? 'rgba(255, 255, 255, 0.12)' : 'rgba(255, 255, 255, 0.05)',
-              backdropFilter: 'blur(20px) saturate(180%)',
-              WebkitBackdropFilter: 'blur(20px) saturate(180%)',
-              border: '1px solid rgba(255, 255, 255, 0.1)',
-              borderTop: 'none',
-              boxShadow: '0 2px 12px rgba(0, 0, 0, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.1)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: isDraggingToggle ? 'grabbing' : 'grab',
-              color: 'rgba(148, 163, 184, 0.7)',
-              zIndex: 11,
-              transition: isDraggingToggle ? 'none' : 'left 0.1s ease-out, opacity 0.2s ease, background 0.2s ease',
-              opacity: 0.8,
-              userSelect: 'none',
-              touchAction: 'none',
-            }}
-            onMouseEnter={(e) => {
-              if (!isDraggingToggle) {
-                e.currentTarget.style.background = 'rgba(255, 255, 255, 0.1)';
-                e.currentTarget.style.color = 'rgba(241, 245, 249, 0.9)';
-                e.currentTarget.style.opacity = '1';
-              }
-            }}
-            onMouseLeave={(e) => {
-              if (!isDraggingToggle) {
-                e.currentTarget.style.background = 'rgba(255, 255, 255, 0.05)';
-                e.currentTarget.style.color = 'rgba(148, 163, 184, 0.7)';
-                e.currentTarget.style.opacity = '0.8';
-              }
-            }}
-            aria-label="Hide controls (drag to move)"
-            title="Hide controls (drag to move)"
-          >
-            <ChevronUp size={16} />
-          </button>
-        )}
-
         {/* Left side - Canvas Name */}
         <div style={styles.controlsLeft}>
           {canvasName && (

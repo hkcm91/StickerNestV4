@@ -130,6 +130,7 @@ const OBJECTS_3D = [
 export interface ExpandableToolbarProps {
   isExpanded: boolean;
   onToggle: () => void;
+  onCollapseControls?: () => void;
   onOpenStickers?: () => void;
   onOpenDock?: () => void;
   onOpenSettings?: () => void;
@@ -148,6 +149,7 @@ export interface ExpandableToolbarProps {
 export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
   isExpanded,
   onToggle,
+  onCollapseControls,
   onOpenStickers,
   onOpenDock,
   onOpenSettings,
@@ -513,6 +515,16 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
             </div>
           )}
         </div>
+        {onCollapseControls && (
+          <button
+            className={styles.collapseControlsButton}
+            onClick={onCollapseControls}
+            title="Hide controls"
+          >
+            <ChevronUp size={16} />
+            <span>Hide Controls</span>
+          </button>
+        )}
       </div>
     </div>
   );

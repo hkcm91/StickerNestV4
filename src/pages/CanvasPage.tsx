@@ -21,6 +21,7 @@ import { PropertiesPanel } from '../components/PropertiesPanel';
 import { CenterGuides } from '../components/CenterGuides';
 import { useCanvasStore } from '../state/useCanvasStore';
 import { useTabsStore } from '../state/useTabsStore';
+import { useCanvasExtendedStore } from '../state/useCanvasExtendedStore';
 import { useCanvasManager } from '../services/canvasManager';
 import { savePipeline } from '../services/pipelinesClient';
 import { DashboardManager } from '../components/DashboardManager';
@@ -141,9 +142,10 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
 
   // Get current canvas data for dimensions
   const currentCanvas = canvases.find(c => c.id === activeCanvasId);
+  const canvasSizingMode = useCanvasExtendedStore(s => s.canvasSizingMode);
+  const setCanvasDimensions = useCanvasExtendedStore(s => s.setCanvasDimensions);
   const renderCanvasSize = useMemo(() => {
-    const isDefaultStoredSize = currentCanvas?.width === 1920 && currentCanvas?.height === 1080;
-    if ((!currentCanvas || isDefaultStoredSize) && canvasBounds.width > 0 && canvasBounds.height > 0) {
+    if (canvasSizingMode === 'responsive' && canvasBounds.width > 0 && canvasBounds.height > 0) {
       return {
         width: Math.max(320, Math.round(canvasBounds.width)),
         height: Math.max(400, Math.round(canvasBounds.height)),
@@ -153,7 +155,14 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
       width: currentCanvas?.width || 1920,
       height: currentCanvas?.height || 1080,
     };
-  }, [currentCanvas, canvasBounds.height, canvasBounds.width]);
+  }, [canvasSizingMode, currentCanvas, canvasBounds.height, canvasBounds.width]);
+
+  useEffect(() => {
+    if (canvasSizingMode !== 'responsive') return;
+    if (renderCanvasSize.width > 0 && renderCanvasSize.height > 0) {
+      setCanvasDimensions(renderCanvasSize.width, renderCanvasSize.height, false);
+    }
+  }, [canvasSizingMode, renderCanvasSize.height, renderCanvasSize.width, setCanvasDimensions]);
 
   // Canvas store integration - with defensive checks for store hydration
   const storeMode = useCanvasStore(state => state?.mode ?? 'view');

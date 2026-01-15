@@ -18,6 +18,7 @@ import { PasswordEntryModal } from '../components/access';
 import { ThemedAppBackground } from '../components/ThemedAppBackground';
 import type { WidgetManifest } from '../types/manifest';
 import type { WidgetInstance } from '../types/domain';
+import { useContainerDimensions } from '../hooks/useDeviceCanvas';
 import styles from './SharedCanvasPage.module.css';
 
 const SharedCanvasPage: React.FC = () => {
@@ -43,6 +44,8 @@ const SharedCanvasPage: React.FC = () => {
 
   // Canvas refs
   const canvasRef = useRef<MainCanvasRef | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const containerDimensions = useContainerDimensions(containerRef);
   const eventBusRef = useRef<EventBus>(new EventBus());
 
   // Theme
@@ -387,16 +390,46 @@ const SharedCanvasPage: React.FC = () => {
     return null;
   }
 
-  const canvasSize = {
-    width: canvasData.canvas.width || 1920,
-    height: canvasData.canvas.height || 1080,
-  };
+  const hasCustomSize = !!(canvasData.canvas.width && canvasData.canvas.height
+    && (canvasData.canvas.width !== 1920 || canvasData.canvas.height !== 1080));
+  const isResponsive = canvasData.canvas.sizingMode
+    ? canvasData.canvas.sizingMode !== 'fixed'
+    : !hasCustomSize;
+  const previewScrollMode = canvasData.canvas.previewScrollMode || 'fixed';
+  const canvasSize = isResponsive && containerDimensions.measured
+    ? {
+        width: Math.max(320, Math.round(containerDimensions.width)),
+        height: Math.max(400, Math.round(containerDimensions.height)),
+      }
+    : {
+        width: canvasData.canvas.width || 1920,
+        height: canvasData.canvas.height || 1080,
+      };
+
+  const previewOverflow = (() => {
+    if (isResponsive) {
+      return { overflowX: 'hidden', overflowY: 'hidden' as const };
+    }
+    switch (previewScrollMode) {
+      case 'horizontal':
+        return { overflowX: 'auto', overflowY: 'hidden' as const };
+      case 'vertical':
+        return { overflowX: 'hidden' as const, overflowY: 'auto' };
+      case 'both':
+        return { overflowX: 'auto', overflowY: 'auto' as const };
+      case 'fixed':
+      default:
+        return { overflowX: 'hidden', overflowY: 'hidden' as const };
+    }
+  })();
 
   return (
     <div
+      ref={containerRef}
       className={styles.canvasPage}
       style={{
         background: hasParallaxBackground ? 'transparent' : 'linear-gradient(135deg, #0f0f19 0%, #1a1a2e 50%, #16213e 100%)',
+        ...previewOverflow,
       }}
     >
       {/* Background */}

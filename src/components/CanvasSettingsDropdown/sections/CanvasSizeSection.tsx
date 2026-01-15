@@ -225,6 +225,38 @@ const styles: Record<string, React.CSSProperties> = {
     color: 'var(--sn-text-primary)',
     fontFamily: 'monospace',
   },
+  modeRow: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    padding: '8px 12px',
+    background: 'var(--sn-bg-tertiary)',
+    borderRadius: 6,
+  },
+  modeLabel: {
+    fontSize: 11,
+    color: 'var(--sn-text-secondary)',
+  },
+  modeButtons: {
+    display: 'flex',
+    gap: 6,
+  },
+  modeButton: {
+    padding: '4px 8px',
+    fontSize: 11,
+    borderRadius: 6,
+    border: '1px solid var(--sn-border-secondary)',
+    background: 'transparent',
+    color: 'var(--sn-text-secondary)',
+    cursor: 'pointer',
+    minWidth: 44,
+  },
+  modeButtonActive: {
+    background: 'rgba(139, 92, 246, 0.15)',
+    borderColor: 'var(--sn-accent-primary)',
+    color: 'var(--sn-text-primary)',
+  },
   tabs: {
     display: 'grid',
     gridTemplateColumns: 'repeat(4, 1fr)',
