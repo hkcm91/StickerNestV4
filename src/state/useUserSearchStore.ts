@@ -246,10 +246,12 @@ export const useUserSearchStore = create<UserSearchState & UserSearchActions>()(
       // ==================
 
       loadSuggestedUsers: async () => {
+        console.log('[UserSearch] loadSuggestedUsers called, supabaseClient:', !!supabaseClient);
+
         try {
           // Load directly from Supabase profiles table
           if (supabaseClient) {
-            console.log('[UserSearch] Loading suggested users from Supabase');
+            console.log('[UserSearch] Querying Supabase profiles...');
             const { data, error } = await supabaseClient
               .from('profiles')
               .select('id, username, display_name, avatar_url, bio')
@@ -257,12 +259,7 @@ export const useUserSearchStore = create<UserSearchState & UserSearchActions>()(
 
             console.log('[UserSearch] Suggested users result:', { data, error, count: data?.length });
 
-            if (error) {
-              console.error('[UserSearch] Failed to load suggested users:', error);
-              return;
-            }
-
-            if (data && data.length > 0) {
+            if (!error && data && data.length > 0) {
               const suggestedUsers: SearchableUser[] = data.map((profile) => ({
                 id: profile.id,
                 username: profile.username || 'user',
@@ -274,18 +271,33 @@ export const useUserSearchStore = create<UserSearchState & UserSearchActions>()(
                 followerCount: 0,
                 canvasCount: 0,
               }));
+              console.log('[UserSearch] Setting suggested users:', suggestedUsers.length);
               set({ suggestedUsers }, false, 'loadSuggestedUsers:success');
               return;
             }
+
+            if (error) {
+              console.error('[UserSearch] Supabase error:', error);
+            }
+          } else {
+            console.log('[UserSearch] supabaseClient is null');
           }
 
           // Fallback to backend API
-          const response = await userApi.getSuggestedUsers();
-          if (response.success && response.data) {
-            set({ suggestedUsers: response.data.users }, false, 'loadSuggestedUsers:api');
+          try {
+            console.log('[UserSearch] Trying backend API...');
+            const response = await userApi.getSuggestedUsers();
+            if (response.success && response.data) {
+              set({ suggestedUsers: response.data.users }, false, 'loadSuggestedUsers:api');
+              return;
+            }
+          } catch (apiError) {
+            console.log('[UserSearch] Backend API failed:', apiError);
           }
+
+          console.log('[UserSearch] No suggested users available');
         } catch (error) {
-          console.error('Failed to load suggested users:', error);
+          console.error('[UserSearch] Failed to load suggested users:', error);
         }
       },
 

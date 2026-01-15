@@ -41,12 +41,13 @@ export const UserSearchModal: React.FC = () => {
     useUserSearchStore();
   const { toggleFollow, isFollowing } = useFollowStore();
 
-  // Load suggested users on mount
+  // Load suggested users when modal opens
   useEffect(() => {
-    if (isModalOpen && suggestedUsers.length === 0) {
+    if (isModalOpen) {
+      console.log('[UserSearchModal] Modal opened, loading suggested users...');
       loadSuggestedUsers();
     }
-  }, [isModalOpen, suggestedUsers.length, loadSuggestedUsers]);
+  }, [isModalOpen, loadSuggestedUsers]);
 
   // Focus input when modal opens
   useEffect(() => {
