@@ -114,7 +114,7 @@ export const useUserSearchStore = create<UserSearchState & UserSearchActions>()(
           // Try backend API first
           try {
             const response = await userApi.searchUsers(query);
-            if (response.success && response.data) {
+            if (response.success && response.data && response.data.users.length > 0) {
               set(
                 { results: response.data.users, isLoading: false },
                 false,
@@ -122,6 +122,7 @@ export const useUserSearchStore = create<UserSearchState & UserSearchActions>()(
               );
               return;
             }
+            // If backend returns empty, fall through to Supabase
           } catch (apiError) {
             console.log('[UserSearch] Backend API unavailable, falling back to Supabase');
           }
