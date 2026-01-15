@@ -32,6 +32,7 @@ import { useSafeArea, useViewport } from '../hooks/useResponsive';
 import { StickerFrame } from '../components/StickerFrame';
 import { StickerPropertiesPanel } from '../components/StickerPropertiesPanel';
 import { CanvasEntityLayer } from '../components/editor/CanvasEntityLayer';
+import { useCanvasEntitiesMap } from '../state/useCanvasEntityStore';
 import { MobileGestureHint } from '../components/MobileGestureHint';
 import { MobileToolbar } from '../components/MobileToolbar';
 import { DEFAULT_CANVAS_SETTINGS, type WidgetInstance } from '../types/domain';
@@ -384,6 +385,8 @@ export const MainCanvas = memo(forwardRef<MainCanvasRef, MainCanvasProps>(functi
     setIsCanvasResizeMode,
   });
 
+  const canvasEntitiesMap = useCanvasEntitiesMap();
+
   // Auto-fit and center canvas when viewport mode changes (desktop mode switching)
   // Track the previous viewport mode to detect changes
   const prevViewportModeRef = useRef(viewportMode);
@@ -586,7 +589,7 @@ export const MainCanvas = memo(forwardRef<MainCanvasRef, MainCanvasProps>(functi
         }}
       >
         {/* Empty State */}
-        {widgets.length === 0 && stickerHook.stickers.length === 0 && (
+        {widgets.length === 0 && stickerHook.stickers.length === 0 && canvasEntitiesMap.size === 0 && (
           <CanvasEmptyState mode={mode} />
         )}
 
