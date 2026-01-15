@@ -68,6 +68,84 @@ const DEFAULT_CANVAS_SIZE = { width: 1920, height: 1080 };
 const NAV_HINT_STORAGE_KEY = 'sn-navigation-hint-seen';
 
 // =============================================================================
+// Builtin Widget Inline Renderer
+// =============================================================================
+
+interface BuiltinWidgetInlineProps {
+  widget: WidgetInstance;
+  component: React.ComponentType<{ api: WidgetAPI }>;
+  eventBus: EventBus;
+  canvasRef: React.RefObject<MainCanvasRef>;
+}
+
+const BuiltinWidgetInline: React.FC<BuiltinWidgetInlineProps> = ({
+  widget,
+  component: Component,
+  eventBus,
+  canvasRef,
+}) => {
+  const widgetRef = useRef(widget);
+  useEffect(() => {
+    widgetRef.current = widget;
+  }, [widget]);
+
+  const api = useMemo<WidgetAPI>(() => {
+    return {
+      widgetId: widget.id,
+      widgetDefId: widget.widgetDefId,
+      emitEvent: (event) => {
+        eventBus.emit({
+          ...event,
+          sourceWidgetId: widget.id,
+        });
+      },
+      emitOutput: (port, data) => {
+        eventBus.emit({
+          type: 'widget:output',
+          scope: 'canvas',
+          payload: {
+            widgetId: widget.id,
+            port,
+            data,
+            timestamp: Date.now(),
+          },
+          sourceWidgetId: widget.id,
+        });
+      },
+      onEvent: (type, handler) => eventBus.on(type, handler),
+      onInput: (port, handler) =>
+        eventBus.on('widget:input', (event) => {
+          if (event.payload.targetWidgetId === widgetRef.current.id && event.payload.port === port) {
+            handler(event.payload.data, event.payload.sourceWidgetId);
+          }
+        }),
+      getState: () => widgetRef.current.state || {},
+      setState: (patch) => {
+        const nextState = { ...(widgetRef.current.state || {}), ...patch };
+        canvasRef.current?.updateWidget(widgetRef.current.id, { state: nextState });
+        eventBus.emit({
+          type: 'widget:stateChanged',
+          scope: 'widget',
+          payload: {
+            widgetInstanceId: widgetRef.current.id,
+            state: nextState,
+          },
+          sourceWidgetId: widgetRef.current.id,
+        });
+      },
+      getAssetUrl: (path) => path,
+      debugLog: (...args) => console.debug(`[${widgetRef.current.widgetDefId}]`, ...args),
+    };
+  }, [eventBus, widget.id, widget.widgetDefId, canvasRef]);
+
+  return (
+    <div style={{ width: '100%', height: '100%', overflow: 'hidden' }}>
+      <Component api={api} />
+    </div>
+  );
+};
+
+// =============================================================================
 // OAuth Popup Detection (checked once at module load)
 // =============================================================================
 
@@ -115,11 +193,47 @@ const IS_OAUTH_POPUP = checkOAuthPopup();
 
 // Popup close component - separate to avoid hooks issues
 const OAuthPopupClose: React.FC = () => {
+  const [status, setStatus] = React.useState<'processing' | 'done'>('processing');
+
   React.useEffect(() => {
-    console.log('[OAuthPopupClose] Setting completion flag and closing window...');
-    // Signal to parent that OAuth is complete - parent polls for this
-    localStorage.setItem('stickernest:oauth-complete', Date.now().toString());
-    setTimeout(() => window.close(), 100);
+    const processAuth = async () => {
+      console.log('[OAuthPopupClose] Processing OAuth callback...');
+
+      // Import supabaseClient dynamically to avoid circular deps
+      const { supabaseClient } = await import('../services/supabaseClient');
+
+      if (supabaseClient) {
+        // Check if URL has auth code that needs to be exchanged
+        const params = new URLSearchParams(window.location.search);
+        const code = params.get('code');
+
+        if (code) {
+          console.log('[OAuthPopupClose] Exchanging auth code for session...');
+          try {
+            await supabaseClient.auth.exchangeCodeForSession(code);
+          } catch (e) {
+            console.error('[OAuthPopupClose] Code exchange error:', e);
+          }
+        }
+
+        // Wait a moment for session to be stored
+        await new Promise(resolve => setTimeout(resolve, 500));
+
+        // Verify session exists
+        const { data } = await supabaseClient.auth.getSession();
+        console.log('[OAuthPopupClose] Session check:', data?.session?.user?.email || 'no session');
+      }
+
+      // Signal completion to parent
+      console.log('[OAuthPopupClose] Setting completion flag...');
+      localStorage.setItem('stickernest:oauth-complete', Date.now().toString());
+      setStatus('done');
+
+      // Try to close window
+      setTimeout(() => window.close(), 200);
+    };
+
+    processAuth();
   }, []);
 
   return (
@@ -143,23 +257,41 @@ const OAuthPopupClose: React.FC = () => {
         border: '1px solid rgba(139, 92, 246, 0.2)',
         textAlign: 'center' as const,
       }}>
-        <div style={{ fontSize: 48 }}>✓</div>
-        <h2 style={{ color: '#f1f5f9', margin: 0 }}>Sign in successful!</h2>
-        <p style={{ color: '#94a3b8', margin: 0 }}>You can close this window.</p>
-        <button
-          onClick={() => window.close()}
-          style={{
-            marginTop: 8,
-            padding: '10px 24px',
-            background: '#8b5cf6',
-            color: 'white',
-            border: 'none',
-            borderRadius: 8,
-            cursor: 'pointer',
-          }}
-        >
-          Close Window
-        </button>
+        {status === 'processing' ? (
+          <>
+            <div style={{
+              width: 48,
+              height: 48,
+              border: '3px solid rgba(139, 92, 246, 0.2)',
+              borderTopColor: '#8b5cf6',
+              borderRadius: '50%',
+              animation: 'spin 1s linear infinite',
+            }} />
+            <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
+            <h2 style={{ color: '#f1f5f9', margin: 0 }}>Completing sign in...</h2>
+            <p style={{ color: '#94a3b8', margin: 0 }}>Please wait</p>
+          </>
+        ) : (
+          <>
+            <div style={{ fontSize: 48 }}>✓</div>
+            <h2 style={{ color: '#f1f5f9', margin: 0 }}>Sign in successful!</h2>
+            <p style={{ color: '#94a3b8', margin: 0 }}>You can close this window.</p>
+            <button
+              onClick={() => window.close()}
+              style={{
+                marginTop: 8,
+                padding: '10px 24px',
+                background: '#8b5cf6',
+                color: 'white',
+                border: 'none',
+                borderRadius: 8,
+                cursor: 'pointer',
+              }}
+            >
+              Close Window
+            </button>
+          </>
+        )}
       </div>
     </div>
   );
@@ -299,6 +431,8 @@ const LandingPage: React.FC = () => {
     const timer = setTimeout(() => setIsLoaded(true), 100);
     // Sync initial canvas size to extended store
     useCanvasExtendedStore.getState().setCanvasDimensions(canvasSize.width, canvasSize.height, false);
+    // Sync initial mode to canvasStore so ExpandableToolbar knows we're in edit mode
+    useCanvasStore.getState().setMode('edit');
     return () => clearTimeout(timer);
   }, []);
 
@@ -534,6 +668,8 @@ const LandingPage: React.FC = () => {
   const handleModeChange = useCallback((newMode: CanvasMode) => {
     canvasRef.current?.setMode(newMode);
     setMode(newMode);
+    // Sync mode to canvasStore so ExpandableToolbar can read it
+    useCanvasStore.getState().setMode(newMode);
   }, []);
 
   const handleFullscreenToggle = useCallback(() => {
@@ -725,58 +861,13 @@ const LandingPage: React.FC = () => {
 
     const builtin = BUILTIN_WIDGETS[widget.widgetDefId];
     if (builtin?.component) {
-      const Component = builtin.component as React.ComponentType<{ api: WidgetAPI }>;
-      const api: WidgetAPI = {
-        widgetId: widget.id,
-        widgetDefId: widget.widgetDefId,
-        emitEvent: (event) => {
-          eventBusRef.current.emit({
-            ...event,
-            sourceWidgetId: widget.id,
-          });
-        },
-        emitOutput: (port, data) => {
-          eventBusRef.current.emit({
-            type: 'widget:output',
-            scope: 'canvas',
-            payload: {
-              widgetId: widget.id,
-              port,
-              data,
-              timestamp: Date.now(),
-            },
-            sourceWidgetId: widget.id,
-          });
-        },
-        onEvent: (type, handler) => eventBusRef.current.on(type, handler),
-        onInput: (port, handler) =>
-          eventBusRef.current.on('widget:input', (event) => {
-            if (event.payload.targetWidgetId === widget.id && event.payload.port === port) {
-              handler(event.payload.data, event.payload.sourceWidgetId);
-            }
-          }),
-        getState: () => widget.state || {},
-        setState: (patch) => {
-          const nextState = { ...(widget.state || {}), ...patch };
-          canvasRef.current?.updateWidget(widget.id, { state: nextState });
-          eventBusRef.current.emit({
-            type: 'widget:stateChanged',
-            scope: 'widget',
-            payload: {
-              widgetInstanceId: widget.id,
-              state: nextState,
-            },
-            sourceWidgetId: widget.id,
-          });
-        },
-        getAssetUrl: (path) => path,
-        debugLog: (...args) => console.debug(`[${widget.widgetDefId}]`, ...args),
-      } as WidgetAPI;
-
       return (
-        <div style={{ width: '100%', height: '100%', overflow: 'hidden' }}>
-          <Component api={api} />
-        </div>
+        <BuiltinWidgetInline
+          widget={widget}
+          component={builtin.component as React.ComponentType<{ api: WidgetAPI }>}
+          eventBus={eventBusRef.current}
+          canvasRef={canvasRef}
+        />
       );
     }
 
