@@ -19,7 +19,7 @@ import {
   type SearchableUser,
 } from '../state/useUserSearchStore';
 import { useFollowStore, useIsFollowing } from '../state/useFollowStore';
-import { supabaseClient } from '../services/supabaseClient';
+import { createClient } from '@supabase/supabase-js';
 
 // ============================================
 // User Search Modal Component
@@ -44,33 +44,52 @@ export const UserSearchModal: React.FC = () => {
 
   // Load users directly from Supabase when modal opens
   useEffect(() => {
-    if (isModalOpen && supabaseClient) {
-      console.log('[UserSearchModal] Loading users directly from Supabase...');
-      setLocalLoading(true);
+    if (!isModalOpen) return;
 
-      supabaseClient
-        .from('profiles')
-        .select('id, username, display_name, avatar_url, bio')
-        .limit(20)
-        .then(({ data, error }) => {
-          console.log('[UserSearchModal] Supabase result:', { data, error });
-          if (!error && data) {
-            const users: SearchableUser[] = data.map((p) => ({
-              id: p.id,
-              username: p.username || 'user',
-              displayName: p.display_name || p.username || 'User',
-              avatarUrl: p.avatar_url,
-              bio: p.bio,
-              isVerified: false,
-              isCreator: false,
-              followerCount: 0,
-              canvasCount: 0,
-            }));
-            setLocalUsers(users);
-          }
-          setLocalLoading(false);
-        });
+    const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+    const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+
+    console.log('[UserSearchModal] Env vars:', {
+      url: supabaseUrl ? 'SET' : 'NOT SET',
+      key: supabaseKey ? 'SET' : 'NOT SET'
+    });
+
+    if (!supabaseUrl || !supabaseKey) {
+      console.error('[UserSearchModal] Missing Supabase env vars');
+      return;
     }
+
+    console.log('[UserSearchModal] Creating Supabase client and loading users...');
+    setLocalLoading(true);
+
+    const client = createClient(supabaseUrl, supabaseKey);
+    client
+      .from('profiles')
+      .select('id, username, display_name, avatar_url, bio')
+      .limit(20)
+      .then(({ data, error }) => {
+        console.log('[UserSearchModal] Supabase result:', { data, error, count: data?.length });
+        if (!error && data) {
+          const users: SearchableUser[] = data.map((p) => ({
+            id: p.id,
+            username: p.username || 'user',
+            displayName: p.display_name || p.username || 'User',
+            avatarUrl: p.avatar_url,
+            bio: p.bio,
+            isVerified: false,
+            isCreator: false,
+            followerCount: 0,
+            canvasCount: 0,
+          }));
+          console.log('[UserSearchModal] Setting users:', users.length);
+          setLocalUsers(users);
+        }
+        setLocalLoading(false);
+      })
+      .catch(err => {
+        console.error('[UserSearchModal] Query error:', err);
+        setLocalLoading(false);
+      });
   }, [isModalOpen]);
 
   // Filter users based on search query
