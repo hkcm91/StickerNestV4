@@ -22,6 +22,7 @@ import { useTabsStore } from '../state/useTabsStore';
 import { TabContainerWrapper } from '../components/DraggableTab/TabContainerWrapper';
 import { CreateTabDialog } from '../components/CreateTabDialog';
 import { useViewport, useSafeArea } from '../hooks/useResponsive';
+import { useContainerDimensions } from '../hooks/useDeviceCanvas';
 import { BUILTIN_WIDGETS } from '../widgets/builtin';
 import { MainCanvas, MainCanvasRef, CanvasMode } from '../canvas/MainCanvas';
 import { WidgetSandboxHost, SandboxConfig } from '../runtime/WidgetSandboxHost';
@@ -54,13 +55,16 @@ import { useCanvasStore } from '../state/useCanvasStore';
 import type { WidgetManifest } from '../types/manifest';
 import type { WidgetInstance, StickerInstance } from '../types/domain';
 import { SpatialCanvas } from '../components/spatial';
-import { useActiveSpatialMode } from '../state/useSpatialModeStore';
+import { useActiveSpatialMode, useSpatialModeStore } from '../state/useSpatialModeStore';
+import { ExpandableToolbar } from '../components/canvas/ExpandableToolbar';
+import { LayerPanel } from '../components/LayerPanel';
 
 // =============================================================================
 // Constants
 // =============================================================================
 
 const DEFAULT_CANVAS_SIZE = { width: 1920, height: 1080 };
+const NAV_HINT_STORAGE_KEY = 'sn-navigation-hint-seen';
 
 // =============================================================================
 // Component
@@ -104,7 +108,10 @@ const LandingPage: React.FC = () => {
     ? { width: activeCanvas.width, height: activeCanvas.height }
     : DEFAULT_CANVAS_SIZE
   );
-  const [showNavHint, setShowNavHint] = useState(true);
+  const [showNavHint, setShowNavHint] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return window.localStorage.getItem(NAV_HINT_STORAGE_KEY) !== 'true';
+  });
   const [isPanning, setIsPanning] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [saveStatus, setSaveStatus] = useState<string | null>(null);
@@ -128,7 +135,9 @@ const LandingPage: React.FC = () => {
 
   // Canvas refs
   const canvasRef = useRef<MainCanvasRef | null>(null);
+  const canvasContainerRef = useRef<HTMLDivElement | null>(null);
   const eventBusRef = useRef<EventBus>(new EventBus());
+  const containerDimensions = useContainerDimensions(canvasContainerRef);
 
   // Docker state
   const docker = useDockerState(activeCanvasId);
@@ -155,10 +164,30 @@ const LandingPage: React.FC = () => {
   const [isCreateTabDialogOpen, setIsCreateTabDialogOpen] = useState(false);
   const [showInviteDialog, setShowInviteDialog] = useState(false);
 
+  // Expandable toolbar and layer panel state
+  const [isToolbarExpanded, setIsToolbarExpanded] = useState(false);
+  const [showLayerPanel, setShowLayerPanel] = useState(false);
+
   const hasParallaxBackground = currentTheme?.appBackground?.type === 'parallax';
   const accentColor = currentTheme?.colors?.accent?.primary || '#8b5cf6';
   const safeArea = useSafeArea();
   const showAdvancedUI = !isMobile;
+
+  // OAuth popup detection - close window if we're in an OAuth popup
+  // This handles the case where OAuth redirects to root instead of /auth/callback
+  useEffect(() => {
+    const popupFlag = localStorage.getItem('stickernest:oauth-popup');
+    const isRecentPopup = popupFlag && (Date.now() - parseInt(popupFlag, 10)) < 5 * 60 * 1000;
+
+    if (isRecentPopup) {
+      console.log('[LandingPage] Detected OAuth popup, closing window...');
+      localStorage.removeItem('stickernest:oauth-popup');
+      // Small delay to let Supabase process the session from URL hash
+      setTimeout(() => {
+        window.close();
+      }, 500);
+    }
+  }, []);
 
   // Initialize
   useEffect(() => {
@@ -168,10 +197,11 @@ const LandingPage: React.FC = () => {
     return () => clearTimeout(timer);
   }, []);
 
-  // Hide navigation hint after timeout
-  useEffect(() => {
-    const timer = setTimeout(() => setShowNavHint(false), 8000);
-    return () => clearTimeout(timer);
+  const dismissNavHint = useCallback(() => {
+    setShowNavHint(false);
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem(NAV_HINT_STORAGE_KEY, 'true');
+    }
   }, []);
 
   // Auto-fit canvas on load
@@ -181,6 +211,34 @@ const LandingPage: React.FC = () => {
     }, 300);
     return () => clearTimeout(timer);
   }, [activeCanvasId, canvasSize]);
+
+  // Use available container size for new/unsized canvases
+  useEffect(() => {
+    const hasStoredSize = !!(activeCanvas?.width && activeCanvas?.height);
+    const isDefaultStoredSize = activeCanvas?.width === DEFAULT_CANVAS_SIZE.width
+      && activeCanvas?.height === DEFAULT_CANVAS_SIZE.height;
+    if ((hasStoredSize && !isDefaultStoredSize) || !containerDimensions.measured) return;
+
+    const nextWidth = Math.max(320, Math.round(containerDimensions.width));
+    const nextHeight = Math.max(400, Math.round(containerDimensions.height));
+
+    if (nextWidth !== canvasSize.width || nextHeight !== canvasSize.height) {
+      setCanvasSize({ width: nextWidth, height: nextHeight });
+      useCanvasExtendedStore.getState().setCanvasDimensions(nextWidth, nextHeight, false);
+    }
+  }, [activeCanvas, containerDimensions, canvasSize.width, canvasSize.height]);
+
+  const canvasRenderSize = useMemo(() => {
+    const isDefaultStoredSize = activeCanvas?.width === DEFAULT_CANVAS_SIZE.width
+      && activeCanvas?.height === DEFAULT_CANVAS_SIZE.height;
+    if (containerDimensions.measured && (!activeCanvas || isDefaultStoredSize)) {
+      return {
+        width: Math.max(320, Math.round(containerDimensions.width)),
+        height: Math.max(400, Math.round(containerDimensions.height)),
+      };
+    }
+    return canvasSize;
+  }, [activeCanvas, containerDimensions, canvasSize]);
 
   // Load test widget manifests
   useEffect(() => {
@@ -222,8 +280,8 @@ const LandingPage: React.FC = () => {
   const handleCreateCanvas = useCallback(async () => {
     const result = await createCanvas({
       name: 'New Canvas',
-      width: 1920,
-      height: 1080,
+      width: canvasSize.width,
+      height: canvasSize.height,
       visibility: 'private',
     });
 
@@ -232,7 +290,7 @@ const LandingPage: React.FC = () => {
       setSaveStatus('Canvas created!');
       setTimeout(() => setSaveStatus(null), 3000);
     }
-  }, [createCanvas, navigate]);
+  }, [createCanvas, navigate, canvasSize.height, canvasSize.width]);
 
   // Generate random slug
   const generateRandomSlug = useCallback(() => {
@@ -618,7 +676,7 @@ const LandingPage: React.FC = () => {
           <div style={styles.heroSection} className="sn-hero-section">
             <h1 style={{ ...styles.headline, fontSize: 32 }} className="sn-headline">{activeCanvas?.name || 'New Canvas'}</h1>
             <p style={styles.subheadline}>
-              {canvasSize.width} x {canvasSize.height}
+              {canvasRenderSize.width} x {canvasRenderSize.height}
               {activeCanvas?.visibility && <span style={{ marginLeft: 8, opacity: 0.7 }}>({activeCanvas.visibility})</span>}
             </p>
           </div>
@@ -736,13 +794,37 @@ const LandingPage: React.FC = () => {
           onSizeChange={handleSizeChange}
         />
 
-        <div className="canvas-container" style={{ flex: 1, position: 'relative', overflow: 'hidden', background: 'transparent', margin: hasParallaxBackground ? 16 : 0, cursor: mode === 'view' ? (isPanning ? 'grabbing' : 'grab') : 'default', zIndex: 1 }} onMouseDown={() => mode === 'view' && setIsPanning(true)} onMouseUp={() => setIsPanning(false)} onMouseLeave={() => setIsPanning(false)}>
+        {/* More Tools Expandable Toolbar - Desktop only */}
+        {!isMobile && (
+          <ExpandableToolbar
+            isExpanded={isToolbarExpanded}
+            onToggle={() => setIsToolbarExpanded(!isToolbarExpanded)}
+            onOpenStickers={() => { togglePanel(); if (!isPanelOpen) handleModeChange('edit'); }}
+            onOpenDock={() => { docker.toggle(); if (!docker.visible) handleModeChange('edit'); }}
+            onOpenSettings={() => {}}
+            onOpenProperties={() => {}}
+            onOpenLayers={() => setShowLayerPanel(!showLayerPanel)}
+            onEnterFullscreen={handleFullscreenToggle}
+            onOpenCanvasSize={() => {}}
+            isPropertiesOpen={false}
+            isDockOpen={docker.visible}
+          />
+        )}
+
+        <div
+          ref={canvasContainerRef}
+          className="canvas-container"
+          style={{ flex: 1, position: 'relative', overflow: 'hidden', background: 'transparent', margin: hasParallaxBackground ? 16 : 0, cursor: mode === 'view' ? (isPanning ? 'grabbing' : 'grab') : 'default', zIndex: 1 }}
+          onMouseDown={() => mode === 'view' && setIsPanning(true)}
+          onMouseUp={() => setIsPanning(false)}
+          onMouseLeave={() => setIsPanning(false)}
+        >
           <MainCanvas
             ref={canvasRef}
             canvasId={activeCanvasId}
             mode={mode}
-            width={canvasSize.width}
-            height={canvasSize.height}
+            width={canvasRenderSize.width}
+            height={canvasRenderSize.height}
             renderWidget={renderWidget}
             onModeChange={setMode}
             externalWidgetManifests={widgetManifests}
@@ -775,7 +857,7 @@ const LandingPage: React.FC = () => {
             />
           </MainCanvas>
 
-          {showNavHint && !isMobile && <NavigationHint mode={mode} accentColor={accentColor} onDismiss={() => setShowNavHint(false)} />}
+          {showNavHint && !isMobile && <NavigationHint mode={mode} accentColor={accentColor} onDismiss={dismissNavHint} />}
 
           {/* WebGL/XR Renderer for VR/AR modes */}
           <SpatialCanvas active={!isDesktopMode} />
@@ -847,6 +929,9 @@ const LandingPage: React.FC = () => {
 
       <CreateTabDialog isOpen={isCreateTabDialogOpen} onClose={() => setIsCreateTabDialogOpen(false)} accentColor={accentColor} />
       <InviteDialog canvasId={activeCanvasId} isOpen={showInviteDialog} onClose={() => setShowInviteDialog(false)} canInvite={true} />
+
+      {/* Layer Panel */}
+      <LayerPanel isOpen={showLayerPanel} onClose={() => setShowLayerPanel(false)} />
 
       {tabs.map((tab) => (
         <TabContainerWrapper
