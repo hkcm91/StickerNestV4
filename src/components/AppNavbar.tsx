@@ -12,6 +12,7 @@ import { SNIconButton } from '../shared-ui/SNIconButton';
 import { NotificationCenter } from './social/NotificationCenter';
 import { FriendsListPanel } from './social/FriendsListPanel';
 import { PendingInvitationsPanel } from './social/PendingInvitationsPanel';
+import { useTotalUnread } from '../state/useDirectMessageStore';
 
 interface NavItem {
   id: string;
@@ -220,6 +221,9 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
 
           {/* Additional Actions */}
           {actions}
+
+          {/* Messages Button */}
+          {isAuthenticated && <MessagesButton />}
 
           {/* Notification Center */}
           {isAuthenticated && (
@@ -433,6 +437,58 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
         }}
       />
     </>
+  );
+};
+
+// Helper component for messages button with unread badge
+const MessagesButton: React.FC = () => {
+  const navigate = useNavigate();
+  const totalUnread = useTotalUnread();
+
+  return (
+    <button
+      onClick={() => navigate('/messages')}
+      style={{
+        position: 'relative',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        width: 40,
+        height: 40,
+        background: 'rgba(15, 15, 25, 0.6)',
+        border: '1px solid rgba(139, 92, 246, 0.2)',
+        borderRadius: 10,
+        cursor: 'pointer',
+        transition: 'all 0.15s',
+      }}
+      aria-label={`Messages${totalUnread > 0 ? ` (${totalUnread} unread)` : ''}`}
+      title="Messages"
+    >
+      <SNIcon name="message" size={20} color="#94a3b8" />
+      {totalUnread > 0 && (
+        <span
+          style={{
+            position: 'absolute',
+            top: -4,
+            right: -4,
+            minWidth: 18,
+            height: 18,
+            padding: '0 5px',
+            background: 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)',
+            borderRadius: 9,
+            fontSize: 10,
+            fontWeight: 700,
+            color: '#fff',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            border: '2px solid rgba(30, 30, 46, 0.98)',
+          }}
+        >
+          {totalUnread > 99 ? '99+' : totalUnread}
+        </span>
+      )}
+    </button>
   );
 };
 
