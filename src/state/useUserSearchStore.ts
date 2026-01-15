@@ -114,13 +114,15 @@ export const useUserSearchStore = create<UserSearchState & UserSearchActions>()(
           // Try Supabase first (primary method)
           if (supabaseClient) {
             console.log('[UserSearch] Querying Supabase profiles for:', query);
+            const searchTerm = query.toLowerCase();
+
+            // Get all profiles and filter client-side (more reliable than complex Supabase filters)
             const { data, error: sbError } = await supabaseClient
               .from('profiles')
               .select('id, username, display_name, avatar_url, bio')
-              .or(`username.ilike.%${query}%,display_name.ilike.%${query}%`)
-              .limit(20);
+              .limit(100);
 
-            console.log('[UserSearch] Supabase result:', { data, error: sbError });
+            console.log('[UserSearch] Supabase raw result:', { data, error: sbError, count: data?.length });
 
             if (sbError) {
               console.error('[UserSearch] Supabase error:', sbError);
@@ -128,8 +130,17 @@ export const useUserSearchStore = create<UserSearchState & UserSearchActions>()(
             }
 
             if (data && data.length > 0) {
-              // Map Supabase results to SearchableUser format
-              const results: SearchableUser[] = data.map((profile) => ({
+              // Filter client-side for reliability
+              const filtered = data.filter((profile) => {
+                const username = (profile.username || '').toLowerCase();
+                const displayName = (profile.display_name || '').toLowerCase();
+                return username.includes(searchTerm) || displayName.includes(searchTerm);
+              });
+
+              console.log('[UserSearch] Filtered results:', filtered.length);
+
+              // Map to SearchableUser format
+              const results: SearchableUser[] = filtered.map((profile) => ({
                 id: profile.id,
                 username: profile.username || 'user',
                 displayName: profile.display_name || profile.username || 'User',
@@ -144,7 +155,7 @@ export const useUserSearchStore = create<UserSearchState & UserSearchActions>()(
               set({ results, isLoading: false }, false, 'searchUsers:supabase');
               return;
             }
-            console.log('[UserSearch] No Supabase results, trying backend API');
+            console.log('[UserSearch] No profiles in database');
           } else {
             console.log('[UserSearch] supabaseClient is null, trying backend API');
           }
