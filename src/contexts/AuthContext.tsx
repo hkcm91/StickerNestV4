@@ -423,9 +423,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             }
           }
 
-          console.warn('[Auth] No session found after 5 attempts, reloading page...');
-          // Last resort: reload the page to pick up session from storage
-          window.location.reload();
+          console.warn('[Auth] No session found after 5 attempts');
+          // Show alert asking user to refresh
+          alert('Sign in completed! Please refresh the page to continue.');
         }
       }, 500);
     }
