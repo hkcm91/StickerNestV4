@@ -97,7 +97,8 @@
       "Bash(timeout 30 npm run dev:*)",
       "Bash(sort:*)",
       "Bash(npm run:*)",
-      "Bash(npx vitest run:*)"
+      "Bash(npx vitest run:*)",
+      "Bash(timeout:*)"
     ],
     "deny": [],
     "ask": []

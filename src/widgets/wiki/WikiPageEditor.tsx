@@ -21,6 +21,14 @@ export const WikiPageEditor: React.FC = () => {
   const [tags, setTags] = useState<string[]>([]);
   const [coverImage, setCoverImage] = useState('');
 
+  const hasSameContent = useCallback(
+    (next: { title: string; body: string; tags: string[]; coverImage: string }) => {
+      const sameTags = tags.length === next.tags.length && tags.every((tag, index) => tag === next.tags[index]);
+      return title === next.title && body === next.body && coverImage === next.coverImage && sameTags;
+    },
+    [title, body, tags, coverImage]
+  );
+
   const backlinks = useMemo(() => (page ? getBacklinks(page.id) : []), [page, getBacklinks]);
 
   useEffect(() => {
@@ -46,12 +54,19 @@ export const WikiPageEditor: React.FC = () => {
     if (!page) return;
     const latest = useWikiRegistry.getState().pages[page.id];
     if (latest) {
-      setTitle(latest.title);
-      setBody(latest.body);
-      setTags(latest.tags);
-      setCoverImage(latest.coverImage ?? '');
+      const next = {
+        title: latest.title,
+        body: latest.body,
+        tags: latest.tags,
+        coverImage: latest.coverImage ?? '',
+      };
+      if (hasSameContent(next)) return;
+      setTitle(next.title);
+      setBody(next.body);
+      setTags(next.tags);
+      setCoverImage(next.coverImage);
     }
-  });
+  }, [page?.id, hasSameContent]);
 
   useWikiEventSubscription(WIKI_EVENTS.pageUpdated, (event) => {
     if (!page) return;
@@ -59,22 +74,45 @@ export const WikiPageEditor: React.FC = () => {
     if (id !== page.id) return;
     const latest = useWikiRegistry.getState().pages[page.id];
     if (latest) {
-      setTitle(latest.title);
-      setBody(latest.body);
-      setTags(latest.tags);
-      setCoverImage(latest.coverImage ?? '');
+      const next = {
+        title: latest.title,
+        body: latest.body,
+        tags: latest.tags,
+        coverImage: latest.coverImage ?? '',
+      };
+      if (hasSameContent(next)) return;
+      setTitle(next.title);
+      setBody(next.body);
+      setTags(next.tags);
+      setCoverImage(next.coverImage);
     }
-  }, [page?.id]);
+  }, [page?.id, hasSameContent]);
 
   useEffect(() => {
     if (!page) return;
+    const next = {
+      title,
+      body,
+      tags,
+      coverImage,
+    };
+    if (hasSameContent({
+      title: page.title,
+      body: page.body,
+      tags: page.tags,
+      coverImage: page.coverImage ?? '',
+    })) {
+      return;
+    }
     const timer = window.setTimeout(() => {
-      updatePage(page.id, { title, body, tags, coverImage: coverImage || undefined });
+      updatePage(page.id, { title: next.title, body: next.body, tags: next.tags, coverImage: next.coverImage || undefined });
     }, AUTOSAVE_DELAY);
     return () => {
-      window.clearTimeout(timer);
+      if (timer) {
+        window.clearTimeout(timer);
+      }
     };
-  }, [page?.id, title, body, tags, coverImage, updatePage]);
+  }, [page?.id, title, body, tags, coverImage, updatePage, hasSameContent, page?.title, page?.body, page?.tags, page?.coverImage]);
 
   const applyCommand = useCallback((command: EditorCommand) => {
     const textarea = textareaRef.current;

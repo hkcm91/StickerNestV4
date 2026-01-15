@@ -2,6 +2,7 @@
  * StickerNest v2 - Gallery Page (User Profile)
  * User's profile page with canvas gallery, follow functionality, and stats
  * Can view own profile or other users' public profiles
+ * Tabs: Public, Private, Favorites, Multiuser
  */
 
 import React, { useState, useEffect, useCallback } from 'react';

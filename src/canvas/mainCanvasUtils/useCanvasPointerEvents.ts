@@ -4,13 +4,14 @@
  * Handles pointer events for panning, marquee selection, and canvas clicks.
  */
 
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 import type { RefObject, MutableRefObject } from 'react';
 import type { WidgetInstance } from '../../types/domain';
 import type { EventBus } from '../../runtime/EventBus';
 import type { ViewportMode } from '../../state/useViewportModeStore';
 import type { CanvasMode } from './types';
 import { getWidgetLayout } from './helpers';
+import { useActiveTool } from '../../state/useToolStore';
 
 interface Viewport {
   zoom: number;
@@ -73,6 +74,18 @@ export function useCanvasPointerEvents({
   eventBus,
   canvasId,
 }: UseCanvasPointerEventsOptions) {
+  // Get active tool to check if creation tool is selected
+  const activeTool = useActiveTool();
+
+  // Track if we're in a tool creation click (not panning)
+  const isToolClickRef = useRef(false);
+  const toolClickPosRef = useRef<{ x: number; y: number } | null>(null);
+
+  // Check if current tool creates entities on click
+  const isCreationTool = activeTool.category === 'shape' ||
+                         activeTool.category === 'text' ||
+                         activeTool.category === 'image';
+
   // Canvas pointer handlers
   const handleCanvasPointerDown = useCallback((e: React.PointerEvent) => {
     if (!navHook.isCanvasBackground(e)) return;
@@ -91,7 +104,15 @@ export function useCanvasPointerEvents({
       return;
     }
 
-    // Left click = panning
+    // Left click with creation tool = don't pan, wait for click
+    if (e.button === 0 && mode === 'edit' && isCreationTool) {
+      isToolClickRef.current = true;
+      toolClickPosRef.current = { x: e.clientX, y: e.clientY };
+      // Don't prevent default or start panning - let the click event fire
+      return;
+    }
+
+    // Left click = panning (only when not using creation tool)
     if (e.button === 0) {
       navHook.setIsPanning(true);
       navHook.panStartRef.current = {
@@ -103,9 +124,27 @@ export function useCanvasPointerEvents({
       (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
       e.preventDefault();
     }
-  }, [navHook, mode, stickerHook, viewport, setSelectedIds]);
+  }, [navHook, mode, stickerHook, viewport, setSelectedIds, isCreationTool]);
 
   const handleCanvasPointerMove = useCallback((e: React.PointerEvent) => {
+    // If we started a tool click but user is dragging, convert to pan
+    if (isToolClickRef.current && toolClickPosRef.current) {
+      const dx = Math.abs(e.clientX - toolClickPosRef.current.x);
+      const dy = Math.abs(e.clientY - toolClickPosRef.current.y);
+      // If moved more than 5px, cancel tool click and start panning
+      if (dx > 5 || dy > 5) {
+        isToolClickRef.current = false;
+        navHook.setIsPanning(true);
+        navHook.panStartRef.current = {
+          x: toolClickPosRef.current.x,
+          y: toolClickPosRef.current.y,
+          panX: viewport.panX,
+          panY: viewport.panY,
+        };
+        toolClickPosRef.current = null;
+      }
+    }
+
     // Marquee selection
     if (navHook.isMarqueeSelecting && navHook.marqueeStartRef.current) {
       const containerRect = containerRef.current?.getBoundingClientRect();
@@ -167,6 +206,13 @@ export function useCanvasPointerEvents({
   }, [navHook, viewport, widgets, viewportMode, setSelectedIds, setViewport, containerRef]);
 
   const handleCanvasPointerUp = useCallback((e: React.PointerEvent) => {
+    // Reset tool click tracking
+    if (isToolClickRef.current) {
+      isToolClickRef.current = false;
+      toolClickPosRef.current = null;
+      // Don't return - let click event fire naturally
+    }
+
     if (navHook.isMarqueeSelecting) {
       navHook.setIsMarqueeSelecting(false);
       navHook.marqueeStartRef.current = null;
