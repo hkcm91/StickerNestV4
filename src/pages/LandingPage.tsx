@@ -113,7 +113,68 @@ const IS_OAUTH_POPUP = checkOAuthPopup();
 // Component
 // =============================================================================
 
+// Popup close component - separate to avoid hooks issues
+const OAuthPopupClose: React.FC = () => {
+  React.useEffect(() => {
+    console.log('[OAuthPopupClose] Attempting to close window...');
+    setTimeout(() => window.close(), 100);
+  }, []);
+
+  return (
+    <div style={{
+      minHeight: '100vh',
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      background: 'linear-gradient(135deg, #0f0f19 0%, #1a1a2e 50%, #16213e 100%)',
+      padding: 20,
+    }}>
+      <div style={{
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        gap: 16,
+        padding: 40,
+        background: 'rgba(30, 30, 46, 0.8)',
+        backdropFilter: 'blur(20px)',
+        borderRadius: 16,
+        border: '1px solid rgba(139, 92, 246, 0.2)',
+        textAlign: 'center' as const,
+      }}>
+        <div style={{ fontSize: 48 }}>✓</div>
+        <h2 style={{ color: '#f1f5f9', margin: 0 }}>Sign in successful!</h2>
+        <p style={{ color: '#94a3b8', margin: 0 }}>You can close this window.</p>
+        <button
+          onClick={() => window.close()}
+          style={{
+            marginTop: 8,
+            padding: '10px 24px',
+            background: '#8b5cf6',
+            color: 'white',
+            border: 'none',
+            borderRadius: 8,
+            cursor: 'pointer',
+          }}
+        >
+          Close Window
+        </button>
+      </div>
+    </div>
+  );
+};
+
+// Check if this is OAuth popup - do at module level
+const IS_OAUTH_POPUP_WINDOW = window.name === 'oauth-popup';
+if (IS_OAUTH_POPUP_WINDOW) {
+  console.log('[LandingPage] OAuth popup detected at module load! window.name:', window.name);
+}
+
 const LandingPage: React.FC = () => {
+  // If this is an OAuth popup, render the close UI immediately
+  if (IS_OAUTH_POPUP_WINDOW) {
+    return <OAuthPopupClose />;
+  }
+
   const navigate = useNavigate();
   const { canvasId: urlCanvasId } = useParams<{ canvasId?: string }>();
   const { isMobile } = useViewport();
