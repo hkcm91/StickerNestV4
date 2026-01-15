@@ -247,9 +247,42 @@ export const useUserSearchStore = create<UserSearchState & UserSearchActions>()(
 
       loadSuggestedUsers: async () => {
         try {
+          // Load directly from Supabase profiles table
+          if (supabaseClient) {
+            console.log('[UserSearch] Loading suggested users from Supabase');
+            const { data, error } = await supabaseClient
+              .from('profiles')
+              .select('id, username, display_name, avatar_url, bio')
+              .limit(10);
+
+            console.log('[UserSearch] Suggested users result:', { data, error, count: data?.length });
+
+            if (error) {
+              console.error('[UserSearch] Failed to load suggested users:', error);
+              return;
+            }
+
+            if (data && data.length > 0) {
+              const suggestedUsers: SearchableUser[] = data.map((profile) => ({
+                id: profile.id,
+                username: profile.username || 'user',
+                displayName: profile.display_name || profile.username || 'User',
+                avatarUrl: profile.avatar_url,
+                bio: profile.bio,
+                isVerified: false,
+                isCreator: false,
+                followerCount: 0,
+                canvasCount: 0,
+              }));
+              set({ suggestedUsers }, false, 'loadSuggestedUsers:success');
+              return;
+            }
+          }
+
+          // Fallback to backend API
           const response = await userApi.getSuggestedUsers();
           if (response.success && response.data) {
-            set({ suggestedUsers: response.data.users }, false, 'loadSuggestedUsers:success');
+            set({ suggestedUsers: response.data.users }, false, 'loadSuggestedUsers:api');
           }
         } catch (error) {
           console.error('Failed to load suggested users:', error);
