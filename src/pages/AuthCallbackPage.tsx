@@ -16,7 +16,19 @@ const AuthCallbackPage: React.FC = () => {
   useEffect(() => {
     const handleCallback = async () => {
       // Check if we're in a popup window (opened by OAuth flow)
-      const isPopup = window.opener !== null;
+      // Note: window.opener is unreliable due to COOP headers from OAuth providers
+      // Use localStorage flag set by parent window before opening popup
+      const popupFlag = localStorage.getItem('stickernest:oauth-popup');
+      // Consider it a popup if flag exists and was set within the last 5 minutes
+      const isRecentPopup = popupFlag && (Date.now() - parseInt(popupFlag, 10)) < 5 * 60 * 1000;
+      const isPopup = isRecentPopup || window.opener !== null;
+
+      // Clear the flag immediately to prevent issues on page refresh
+      if (popupFlag) {
+        localStorage.removeItem('stickernest:oauth-popup');
+      }
+
+      console.log('[AuthCallback] isPopup:', isPopup, 'popupFlag:', popupFlag, 'window.opener:', !!window.opener);
 
       // Detect if we were incorrectly redirected to localhost (Supabase misconfiguration)
       if (window.location.hostname === 'localhost' && !import.meta.env.DEV) {

@@ -328,6 +328,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const left = window.screenX + (window.outerWidth - width) / 2;
       const top = window.screenY + (window.outerHeight - height) / 2;
 
+      // Set flag before opening popup - callback page will check this
+      // (window.opener is unreliable due to COOP headers from OAuth providers)
+      // Using localStorage since sessionStorage isn't shared between windows
+      localStorage.setItem('stickernest:oauth-popup', Date.now().toString());
+
       const popup = window.open(
         data.url,
         'oauth-popup',
@@ -337,6 +342,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // Check if popup was blocked
       if (!popup || popup.closed || typeof popup.closed === 'undefined') {
         console.warn('[Auth] Popup was blocked, falling back to redirect');
+        // Clear popup flag since we're using redirect flow instead
+        localStorage.removeItem('stickernest:oauth-popup');
         alert('Popup was blocked. Redirecting to Google sign-in...');
         // Fallback to redirect flow
         window.location.href = data.url;
