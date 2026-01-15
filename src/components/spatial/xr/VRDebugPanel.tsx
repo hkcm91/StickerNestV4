@@ -75,7 +75,7 @@ function addLog(type: LogEntry['type'], message: string) {
   listeners.forEach(fn => fn());
 }
 
-// Auto-send logs to dpaste.org for remote access (no auth needed)
+// Manual log export for remote access (auto-upload disabled to prevent 405 errors)
 let lastPasteUrl: string | null = null;
 
 async function sendLogsRemote(): Promise<string | null> {
@@ -85,14 +85,13 @@ async function sendLogsRemote(): Promise<string | null> {
       return `[${time}] [${log.type.toUpperCase()}] ${log.message}`;
     }).join('\n');
 
-    const formData = new FormData();
-    formData.append('content', `StickerNest VR Debug Logs\n${'='.repeat(40)}\n${text}`);
-    formData.append('syntax', 'text');
-    formData.append('expiry_days', '7');
+    const content = `StickerNest VR Debug Logs\n${'='.repeat(40)}\n${text}`;
 
-    const res = await fetch('https://dpaste.org/api/', {
+    // Use ix.io which has a simple API
+    const res = await fetch('https://ix.io', {
       method: 'POST',
-      body: formData,
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: `f:1=${encodeURIComponent(content)}`,
     });
 
     if (res.ok) {
@@ -107,15 +106,6 @@ async function sendLogsRemote(): Promise<string | null> {
   }
   return null;
 }
-
-// Send logs every 30 seconds if there are new ones
-let lastSentCount = 0;
-setInterval(() => {
-  if (persistedLogs.length > lastSentCount + 5) { // Only send if 5+ new logs
-    lastSentCount = persistedLogs.length;
-    sendLogsRemote();
-  }
-}, 30000);
 
 // Export functions for console access
 if (typeof window !== 'undefined') {
