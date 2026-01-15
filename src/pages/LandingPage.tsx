@@ -54,6 +54,7 @@ import { useCanvasManager } from '../services/canvasManager';
 import { useCanvasStore } from '../state/useCanvasStore';
 import type { WidgetManifest } from '../types/manifest';
 import type { WidgetInstance, StickerInstance } from '../types/domain';
+import type { WidgetAPI } from '../types/runtime';
 import { SpatialCanvas } from '../components/spatial';
 import { useActiveSpatialMode, useSpatialModeStore } from '../state/useSpatialModeStore';
 import { ExpandableToolbar } from '../components/canvas/ExpandableToolbar';
@@ -65,6 +66,33 @@ import { LayerPanel } from '../components/LayerPanel';
 
 const DEFAULT_CANVAS_SIZE = { width: 1920, height: 1080 };
 const NAV_HINT_STORAGE_KEY = 'sn-navigation-hint-seen';
+
+// =============================================================================
+// OAuth Popup Detection (checked once at module load)
+// =============================================================================
+
+// Check if this is an OAuth popup - do this ONCE at module load to avoid race conditions
+const checkOAuthPopup = (): boolean => {
+  try {
+    const popupFlag = localStorage.getItem('stickernest:oauth-popup');
+    if (!popupFlag) return false;
+
+    const timestamp = parseInt(popupFlag, 10);
+    const isRecent = (Date.now() - timestamp) < 5 * 60 * 1000; // 5 minutes
+
+    if (isRecent) {
+      console.log('[LandingPage] OAuth popup detected at module load');
+      localStorage.removeItem('stickernest:oauth-popup');
+      return true;
+    }
+  } catch (e) {
+    console.error('[LandingPage] Error checking OAuth popup flag:', e);
+  }
+  return false;
+};
+
+// This is evaluated ONCE when the module loads
+const IS_OAUTH_POPUP = checkOAuthPopup();
 
 // =============================================================================
 // Component
@@ -148,6 +176,8 @@ const LandingPage: React.FC = () => {
   const currentTheme = useThemeStore((s) => s.currentTheme);
   const setTheme = useThemeStore((s) => s.setTheme);
   const addSticker = useStickerStore((s) => s.addSticker);
+  const canvasSizingMode = useCanvasExtendedStore((s) => s.canvasSizingMode);
+  const setCanvasSizingMode = useCanvasExtendedStore((s) => s.setCanvasSizingMode);
 
   // Canvas appearance settings
   const glassSettings = useCanvasAppearanceStore((s) => s.glass);
@@ -175,23 +205,13 @@ const LandingPage: React.FC = () => {
   const safeArea = useSafeArea();
   const showAdvancedUI = !isMobile;
 
-  // OAuth popup state
-  const [isOAuthPopup, setIsOAuthPopup] = useState(false);
-
-  // OAuth popup detection - close window if we're in an OAuth popup
-  // This handles the case where OAuth redirects to root instead of /auth/callback
+  // OAuth popup - try to close window on mount if we're in a popup
   useEffect(() => {
-    const popupFlag = localStorage.getItem('stickernest:oauth-popup');
-    const isRecentPopup = popupFlag && (Date.now() - parseInt(popupFlag, 10)) < 5 * 60 * 1000;
-
-    if (isRecentPopup) {
-      console.log('[LandingPage] Detected OAuth popup, attempting to close...');
-      localStorage.removeItem('stickernest:oauth-popup');
-      setIsOAuthPopup(true);
+    if (IS_OAUTH_POPUP) {
+      console.log('[LandingPage] Attempting to close OAuth popup window...');
       // Small delay to let Supabase process the session from URL hash
       setTimeout(() => {
         window.close();
-        // If window.close() didn't work (blocked by browser), the UI will show a message
       }, 500);
     }
   }, []);
@@ -221,10 +241,7 @@ const LandingPage: React.FC = () => {
 
   // Use available container size for new/unsized canvases
   useEffect(() => {
-    const hasStoredSize = !!(activeCanvas?.width && activeCanvas?.height);
-    const isDefaultStoredSize = activeCanvas?.width === DEFAULT_CANVAS_SIZE.width
-      && activeCanvas?.height === DEFAULT_CANVAS_SIZE.height;
-    if ((hasStoredSize && !isDefaultStoredSize) || !containerDimensions.measured) return;
+    if (canvasSizingMode !== 'responsive' || !containerDimensions.measured) return;
 
     const nextWidth = Math.max(320, Math.round(containerDimensions.width));
     const nextHeight = Math.max(400, Math.round(containerDimensions.height));
@@ -233,19 +250,17 @@ const LandingPage: React.FC = () => {
       setCanvasSize({ width: nextWidth, height: nextHeight });
       useCanvasExtendedStore.getState().setCanvasDimensions(nextWidth, nextHeight, false);
     }
-  }, [activeCanvas, containerDimensions, canvasSize.width, canvasSize.height]);
+  }, [canvasSizingMode, containerDimensions, canvasSize.width, canvasSize.height]);
 
   const canvasRenderSize = useMemo(() => {
-    const isDefaultStoredSize = activeCanvas?.width === DEFAULT_CANVAS_SIZE.width
-      && activeCanvas?.height === DEFAULT_CANVAS_SIZE.height;
-    if (containerDimensions.measured && (!activeCanvas || isDefaultStoredSize)) {
+    if (canvasSizingMode === 'responsive' && containerDimensions.measured) {
       return {
         width: Math.max(320, Math.round(containerDimensions.width)),
         height: Math.max(400, Math.round(containerDimensions.height)),
       };
     }
     return canvasSize;
-  }, [activeCanvas, containerDimensions, canvasSize]);
+  }, [canvasSizingMode, containerDimensions, canvasSize]);
 
   // Load test widget manifests
   useEffect(() => {
@@ -287,8 +302,8 @@ const LandingPage: React.FC = () => {
   const handleCreateCanvas = useCallback(async () => {
     const result = await createCanvas({
       name: 'New Canvas',
-      width: canvasSize.width,
-      height: canvasSize.height,
+      width: canvasRenderSize.width,
+      height: canvasRenderSize.height,
       visibility: 'private',
     });
 
@@ -297,7 +312,7 @@ const LandingPage: React.FC = () => {
       setSaveStatus('Canvas created!');
       setTimeout(() => setSaveStatus(null), 3000);
     }
-  }, [createCanvas, navigate, canvasSize.height, canvasSize.width]);
+  }, [createCanvas, navigate, canvasRenderSize.height, canvasRenderSize.width]);
 
   // Generate random slug
   const generateRandomSlug = useCallback(() => {
@@ -428,6 +443,7 @@ const LandingPage: React.FC = () => {
 
   const handleSizeChange = useCallback(async (width: number, height: number) => {
     haptic('medium');
+    setCanvasSizingMode('fixed');
     setCanvasSize({ width, height });
     // Update the extended store so saveCurrentCanvas picks up the new dimensions
     useCanvasExtendedStore.getState().setCanvasDimensions(width, height, false);
@@ -435,7 +451,7 @@ const LandingPage: React.FC = () => {
     if (activeCanvas) {
       await resizeCanvas(activeCanvasId, width, height, false);
     }
-  }, [activeCanvasId, activeCanvas, resizeCanvas]);
+  }, [activeCanvasId, activeCanvas, resizeCanvas, setCanvasSizingMode]);
 
   const handleModeChange = useCallback((newMode: CanvasMode) => {
     canvasRef.current?.setMode(newMode);
@@ -629,8 +645,64 @@ const LandingPage: React.FC = () => {
     const manifest = widgetManifests.get(widget.widgetDefId);
     if (!manifest) return <div style={styles.widgetNotFound}>Widget "{widget.widgetDefId}" not found</div>;
 
-    pendingMountsRef.current.add(widget.id);
     const builtin = BUILTIN_WIDGETS[widget.widgetDefId];
+    if (builtin?.component) {
+      const Component = builtin.component as React.ComponentType<{ api: WidgetAPI }>;
+      const api: WidgetAPI = {
+        widgetId: widget.id,
+        widgetDefId: widget.widgetDefId,
+        emitEvent: (event) => {
+          eventBusRef.current.emit({
+            ...event,
+            sourceWidgetId: widget.id,
+          });
+        },
+        emitOutput: (port, data) => {
+          eventBusRef.current.emit({
+            type: 'widget:output',
+            scope: 'canvas',
+            payload: {
+              widgetId: widget.id,
+              port,
+              data,
+              timestamp: Date.now(),
+            },
+            sourceWidgetId: widget.id,
+          });
+        },
+        onEvent: (type, handler) => eventBusRef.current.on(type, handler),
+        onInput: (port, handler) =>
+          eventBusRef.current.on('widget:input', (event) => {
+            if (event.payload.targetWidgetId === widget.id && event.payload.port === port) {
+              handler(event.payload.data, event.payload.sourceWidgetId);
+            }
+          }),
+        getState: () => widget.state || {},
+        setState: (patch) => {
+          const nextState = { ...(widget.state || {}), ...patch };
+          canvasRef.current?.updateWidget(widget.id, { state: nextState });
+          eventBusRef.current.emit({
+            type: 'widget:stateChanged',
+            scope: 'widget',
+            payload: {
+              widgetInstanceId: widget.id,
+              state: nextState,
+            },
+            sourceWidgetId: widget.id,
+          });
+        },
+        getAssetUrl: (path) => path,
+        debugLog: (...args) => console.debug(`[${widget.widgetDefId}]`, ...args),
+      } as WidgetAPI;
+
+      return (
+        <div style={{ width: '100%', height: '100%', overflow: 'hidden' }}>
+          <Component api={api} />
+        </div>
+      );
+    }
+
+    pendingMountsRef.current.add(widget.id);
     const isTestWidget = !builtin && testWidgetManifests.some(m => m.id === widget.widgetDefId);
     const containerElement = document.createElement('div');
     containerElement.style.cssText = 'width:100%;height:100%';
@@ -668,7 +740,7 @@ const LandingPage: React.FC = () => {
   // ==========================================================================
 
   // Show close message if we're in an OAuth popup and window.close() was blocked
-  if (isOAuthPopup) {
+  if (IS_OAUTH_POPUP) {
     return (
       <div style={{
         minHeight: '100vh',
@@ -891,6 +963,10 @@ const LandingPage: React.FC = () => {
           <ExpandableToolbar
             isExpanded={isToolbarExpanded}
             onToggle={() => setIsToolbarExpanded(!isToolbarExpanded)}
+            onCollapseControls={() => {
+              setIsControlsBarCollapsed(true);
+              setIsToolbarExpanded(false);
+            }}
             onOpenStickers={() => { togglePanel(); if (!isPanelOpen) handleModeChange('edit'); }}
             onOpenDock={() => { docker.toggle(); if (!docker.visible) handleModeChange('edit'); }}
             onOpenSettings={() => {}}
