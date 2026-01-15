@@ -3,7 +3,7 @@
  * Modal for searching and discovering users
  */
 
-import React, { useEffect, useCallback, useRef } from 'react';
+import React, { useEffect, useCallback, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { SNIcon } from '../shared-ui/SNIcon';
 import { SNButton } from '../shared-ui/SNButton';
@@ -19,6 +19,7 @@ import {
   type SearchableUser,
 } from '../state/useUserSearchStore';
 import { useFollowStore, useIsFollowing } from '../state/useFollowStore';
+import { supabaseClient } from '../services/supabaseClient';
 
 // ============================================
 // User Search Modal Component
@@ -28,26 +29,64 @@ export const UserSearchModal: React.FC = () => {
   const navigate = useNavigate();
   const inputRef = useRef<HTMLInputElement>(null);
 
+  // Local state for direct Supabase queries
+  const [localUsers, setLocalUsers] = useState<SearchableUser[]>([]);
+  const [localLoading, setLocalLoading] = useState(false);
+  const [localQuery, setLocalQuery] = useState('');
+
   // Store state
-  const query = useSearchQuery();
-  const results = useSearchResults();
-  const isLoading = useSearchLoading();
   const isModalOpen = useSearchModalOpen();
   const recentSearches = useRecentSearches();
-  const suggestedUsers = useSuggestedUsers();
 
   // Store actions
-  const { setQuery, searchUsers, closeModal, addRecentSearch, loadSuggestedUsers, clearRecentSearches } =
-    useUserSearchStore();
-  const { toggleFollow, isFollowing } = useFollowStore();
+  const { closeModal, addRecentSearch, clearRecentSearches } = useUserSearchStore();
+  const { toggleFollow } = useFollowStore();
 
-  // Load suggested users when modal opens
+  // Load users directly from Supabase when modal opens
   useEffect(() => {
-    if (isModalOpen) {
-      console.log('[UserSearchModal] Modal opened, loading suggested users...');
-      loadSuggestedUsers();
+    if (isModalOpen && supabaseClient) {
+      console.log('[UserSearchModal] Loading users directly from Supabase...');
+      setLocalLoading(true);
+
+      supabaseClient
+        .from('profiles')
+        .select('id, username, display_name, avatar_url, bio')
+        .limit(20)
+        .then(({ data, error }) => {
+          console.log('[UserSearchModal] Supabase result:', { data, error });
+          if (!error && data) {
+            const users: SearchableUser[] = data.map((p) => ({
+              id: p.id,
+              username: p.username || 'user',
+              displayName: p.display_name || p.username || 'User',
+              avatarUrl: p.avatar_url,
+              bio: p.bio,
+              isVerified: false,
+              isCreator: false,
+              followerCount: 0,
+              canvasCount: 0,
+            }));
+            setLocalUsers(users);
+          }
+          setLocalLoading(false);
+        });
     }
-  }, [isModalOpen, loadSuggestedUsers]);
+  }, [isModalOpen]);
+
+  // Filter users based on search query
+  const filteredUsers = localQuery
+    ? localUsers.filter(u =>
+        u.username.toLowerCase().includes(localQuery.toLowerCase()) ||
+        u.displayName.toLowerCase().includes(localQuery.toLowerCase())
+      )
+    : localUsers;
+
+  // Use local state instead of store
+  const query = localQuery;
+  const setQuery = setLocalQuery;
+  const results = filteredUsers;
+  const isLoading = localLoading;
+  const suggestedUsers = localUsers;
 
   // Focus input when modal opens
   useEffect(() => {
@@ -55,17 +94,6 @@ export const UserSearchModal: React.FC = () => {
       inputRef.current.focus();
     }
   }, [isModalOpen]);
-
-  // Debounced search
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      if (query.trim()) {
-        searchUsers(query);
-      }
-    }, 300);
-
-    return () => clearTimeout(timer);
-  }, [query, searchUsers]);
 
   // Handle ESC key
   useEffect(() => {
