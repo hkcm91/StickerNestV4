@@ -382,30 +382,43 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           localStorage.removeItem('stickernest:oauth-complete');
           console.log('[Auth] OAuth complete detected, checking for session...');
 
-          // Small delay to ensure session is persisted
-          await new Promise(resolve => setTimeout(resolve, 200));
-
-          // Check if we got authenticated
           if (!supabaseClient) return;
-          const { data: sessionData, error: sessionError } = await supabaseClient.auth.getSession();
 
-          if (sessionError) {
-            console.error('[Auth] Session check error:', sessionError);
-            return;
+          // Try multiple times with increasing delays - session may take time to sync
+          for (let attempt = 1; attempt <= 5; attempt++) {
+            await new Promise(resolve => setTimeout(resolve, attempt * 300));
+            console.log(`[Auth] Session check attempt ${attempt}...`);
+
+            // Try refreshSession first to force reload from storage
+            const { data: refreshData } = await supabaseClient.auth.refreshSession();
+            if (refreshData?.session?.user) {
+              console.log('[Auth] Session found via refresh!', refreshData.session.user.email);
+              const user = supabaseUserToProfile(refreshData.session.user);
+              setState({
+                user,
+                isLoading: false,
+                isAuthenticated: true,
+              });
+              syncIdentity(user);
+              return;
+            }
+
+            // Fallback to getSession
+            const { data: sessionData } = await supabaseClient.auth.getSession();
+            if (sessionData?.session?.user) {
+              console.log('[Auth] Session found via getSession!', sessionData.session.user.email);
+              const user = supabaseUserToProfile(sessionData.session.user);
+              setState({
+                user,
+                isLoading: false,
+                isAuthenticated: true,
+              });
+              syncIdentity(user);
+              return;
+            }
           }
 
-          if (sessionData?.session?.user) {
-            console.log('[Auth] Session found!', sessionData.session.user.email);
-            const user = supabaseUserToProfile(sessionData.session.user);
-            setState({
-              user,
-              isLoading: false,
-              isAuthenticated: true,
-            });
-            syncIdentity(user);
-          } else {
-            console.warn('[Auth] No session found after OAuth complete');
-          }
+          console.warn('[Auth] No session found after 5 attempts');
         }
       }, 500);
     }
