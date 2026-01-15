@@ -369,6 +369,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const completionFlag = localStorage.getItem('stickernest:oauth-complete');
         const isComplete = completionFlag && (Date.now() - parseInt(completionFlag, 10)) < 60000;
 
+        // Debug logging every 10 attempts
+        if (attempts % 10 === 0) {
+          console.log('[Auth] Polling status:', { attempts, completionFlag, isComplete });
+        }
+
         // Also try popup.closed as backup (may be blocked by COOP)
         let popupClosed = false;
         try {
@@ -418,7 +423,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             }
           }
 
-          console.warn('[Auth] No session found after 5 attempts');
+          console.warn('[Auth] No session found after 5 attempts, reloading page...');
+          // Last resort: reload the page to pick up session from storage
+          window.location.reload();
         }
       }, 500);
     }
