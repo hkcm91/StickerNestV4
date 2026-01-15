@@ -19,33 +19,60 @@ export const EmptyCanvasState: React.FC<EmptyCanvasStateProps> = ({ mode }) => {
         left: '50%',
         transform: 'translate(-50%, -50%)',
         textAlign: 'center',
-        color: '#64748b',
+        color: 'var(--sn-text-secondary)',
         pointerEvents: 'none',
         zIndex: 10,
       }}
     >
       <div
         style={{
-          width: 80,
-          height: 80,
+          display: 'grid',
+          gridTemplateColumns: '1fr 1fr',
+          gap: 12,
+          width: 280,
           margin: '0 auto 16px',
-          borderRadius: 16,
-          background: 'rgba(139, 92, 246, 0.15)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          fontSize: 36,
         }}
       >
-        🎨
+        <div
+          style={{
+            height: 90,
+            borderRadius: 14,
+            border: '2px dashed var(--sn-border-primary)',
+            background: 'rgba(255, 255, 255, 0.02)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            fontSize: 12,
+            color: 'var(--sn-text-secondary)',
+            letterSpacing: 0.2,
+          }}
+        >
+          Place Sticker Here
+        </div>
+        <div
+          style={{
+            height: 90,
+            borderRadius: 14,
+            border: '2px dashed var(--sn-border-primary)',
+            background: 'rgba(255, 255, 255, 0.02)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            fontSize: 12,
+            color: 'var(--sn-text-secondary)',
+            letterSpacing: 0.2,
+          }}
+        >
+          Place Widget Here
+        </div>
       </div>
-      <h3 style={{ margin: '0 0 8px', fontSize: 20, fontWeight: 600, color: '#94a3b8' }}>
-        Empty Canvas
+      <h3 style={{ margin: '0 0 8px', fontSize: 20, fontWeight: 600, color: 'var(--sn-text-primary)' }}>
+        Drag items onto the canvas
       </h3>
-      <p style={{ margin: 0, fontSize: 14, maxWidth: 320, lineHeight: 1.5, color: '#64748b' }}>
+      <p style={{ margin: 0, fontSize: 14, maxWidth: 320, lineHeight: 1.5, color: 'var(--sn-text-muted)' }}>
         {mode === 'edit'
-          ? 'Add widgets from the library or drop stickers to get started'
-          : 'Switch to Edit mode to add widgets and stickers'}
+          ? 'Drop a sticker or widget from the library to start building your workspace.'
+          : 'Switch to Edit mode, then drop a sticker or widget from the library.'}
       </p>
     </div>
   );

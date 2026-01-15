@@ -152,7 +152,19 @@ import {
   RecipeManagerWidget,
   AIMealSuggesterWidget,
   MealPlannerWidget,
+  // Wiki System Widgets
+  WikiNavigatorWidget,
+  WikiPageEditorWidget,
+  WikiStickerRendererWidget,
 } from './grocery';
+
+// Wiki System Widgets
+import { WIKI_WIDGETS } from './wiki';
+import {
+  WikiNavigatorWidget,
+  WikiPageEditorWidget,
+  WikiStickerRendererWidget,
+} from './wiki';
 
 // MySpace 2006 Theme Widgets (Nostalgic Social Layer - 16 widgets!)
 import { MYSPACE_WIDGETS } from './myspace';
@@ -368,6 +380,9 @@ export const BUILTIN_WIDGETS: Record<string, BuiltinWidget> = {
 
   // Grocery Management Pipeline
   ...GROCERY_WIDGETS,
+
+  // Wiki System Widgets
+  ...WIKI_WIDGETS,
 
   // MySpace 2006 Theme Widgets (Nostalgic Social Layer)
   ...MYSPACE_WIDGETS,

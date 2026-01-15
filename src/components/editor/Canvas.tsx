@@ -728,23 +728,51 @@ export function Canvas({
         >
           <div
             style={{
-              width: 80,
-              height: 80,
+              display: 'grid',
+              gridTemplateColumns: '1fr 1fr',
+              gap: 12,
+              width: 280,
               margin: '0 auto 16px',
-              borderRadius: 16,
-              background: 'var(--sn-accent-bg)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: 32,
             }}
           >
-            📦
+            <div
+              style={{
+                height: 90,
+                borderRadius: 14,
+                border: '2px dashed var(--sn-border-primary)',
+                background: 'rgba(255, 255, 255, 0.02)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: 12,
+                color: 'var(--sn-text-secondary)',
+                letterSpacing: 0.2,
+              }}
+            >
+              Place Sticker Here
+            </div>
+            <div
+              style={{
+                height: 90,
+                borderRadius: 14,
+                border: '2px dashed var(--sn-border-primary)',
+                background: 'rgba(255, 255, 255, 0.02)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: 12,
+                color: 'var(--sn-text-secondary)',
+                letterSpacing: 0.2,
+              }}
+            >
+              Place Widget Here
+            </div>
           </div>
-          <h3 style={{ margin: '0 0 8px', fontSize: 18, color: 'var(--sn-text-primary)' }}>Empty Canvas</h3>
-          <p style={{ margin: 0, fontSize: 14, maxWidth: 280, color: 'var(--sn-text-muted)' }}>
-            Click the <strong style={{ color: 'var(--sn-accent-primary)' }}>+ Add</strong> button or open the
-            Widget Library panel to add widgets to your canvas.
+          <h3 style={{ margin: '0 0 8px', fontSize: 18, color: 'var(--sn-text-primary)' }}>
+            Drag items onto the canvas
+          </h3>
+          <p style={{ margin: 0, fontSize: 14, maxWidth: 320, color: 'var(--sn-text-muted)' }}>
+            Drop a sticker or widget from the library to start building your workspace.
           </p>
         </div>
       )}

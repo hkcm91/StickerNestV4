@@ -1,0 +1,436 @@
+/**
+ * GalleryPanel Styles
+ *
+ * Side panel for canvas browsing with glassmorphism design.
+ */
+
+/* =============================================================================
+   Panel Container
+   ============================================================================= */
+
+.panel {
+  position: fixed;
+  top: 60px; /* Below header */
+  right: 0;
+  width: 320px;
+  height: calc(100vh - 60px);
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(12px);
+  border-left: 1px solid rgba(0, 0, 0, 0.1);
+  box-shadow: -4px 0 20px rgba(0, 0, 0, 0.1);
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  transform: translateX(100%);
+  transition: transform 0.3s ease;
+}
+
+.panel.open {
+  transform: translateX(0);
+}
+
+/* Dark mode */
+@media (prefers-color-scheme: dark) {
+  .panel {
+    background: rgba(30, 30, 30, 0.95);
+    border-left-color: rgba(255, 255, 255, 0.1);
+    box-shadow: -4px 0 20px rgba(0, 0, 0, 0.3);
+  }
+}
+
+/* =============================================================================
+   Header
+   ============================================================================= */
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #1a1a1a;
+  margin: 0;
+}
+
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.iconButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: none;
+  background: transparent;
+  color: #666;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.iconButton:hover {
+  background: rgba(0, 0, 0, 0.05);
+  color: #333;
+}
+
+.iconButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media (prefers-color-scheme: dark) {
+  .header {
+    border-bottom-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .title {
+    color: #fff;
+  }
+
+  .iconButton {
+    color: #aaa;
+  }
+
+  .iconButton:hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+  }
+}
+
+/* =============================================================================
+   Tabs
+   ============================================================================= */
+
+.tabs {
+  display: flex;
+  padding: 8px 12px;
+  gap: 4px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.tab {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border: none;
+  background: transparent;
+  color: #666;
+  font-size: 12px;
+  font-weight: 500;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.tab:hover {
+  background: rgba(0, 0, 0, 0.05);
+  color: #333;
+}
+
+.tab.activeTab {
+  background: rgba(99, 102, 241, 0.1);
+  color: #6366f1;
+}
+
+@media (prefers-color-scheme: dark) {
+  .tabs {
+    border-bottom-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .tab {
+    color: #aaa;
+  }
+
+  .tab:hover {
+    background: rgba(255, 255, 255, 0.05);
+    color: #fff;
+  }
+
+  .tab.activeTab {
+    background: rgba(99, 102, 241, 0.2);
+    color: #818cf8;
+  }
+}
+
+/* =============================================================================
+   Content Area
+   ============================================================================= */
+
+.content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px;
+}
+
+/* =============================================================================
+   Create Button
+   ============================================================================= */
+
+.createButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 16px;
+  margin-bottom: 12px;
+  border: 2px dashed rgba(99, 102, 241, 0.3);
+  background: rgba(99, 102, 241, 0.05);
+  color: #6366f1;
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.createButton:hover {
+  border-color: rgba(99, 102, 241, 0.5);
+  background: rgba(99, 102, 241, 0.1);
+}
+
+/* =============================================================================
+   Loading & Empty States
+   ============================================================================= */
+
+.loadingState,
+.emptyState {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 20px;
+  gap: 12px;
+  color: #888;
+  text-align: center;
+}
+
+.emptyHint {
+  font-size: 12px;
+  color: #aaa;
+  margin: 0;
+}
+
+.emptyCreateButton {
+  margin-top: 8px;
+  padding: 8px 16px;
+  border: none;
+  background: #6366f1;
+  color: white;
+  font-size: 12px;
+  font-weight: 500;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.emptyCreateButton:hover {
+  background: #5558e3;
+}
+
+.spinner {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* =============================================================================
+   Canvas List
+   ============================================================================= */
+
+.canvasList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* =============================================================================
+   Canvas Item
+   ============================================================================= */
+
+.canvasItem {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  background: white;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.15s;
+  text-align: left;
+  width: 100%;
+}
+
+.canvasItem:hover {
+  border-color: rgba(99, 102, 241, 0.3);
+  background: rgba(99, 102, 241, 0.02);
+}
+
+.canvasItem.activeCanvas {
+  border-color: #6366f1;
+  background: rgba(99, 102, 241, 0.05);
+}
+
+@media (prefers-color-scheme: dark) {
+  .canvasItem {
+    background: rgba(255, 255, 255, 0.05);
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .canvasItem:hover {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(99, 102, 241, 0.5);
+  }
+
+  .canvasItem.activeCanvas {
+    background: rgba(99, 102, 241, 0.1);
+    border-color: #6366f1;
+  }
+}
+
+/* =============================================================================
+   Thumbnail
+   ============================================================================= */
+
+.thumbnail {
+  position: relative;
+  width: 48px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #f5f5f5;
+}
+
+.thumbnail img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.placeholderThumbnail {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #e8e8e8, #f5f5f5);
+  color: #aaa;
+}
+
+.activeIndicator {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 6px;
+  height: 6px;
+  background: #22c55e;
+  border-radius: 50%;
+  box-shadow: 0 0 4px #22c55e;
+}
+
+@media (prefers-color-scheme: dark) {
+  .thumbnail {
+    background: #333;
+  }
+
+  .placeholderThumbnail {
+    background: linear-gradient(135deg, #2a2a2a, #333);
+    color: #666;
+  }
+}
+
+/* =============================================================================
+   Canvas Info
+   ============================================================================= */
+
+.canvasInfo {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.canvasName {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #1a1a1a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lockIcon {
+  flex-shrink: 0;
+  color: #888;
+}
+
+.canvasMeta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: 11px;
+  color: #888;
+}
+
+.canvasMeta svg {
+  flex-shrink: 0;
+}
+
+.ownerName {
+  font-weight: 500;
+  color: #6366f1;
+}
+
+.widgetCount,
+.viewCount,
+.updatedAt {
+  white-space: nowrap;
+}
+
+@media (prefers-color-scheme: dark) {
+  .canvasName {
+    color: #fff;
+  }
+
+  .canvasMeta {
+    color: #888;
+  }
+
+  .ownerName {
+    color: #818cf8;
+  }
+}
+
+/* =============================================================================
+   Responsive
+   ============================================================================= */
+
+@media (max-width: 768px) {
+  .panel {
+    width: 100%;
+    top: 0;
+    height: 100vh;
+    border-radius: 0;
+    border-left: none;
+  }
+}

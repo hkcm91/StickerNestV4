@@ -30,9 +30,13 @@ import { CanvasSettingsDialog } from '../components/CanvasSettingsDialog';
 import { StickerLibrary } from '../components/StickerLibrary';
 import { StickerPropertiesPanel } from '../components/StickerPropertiesPanel';
 import { DockPanel } from '../components/DockPanel';
+import { LayerPanel } from '../components/LayerPanel';
 import { CreativeToolbar } from '../components/CreativeToolbar';
 import { CanvasToolbar } from '../components/canvas/CanvasToolbar';
 import { ExpandableToolbar } from '../components/canvas/ExpandableToolbar';
+import { SaveStatusIndicator } from '../components/canvas/SaveStatusIndicator';
+import { GalleryPanel } from '../components/canvas/GalleryPanel';
+import { useAutosave } from '../hooks/useAutosave';
 import { SocialSidebar } from '../components/SocialSidebar/SocialSidebar';
 import { DEFAULT_CANVAS_SETTINGS, CanvasSettings } from '../types/domain';
 import { useStickerStore } from '../state/useStickerStore';
@@ -43,7 +47,7 @@ import { useDebugShortcuts, useShowShortcutsHint } from '../hooks/useDebugShortc
 import { useCanvasKeyboardShortcuts } from '../hooks/useCanvasKeyboardShortcuts';
 import { debug } from '../utils/debug';
 import { SocialManager } from '../runtime/SocialManager';
-import { CursorOverlay, SelectionHighlight, CollaboratorAvatars, PresenceBadge } from '../components/collaboration';
+import { CursorOverlay, SelectionHighlight, CollaboratorAvatars, PresenceBadge, ConnectionStatusIndicator } from '../components/collaboration';
 import { useCollaboration } from '../hooks/useCollaboration';
 import { CollaborationService } from '../services/CollaborationService';
 import { CollaboratorManager, InviteDialog } from '../components/permissions';
@@ -136,6 +140,19 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
 
   // Get current canvas data for dimensions
   const currentCanvas = canvases.find(c => c.id === activeCanvasId);
+  const renderCanvasSize = useMemo(() => {
+    const isDefaultStoredSize = currentCanvas?.width === 1920 && currentCanvas?.height === 1080;
+    if ((!currentCanvas || isDefaultStoredSize) && canvasBounds.width > 0 && canvasBounds.height > 0) {
+      return {
+        width: Math.max(320, Math.round(canvasBounds.width)),
+        height: Math.max(400, Math.round(canvasBounds.height)),
+      };
+    }
+    return {
+      width: currentCanvas?.width || 1920,
+      height: currentCanvas?.height || 1080,
+    };
+  }, [currentCanvas, canvasBounds.height, canvasBounds.width]);
 
   // Canvas store integration - with defensive checks for store hydration
   const storeMode = useCanvasStore(state => state?.mode ?? 'view');
@@ -156,9 +173,11 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
   const [showCollaboratorManager, setShowCollaboratorManager] = useState(false);
   const [showInviteDialog, setShowInviteDialog] = useState(false);
 
-  // Expandable toolbar and social sidebar state
+  // Expandable toolbar, layer panel, social sidebar, and gallery panel state
   const [isToolbarExpanded, setIsToolbarExpanded] = useState(false);
+  const [showLayerPanel, setShowLayerPanel] = useState(false);
   const [showSocialSidebar, setShowSocialSidebar] = useState(false);
+  const [showGalleryPanel, setShowGalleryPanel] = useState(false);
 
   // Permission state
   const [permissions, setPermissions] = useState<PermissionCheckResult>({
@@ -352,6 +371,22 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
   // Canvas viewport for cursor overlay
   const canvasScale = useCanvasStore((s) => s.scale);
   const canvasPan = useCanvasStore((s) => s.pan);
+
+  // Autosave hook - only enabled when authenticated and can edit
+  const {
+    status: autosaveStatus,
+    error: autosaveError,
+    lastSaved: lastAutosaved,
+  } = useAutosave(
+    async () => {
+      const result = await saveCanvas();
+      return { success: result.success, error: result.error };
+    },
+    {
+      enabled: isAuthenticated && permissions.canEdit && !isLocalDevMode,
+      debounceMs: 2000,
+    }
+  );
 
   // Broadcast cursor position on mouse move over canvas
   const handleCanvasMouseMove = useCallback((e: React.MouseEvent) => {
@@ -697,10 +732,12 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
   }, [loadCanvas, runtime, canvasRuntime, navigate]);
 
   const handleCreateCanvas = useCallback(async () => {
+    const fallbackWidth = canvasBounds.width > 0 ? Math.round(canvasBounds.width) : 1920;
+    const fallbackHeight = canvasBounds.height > 0 ? Math.round(canvasBounds.height) : 1080;
     const result = await createCanvas({
       name: 'New Canvas',
-      width: 1920,
-      height: 1080,
+      width: fallbackWidth,
+      height: fallbackHeight,
       visibility: 'private',
     });
 
@@ -709,7 +746,7 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
       setSaveStatus('New canvas created!');
       setTimeout(() => setSaveStatus(null), 3000);
     }
-  }, [createCanvas, navigate]);
+  }, [createCanvas, navigate, canvasBounds.height, canvasBounds.width]);
 
   const handleRenameCanvas = useCallback(async (canvasId: string, newName: string) => {
     // Only owners can rename
@@ -921,9 +958,19 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
           </>
         )}
 
+        {/* Autosave status */}
+        {!isMobile && autosaveStatus !== 'idle' && (
+          <SaveStatusIndicator
+            status={autosaveStatus}
+            error={autosaveError}
+            lastSaved={lastAutosaved}
+          />
+        )}
+
         {/* Collaboration status */}
         {!isMobile && (
           <div className={styles.collaborationStatus}>
+            <ConnectionStatusIndicator compact showLabel={false} />
             <CollaboratorAvatars
               maxVisible={4}
               size={28}
@@ -984,11 +1031,13 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
           }}
           onOpenSettings={() => setShowSettingsDialog(true)}
           onOpenProperties={() => setPropertiesPanelOpen(!isPropertiesPanelOpen)}
-          onOpenLayers={() => {}}
+          onOpenLayers={() => setShowLayerPanel(!showLayerPanel)}
           onEnterFullscreen={enterFullscreen}
           onOpenCanvasSize={() => setShowSizeDialog(true)}
+          onOpenGallery={() => setShowGalleryPanel(!showGalleryPanel)}
           isPropertiesOpen={isPropertiesPanelOpen}
           isDockOpen={mainDockZone?.visible}
+          isGalleryOpen={showGalleryPanel}
         />
       )}
 
@@ -1007,8 +1056,8 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
             runtime={runtime}
             canvasRuntime={canvasRuntime}
             mode={storeMode}
-            canvasWidth={currentCanvas?.width || 1920}
-            canvasHeight={currentCanvas?.height || 1080}
+            canvasWidth={renderCanvasSize.width}
+            canvasHeight={renderCanvasSize.height}
             settings={canvasSettings}
           />
         )}
@@ -1190,6 +1239,14 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
         />
       )}
 
+      {/* Layer Panel - hidden in fullscreen */}
+      {!isFullscreen && (
+        <LayerPanel
+          isOpen={showLayerPanel}
+          onClose={() => setShowLayerPanel(false)}
+        />
+      )}
+
       {/* Sticker Library Panel - hidden in fullscreen */}
       {!isMobile && !isFullscreen && showStickerLibrary && (
         <div className={styles.stickerLibraryPanel}>
@@ -1333,6 +1390,17 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
         <SocialSidebar
           isOpen={showSocialSidebar}
           onToggle={() => setShowSocialSidebar(!showSocialSidebar)}
+        />
+      )}
+
+      {/* Gallery Panel - Desktop only */}
+      {!isMobile && (
+        <GalleryPanel
+          isOpen={showGalleryPanel}
+          onClose={() => setShowGalleryPanel(false)}
+          onSelectCanvas={handleSelectCanvas}
+          currentCanvasId={activeCanvasId}
+          onCreateCanvas={handleCreateCanvas}
         />
       )}
     </div>

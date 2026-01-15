@@ -135,7 +135,7 @@ const initialState: CanvasAppearanceState = {
     width: 1,
     color: 'rgba(255, 255, 255, 0.18)',
     style: 'solid',
-    radius: 16,
+    radius: 8,
   },
   grid: {
     showGrid: false,
@@ -338,6 +338,7 @@ export const useCanvasAppearanceStore = create<CanvasAppearanceState & CanvasApp
     }),
     {
       name: 'stickernest-canvas-appearance',
+      version: 2,
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
         glass: state.glass,
@@ -347,6 +348,17 @@ export const useCanvasAppearanceStore = create<CanvasAppearanceState & CanvasApp
         colors: state.colors,
         mask: state.mask,
       }),
+      migrate: (persistedState) => {
+        if (!persistedState || typeof persistedState !== 'object') return persistedState;
+        const state = persistedState as CanvasAppearanceState;
+        const shouldAdjustRadius = state.border?.radius === 16;
+        if (!shouldAdjustRadius) return persistedState;
+
+        return {
+          ...state,
+          border: { ...state.border, radius: 8 },
+        };
+      },
     }
   )
 );

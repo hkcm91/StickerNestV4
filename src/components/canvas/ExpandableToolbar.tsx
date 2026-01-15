@@ -45,6 +45,7 @@ import {
   Layers,
   ChevronDown,
   ChevronUp,
+  FolderOpen,
 } from 'lucide-react';
 import { useToolStore } from '../../state/useToolStore';
 import { useCanvasStore } from '../../state/useCanvasStore';
@@ -135,8 +136,10 @@ export interface ExpandableToolbarProps {
   onOpenLayers?: () => void;
   onEnterFullscreen?: () => void;
   onOpenCanvasSize?: () => void;
+  onOpenGallery?: () => void;
   isPropertiesOpen?: boolean;
   isDockOpen?: boolean;
+  isGalleryOpen?: boolean;
 }
 
 export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
@@ -149,8 +152,10 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
   onOpenLayers,
   onEnterFullscreen,
   onOpenCanvasSize,
+  onOpenGallery,
   isPropertiesOpen = false,
   isDockOpen = false,
+  isGalleryOpen = false,
 }) => {
   const [showShapeDropdown, setShowShapeDropdown] = React.useState(false);
   const [show3DDropdown, setShow3DDropdown] = React.useState(false);
@@ -188,10 +193,10 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
     [entitySelection.selectedIds, entities]
   );
 
-  // Clipboard - avoid calling functions inside selector, use safe optional chaining
-  const clipboard = useClipboardStore((s) => s.clipboard);
-  const hasClipboard = Boolean(clipboard?.widgets?.length);
-  const clipboardCount = clipboard?.widgets?.length ?? 0;
+  // Clipboard - use items array from store state
+  const clipboardItems = useClipboardStore((s) => s.items);
+  const hasClipboard = clipboardItems.length > 0;
+  const clipboardCount = clipboardItems.length;
 
   // Spatial mode
   const spatialMode = useActiveSpatialMode();
@@ -455,6 +460,12 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
           {/* Panels */}
           <div className={styles.toolGroup}>
             <span className={styles.groupLabel}>Panels</span>
+            <ToolButton
+              icon={FolderOpen}
+              label="Gallery"
+              active={isGalleryOpen}
+              onClick={() => onOpenGallery?.()}
+            />
             <ToolButton
               icon={Palette}
               label="Stickers"

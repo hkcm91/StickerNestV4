@@ -516,6 +516,19 @@ export const PIPELINE_PRESETS: PipelinePreset[] = [
     accentColor: '#f59e0b',
   },
   {
+    id: 'wiki-workspace',
+    name: 'Wiki Workspace',
+    description: 'Navigator → Page Editor → Sticker renderer for knowledge bases',
+    icon: React.createElement(FileText, { size: 24 }),
+    category: 'Productivity',
+    widgetIds: [
+      'stickernest.wiki-navigator',
+      'stickernest.wiki-page-editor',
+      'stickernest.wiki-sticker',
+    ],
+    accentColor: '#8b5cf6',
+  },
+  {
     id: 'display-widgets',
     name: 'Display Widget Pack',
     description: 'Basic text → image sticker → quote → shelf',

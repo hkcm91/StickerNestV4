@@ -50,6 +50,8 @@ export interface LandingCanvasDemoRef {
   setMode: (mode: CanvasMode) => void;
 }
 
+const NAV_HINT_STORAGE_KEY = 'sn-navigation-hint-seen';
+
 // ============================================================================
 // COMPONENT
 // ============================================================================
@@ -80,7 +82,10 @@ export const LandingCanvasDemo = memo(
     const [isFullscreen, setIsFullscreen] = useState(false);
     const [canvasSize, setCanvasSize] = useState({ width: 1920, height: 1080 });
     const [zoom, setZoom] = useState(1);
-    const [showNavHint, setShowNavHint] = useState(true);
+    const [showNavHint, setShowNavHint] = useState(() => {
+      if (typeof window === 'undefined') return false;
+      return window.localStorage.getItem(NAV_HINT_STORAGE_KEY) !== 'true';
+    });
     const [isPanning, setIsPanning] = useState(false);
 
     // Initialize with fit-to-view
@@ -91,11 +96,11 @@ export const LandingCanvasDemo = memo(
       return () => clearTimeout(timer);
     }, [canvasSize]);
 
-    // Hide nav hint after interaction
-    useEffect(() => {
-      const hideHint = () => setShowNavHint(false);
-      const timer = setTimeout(hideHint, 8000);
-      return () => clearTimeout(timer);
+    const dismissNavHint = useCallback(() => {
+      setShowNavHint(false);
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem(NAV_HINT_STORAGE_KEY, 'true');
+      }
     }, []);
 
     // Imperative handle
@@ -302,7 +307,7 @@ export const LandingCanvasDemo = memo(
               <NavigationHint
                 mode={mode}
                 accentColor={accentColor}
-                onDismiss={() => setShowNavHint(false)}
+                onDismiss={dismissNavHint}
               />
             )}
           </div>

@@ -47,16 +47,24 @@ interface CursorOverlayProps {
 interface RemoteCursorProps {
   cursor: CursorData;
   zoom: number;
+  panOffset: { x: number; y: number };
   showLabel: boolean;
 }
 
 const RemoteCursor: React.FC<RemoteCursorProps> = React.memo(({
   cursor,
   zoom,
+  panOffset,
   showLabel,
 }) => {
-  const cursorSize = 20 / zoom; // Scale cursor with zoom
-  const labelOffset = 24 / zoom;
+  // Cursor positions are stored in canvas coordinates
+  // Convert to screen coordinates by applying zoom and pan
+  const screenX = cursor.x * zoom + panOffset.x;
+  const screenY = cursor.y * zoom + panOffset.y;
+
+  // Keep cursor size constant on screen (don't scale with zoom)
+  const cursorSize = 20;
+  const labelOffset = 24;
 
   if (!cursor.visible) return null;
 
@@ -66,7 +74,7 @@ const RemoteCursor: React.FC<RemoteCursorProps> = React.memo(({
         position: 'absolute',
         left: 0,
         top: 0,
-        transform: `translate(${cursor.x}px, ${cursor.y}px)`,
+        transform: `translate(${screenX}px, ${screenY}px)`,
         transition: 'transform 50ms ease-out',
         pointerEvents: 'none',
         zIndex: 9999,
@@ -101,14 +109,14 @@ const RemoteCursor: React.FC<RemoteCursorProps> = React.memo(({
             top: labelOffset,
             background: cursor.color,
             color: 'white',
-            padding: `${2 / zoom}px ${6 / zoom}px`,
-            borderRadius: `${4 / zoom}px`,
-            fontSize: `${11 / zoom}px`,
+            padding: '2px 6px',
+            borderRadius: '4px',
+            fontSize: '11px',
             fontWeight: 500,
             whiteSpace: 'nowrap',
             boxShadow: '0 2px 4px rgba(0,0,0,0.2)',
             userSelect: 'none',
-            maxWidth: `${120 / zoom}px`,
+            maxWidth: '120px',
             overflow: 'hidden',
             textOverflow: 'ellipsis',
           }}
@@ -301,6 +309,7 @@ export const CursorOverlay: React.FC<CursorOverlayProps> = ({
           key={cursor.userId}
           cursor={cursor}
           zoom={zoom}
+          panOffset={panOffset}
           showLabel={showLabels}
         />
       ))}
