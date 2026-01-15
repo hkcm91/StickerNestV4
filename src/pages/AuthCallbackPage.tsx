@@ -10,8 +10,19 @@ import { SNIcon } from '../shared-ui/SNIcon';
 
 const AuthCallbackPage: React.FC = () => {
   const navigate = useNavigate();
-  const [status, setStatus] = useState<'processing' | 'error'>('processing');
+  const [status, setStatus] = useState<'processing' | 'success' | 'error'>('processing');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // Helper to signal parent window and close popup
+  const signalSuccessAndClose = () => {
+    // Set completion flag so parent window knows auth succeeded
+    localStorage.setItem('stickernest:oauth-complete', Date.now().toString());
+    console.log('[AuthCallback] Set oauth-complete flag, closing popup');
+    // Small delay to ensure localStorage is synced before closing
+    setTimeout(() => {
+      window.close();
+    }, 100);
+  };
 
   useEffect(() => {
     const handleCallback = async () => {
@@ -94,8 +105,9 @@ const AuthCallbackPage: React.FC = () => {
           if (data.session) {
             console.log('[AuthCallback] Session established successfully');
             if (isPopup) {
-              // Close popup - parent window will detect and check session
-              window.close();
+              // Signal parent window and close popup
+              setStatus('success');
+              signalSuccessAndClose();
             } else {
               navigate('/gallery', { replace: true });
             }
@@ -123,7 +135,8 @@ const AuthCallbackPage: React.FC = () => {
         if (session) {
           console.log('[AuthCallback] Session found');
           if (isPopup) {
-            window.close();
+            setStatus('success');
+            signalSuccessAndClose();
           } else {
             navigate('/gallery', { replace: true });
           }
@@ -168,6 +181,14 @@ const AuthCallbackPage: React.FC = () => {
             <div style={styles.spinner} />
             <h2 style={styles.title}>Completing sign in...</h2>
             <p style={styles.subtitle}>Please wait while we authenticate your account</p>
+          </>
+        ) : status === 'success' ? (
+          <>
+            <div style={styles.successIcon}>
+              <SNIcon name="check" size="xl" />
+            </div>
+            <h2 style={styles.title}>Signed in!</h2>
+            <p style={styles.subtitle}>Closing this window...</p>
           </>
         ) : (
           <>
@@ -225,6 +246,16 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: 14,
     color: '#94a3b8',
     margin: 0,
+  },
+  successIcon: {
+    width: 64,
+    height: 64,
+    background: 'rgba(34, 197, 94, 0.1)',
+    borderRadius: '50%',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    color: '#22c55e',
   },
   errorIcon: {
     width: 64,
