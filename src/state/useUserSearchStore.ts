@@ -111,7 +111,45 @@ export const useUserSearchStore = create<UserSearchState & UserSearchActions>()(
         set({ isLoading: true, error: null, query }, false, 'searchUsers:start');
 
         try {
-          // Try backend API first
+          // Try Supabase first (primary method)
+          if (supabaseClient) {
+            console.log('[UserSearch] Querying Supabase profiles for:', query);
+            const { data, error: sbError } = await supabaseClient
+              .from('profiles')
+              .select('id, username, display_name, avatar_url, bio')
+              .or(`username.ilike.%${query}%,display_name.ilike.%${query}%`)
+              .limit(20);
+
+            console.log('[UserSearch] Supabase result:', { data, error: sbError });
+
+            if (sbError) {
+              console.error('[UserSearch] Supabase error:', sbError);
+              throw new Error(sbError.message);
+            }
+
+            if (data && data.length > 0) {
+              // Map Supabase results to SearchableUser format
+              const results: SearchableUser[] = data.map((profile) => ({
+                id: profile.id,
+                username: profile.username || 'user',
+                displayName: profile.display_name || profile.username || 'User',
+                avatarUrl: profile.avatar_url,
+                bio: profile.bio,
+                isVerified: false,
+                isCreator: false,
+                followerCount: 0,
+                canvasCount: 0,
+              }));
+
+              set({ results, isLoading: false }, false, 'searchUsers:supabase');
+              return;
+            }
+            console.log('[UserSearch] No Supabase results, trying backend API');
+          } else {
+            console.log('[UserSearch] supabaseClient is null, trying backend API');
+          }
+
+          // Fallback: Try backend API
           try {
             const response = await userApi.searchUsers(query);
             if (response.success && response.data && response.data.users.length > 0) {
@@ -122,42 +160,12 @@ export const useUserSearchStore = create<UserSearchState & UserSearchActions>()(
               );
               return;
             }
-            // If backend returns empty, fall through to Supabase
           } catch (apiError) {
-            console.log('[UserSearch] Backend API unavailable, falling back to Supabase');
+            console.log('[UserSearch] Backend API also unavailable');
           }
 
-          // Fallback: Search directly in Supabase profiles table
-          if (supabaseClient) {
-            const { data, error: sbError } = await supabaseClient
-              .from('profiles')
-              .select('id, username, display_name, avatar_url, bio')
-              .or(`username.ilike.%${query}%,display_name.ilike.%${query}%`)
-              .limit(20);
-
-            if (sbError) {
-              console.error('[UserSearch] Supabase error:', sbError);
-              throw new Error(sbError.message);
-            }
-
-            // Map Supabase results to SearchableUser format
-            const results: SearchableUser[] = (data || []).map((profile) => ({
-              id: profile.id,
-              username: profile.username || 'user',
-              displayName: profile.display_name || profile.username || 'User',
-              avatarUrl: profile.avatar_url,
-              bio: profile.bio,
-              isVerified: false,
-              isCreator: false,
-              followerCount: 0,
-              canvasCount: 0,
-            }));
-
-            set({ results, isLoading: false }, false, 'searchUsers:supabase');
-            return;
-          }
-
-          throw new Error('No search backend available');
+          // No results from either source
+          set({ results: [], isLoading: false }, false, 'searchUsers:noResults');
         } catch (error) {
           console.error('Failed to search users:', error);
           set(
