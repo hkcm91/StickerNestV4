@@ -24,6 +24,10 @@ interface CanvasSizeSectionProps {
 export const CanvasSizeSection: React.FC<CanvasSizeSectionProps> = ({ onSizeChange }) => {
   const dimensions = useCanvasExtendedStore((s) => s.canvasDimensions);
   const setCanvasDimensions = useCanvasExtendedStore((s) => s.setCanvasDimensions);
+  const canvasSizingMode = useCanvasExtendedStore((s) => s.canvasSizingMode);
+  const setCanvasSizingMode = useCanvasExtendedStore((s) => s.setCanvasSizingMode);
+  const previewScrollMode = useCanvasExtendedStore((s) => s.previewScrollMode);
+  const setPreviewScrollMode = useCanvasExtendedStore((s) => s.setPreviewScrollMode);
 
   const [activeCategory, setActiveCategory] = useState<Category>('screen');
   const [customWidth, setCustomWidth] = useState(dimensions.width.toString());
@@ -35,19 +39,21 @@ export const CanvasSizeSection: React.FC<CanvasSizeSectionProps> = ({ onSizeChan
 
   const handlePresetSelect = useCallback((preset: CanvasSizePreset) => {
     setCanvasDimensions(preset.width, preset.height, true);
+    setCanvasSizingMode('fixed');
     onSizeChange?.(preset.width, preset.height);
     setCustomWidth(preset.width.toString());
     setCustomHeight(preset.height.toString());
-  }, [setCanvasDimensions, onSizeChange]);
+  }, [setCanvasDimensions, setCanvasSizingMode, onSizeChange]);
 
   const handleCustomApply = useCallback(() => {
     const width = parseInt(customWidth, 10);
     const height = parseInt(customHeight, 10);
     if (width > 0 && height > 0) {
       setCanvasDimensions(width, height, true);
+      setCanvasSizingMode('fixed');
       onSizeChange?.(width, height);
     }
-  }, [customWidth, customHeight, setCanvasDimensions, onSizeChange]);
+  }, [customWidth, customHeight, setCanvasDimensions, setCanvasSizingMode, onSizeChange]);
 
   const isCurrentSize = (preset: CanvasSizePreset) =>
     dimensions.width === preset.width && dimensions.height === preset.height;
@@ -60,6 +66,56 @@ export const CanvasSizeSection: React.FC<CanvasSizeSectionProps> = ({ onSizeChan
         <span style={styles.currentValue}>
           {dimensions.width} × {dimensions.height}
         </span>
+      </div>
+
+      <div style={styles.modeRow}>
+        <span style={styles.modeLabel}>Layout:</span>
+        <div style={styles.modeButtons}>
+          <button
+            type="button"
+            onClick={() => setCanvasSizingMode('responsive')}
+            style={{
+              ...styles.modeButton,
+              ...(canvasSizingMode === 'responsive' ? styles.modeButtonActive : {}),
+            }}
+          >
+            Responsive
+          </button>
+          <button
+            type="button"
+            onClick={() => setCanvasSizingMode('fixed')}
+            style={{
+              ...styles.modeButton,
+              ...(canvasSizingMode === 'fixed' ? styles.modeButtonActive : {}),
+            }}
+          >
+            Fixed
+          </button>
+        </div>
+      </div>
+
+      <div style={styles.modeRow}>
+        <span style={styles.modeLabel}>Preview Scroll:</span>
+        <div style={styles.modeButtons}>
+          {[
+            { id: 'fixed', label: 'Fixed' },
+            { id: 'horizontal', label: 'H' },
+            { id: 'vertical', label: 'V' },
+            { id: 'both', label: 'Both' },
+          ].map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => setPreviewScrollMode(opt.id as typeof previewScrollMode)}
+              style={{
+                ...styles.modeButton,
+                ...(previewScrollMode === opt.id ? styles.modeButtonActive : {}),
+              }}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Category Tabs */}

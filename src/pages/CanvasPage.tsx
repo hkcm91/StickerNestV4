@@ -20,6 +20,7 @@ import { ContextToolbar } from '../components/ContextToolbar';
 import { PropertiesPanel } from '../components/PropertiesPanel';
 import { CenterGuides } from '../components/CenterGuides';
 import { useCanvasStore } from '../state/useCanvasStore';
+import { useTabsStore } from '../state/useTabsStore';
 import { useCanvasManager } from '../services/canvasManager';
 import { savePipeline } from '../services/pipelinesClient';
 import { DashboardManager } from '../components/DashboardManager';
@@ -178,6 +179,33 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
   const [showLayerPanel, setShowLayerPanel] = useState(false);
   const [showSocialSidebar, setShowSocialSidebar] = useState(false);
   const [showGalleryPanel, setShowGalleryPanel] = useState(false);
+
+  // Tabs state (for performance tools panel)
+  const tabs = useTabsStore((s) => s.tabs);
+  const createTypedTab = useTabsStore((s) => s.createTypedTab);
+  const updateTab = useTabsStore((s) => s.updateTab);
+  const setActiveTab = useTabsStore((s) => s.setActiveTab);
+
+  const performanceTab = useMemo(
+    () => tabs.find(tab => tab.config?.type === 'performance'),
+    [tabs]
+  );
+  const isPerformanceOpen = !!performanceTab?.isOpen;
+
+  const handleOpenPerformance = useCallback(() => {
+    if (performanceTab) {
+      updateTab(performanceTab.id, { isOpen: true });
+      setActiveTab(performanceTab.id);
+      return;
+    }
+
+    createTypedTab({
+      title: 'Performance',
+      config: { type: 'performance' },
+      buttonSide: 'right',
+      panelWidth: 320,
+    });
+  }, [performanceTab, updateTab, setActiveTab, createTypedTab]);
 
   // Permission state
   const [permissions, setPermissions] = useState<PermissionCheckResult>({
@@ -1035,9 +1063,11 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
           onEnterFullscreen={enterFullscreen}
           onOpenCanvasSize={() => setShowSizeDialog(true)}
           onOpenGallery={() => setShowGalleryPanel(!showGalleryPanel)}
+          onOpenPerformance={handleOpenPerformance}
           isPropertiesOpen={isPropertiesPanelOpen}
           isDockOpen={mainDockZone?.visible}
           isGalleryOpen={showGalleryPanel}
+          isPerformanceOpen={isPerformanceOpen}
         />
       )}
 

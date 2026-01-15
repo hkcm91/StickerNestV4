@@ -16,11 +16,19 @@ interface PerformanceStats {
 interface PerformanceMonitorProps {
   position?: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
   expanded?: boolean;
+  layout?: 'floating' | 'panel';
+  showCollapse?: boolean;
+  showHeader?: boolean;
+  showChrome?: boolean;
 }
 
 export const PerformanceMonitor: React.FC<PerformanceMonitorProps> = ({
   position = 'bottom-right',
   expanded: initialExpanded = true,
+  layout = 'floating',
+  showCollapse = true,
+  showHeader,
+  showChrome,
 }) => {
   const [stats, setStats] = useState<PerformanceStats>({
     fps: 60,
@@ -123,54 +131,64 @@ export const PerformanceMonitor: React.FC<PerformanceMonitorProps> = ({
 
   if (!import.meta.env.DEV) return null;
 
+  const isFloating = layout === 'floating';
+  const resolvedShowHeader = showHeader ?? isFloating;
+  const resolvedShowChrome = showChrome ?? isFloating;
+  const isExpanded = showCollapse ? expanded : true;
+
   return (
     <div
       style={{
-        position: 'fixed',
-        ...positionStyles[position],
-        zIndex: 99998,
+        position: isFloating ? 'fixed' : 'relative',
+        ...(isFloating ? positionStyles[position] : {}),
+        zIndex: isFloating ? 99998 : 1,
         fontFamily: 'monospace',
         fontSize: 11,
         userSelect: 'none',
+        width: isFloating ? undefined : '100%',
       }}
     >
       {/* Expanded view */}
-      {expanded && (
+      {isExpanded && (
         <div
           style={{
-            background: 'rgba(15, 15, 25, 0.95)',
-            border: '1px solid rgba(139, 92, 246, 0.3)',
-            borderRadius: 8,
-            padding: 12,
-            minWidth: 180,
-            backdropFilter: 'blur(8px)',
+            background: resolvedShowChrome ? 'rgba(15, 15, 25, 0.95)' : 'transparent',
+            border: resolvedShowChrome ? '1px solid rgba(139, 92, 246, 0.3)' : 'none',
+            borderRadius: resolvedShowChrome ? 8 : 0,
+            padding: resolvedShowChrome ? 12 : 0,
+            minWidth: isFloating ? 180 : undefined,
+            backdropFilter: resolvedShowChrome ? 'blur(8px)' : 'none',
           }}
         >
           {/* Header */}
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              marginBottom: 10,
-              paddingBottom: 8,
-              borderBottom: '1px solid rgba(139, 92, 246, 0.2)',
-            }}
-          >
-            <span style={{ color: '#8b5cf6', fontWeight: 'bold' }}>⚡ Performance</span>
-            <button
-              onClick={() => setExpanded(false)}
+          {resolvedShowHeader && (
+            <div
               style={{
-                background: 'none',
-                border: 'none',
-                color: '#64748b',
-                cursor: 'pointer',
-                padding: 2,
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                marginBottom: 10,
+                paddingBottom: 8,
+                borderBottom: '1px solid rgba(139, 92, 246, 0.2)',
               }}
             >
-              ✕
-            </button>
-          </div>
+              <span style={{ color: '#8b5cf6', fontWeight: 'bold' }}>⚡ Performance</span>
+              {showCollapse && (
+                <button
+                  onClick={() => setExpanded(false)}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: '#64748b',
+                    cursor: 'pointer',
+                    padding: 2,
+                  }}
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+          )}
 
           {/* FPS with sparkline */}
           <div style={{ marginBottom: 10 }}>

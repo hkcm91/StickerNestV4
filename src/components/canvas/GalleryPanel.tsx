@@ -2,23 +2,21 @@
  * StickerNest v2 - Gallery Panel
  *
  * Collapsible side panel for browsing and switching between canvases.
- * Features tabs for My Canvases, Shared, and Explore.
+ * Features tabs for Public, Private, Favorites, and Multiuser.
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
-import { X, FolderOpen, Users, Globe, Plus, RefreshCw, Loader2 } from 'lucide-react';
+import React, { useState, useCallback, useMemo } from 'react';
+import { X, Globe, Lock, Star, Users, Plus, RefreshCw, Loader2 } from 'lucide-react';
 import { useCanvasManager, type CanvasListItem } from '../../services/canvasManager';
-import { useExploreStore } from '../../state/useExploreStore';
 import { useAuth } from '../../contexts/AuthContext';
 import { GalleryPanelItem } from './GalleryPanelItem';
-import type { CanvasPreview } from '../../types/profile';
 import styles from './GalleryPanel.module.css';
 
 // =============================================================================
 // Types
 // =============================================================================
 
-export type GalleryTab = 'my' | 'shared' | 'explore';
+export type GalleryTab = 'public' | 'private' | 'favorites' | 'multiuser';
 
 export interface GalleryPanelProps {
   /** Panel open state */
@@ -44,72 +42,43 @@ export const GalleryPanel: React.FC<GalleryPanelProps> = ({
   currentCanvasId,
   onCreateCanvas,
 }) => {
-  const { profile, isAuthenticated } = useAuth();
+  const { profile } = useAuth();
   const userId = profile?.id || 'demo-user';
 
   // Active tab
-  const [activeTab, setActiveTab] = useState<GalleryTab>('my');
+  const [activeTab, setActiveTab] = useState<GalleryTab>('private');
 
   // Canvas manager for user's canvases
   const {
-    canvases: myCanvases,
-    isLoading: isLoadingMy,
+    canvases: allCanvases,
+    isLoading,
     refreshCanvases,
   } = useCanvasManager(userId);
 
-  // Explore store for public canvases
-  const {
-    canvases: exploreCanvases,
-    isLoading: isLoadingExplore,
-    fetchCanvases: loadExploreCanvases,
-  } = useExploreStore();
-
-  // Shared canvases state (mocked for now - would come from API)
-  const [sharedCanvases, setSharedCanvases] = useState<CanvasPreview[]>([]);
-  const [isLoadingShared, setIsLoadingShared] = useState(false);
-
-  // Load explore canvases when tab changes
-  useEffect(() => {
-    if (activeTab === 'explore' && exploreCanvases.length === 0) {
-      loadExploreCanvases();
+  // Filter canvases by visibility/favorites/multiuser
+  const filteredCanvases = useMemo(() => {
+    switch (activeTab) {
+      case 'public':
+        return allCanvases.filter(c => c.visibility === 'public');
+      case 'private':
+        return allCanvases.filter(c => c.visibility === 'private' || c.visibility === 'unlisted');
+      case 'favorites':
+        // For now, show all canvases in favorites tab (would need favorite flag in data)
+        // TODO: Filter by isFavorite flag when available
+        return allCanvases;
+      case 'multiuser':
+        // TODO: Filter by hasCollaborators or isShared flag when available
+        // For now, show public canvases as they're typically multiuser-ready
+        return allCanvases.filter(c => c.visibility === 'public');
+      default:
+        return allCanvases;
     }
-  }, [activeTab, exploreCanvases.length, loadExploreCanvases]);
+  }, [allCanvases, activeTab]);
 
   // Refresh handler
   const handleRefresh = useCallback(() => {
-    switch (activeTab) {
-      case 'my':
-        refreshCanvases();
-        break;
-      case 'explore':
-        loadExploreCanvases();
-        break;
-      case 'shared':
-        // Would refresh shared canvases
-        break;
-    }
-  }, [activeTab, refreshCanvases, loadExploreCanvases]);
-
-  // Get current loading state
-  const isLoading = activeTab === 'my' ? isLoadingMy :
-                    activeTab === 'explore' ? isLoadingExplore :
-                    isLoadingShared;
-
-  // Get current canvas list
-  const getCurrentCanvases = () => {
-    switch (activeTab) {
-      case 'my':
-        return myCanvases;
-      case 'shared':
-        return sharedCanvases;
-      case 'explore':
-        return exploreCanvases;
-      default:
-        return [];
-    }
-  };
-
-  const canvases = getCurrentCanvases();
+    refreshCanvases();
+  }, [refreshCanvases]);
 
   return (
     <div className={`${styles.panel} ${isOpen ? styles.open : ''}`}>
@@ -138,32 +107,39 @@ export const GalleryPanel: React.FC<GalleryPanelProps> = ({
       {/* Tabs */}
       <div className={styles.tabs}>
         <button
-          className={`${styles.tab} ${activeTab === 'my' ? styles.activeTab : ''}`}
-          onClick={() => setActiveTab('my')}
-        >
-          <FolderOpen size={14} />
-          <span>My Canvases</span>
-        </button>
-        <button
-          className={`${styles.tab} ${activeTab === 'shared' ? styles.activeTab : ''}`}
-          onClick={() => setActiveTab('shared')}
-        >
-          <Users size={14} />
-          <span>Shared</span>
-        </button>
-        <button
-          className={`${styles.tab} ${activeTab === 'explore' ? styles.activeTab : ''}`}
-          onClick={() => setActiveTab('explore')}
+          className={`${styles.tab} ${activeTab === 'public' ? styles.activeTab : ''}`}
+          onClick={() => setActiveTab('public')}
         >
           <Globe size={14} />
-          <span>Explore</span>
+          <span>Public</span>
+        </button>
+        <button
+          className={`${styles.tab} ${activeTab === 'private' ? styles.activeTab : ''}`}
+          onClick={() => setActiveTab('private')}
+        >
+          <Lock size={14} />
+          <span>Private</span>
+        </button>
+        <button
+          className={`${styles.tab} ${activeTab === 'favorites' ? styles.activeTab : ''}`}
+          onClick={() => setActiveTab('favorites')}
+        >
+          <Star size={14} />
+          <span>Favorites</span>
+        </button>
+        <button
+          className={`${styles.tab} ${activeTab === 'multiuser' ? styles.activeTab : ''}`}
+          onClick={() => setActiveTab('multiuser')}
+        >
+          <Users size={14} />
+          <span>Multiuser</span>
         </button>
       </div>
 
       {/* Canvas List */}
       <div className={styles.content}>
-        {/* Create New Button (My Canvases tab only) */}
-        {activeTab === 'my' && onCreateCanvas && (
+        {/* Create New Button */}
+        {onCreateCanvas && (
           <button
             className={styles.createButton}
             onClick={onCreateCanvas}
@@ -174,7 +150,7 @@ export const GalleryPanel: React.FC<GalleryPanelProps> = ({
         )}
 
         {/* Loading State */}
-        {isLoading && canvases.length === 0 && (
+        {isLoading && filteredCanvases.length === 0 && (
           <div className={styles.loadingState}>
             <Loader2 size={24} className={styles.spinner} />
             <span>Loading canvases...</span>
@@ -182,12 +158,21 @@ export const GalleryPanel: React.FC<GalleryPanelProps> = ({
         )}
 
         {/* Empty State */}
-        {!isLoading && canvases.length === 0 && (
+        {!isLoading && filteredCanvases.length === 0 && (
           <div className={styles.emptyState}>
-            {activeTab === 'my' && (
+            {activeTab === 'public' && (
               <>
-                <FolderOpen size={32} strokeWidth={1} />
-                <span>No canvases yet</span>
+                <Globe size={32} strokeWidth={1} />
+                <span>No public canvases</span>
+                <p className={styles.emptyHint}>
+                  Make a canvas public to share it with everyone
+                </p>
+              </>
+            )}
+            {activeTab === 'private' && (
+              <>
+                <Lock size={32} strokeWidth={1} />
+                <span>No private canvases</span>
                 {onCreateCanvas && (
                   <button
                     className={styles.emptyCreateButton}
@@ -198,19 +183,22 @@ export const GalleryPanel: React.FC<GalleryPanelProps> = ({
                 )}
               </>
             )}
-            {activeTab === 'shared' && (
+            {activeTab === 'favorites' && (
               <>
-                <Users size={32} strokeWidth={1} />
-                <span>No shared canvases</span>
+                <Star size={32} strokeWidth={1} />
+                <span>No favorites yet</span>
                 <p className={styles.emptyHint}>
-                  Canvases shared with you will appear here
+                  Star canvases to add them to favorites
                 </p>
               </>
             )}
-            {activeTab === 'explore' && (
+            {activeTab === 'multiuser' && (
               <>
-                <Globe size={32} strokeWidth={1} />
-                <span>No public canvases found</span>
+                <Users size={32} strokeWidth={1} />
+                <span>No multiuser canvases</span>
+                <p className={styles.emptyHint}>
+                  Create or join a collaborative canvas session
+                </p>
               </>
             )}
           </div>
@@ -218,13 +206,13 @@ export const GalleryPanel: React.FC<GalleryPanelProps> = ({
 
         {/* Canvas List */}
         <div className={styles.canvasList}>
-          {canvases.map((canvas) => (
+          {filteredCanvases.map((canvas) => (
             <GalleryPanelItem
               key={canvas.id}
               canvas={canvas}
               isActive={canvas.id === currentCanvasId}
               onClick={() => onSelectCanvas(canvas.id)}
-              showOwner={activeTab !== 'my'}
+              showOwner={false}
             />
           ))}
         </div>

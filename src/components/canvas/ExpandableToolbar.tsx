@@ -43,6 +43,7 @@ import {
   Palette,
   PanelRight,
   Layers,
+  Activity,
   ChevronDown,
   ChevronUp,
   FolderOpen,
@@ -137,9 +138,11 @@ export interface ExpandableToolbarProps {
   onEnterFullscreen?: () => void;
   onOpenCanvasSize?: () => void;
   onOpenGallery?: () => void;
+  onOpenPerformance?: () => void;
   isPropertiesOpen?: boolean;
   isDockOpen?: boolean;
   isGalleryOpen?: boolean;
+  isPerformanceOpen?: boolean;
 }
 
 export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
@@ -153,9 +156,11 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
   onEnterFullscreen,
   onOpenCanvasSize,
   onOpenGallery,
+  onOpenPerformance,
   isPropertiesOpen = false,
   isDockOpen = false,
   isGalleryOpen = false,
+  isPerformanceOpen = false,
 }) => {
   const [showShapeDropdown, setShowShapeDropdown] = React.useState(false);
   const [show3DDropdown, setShow3DDropdown] = React.useState(false);
@@ -210,6 +215,7 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
   const selectionCount = selection.selectedIds.size + entitySelection.selectedIds.size;
   const allLocked = selectedEntities.length > 0 && selectedEntities.every(e => e?.locked);
   const allHidden = selectedEntities.length > 0 && selectedEntities.every(e => !e?.visible);
+  const showPerformanceTool = import.meta.env.DEV;
 
   // Current shape
   const currentShapeType = activeTool.shapeType || 'rectangle';
@@ -494,6 +500,18 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
               onClick={() => onEnterFullscreen?.()}
             />
           </div>
+
+          {showPerformanceTool && (
+            <div className={styles.toolGroup}>
+              <span className={styles.groupLabel}>Tools</span>
+              <ToolButton
+                icon={Activity}
+                label="Performance"
+                active={isPerformanceOpen}
+                onClick={() => onOpenPerformance?.()}
+              />
+            </div>
+          )}
         </div>
       </div>
     </div>

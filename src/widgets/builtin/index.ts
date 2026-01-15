@@ -152,10 +152,6 @@ import {
   RecipeManagerWidget,
   AIMealSuggesterWidget,
   MealPlannerWidget,
-  // Wiki System Widgets
-  WikiNavigatorWidget,
-  WikiPageEditorWidget,
-  WikiStickerRendererWidget,
 } from './grocery';
 
 // Wiki System Widgets

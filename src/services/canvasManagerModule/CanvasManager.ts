@@ -71,6 +71,8 @@ export class CanvasManager {
       width: options.width || 1920,
       height: options.height || 1080,
       hasPassword: !!options.password,
+      sizingMode: 'responsive',
+      previewScrollMode: 'fixed',
     };
 
     const data: CanvasData = {
@@ -113,6 +115,8 @@ export class CanvasManager {
 
     // Get current dimensions from extended store (or fall back to existing/defaults)
     const currentDimensions = extendedStore.canvasDimensions;
+    const currentSizingMode = extendedStore.canvasSizingMode;
+    const currentPreviewScrollMode = extendedStore.previewScrollMode;
 
     // Get stickers for this canvas
     const canvasStickers = stickerStore.getStickersByCanvas(store.canvasId);
@@ -134,6 +138,8 @@ export class CanvasManager {
         height: currentDimensions.height,
         // Always use current background from extended store (if set)
         backgroundConfig: currentBackground || existing?.canvas.backgroundConfig || { type: 'color', color: '#0f0f19' },
+        sizingMode: currentSizingMode,
+        previewScrollMode: currentPreviewScrollMode,
       },
       // Defensive checks for store hydration
       widgets: Array.from((store.widgets ?? new Map()).values()),
@@ -217,6 +223,8 @@ export class CanvasManager {
     const width = data.canvas.width || 1920;
     const height = data.canvas.height || 1080;
     extendedStore.setCanvasDimensions(width, height, false);
+    extendedStore.setCanvasSizingMode(data.canvas.sizingMode || 'responsive');
+    extendedStore.setPreviewScrollMode(data.canvas.previewScrollMode || 'fixed');
 
     // Restore background to extended store
     if (data.canvas.backgroundConfig) {

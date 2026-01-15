@@ -122,7 +122,15 @@ export const DraggableTabContainer: React.FC<DraggableTabContainerProps> = ({
   );
 
   // Get tab type icon
-  const displayIcon = tabIcon || (tabConfig?.type === 'url-preview' ? 'U' : tabConfig?.type === 'canvas' ? 'C' : 'W');
+  const displayIcon = tabIcon || (
+    tabConfig?.type === 'url-preview'
+      ? 'U'
+      : tabConfig?.type === 'canvas'
+        ? 'C'
+        : tabConfig?.type === 'performance'
+          ? '⚡'
+          : 'W'
+  );
 
   // Create a Tab object for the renderer
   const tab: Tab = {

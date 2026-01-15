@@ -13,6 +13,7 @@ export { useCanvasTab } from './hooks/useCanvasTab';
 export { WidgetDockerTab } from './WidgetDockerTab';
 export { UrlPreviewTab } from './UrlPreviewTab';
 export { CanvasTab } from './CanvasTab';
+export { PerformanceTab } from './PerformanceTab';
 export { TabContentRenderer } from './TabContentRenderer';
 
 // Default export

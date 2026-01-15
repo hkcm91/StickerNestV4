@@ -63,6 +63,10 @@ export interface Canvas {
   width?: number;
   /** Canvas height in pixels */
   height?: number;
+  /** Layout mode for preview/editor rendering */
+  sizingMode?: CanvasSizingMode;
+  /** Preview/slug scroll behavior */
+  previewScrollMode?: CanvasPreviewScrollMode;
   /** Whether canvas requires password for access */
   hasPassword?: boolean;
   /** Canvas description */
@@ -1014,6 +1018,16 @@ export type CanvasScrollMode =
   | 'scroll'       // Standard scrollbars when canvas > viewport
   | 'pan'          // Click and drag to pan (no scrollbars)
   | 'infinite';    // Infinite canvas, auto-expands
+
+/**
+ * Canvas layout mode (responsive vs fixed size)
+ */
+export type CanvasSizingMode = 'responsive' | 'fixed';
+
+/**
+ * Preview/slug scroll behavior
+ */
+export type CanvasPreviewScrollMode = 'fixed' | 'horizontal' | 'vertical' | 'both';
 
 /**
  * Canvas interaction mode for viewers

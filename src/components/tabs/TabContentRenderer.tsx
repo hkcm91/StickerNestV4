@@ -8,11 +8,13 @@ import { WidgetDockerTab } from './WidgetDockerTab';
 import { Docker2Tab } from './Docker2Tab';
 import { UrlPreviewTab } from './UrlPreviewTab';
 import { CanvasTab } from './CanvasTab';
+import { PerformanceTab } from './PerformanceTab';
 import {
   isWidgetDockerConfig,
   isDocker2Config,
   isUrlPreviewConfig,
   isCanvasConfig,
+  isPerformanceConfig,
 } from './types';
 import type { Tab } from '../../state/useTabsStore';
 import type { TabConfig } from './types';
@@ -170,6 +172,10 @@ export const TabContentRenderer: React.FC<TabContentRendererProps> = ({
         panelWidth={panelWidth}
       />
     );
+  }
+
+  if (isPerformanceConfig(config)) {
+    return <PerformanceTab />;
   }
 
   // Fallback for unknown type

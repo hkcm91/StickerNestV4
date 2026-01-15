@@ -11,7 +11,7 @@ import type { CanvasData } from '../../services/canvasManager';
 // Tab Type Enum
 // ==================
 
-export type TabType = 'widget-docker' | 'widget-docker-v2' | 'url-preview' | 'canvas';
+export type TabType = 'widget-docker' | 'widget-docker-v2' | 'url-preview' | 'canvas' | 'performance';
 
 // ==================
 // Tab Type Configurations
@@ -90,8 +90,13 @@ export interface CanvasTabConfig {
   canvasHeight?: number;
 }
 
+/** Configuration for performance tools tab */
+export interface PerformanceTabConfig {
+  type: 'performance';
+}
+
 /** Union type for all tab configurations */
-export type TabConfig = WidgetDockerTabConfig | Docker2TabConfig | UrlPreviewTabConfig | CanvasTabConfig;
+export type TabConfig = WidgetDockerTabConfig | Docker2TabConfig | UrlPreviewTabConfig | CanvasTabConfig | PerformanceTabConfig;
 
 // ==================
 // Extended Tab Interface
@@ -259,6 +264,13 @@ export const TAB_TYPE_METADATA: Record<TabType, {
     minWidth: 350,
     maxWidth: 900,
   },
+  'performance': {
+    label: 'Performance',
+    defaultTitle: 'Performance',
+    defaultWidth: 320,
+    minWidth: 280,
+    maxWidth: 420,
+  },
 };
 
 // ==================
@@ -281,6 +293,10 @@ export function isCanvasConfig(config: TabConfig): config is CanvasTabConfig {
   return config.type === 'canvas';
 }
 
+export function isPerformanceConfig(config: TabConfig): config is PerformanceTabConfig {
+  return config.type === 'performance';
+}
+
 // ==================
 // Helper Functions
 // ==================
@@ -292,6 +308,7 @@ export function getTabTypeIcon(type: TabType): string {
     case 'widget-docker-v2': return '⚡';
     case 'url-preview': return 'U';
     case 'canvas': return 'C';
+    case 'performance': return '⚡';
     default: return 'T';
   }
 }
@@ -307,5 +324,7 @@ export function getDefaultConfig(type: TabType): TabConfig {
       return { type: 'url-preview', url: '', showControls: true, allowFullscreen: true };
     case 'canvas':
       return { type: 'canvas', fitMode: 'contain' };
+    case 'performance':
+      return { type: 'performance' };
   }
 }

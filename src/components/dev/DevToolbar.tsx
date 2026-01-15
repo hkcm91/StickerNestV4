@@ -4,7 +4,6 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { PerformanceMonitor } from './PerformanceMonitor';
 import { StateInspector } from './StateInspector';
 import { MessageLogger } from './MessageLogger';
 import { FeatureFlagsPanel } from './FeatureFlagsPanel';
@@ -14,7 +13,7 @@ import { debug } from '../../utils/debug';
 import { useDraggableButton } from '../../hooks/useDraggableButton';
 import { useDevStore } from '../../state/useDevStore';
 
-type Tool = 'perf' | 'state' | 'messages' | 'flags' | 'highlight' | 'console' | 'demo';
+type Tool = 'state' | 'messages' | 'flags' | 'highlight' | 'console' | 'demo';
 
 interface ToolConfig {
   id: Tool;
@@ -24,7 +23,6 @@ interface ToolConfig {
 }
 
 const tools: ToolConfig[] = [
-  { id: 'perf', icon: '⚡', label: 'Performance', shortcut: 'P' },
   { id: 'state', icon: '🔍', label: 'State Inspector', shortcut: 'S' },
   { id: 'messages', icon: '📨', label: 'Message Logger', shortcut: 'M' },
   { id: 'flags', icon: '🚩', label: 'Feature Flags', shortcut: 'F' },
@@ -35,7 +33,7 @@ const tools: ToolConfig[] = [
 
 export const DevToolbar: React.FC = () => {
   const [isExpanded, setIsExpanded] = useState(false);
-  const [activeTools, setActiveTools] = useState<Set<Tool>>(new Set(['perf']));
+  const [activeTools, setActiveTools] = useState<Set<Tool>>(new Set());
   
   // Use store for button position
   const toolbarButtonVerticalPosition = useDevStore((s) => s.toolbarButtonVerticalPosition);
@@ -355,8 +353,6 @@ export const DevToolbar: React.FC = () => {
       </div>
 
       {/* Tool components */}
-      {activeTools.has('perf') && <PerformanceMonitor position="bottom-right" expanded={true} />}
-
       <StateInspector
         isOpen={activeTools.has('state')}
         onClose={() => toggleTool('state')}

@@ -11,7 +11,9 @@ import type {
   CanvasExtended,
   CanvasBackground,
   CanvasAction,
-  CanvasHistory
+  CanvasHistory,
+  CanvasSizingMode,
+  CanvasPreviewScrollMode
 } from '../types/domain';
 
 // ==================
@@ -69,6 +71,10 @@ export interface CanvasExtendedState {
   // Canvas dimensions for resize
   canvasDimensions: { width: number; height: number };
   originalDimensions: { width: number; height: number } | null;
+  // Canvas layout mode
+  canvasSizingMode: CanvasSizingMode;
+  // Preview scroll behavior
+  previewScrollMode: CanvasPreviewScrollMode;
 
   // Detailed action history
   actionHistory: CanvasHistory;
@@ -128,6 +134,8 @@ export interface CanvasExtendedActions {
 
   // Canvas resize with proportional scaling
   setCanvasDimensions: (width: number, height: number, scaleWidgets?: boolean) => void;
+  setCanvasSizingMode: (mode: CanvasSizingMode) => void;
+  setPreviewScrollMode: (mode: CanvasPreviewScrollMode) => void;
   startResize: () => void;
   endResize: () => void;
   getScaleFactor: () => { x: number; y: number };
@@ -193,6 +201,8 @@ const initialState: CanvasExtendedState = {
   lockedWidgetIds: new Set(),
   canvasDimensions: { width: 1920, height: 1080 },
   originalDimensions: null,
+  canvasSizingMode: 'responsive',
+  previewScrollMode: 'fixed',
   actionHistory: initialHistory,
   canvasLock: initialCanvasLock,
   canvasScale: initialCanvasScale,
@@ -254,6 +264,8 @@ export const useCanvasExtendedStore = create<CanvasExtendedState & CanvasExtende
           createdAt: new Date().toISOString(),
           width,
           height,
+          sizingMode: 'responsive',
+          previewScrollMode: 'fixed',
           background: { type: 'color', color: '#1a1a2e' },
           defaultZoom: 1,
           order: get().canvases.size,
@@ -603,6 +615,14 @@ export const useCanvasExtendedStore = create<CanvasExtendedState & CanvasExtende
         }
       },
 
+      setCanvasSizingMode: (mode: CanvasSizingMode) => {
+        set({ canvasSizingMode: mode });
+      },
+
+      setPreviewScrollMode: (mode: CanvasPreviewScrollMode) => {
+        set({ previewScrollMode: mode });
+      },
+
       startResize: () => {
         // Store original dimensions when starting resize
         if (!get().originalDimensions) {
@@ -808,6 +828,8 @@ export const useCanvasExtendedStore = create<CanvasExtendedState & CanvasExtende
         groups: state.groups,
         lockedWidgetIds: state.lockedWidgetIds,
         canvasDimensions: state.canvasDimensions,
+        canvasSizingMode: state.canvasSizingMode,
+        previewScrollMode: state.previewScrollMode,
         // NOTE: canvasLock is intentionally NOT persisted - it's a transient state
         // that should always start unlocked on page load
         canvasScale: state.canvasScale,
