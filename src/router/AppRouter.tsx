@@ -36,6 +36,7 @@ const CommerceDemoPage = lazyWithRetry(() => import('../pages/CommerceDemoPage')
 const StickerLabPage = lazyWithRetry(() => import('../pages/StickerLabPage'));
 const InviteAcceptPage = lazyWithRetry(() => import('../pages/InviteAcceptPage'));
 const SharedWithMePage = lazyWithRetry(() => import('../pages/SharedWithMePage'));
+const MessagesPage = lazyWithRetry(() => import('../pages/MessagesPage'));
 
 // Loading component
 const LoadingSpinner: React.FC = () => (
@@ -189,6 +190,11 @@ const router = createBrowserRouter([
       {
         path: 'settings',
         element: <SettingsPage />,
+      },
+      // Messages (authenticated)
+      {
+        path: 'messages',
+        element: <MessagesPage />,
       },
       // Canvas Editor - Create new canvas (uses LandingPage as editor)
       {
