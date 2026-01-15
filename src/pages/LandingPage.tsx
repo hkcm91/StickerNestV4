@@ -71,22 +71,37 @@ const NAV_HINT_STORAGE_KEY = 'sn-navigation-hint-seen';
 // OAuth Popup Detection (checked once at module load)
 // =============================================================================
 
-// Check if this is an OAuth popup - do this ONCE at module load to avoid race conditions
+// Check if this is an OAuth popup using multiple methods
 const checkOAuthPopup = (): boolean => {
   try {
+    // Method 1: Check window.name (set when popup was opened)
+    if (window.name === 'oauth-popup') {
+      console.log('[LandingPage] OAuth popup detected via window.name');
+      return true;
+    }
+
+    // Method 2: Check localStorage flag (backup)
     const popupFlag = localStorage.getItem('stickernest:oauth-popup');
-    if (!popupFlag) return false;
+    if (popupFlag) {
+      const timestamp = parseInt(popupFlag, 10);
+      const isRecent = (Date.now() - timestamp) < 5 * 60 * 1000;
+      if (isRecent) {
+        console.log('[LandingPage] OAuth popup detected via localStorage flag');
+        localStorage.removeItem('stickernest:oauth-popup');
+        return true;
+      }
+    }
 
-    const timestamp = parseInt(popupFlag, 10);
-    const isRecent = (Date.now() - timestamp) < 5 * 60 * 1000; // 5 minutes
-
-    if (isRecent) {
-      console.log('[LandingPage] OAuth popup detected at module load');
-      localStorage.removeItem('stickernest:oauth-popup');
+    // Method 3: Check if URL has OAuth callback indicators and window is small (popup-sized)
+    const hasOAuthParams = window.location.hash.includes('access_token') ||
+                          window.location.search.includes('code=');
+    const isSmallWindow = window.innerWidth <= 600 && window.innerHeight <= 700;
+    if (hasOAuthParams && isSmallWindow) {
+      console.log('[LandingPage] OAuth popup detected via URL params + window size');
       return true;
     }
   } catch (e) {
-    console.error('[LandingPage] Error checking OAuth popup flag:', e);
+    console.error('[LandingPage] Error checking OAuth popup:', e);
   }
   return false;
 };
