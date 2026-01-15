@@ -43,14 +43,14 @@ export const MaskSection: React.FC = () => {
       {/* Description */}
       <div style={styles.description}>
         <SNIcon name="eyeOff" size="sm" />
-        <span>Hide content that extends beyond the canvas boundaries</span>
+        <span>Toggle a cropped view that hides content outside the canvas</span>
       </div>
 
       {/* Enable Mask Toggle */}
       <SNToggle
         checked={mask.enabled}
         onChange={handleToggleMask}
-        label="Enable Canvas Mask"
+        label="Cropped view"
         size="sm"
       />
 
@@ -144,7 +144,7 @@ export const MaskSection: React.FC = () => {
       <div style={styles.info}>
         <SNIcon name="info" size="xs" />
         <span>
-          When enabled, only the canvas area is visible. Content outside is hidden.
+          When cropped view is on, only the canvas area is visible. Content outside is hidden.
         </span>
       </div>
     </div>

@@ -40,7 +40,7 @@ const SECTIONS: Section[] = [
   { id: 'size', label: 'Canvas Size', icon: 'maximize' },
   { id: 'grid', label: 'Grid & Snap', icon: 'grid' },
   { id: 'background', label: 'Background', icon: 'image' },
-  { id: 'mask', label: 'Canvas Mask', icon: 'eyeOff' },
+  { id: 'mask', label: 'Cropped View', icon: 'eyeOff' },
 ];
 
 export const CanvasSettingsDropdown: React.FC<CanvasSettingsDropdownProps> = ({

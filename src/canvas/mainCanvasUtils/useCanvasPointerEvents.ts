@@ -45,6 +45,7 @@ interface UseCanvasPointerEventsOptions {
   setViewport: (viewport: Partial<Viewport>) => void;
   navHook: NavHook;
   stickerHook: StickerHook;
+  deselectEntities: () => void;
   dragResizeHook: DragResizeHook;
   widgets: WidgetInstance[];
   viewportMode: ViewportMode;
@@ -62,6 +63,7 @@ export function useCanvasPointerEvents({
   setViewport,
   navHook,
   stickerHook,
+  deselectEntities,
   dragResizeHook,
   widgets,
   viewportMode,
@@ -181,7 +183,7 @@ export function useCanvasPointerEvents({
   // Canvas click handler
   const handleCanvasClick = useCallback((e: React.MouseEvent) => {
     const target = e.target as HTMLElement;
-    const isBackground = target.dataset.canvasBackground !== undefined;
+    const isBackground = navHook.isCanvasBackground(e);
     const isContainer = target.dataset.canvasContainer !== undefined;
     const isResizeHandle = target.dataset.canvasResizeHandle !== undefined;
 
@@ -192,6 +194,7 @@ export function useCanvasPointerEvents({
     if (!navHook.isPanning && (isBackground || isContainer)) {
       setSelectedIds(new Set());
       stickerHook.selectSticker(null);
+      deselectEntities();
     }
 
     // Emit canvas click event

@@ -43,6 +43,9 @@ export const CanvasMaskOverlay: React.FC<CanvasMaskOverlayProps> = ({
   // Don't render if mask is disabled
   if (!mask.enabled) return null;
 
+  // Scale border radius to match zoomed canvas pixels
+  const scaledRadius = Math.max(0, borderRadius * viewport.zoom);
+
   // Common overlay styles
   const overlayStyle: React.CSSProperties = {
     position: 'absolute',
@@ -113,7 +116,7 @@ export const CanvasMaskOverlay: React.FC<CanvasMaskOverlayProps> = ({
       />
 
       {/* Corner overlays with matching border radius (inverted corners) */}
-      {borderRadius > 0 && (
+      {scaledRadius > 0 && (
         <>
           {/* Top-left corner */}
           <svg
@@ -122,15 +125,15 @@ export const CanvasMaskOverlay: React.FC<CanvasMaskOverlayProps> = ({
               position: 'absolute',
               left: canvasRect.x,
               top: canvasRect.y,
-              width: borderRadius,
-              height: borderRadius,
+              width: scaledRadius,
+              height: scaledRadius,
               pointerEvents: 'none',
               zIndex: 51,
               overflow: 'visible',
             }}
           >
             <path
-              d={`M 0 0 L ${borderRadius} 0 L ${borderRadius} ${borderRadius} A ${borderRadius} ${borderRadius} 0 0 0 0 ${borderRadius} Z`}
+              d={`M 0 0 L ${scaledRadius} 0 L ${scaledRadius} ${scaledRadius} A ${scaledRadius} ${scaledRadius} 0 0 0 0 ${scaledRadius} Z`}
               fill={mask.color}
               fillOpacity={mask.opacity / 100}
             />
@@ -141,17 +144,17 @@ export const CanvasMaskOverlay: React.FC<CanvasMaskOverlayProps> = ({
             data-mask-overlay="corner-tr"
             style={{
               position: 'absolute',
-              left: canvasRect.x + canvasRect.width - borderRadius,
+              left: canvasRect.x + canvasRect.width - scaledRadius,
               top: canvasRect.y,
-              width: borderRadius,
-              height: borderRadius,
+              width: scaledRadius,
+              height: scaledRadius,
               pointerEvents: 'none',
               zIndex: 51,
               overflow: 'visible',
             }}
           >
             <path
-              d={`M 0 0 L ${borderRadius} 0 L ${borderRadius} ${borderRadius} L 0 ${borderRadius} A ${borderRadius} ${borderRadius} 0 0 1 0 0 Z`}
+              d={`M 0 0 L ${scaledRadius} 0 L ${scaledRadius} ${scaledRadius} L 0 ${scaledRadius} A ${scaledRadius} ${scaledRadius} 0 0 1 0 0 Z`}
               fill={mask.color}
               fillOpacity={mask.opacity / 100}
             />
@@ -163,16 +166,16 @@ export const CanvasMaskOverlay: React.FC<CanvasMaskOverlayProps> = ({
             style={{
               position: 'absolute',
               left: canvasRect.x,
-              top: canvasRect.y + canvasRect.height - borderRadius,
-              width: borderRadius,
-              height: borderRadius,
+              top: canvasRect.y + canvasRect.height - scaledRadius,
+              width: scaledRadius,
+              height: scaledRadius,
               pointerEvents: 'none',
               zIndex: 51,
               overflow: 'visible',
             }}
           >
             <path
-              d={`M 0 0 L ${borderRadius} 0 A ${borderRadius} ${borderRadius} 0 0 0 ${borderRadius} ${borderRadius} L 0 ${borderRadius} Z`}
+              d={`M 0 0 L ${scaledRadius} 0 A ${scaledRadius} ${scaledRadius} 0 0 0 ${scaledRadius} ${scaledRadius} L 0 ${scaledRadius} Z`}
               fill={mask.color}
               fillOpacity={mask.opacity / 100}
             />
@@ -183,17 +186,17 @@ export const CanvasMaskOverlay: React.FC<CanvasMaskOverlayProps> = ({
             data-mask-overlay="corner-br"
             style={{
               position: 'absolute',
-              left: canvasRect.x + canvasRect.width - borderRadius,
-              top: canvasRect.y + canvasRect.height - borderRadius,
-              width: borderRadius,
-              height: borderRadius,
+              left: canvasRect.x + canvasRect.width - scaledRadius,
+              top: canvasRect.y + canvasRect.height - scaledRadius,
+              width: scaledRadius,
+              height: scaledRadius,
               pointerEvents: 'none',
               zIndex: 51,
               overflow: 'visible',
             }}
           >
             <path
-              d={`M 0 0 A ${borderRadius} ${borderRadius} 0 0 1 ${borderRadius} 0 L ${borderRadius} ${borderRadius} L 0 ${borderRadius} Z`}
+              d={`M 0 0 A ${scaledRadius} ${scaledRadius} 0 0 1 ${scaledRadius} 0 L ${scaledRadius} ${scaledRadius} L 0 ${scaledRadius} Z`}
               fill={mask.color}
               fillOpacity={mask.opacity / 100}
             />

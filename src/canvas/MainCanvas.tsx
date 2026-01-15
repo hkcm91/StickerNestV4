@@ -27,12 +27,13 @@ import { useCanvasGestures } from '../hooks/useCanvasGestures';
 import { useViewportIsolation } from '../hooks/useViewportIsolation';
 import { useCanvasController } from '../hooks/useCanvasController';
 import { useCanvasEntityEvents } from '../hooks/useCanvasEntityEvents';
+import { useToolCanvasInteraction } from '../hooks/useToolCanvasInteraction';
 import { WidgetWrapper, CanvasControlsLayout, CanvasNavigator, Minimap, CanvasMaskOverlay } from './components';
 import { useSafeArea, useViewport } from '../hooks/useResponsive';
 import { StickerFrame } from '../components/StickerFrame';
 import { StickerPropertiesPanel } from '../components/StickerPropertiesPanel';
 import { CanvasEntityLayer } from '../components/editor/CanvasEntityLayer';
-import { useCanvasEntitiesMap } from '../state/useCanvasEntityStore';
+import { useCanvasEntitiesMap, useCanvasEntityStore } from '../state/useCanvasEntityStore';
 import { MobileGestureHint } from '../components/MobileGestureHint';
 import { MobileToolbar } from '../components/MobileToolbar';
 import { DEFAULT_CANVAS_SETTINGS, type WidgetInstance } from '../types/domain';
@@ -169,6 +170,45 @@ export const MainCanvas = memo(forwardRef<MainCanvasRef, MainCanvasProps>(functi
     canvasId,
     enabled: mode === 'edit',
   });
+
+  // Tool-canvas interaction for creating shapes/text/images from toolbar
+  // Create a dummy eventBus for when none is provided (hooks must be called unconditionally)
+  const dummyEventBusRef = useRef({ emit: () => {}, on: () => {}, off: () => {} } as any);
+  const toolInteraction = useToolCanvasInteraction({
+    eventBus: eventBus || dummyEventBusRef.current,
+    canvasId,
+    enabled: mode === 'edit' && !!eventBus,
+  });
+
+  // Listen for canvas.click events and create entities based on active tool
+  useEffect(() => {
+    if (!eventBus || mode !== 'edit') return;
+
+    const { activeTool, createTextAtPosition, createShapeAtPosition, openImagePicker } = toolInteraction;
+
+    const handleCanvasClick = (event: any) => {
+      if (event.type !== 'canvas.click') return;
+      const { canvasX, canvasY } = event.payload;
+
+      switch (activeTool.category) {
+        case 'text':
+          createTextAtPosition(canvasX, canvasY);
+          break;
+        case 'shape':
+          if (activeTool.shapeType) {
+            createShapeAtPosition(canvasX, canvasY, activeTool.shapeType);
+          }
+          break;
+        case 'image':
+          openImagePicker(canvasX, canvasY);
+          break;
+        // 'select' and other categories don't create anything
+      }
+    };
+
+    const unsubscribe = eventBus.on('*', handleCanvasClick);
+    return unsubscribe;
+  }, [eventBus, mode, toolInteraction]);
 
   // Viewport isolation
   useViewportIsolation({
@@ -386,6 +426,7 @@ export const MainCanvas = memo(forwardRef<MainCanvasRef, MainCanvasProps>(functi
   });
 
   const canvasEntitiesMap = useCanvasEntitiesMap();
+  const deselectEntities = useCanvasEntityStore((s) => s.deselectAll);
 
   // Auto-fit and center canvas when viewport mode changes (desktop mode switching)
   // Track the previous viewport mode to detect changes
@@ -481,6 +522,7 @@ export const MainCanvas = memo(forwardRef<MainCanvasRef, MainCanvasProps>(functi
     setViewport: gestures.setViewport,
     navHook,
     stickerHook,
+    deselectEntities,
     dragResizeHook,
     widgets,
     viewportMode,
@@ -535,7 +577,7 @@ export const MainCanvas = memo(forwardRef<MainCanvasRef, MainCanvasProps>(functi
         overscrollBehavior: 'none',
         userSelect: 'none',
         WebkitUserSelect: 'none',
-        cursor: navHook.isPanning ? 'grabbing' : 'default',
+        cursor: navHook.isPanning ? 'grabbing' : (mode === 'edit' ? toolInteraction.getToolCursor() : 'default'),
       }}
       onClick={handleCanvasClick}
       onPointerDown={handleCanvasPointerDown}

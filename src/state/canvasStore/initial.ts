@@ -38,7 +38,7 @@ export const initialGridSettings: GridSettings = {
 export const initialState: CanvasState = {
   canvasId: '',
   userId: '',
-  mode: 'view',
+  mode: 'edit',
   widgets: new Map(),
   groups: new Map(),
   entities: new Map(),
