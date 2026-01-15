@@ -156,7 +156,9 @@ const LandingPage: React.FC = () => {
 
   // Tabs state
   const tabs = useTabsStore((s) => s.tabs);
+  const createTypedTab = useTabsStore((s) => s.createTypedTab);
   const deleteTab = useTabsStore((s) => s.deleteTab);
+  const setActiveTab = useTabsStore((s) => s.setActiveTab);
   const updateTab = useTabsStore((s) => s.updateTab);
   const updateTabConfig = useTabsStore((s) => s.updateTabConfig);
 
@@ -173,6 +175,9 @@ const LandingPage: React.FC = () => {
   const safeArea = useSafeArea();
   const showAdvancedUI = !isMobile;
 
+  // OAuth popup state
+  const [isOAuthPopup, setIsOAuthPopup] = useState(false);
+
   // OAuth popup detection - close window if we're in an OAuth popup
   // This handles the case where OAuth redirects to root instead of /auth/callback
   useEffect(() => {
@@ -180,11 +185,13 @@ const LandingPage: React.FC = () => {
     const isRecentPopup = popupFlag && (Date.now() - parseInt(popupFlag, 10)) < 5 * 60 * 1000;
 
     if (isRecentPopup) {
-      console.log('[LandingPage] Detected OAuth popup, closing window...');
+      console.log('[LandingPage] Detected OAuth popup, attempting to close...');
       localStorage.removeItem('stickernest:oauth-popup');
+      setIsOAuthPopup(true);
       // Small delay to let Supabase process the session from URL hash
       setTimeout(() => {
         window.close();
+        // If window.close() didn't work (blocked by browser), the UI will show a message
       }, 500);
     }
   }, []);
@@ -588,6 +595,27 @@ const LandingPage: React.FC = () => {
     [widgetManifests]
   );
 
+  const performanceTab = useMemo(
+    () => tabs.find(tab => tab.config?.type === 'performance'),
+    [tabs]
+  );
+  const isPerformanceOpen = !!performanceTab?.isOpen;
+
+  const handleOpenPerformance = useCallback(() => {
+    if (performanceTab) {
+      updateTab(performanceTab.id, { isOpen: true });
+      setActiveTab(performanceTab.id);
+      return;
+    }
+
+    createTypedTab({
+      title: 'Performance',
+      config: { type: 'performance' },
+      buttonSide: 'right',
+      panelWidth: 320,
+    });
+  }, [performanceTab, updateTab, setActiveTab, createTypedTab]);
+
   // Widget renderer
   const renderWidget = useCallback((widget: WidgetInstance) => {
     const mounted = mountedWidgets.get(widget.id);
@@ -638,6 +666,70 @@ const LandingPage: React.FC = () => {
   // ==========================================================================
   // Render
   // ==========================================================================
+
+  // Show close message if we're in an OAuth popup and window.close() was blocked
+  if (isOAuthPopup) {
+    return (
+      <div style={{
+        minHeight: '100vh',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        background: 'linear-gradient(135deg, #0f0f19 0%, #1a1a2e 50%, #16213e 100%)',
+        padding: 20,
+      }}>
+        <div style={{
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          gap: 16,
+          padding: 40,
+          background: 'rgba(30, 30, 46, 0.8)',
+          backdropFilter: 'blur(20px)',
+          borderRadius: 16,
+          border: '1px solid rgba(139, 92, 246, 0.2)',
+          boxShadow: '0 8px 32px rgba(0, 0, 0, 0.4)',
+          textAlign: 'center',
+          maxWidth: 400,
+        }}>
+          <div style={{
+            width: 64,
+            height: 64,
+            background: 'rgba(34, 197, 94, 0.1)',
+            borderRadius: '50%',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            fontSize: 32,
+          }}>
+            ✓
+          </div>
+          <h2 style={{ fontSize: 20, fontWeight: 600, color: '#f1f5f9', margin: 0 }}>
+            Sign in successful!
+          </h2>
+          <p style={{ fontSize: 14, color: '#94a3b8', margin: 0 }}>
+            You can close this window and return to the app.
+          </p>
+          <button
+            onClick={() => window.close()}
+            style={{
+              marginTop: 8,
+              padding: '10px 24px',
+              background: '#8b5cf6',
+              color: 'white',
+              border: 'none',
+              borderRadius: 8,
+              fontSize: 14,
+              fontWeight: 500,
+              cursor: 'pointer',
+            }}
+          >
+            Close Window
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div style={{ ...styles.page, background: hasParallaxBackground ? 'transparent' : styles.page.background }} className="sn-landing-page">
@@ -806,8 +898,10 @@ const LandingPage: React.FC = () => {
             onOpenLayers={() => setShowLayerPanel(!showLayerPanel)}
             onEnterFullscreen={handleFullscreenToggle}
             onOpenCanvasSize={() => {}}
+            onOpenPerformance={handleOpenPerformance}
             isPropertiesOpen={false}
             isDockOpen={docker.visible}
+            isPerformanceOpen={isPerformanceOpen}
           />
         )}
 
