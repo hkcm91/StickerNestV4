@@ -692,19 +692,32 @@ List the specific issues (one per line):`;
 
     const column = success ? 'success_count' : 'failure_count';
 
-    await supabaseClient.rpc('increment_pattern_usage', {
+    // Try RPC first (if it exists)
+    const { error: rpcError } = await supabaseClient.rpc('increment_pattern_usage', {
       p_pattern_id: patternId,
       p_success: success,
     });
 
     // If RPC doesn't exist, fall back to manual update
-    await supabaseClient
-      .from('ai_learning_records')
-      .update({
-        [column]: supabaseClient.rpc('increment', { column }),
-        last_used_at: new Date().toISOString(),
-      })
-      .eq('id', patternId);
+    if (rpcError) {
+      // Fetch current value, increment, and update
+      const { data: current } = await supabaseClient
+        .from('ai_learning_records')
+        .select(column)
+        .eq('id', patternId)
+        .single();
+
+      if (current) {
+        const currentValue = (current as Record<string, number>)[column] || 0;
+        await supabaseClient
+          .from('ai_learning_records')
+          .update({
+            [column]: currentValue + 1,
+            last_used_at: new Date().toISOString(),
+          })
+          .eq('id', patternId);
+      }
+    }
   }
 
   /**

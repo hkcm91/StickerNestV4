@@ -514,7 +514,8 @@ export class AILearningOrchestrator {
    */
   async startPractice(toolId: string, difficulty?: number): Promise<string> {
     const service = getToolPracticeService(this.userId, this.widgetId);
-    return service.startSession(toolId, difficulty);
+    const session = await service.startSession(toolId, difficulty);
+    return session.id;
   }
 
   /**
