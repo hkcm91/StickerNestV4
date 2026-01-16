@@ -1,21 +1,73 @@
 ---
 name: creating-widgets
-description: Creating new StickerNest widgets from scratch. Use when the user asks to create a widget, build a widget, add a new widget, make a widget component, or implement widget functionality. Covers manifest creation, HTML templates, TypeScript module structure, Protocol v3.0 communication, and widget registration.
+description: Creating new StickerNest widgets from scratch. Use when the user asks to create a widget, build a widget, add a new widget, make a widget component, or implement widget functionality. Covers the Lego brick widget model, manifest creation, data binding, theme layers, event protocol, and widget registration.
 ---
 
 # Creating StickerNest Widgets
 
-This skill guides you through creating new widgets for StickerNest v2. Widgets are self-contained HTML/JS applications that run in sandboxed iframes and communicate via the postMessage API (Protocol v3.0).
+This skill guides you through creating widgets for StickerNest. Widgets follow the **Lego Brick Model** - they are composable, interchangeable units with standard connectors.
+
+## Core Philosophy: Widgets Are Lego Bricks
+
+**Widgets don't store data. Widgets display data.**
+
+A widget is a functional unit that:
+- Pulls data from any compatible source (native schemas, Notion, Obsidian, etc.)
+- Displays/edits that data according to its logic
+- Communicates via a standard event protocol
+- Can be themed/skinned without changing functionality
+- Is interchangeable with any widget of the same functional type
+
+## The Five Widget Layers
+
+Every widget has these conceptual layers:
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                      WIDGET LAYERS                          │
+├─────────────────────────────────────────────────────────────┤
+│                                                              │
+│  1. THEME/SKIN LAYER                                        │
+│     Visual appearance only. Uses CSS tokens.                │
+│     Swappable without changing functionality.               │
+│                                                              │
+│  2. LOGIC LAYER                                             │
+│     Core functionality. Hardcoded per widget type.          │
+│     I/O definitions, event handling, capabilities.          │
+│                                                              │
+│  3. STATE LAYER                                             │
+│     UI state only (not data). Filter, scroll, tab.          │
+│     Persistence options: ephemeral/session/user/canvas.     │
+│                                                              │
+│  4. DATA BINDING LAYER                                      │
+│     Connects to any compatible data source.                 │
+│     Field mappings, filters, transforms.                    │
+│                                                              │
+│  5. PIPELINE I/O LAYER                                      │
+│     Standard event protocol connectors.                     │
+│     Inputs accepted, outputs produced.                      │
+│                                                              │
+└─────────────────────────────────────────────────────────────┘
+```
+
+---
 
 ## Widget Types
 
-StickerNest supports two widget implementation approaches:
+### 1. View Widgets (Display Data)
+Connect to data sources and display them. Examples: Wiki View, Table View, Card Grid.
 
-### 1. Inline HTML Widgets (Most Common)
-TypeScript module that exports `manifest` + `html` string. Located in `src/widgets/builtin/`.
+### 2. Interactive Widgets (User Input)
+Handle user interactions and emit events. Examples: Button, Form, Slider.
 
-### 2. React Component Widgets (Advanced)
-TypeScript/React component with separate manifest JSON. Located in `src/widgets/` subdirectories.
+### 3. Container Widgets (Group Others)
+Host child widgets with hierarchy. Examples: Room, Panel, Group.
+
+### 4. AI Widgets (Intelligent Agents)
+Have personality, memory, and capabilities. See AI Widget section.
+
+### 5. Bridge Widgets (External Data)
+Connect to external services (Notion, Obsidian, etc.).
 
 ---
 
@@ -38,21 +90,42 @@ export const MyWidgetManifest: WidgetManifest = {
   description: 'Brief description for AI context',
   author: 'StickerNest',
   tags: ['category', 'feature'],
+
+  // === DATA BINDING ===
+  dataBinding: {
+    // What shape of data can this widget display?
+    requiredFields: [
+      { role: 'title', types: ['text'], description: 'Main title' },
+    ],
+    optionalFields: [
+      { role: 'image', types: ['asset_ref', 'url'], description: 'Preview image' },
+      { role: 'tags', types: ['text[]'], description: 'Categorization' },
+    ],
+  },
+
+  // === PIPELINE I/O ===
   inputs: {
-    // Input ports - see connecting-widget-pipelines skill
+    'data.set': { type: 'object', description: 'Set display data' },
+    'filter.apply': { type: 'object', description: 'Apply filter' },
   },
   outputs: {
-    // Output ports - see connecting-widget-pipelines skill
+    'item.selected': { type: 'object', description: 'Item was selected' },
+    'data.changed': { type: 'object', description: 'Data was modified' },
   },
+
+  // === STATE PERSISTENCE ===
+  state: {
+    persistence: 'user',  // 'ephemeral' | 'session' | 'user' | 'canvas'
+  },
+
+  // === CAPABILITIES ===
   capabilities: {
     draggable: true,
     resizable: true,
     rotatable: true,
   },
-  io: {
-    inputs: ['trigger.activate'],      // AI wiring hints
-    outputs: ['data.result'],
-  },
+
+  // === SIZE ===
   size: {
     width: 200,
     height: 150,
@@ -69,52 +142,109 @@ export const MyWidgetHTML = `
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <style>
+    /* === THEME LAYER: Use CSS tokens for all styling === */
     * { margin: 0; padding: 0; box-sizing: border-box; }
     html, body {
       width: 100%;
       height: 100%;
       overflow: hidden;
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-family: var(--sn-font-family, -apple-system, sans-serif);
     }
     .container {
       width: 100%;
       height: 100%;
       display: flex;
-      align-items: center;
-      justify-content: center;
+      flex-direction: column;
       background: var(--sn-bg-primary, #0f0f19);
       color: var(--sn-text-primary, #e2e8f0);
-      padding: 12px;
+      padding: var(--sn-spacing-md, 12px);
+      border-radius: var(--sn-radius-md, 6px);
+    }
+    .title {
+      font-size: var(--sn-font-size-lg, 1.125rem);
+      font-weight: var(--sn-font-weight-bold, 600);
+      color: var(--sn-text-primary, #e2e8f0);
+    }
+    .content {
+      flex: 1;
+      color: var(--sn-text-secondary, #94a3b8);
     }
   </style>
 </head>
 <body>
   <div class="container" id="container">
-    <!-- Widget content here -->
+    <div class="title" id="title"></div>
+    <div class="content" id="content"></div>
   </div>
   <script>
     (function() {
       const API = window.WidgetAPI;
 
-      // State
-      let state = {};
+      // === STATE LAYER ===
+      let uiState = {
+        filter: null,
+        selectedItem: null,
+      };
 
-      // Initialize from saved state
+      // === DATA BINDING LAYER ===
+      let boundData = null;
+      let fieldMappings = {};
+
+      // Initialize from saved state and data binding
       API.onMount(function(context) {
-        state = context.state || {};
-        // Initialize UI
+        // Restore UI state
+        uiState = context.state || uiState;
+
+        // Get data binding configuration
+        fieldMappings = context.dataBinding?.mappings || {};
+
+        // Initial render
+        render();
         API.log('MyWidget mounted');
       });
 
-      // Handle inputs
-      API.onInput('trigger.activate', function(value) {
-        // Handle trigger
+      // Handle data binding updates
+      API.onDataChange(function(data) {
+        boundData = data;
+        render();
+        API.emitOutput('data.changed', { count: data?.length || 0 });
       });
 
-      // Handle state changes
+      // Handle pipeline inputs
+      API.onInput('filter.apply', function(filter) {
+        uiState.filter = filter;
+        API.setState({ filter });
+        render();
+      });
+
+      // Handle UI state changes from external sources
       API.onStateChange(function(newState) {
-        state = { ...state, ...newState };
-        // Update UI
+        uiState = { ...uiState, ...newState };
+        render();
+      });
+
+      // === LOGIC LAYER: Core widget functionality ===
+      function render() {
+        if (!boundData) return;
+
+        // Map fields using the binding configuration
+        const title = getField(boundData, fieldMappings.title);
+        const content = getField(boundData, fieldMappings.content);
+
+        document.getElementById('title').textContent = title || '';
+        document.getElementById('content').textContent = content || '';
+      }
+
+      function getField(data, mapping) {
+        if (!mapping || !data) return null;
+        return data[mapping.sourceField];
+      }
+
+      // Handle user interactions
+      document.getElementById('container').addEventListener('click', function(e) {
+        if (uiState.selectedItem) {
+          API.emitOutput('item.selected', { item: uiState.selectedItem });
+        }
       });
 
       // Cleanup
@@ -145,7 +275,6 @@ export const BUILTIN_WIDGETS: Record<string, BuiltinWidget> = {
   'stickernest.my-widget': MyWidget,
 };
 
-// Also add to re-exports at bottom
 export { MyWidget };
 ```
 
@@ -157,10 +286,10 @@ export { MyWidget };
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `id` | string | Unique ID: lowercase, alphanumeric, hyphens. Format: `stickernest.widget-name` |
+| `id` | string | Unique ID: `namespace.widget-name` (lowercase, hyphens) |
 | `name` | string | Display name for UI |
 | `version` | string | Semantic version (X.Y.Z) |
-| `kind` | WidgetKind | Widget category (see below) |
+| `kind` | WidgetKind | Widget category |
 | `entry` | string | Entry file, usually `index.html` |
 | `inputs` | Record | Input port definitions |
 | `outputs` | Record | Output port definitions |
@@ -170,42 +299,49 @@ export { MyWidget };
 
 | Kind | Use Case |
 |------|----------|
-| `display` | Text, images, static content |
-| `interactive` | Buttons, forms, user input |
+| `display` | Static content, data display |
+| `interactive` | User input, buttons, forms |
 | `container` | Groups other widgets |
+| `view` | Data visualization (table, cards, wiki) |
+| `ai` | AI-powered widgets |
+| `bridge` | External service connections |
 | `2d` | 2D graphics, canvas |
 | `3d` | Three.js, 3D content |
 | `audio` | Audio players, visualizers |
 | `video` | Video players |
-| `hybrid` | Multiple content types |
 
-### Optional Fields
+### Data Binding Configuration
 
 ```typescript
-{
-  description?: string;           // For AI context
-  tags?: string[];                // Search/categorization
-  author?: string;                // Creator info
-  io?: WidgetCapabilityDeclaration; // AI wiring hints
-  size?: WidgetSizeConfig;        // Default dimensions
-  events?: { emits?: string[]; listens?: string[] }; // Broadcast events
-  skin?: WidgetSkinManifest;      // Theming support
+dataBinding: {
+  // Fields the widget REQUIRES
+  requiredFields: [
+    { role: 'title', types: ['text'], description: 'The main title' },
+    { role: 'content', types: ['text', 'richtext'], description: 'Body content' },
+  ],
+
+  // Fields the widget CAN USE but doesn't require
+  optionalFields: [
+    { role: 'image', types: ['asset_ref', 'url'], description: 'Preview image' },
+    { role: 'tags', types: ['text[]'], description: 'Tags for filtering' },
+    { role: 'date', types: ['date', 'datetime'], description: 'Timestamp' },
+  ],
+
+  // What features this widget supports when bound to data
+  features: ['search', 'filter', 'sort', 'edit_inline'],
 }
 ```
 
-### Size Configuration
+### State Persistence Configuration
 
 ```typescript
-size: {
-  width: 200,           // Default width
-  height: 150,          // Default height
-  minWidth: 100,        // Minimum width
-  minHeight: 80,        // Minimum height
-  maxWidth?: 800,       // Maximum width
-  maxHeight?: 600,      // Maximum height
-  aspectRatio?: 16/9,   // Lock aspect ratio
-  lockAspectRatio?: true,
-  scaleMode: 'scale' | 'crop' | 'stretch' | 'contain',
+state: {
+  // Where UI state is saved
+  persistence: 'user',  // Options:
+  // 'ephemeral' - resets on page load
+  // 'session'   - saved for this visit
+  // 'user'      - saved per user (their preference)
+  // 'canvas'    - saved for this canvas (all users see same)
 }
 ```
 
@@ -213,48 +349,47 @@ size: {
 
 ## WidgetAPI Reference
 
-The `window.WidgetAPI` object provides the interface for widget communication:
-
 ### Lifecycle
 
 ```javascript
-API.onMount(callback)      // Called when widget loads, receives context with state
+API.onMount(callback)      // Called when widget loads
 API.onDestroy(callback)    // Called before widget unloads
+```
+
+### Data Binding
+
+```javascript
+API.onDataChange(callback)         // Called when bound data changes
+API.updateData(changes)            // Push changes back to data source
+API.getFieldMapping(role)          // Get field mapping for a role
 ```
 
 ### State Management
 
 ```javascript
-API.setState({ key: value })           // Save persistent state
-API.onStateChange(callback)            // Listen for external state changes
+API.setState({ key: value })       // Save UI state
+API.onStateChange(callback)        // Listen for state changes
 ```
 
-### Input/Output (Pipelines)
+### Pipeline I/O
 
 ```javascript
-API.onInput('portId', callback)        // Listen for pipeline inputs
-API.emitOutput('portId', data)         // Emit to pipeline outputs
+API.onInput('portId', callback)    // Listen for pipeline inputs
+API.emitOutput('portId', data)     // Emit to pipeline outputs
 ```
 
 ### Events (Broadcast)
 
 ```javascript
-API.emit('eventName', payload)         // Emit broadcast event
-API.on('eventName', callback)          // Listen for broadcast events
-```
-
-### Utilities
-
-```javascript
-API.log(message)                       // Debug logging
-API.getAssetUrl(path)                  // Resolve asset URLs
+API.emit('eventName', payload)     // Emit broadcast event
+API.on('eventName', callback)      // Listen for broadcast events
 ```
 
 ---
 
 ## Theme Tokens
 
-Use StickerNest CSS variables for consistent theming:
+**Always use CSS variables for styling.** This enables theme/skin swapping:
 
 ```css
 /* Backgrounds */
@@ -272,6 +407,18 @@ Use StickerNest CSS variables for consistent theming:
 --sn-error: #ef4444;
 --sn-warning: #f59e0b;
 
+/* Spacing */
+--sn-spacing-xs: 4px;
+--sn-spacing-sm: 8px;
+--sn-spacing-md: 12px;
+--sn-spacing-lg: 16px;
+
+/* Typography */
+--sn-font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+--sn-font-size-sm: 0.875rem;
+--sn-font-size-md: 1rem;
+--sn-font-size-lg: 1.125rem;
+
 /* Borders */
 --sn-border-primary: rgba(139, 92, 246, 0.2);
 --sn-radius-sm: 4px;
@@ -281,41 +428,35 @@ Use StickerNest CSS variables for consistent theming:
 
 ---
 
-## Common Patterns
+## Event Protocol (Standard Connectors)
 
-### Editable Content
-
-```javascript
-API.onInput('content.set', function(value) {
-  state.content = value;
-  updateDisplay();
-  API.setState({ content: value });
-  API.emitOutput('content.changed', value);
-});
-```
-
-### Click Handling
+All widgets must follow the event naming convention:
 
 ```javascript
-element.addEventListener('click', function() {
-  API.emit('clicked', { timestamp: Date.now() });
-  API.emitOutput('ui.clicked', {});
-});
+// Event format: domain:action or widget:id:action
+"item:selected"         // Generic item selection
+"filter:changed"        // Filter was modified
+"data:updated"          // Data was updated
+"widget:mywidget:ready" // Widget-specific event
+
+// Standard event payloads include:
+{
+  source: 'widget-instance-id',
+  timestamp: Date.now(),
+  payload: { /* event-specific data */ }
+}
 ```
 
-### Loading External Data
+---
 
-```javascript
-API.onMount(async function(context) {
-  try {
-    const response = await fetch(API.getAssetUrl('data.json'));
-    const data = await response.json();
-    // Use data
-  } catch (err) {
-    API.log('Failed to load data: ' + err.message);
-  }
-});
-```
+## Widget Interchangeability
+
+Widgets of the same functional type should be interchangeable. To ensure this:
+
+1. **Use standard event names** - `item:selected`, not `mywidget:itemClicked`
+2. **Declare data requirements** - So any compatible data source works
+3. **Use theme tokens** - So appearance can be swapped via skins
+4. **Keep logic generic** - An "inventory widget" works with any item-shaped data
 
 ---
 
@@ -323,22 +464,25 @@ API.onMount(async function(context) {
 
 Before registering a new widget:
 
-- [ ] `id` is lowercase with hyphens only (e.g., `stickernest.my-widget`)
+- [ ] `id` is lowercase with hyphens (e.g., `stickernest.my-widget`)
 - [ ] `version` follows semver (X.Y.Z)
 - [ ] All required manifest fields present
-- [ ] Input/output port IDs match between manifest and code
-- [ ] Uses `window.WidgetAPI` for communication
+- [ ] `dataBinding` declares required and optional fields
+- [ ] Input/output ports use standard naming
+- [ ] All styling uses CSS variables (no hardcoded colors)
+- [ ] State persistence mode is specified
+- [ ] Uses `window.WidgetAPI` for all communication
 - [ ] Has `onMount` and `onDestroy` lifecycle handlers
-- [ ] Uses CSS variables for theming
+- [ ] Events follow naming conventions
 - [ ] Added to `BUILTIN_WIDGETS` registry
-- [ ] Added to re-exports
 
 ---
 
 ## Reference Files
 
+- **Vision document**: `docs/architecture/GAME_ENGINE_CANVAS_VISION.md`
 - **Manifest types**: `src/types/manifest.ts`
 - **Widget registry**: `src/widgets/builtin/index.ts`
-- **Example widget**: `src/widgets/builtin/BasicTextWidget.ts`
-- **Protocol docs**: `Docs/WIDGET-DEVELOPMENT.md`
-- **Full spec**: `Docs/WIDGET-PROTOCOL-SPEC.md`
+- **Protocol docs**: `Docs/WIDGET-PROTOCOL-SPEC.md`
+- **Theme tokens**: See `theming-with-tokens` skill
+- **Pipeline I/O**: See `connecting-widget-pipelines` skill
