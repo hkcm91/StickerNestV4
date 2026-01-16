@@ -1,0 +1,582 @@
+/**
+ * SchemaBuilder Styles
+ */
+
+/* Main container */
+.builder {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--sn-bg-primary, #1a1a1a);
+  color: var(--sn-text-primary, #ffffff);
+  border-radius: var(--sn-radius-lg, 12px);
+  overflow: hidden;
+}
+
+/* Header */
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--sn-border-color, #333);
+  background: var(--sn-bg-secondary, #242424);
+}
+
+.header h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.headerActions {
+  display: flex;
+  gap: 8px;
+}
+
+.cancelButton,
+.saveButton {
+  padding: 8px 16px;
+  border-radius: var(--sn-radius-md, 8px);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.cancelButton {
+  background: transparent;
+  border: 1px solid var(--sn-border-color, #444);
+  color: var(--sn-text-secondary, #888);
+}
+
+.cancelButton:hover {
+  background: var(--sn-bg-hover, #333);
+}
+
+.saveButton {
+  background: var(--sn-accent, #6366f1);
+  border: none;
+  color: white;
+}
+
+.saveButton:hover:not(:disabled) {
+  background: var(--sn-accent-hover, #5558e3);
+}
+
+.saveButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Error display */
+.error {
+  padding: 12px 20px;
+  background: var(--sn-error-bg, #3d1a1a);
+  color: var(--sn-error, #ff6b6b);
+  border-bottom: 1px solid var(--sn-error, #ff6b6b);
+}
+
+/* Content area */
+.content {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+}
+
+.leftPanel {
+  width: 50%;
+  border-right: 1px solid var(--sn-border-color, #333);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.rightPanel {
+  width: 50%;
+  overflow-y: auto;
+  background: var(--sn-bg-secondary, #242424);
+}
+
+/* Metadata section */
+.metadata {
+  padding: 20px;
+  border-bottom: 1px solid var(--sn-border-color, #333);
+}
+
+.field {
+  margin-bottom: 16px;
+}
+
+.field:last-child {
+  margin-bottom: 0;
+}
+
+.field label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--sn-text-secondary, #888);
+}
+
+.field input,
+.field textarea,
+.field select {
+  width: 100%;
+  padding: 10px 12px;
+  background: var(--sn-bg-tertiary, #2a2a2a);
+  border: 1px solid var(--sn-border-color, #444);
+  border-radius: var(--sn-radius-md, 8px);
+  color: var(--sn-text-primary, #fff);
+  font-size: 14px;
+}
+
+.field input:focus,
+.field textarea:focus,
+.field select:focus {
+  outline: none;
+  border-color: var(--sn-accent, #6366f1);
+}
+
+.field textarea {
+  resize: vertical;
+}
+
+/* Fields section */
+.fieldsSection {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.sectionHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--sn-border-color, #333);
+}
+
+.sectionHeader h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--sn-text-secondary, #888);
+}
+
+.addFieldButton {
+  padding: 6px 12px;
+  background: var(--sn-accent, #6366f1);
+  border: none;
+  border-radius: var(--sn-radius-sm, 6px);
+  color: white;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.addFieldButton:hover {
+  background: var(--sn-accent-hover, #5558e3);
+}
+
+/* Field list */
+.fieldList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+}
+
+.fieldItem {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--sn-border-color, #333);
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.fieldItem:hover {
+  background: var(--sn-bg-hover, #2a2a2a);
+}
+
+.fieldItem.selected {
+  background: var(--sn-accent-bg, rgba(99, 102, 241, 0.15));
+  border-left: 3px solid var(--sn-accent, #6366f1);
+}
+
+.fieldDragHandle {
+  color: var(--sn-text-tertiary, #555);
+  cursor: grab;
+  font-size: 12px;
+  user-select: none;
+}
+
+.fieldInfo {
+  flex: 1;
+  min-width: 0;
+}
+
+.fieldName {
+  display: block;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fieldType {
+  display: block;
+  font-size: 12px;
+  color: var(--sn-text-tertiary, #666);
+}
+
+.required {
+  color: var(--sn-error, #ff6b6b);
+  margin-left: 4px;
+}
+
+.removeFieldButton {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: var(--sn-radius-sm, 4px);
+  color: var(--sn-text-tertiary, #666);
+  font-size: 18px;
+  cursor: pointer;
+  opacity: 0;
+  transition: all 0.15s ease;
+}
+
+.fieldItem:hover .removeFieldButton {
+  opacity: 1;
+}
+
+.removeFieldButton:hover {
+  background: var(--sn-error-bg, #3d1a1a);
+  color: var(--sn-error, #ff6b6b);
+}
+
+.emptyFields {
+  padding: 40px 20px;
+  text-align: center;
+  color: var(--sn-text-tertiary, #666);
+}
+
+/* Field type selector */
+.typeSelector {
+  padding: 20px;
+}
+
+.selectorHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.selectorHeader h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.closeButton {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: var(--sn-radius-sm, 4px);
+  color: var(--sn-text-secondary, #888);
+  font-size: 20px;
+  cursor: pointer;
+}
+
+.closeButton:hover {
+  background: var(--sn-bg-hover, #333);
+}
+
+.typeGrid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+}
+
+.typeCard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 12px;
+  background: var(--sn-bg-tertiary, #2a2a2a);
+  border: 1px solid var(--sn-border-color, #444);
+  border-radius: var(--sn-radius-md, 8px);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  text-align: center;
+}
+
+.typeCard:hover {
+  border-color: var(--sn-accent, #6366f1);
+  background: var(--sn-bg-hover, #333);
+}
+
+.typeIcon {
+  font-size: 24px;
+}
+
+.typeLabel {
+  font-weight: 500;
+  font-size: 14px;
+}
+
+.typeDescription {
+  font-size: 11px;
+  color: var(--sn-text-tertiary, #666);
+}
+
+/* Field editor */
+.fieldEditor {
+  padding: 20px;
+}
+
+.editorHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--sn-border-color, #333);
+}
+
+.editorHeader h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.editorContent {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.editorField {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.editorField label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--sn-text-secondary, #888);
+}
+
+.editorField input,
+.editorField textarea,
+.editorField select {
+  padding: 10px 12px;
+  background: var(--sn-bg-tertiary, #2a2a2a);
+  border: 1px solid var(--sn-border-color, #444);
+  border-radius: var(--sn-radius-md, 8px);
+  color: var(--sn-text-primary, #fff);
+  font-size: 14px;
+}
+
+.editorField input:focus,
+.editorField textarea:focus {
+  outline: none;
+  border-color: var(--sn-accent, #6366f1);
+}
+
+.editorField small {
+  font-size: 12px;
+  color: var(--sn-text-tertiary, #666);
+}
+
+.editorFieldRow {
+  display: flex;
+  gap: 12px;
+}
+
+.editorFieldRow .editorField {
+  flex: 1;
+}
+
+.editorFieldCheckbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.editorFieldCheckbox input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--sn-accent, #6366f1);
+}
+
+.editorFieldCheckbox label {
+  font-size: 14px;
+  color: var(--sn-text-primary, #fff);
+}
+
+/* Placeholder for right panel */
+.placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--sn-text-tertiary, #666);
+  text-align: center;
+  padding: 40px;
+}
+
+/* Preview section */
+.previewSection {
+  border-top: 1px solid var(--sn-border-color, #333);
+  background: var(--sn-bg-secondary, #242424);
+}
+
+.previewSection summary {
+  padding: 12px 20px;
+  cursor: pointer;
+  font-weight: 500;
+  color: var(--sn-text-secondary, #888);
+}
+
+.previewSection summary:hover {
+  color: var(--sn-text-primary, #fff);
+}
+
+.preview {
+  padding: 20px;
+  border-top: 1px solid var(--sn-border-color, #333);
+}
+
+.previewEmpty {
+  padding: 40px 20px;
+  text-align: center;
+  color: var(--sn-text-tertiary, #666);
+}
+
+.previewForm {
+  max-width: 500px;
+}
+
+.previewField {
+  margin-bottom: 16px;
+}
+
+.previewField label {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 500;
+}
+
+.helpText {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 12px;
+  color: var(--sn-text-tertiary, #666);
+}
+
+.previewField input,
+.previewField textarea,
+.previewField select {
+  width: 100%;
+  padding: 10px 12px;
+  background: var(--sn-bg-tertiary, #2a2a2a);
+  border: 1px solid var(--sn-border-color, #444);
+  border-radius: var(--sn-radius-md, 8px);
+  color: var(--sn-text-primary, #fff);
+  font-size: 14px;
+}
+
+.previewField input:disabled,
+.previewField textarea:disabled,
+.previewField select:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.checkboxWrapper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.assetPicker {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.assetPicker button {
+  padding: 8px 16px;
+  background: var(--sn-bg-tertiary, #2a2a2a);
+  border: 1px solid var(--sn-border-color, #444);
+  border-radius: var(--sn-radius-md, 8px);
+  color: var(--sn-text-primary, #fff);
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.assetPlaceholder {
+  color: var(--sn-text-tertiary, #666);
+  font-size: 13px;
+}
+
+.multiSelect {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.multiOption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.relationPicker input {
+  width: 100%;
+}
+
+.jsonInput {
+  font-family: monospace;
+}
+
+.previewActions {
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--sn-border-color, #333);
+}
+
+.previewActions button {
+  padding: 10px 20px;
+  background: var(--sn-accent, #6366f1);
+  border: none;
+  border-radius: var(--sn-radius-md, 8px);
+  color: white;
+  font-weight: 500;
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--sn-text-tertiary, #666);
+}
