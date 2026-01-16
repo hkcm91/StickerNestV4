@@ -129,9 +129,13 @@ export class NotionBridgeService implements DatabaseBridgeService {
       );
     }
 
-    const state = generateSecureState();
+    const randomState = generateSecureState();
 
-    // Store state for verification on callback
+    // Include user ID in state for callback identification
+    // Format: "randomState:userId" - the callback handler will extract the user ID
+    const state = `${randomState}:${this.userId}`;
+
+    // Store state for verification on callback (client-side CSRF check)
     sessionStorage.setItem('notion_oauth_state', state);
 
     const authUrl = new URL('https://api.notion.com/v1/oauth/authorize');
@@ -673,7 +677,7 @@ export class NotionBridgeService implements DatabaseBridgeService {
 
   /**
    * Make an authenticated request to the Notion API.
-   * Token is retrieved securely via Supabase edge function.
+   * Token is retrieved securely via our API endpoint.
    */
   private async notionRequest(
     path: string,
@@ -700,17 +704,14 @@ export class NotionBridgeService implements DatabaseBridgeService {
       );
     }
 
-    // Get decrypted token via edge function (never expose token to client)
-    const { data: tokenData, error: tokenError } = await supabaseClient.functions.invoke(
-      'get-notion-token'
-    );
+    // Get access token via our secure API endpoint
+    const tokenData = await this.getNotionToken();
 
-    if (tokenError || !tokenData?.access_token) {
+    if (!tokenData?.access_token) {
       throw new BridgeError(
         'Failed to retrieve Notion token',
         'TOKEN_EXPIRED',
-        this.provider,
-        tokenError
+        this.provider
       );
     }
 
@@ -731,6 +732,92 @@ export class NotionBridgeService implements DatabaseBridgeService {
 
     return response.json();
   }
+
+  /**
+   * Retrieve the Notion access token from our secure API endpoint.
+   * The endpoint verifies the user's Supabase session and returns the token.
+   */
+  private async getNotionToken(): Promise<{ access_token: string; workspace_id: string; workspace_name: string } | null> {
+    if (!supabaseClient) {
+      return null;
+    }
+
+    try {
+      // Get the current session to include auth header
+      const { data: { session }, error: sessionError } = await supabaseClient.auth.getSession();
+
+      if (sessionError || !session?.access_token) {
+        throw new BridgeError(
+          'User not authenticated',
+          'NOT_CONNECTED',
+          this.provider,
+          sessionError
+        );
+      }
+
+      // Call our API endpoint to get the Notion token
+      const response = await fetch('/api/notion/token', {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${session.access_token}`,
+          'Content-Type': 'application/json',
+        },
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({ error: 'Unknown error' }));
+
+        // Handle specific error cases
+        if (response.status === 401) {
+          throw new BridgeError(
+            'Authentication expired',
+            'TOKEN_EXPIRED',
+            this.provider,
+            errorData
+          );
+        }
+
+        if (response.status === 404) {
+          throw new BridgeError(
+            'Notion not connected',
+            'NOT_CONNECTED',
+            this.provider,
+            errorData
+          );
+        }
+
+        if (response.status === 403) {
+          throw new BridgeError(
+            'Notion integration inactive',
+            'TOKEN_EXPIRED',
+            this.provider,
+            errorData
+          );
+        }
+
+        throw new BridgeError(
+          errorData.error || 'Failed to retrieve token',
+          'API_ERROR',
+          this.provider,
+          errorData
+        );
+      }
+
+      return await response.json();
+    } catch (err) {
+      if (err instanceof BridgeError) {
+        throw err;
+      }
+
+      console.error('[NotionBridge] Token retrieval failed:', err);
+      throw new BridgeError(
+        'Failed to retrieve Notion token',
+        'API_ERROR',
+        this.provider,
+        err
+      );
+    }
+  }
 }
 
 // ============================================
@@ -738,16 +825,23 @@ export class NotionBridgeService implements DatabaseBridgeService {
 // ============================================
 
 /**
- * Static helper to initiate Notion OAuth without needing user ID.
- * Used before user is authenticated or from static contexts.
+ * Static helper to initiate Notion OAuth.
+ * Used from static contexts or components that don't have a NotionBridgeService instance.
+ *
+ * @param userId - Optional user ID to include in state for callback identification.
+ *                 If not provided, callback will need to get user from session.
  */
-export function initiateNotionOAuth(): void {
+export function initiateNotionOAuth(userId?: string): void {
   if (!NOTION_CLIENT_ID) {
     console.error('[NotionBridge] VITE_NOTION_CLIENT_ID not configured');
     return;
   }
 
-  const state = generateSecureState();
+  const randomState = generateSecureState();
+
+  // Include user ID in state if provided
+  // Format: "randomState:userId" - the callback handler will extract the user ID
+  const state = userId ? `${randomState}:${userId}` : randomState;
   sessionStorage.setItem('notion_oauth_state', state);
 
   const authUrl = new URL('https://api.notion.com/v1/oauth/authorize');

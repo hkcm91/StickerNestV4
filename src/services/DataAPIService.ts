@@ -27,6 +27,11 @@ import type {
   DataBindingRow,
 } from '../types/data-api';
 import type { SchemaDefinition, FieldDefinition } from '../types/schema';
+import type {
+  DatabaseBridgeService,
+  BridgeError,
+  QueryOptions as BridgeQueryOptions,
+} from './bridges/types';
 
 // ============================================
 // DataAPI Service Implementation
@@ -38,6 +43,7 @@ export class DataAPIService implements DataAPI {
   private subscriptions: Map<string, () => void> = new Map();
   private subscriptionCounter = 0;
   private schemaCache: Map<string, SchemaDefinition> = new Map();
+  private bridgeServices: Map<string, DatabaseBridgeService> = new Map();
 
   constructor(userId: string, defaultLimit = 50) {
     this.userId = userId;
@@ -120,15 +126,137 @@ export class DataAPIService implements DataAPI {
   }
 
   /**
-   * Query bridge data (placeholder for future implementation)
+   * Query bridge data from external services (Notion, Obsidian, etc.)
    */
   private async queryBridgeData<T>(
     parsed: ParsedSource,
     options: QueryOptions
   ): Promise<QueryResult<T>> {
-    // Bridge implementation will be added in Phase 3c
-    console.warn(`Bridge queries not yet implemented: ${parsed.bridgeType}`);
-    return { data: [], count: 0, hasMore: false };
+    // Get or create bridge service
+    const bridge = await this.getBridgeService(parsed.bridgeType!);
+
+    if (!bridge) {
+      throw new Error(`Unsupported bridge type: ${parsed.bridgeType}`);
+    }
+
+    // Check connection status
+    const status = await bridge.getConnectionStatus();
+    if (!status.connected) {
+      throw new Error(
+        `${parsed.bridgeType} not connected. Please connect first.`
+      );
+    }
+
+    // Transform DataAPI QueryOptions to Bridge QueryOptions
+    const bridgeOptions: BridgeQueryOptions = {
+      filters: options.where?.map((w) => ({
+        field: w.field,
+        operator: w.operator,
+        value: w.value,
+      })),
+      orderBy: options.orderBy,
+      limit: options.limit,
+      offset: options.offset,
+    };
+
+    try {
+      // Query the bridge (parsed.bridgeId contains the database/source ID)
+      const result = await bridge.queryDatabase(parsed.bridgeId!, bridgeOptions);
+
+      return {
+        data: result.data as T[],
+        count: result.count,
+        hasMore: result.hasMore,
+      };
+    } catch (error) {
+      // Handle bridge-specific errors with better messages
+      const bridgeError = error as { code?: string; message?: string };
+
+      if (bridgeError.code === 'RATE_LIMITED') {
+        throw new Error(
+          `${parsed.bridgeType} rate limit exceeded. Please try again later.`
+        );
+      }
+      if (bridgeError.code === 'TOKEN_EXPIRED') {
+        throw new Error(
+          `${parsed.bridgeType} authentication expired. Please reconnect.`
+        );
+      }
+      if (bridgeError.code === 'NETWORK_ERROR') {
+        throw new Error(
+          `Unable to reach ${parsed.bridgeType}. Please check your connection.`
+        );
+      }
+
+      // Re-throw with context
+      throw new Error(
+        `Bridge query failed (${parsed.bridgeType}): ${bridgeError.message || 'Unknown error'}`
+      );
+    }
+  }
+
+  /**
+   * Get or create a bridge service instance for the given type.
+   * Caches instances for reuse across queries.
+   */
+  private async getBridgeService(
+    bridgeType: string
+  ): Promise<DatabaseBridgeService | null> {
+    // Return cached instance if available
+    if (this.bridgeServices.has(bridgeType)) {
+      return this.bridgeServices.get(bridgeType)!;
+    }
+
+    // Create new bridge service based on type
+    switch (bridgeType) {
+      case 'notion': {
+        const { createNotionBridge } = await import(
+          './bridges/NotionBridgeService'
+        );
+        const bridge = createNotionBridge(this.userId);
+        this.bridgeServices.set(bridgeType, bridge);
+        return bridge;
+      }
+      // Future bridges can be added here:
+      // case 'obsidian': { ... }
+      // case 'airtable': { ... }
+      default:
+        return null;
+    }
+  }
+
+  /**
+   * Clear cached bridge service and disconnect.
+   * Call this when user explicitly disconnects a bridge.
+   */
+  async clearBridgeService(bridgeType: string): Promise<void> {
+    const bridge = this.bridgeServices.get(bridgeType);
+    if (bridge) {
+      try {
+        await bridge.disconnect();
+      } catch (error) {
+        console.error(`Error disconnecting ${bridgeType} bridge:`, error);
+      }
+      this.bridgeServices.delete(bridgeType);
+    }
+  }
+
+  /**
+   * Clear all cached bridge services.
+   * Call this on user logout or service destruction.
+   */
+  async clearAllBridgeServices(): Promise<void> {
+    const disconnectPromises = Array.from(this.bridgeServices.entries()).map(
+      async ([bridgeType, bridge]) => {
+        try {
+          await bridge.disconnect();
+        } catch (error) {
+          console.error(`Error disconnecting ${bridgeType} bridge:`, error);
+        }
+      }
+    );
+    await Promise.all(disconnectPromises);
+    this.bridgeServices.clear();
   }
 
   /**
@@ -664,7 +792,7 @@ export class DataAPIService implements DataAPI {
   }
 
   /**
-   * Clean up all subscriptions
+   * Clean up all subscriptions and bridge services
    */
   destroy(): void {
     for (const unsubscribe of this.subscriptions.values()) {
@@ -672,6 +800,10 @@ export class DataAPIService implements DataAPI {
     }
     this.subscriptions.clear();
     this.schemaCache.clear();
+    // Clear bridge services (async but we don't wait)
+    this.clearAllBridgeServices().catch((err) =>
+      console.error('Error clearing bridge services:', err)
+    );
   }
 }
 
