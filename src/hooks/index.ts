@@ -71,3 +71,22 @@ export {
   useTransformCSS,
 } from './useWidgetTransform';
 export type { UseWidgetTransformReturn } from './useWidgetTransform';
+
+// AI Tool Practice hooks
+export {
+  useToolPractice,
+  usePracticeStats,
+  usePracticeSession,
+  useStrategies,
+} from './useToolPractice';
+
+// AI Learning hooks (unified orchestrator)
+export {
+  useAILearning,
+  useLearningStatus,
+  useFeedbackQuick,
+  usePracticeRecommendations,
+  useToolStrategies,
+  useImprovementInsights,
+} from './useAILearning';
+export type { UseAILearningOptions, UseAILearningReturn } from './useAILearning';
