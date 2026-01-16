@@ -1,0 +1,210 @@
+/* Glassmorphism Navbar Styles */
+.app-navbar-container {
+    position: fixed;
+    top: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 1000;
+    width: 90%;
+    /* Default width */
+    max-width: 1200px;
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+    /* Let clicks pass through outside the bar */
+}
+
+.glass-navbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    height: 64px;
+    padding: 0 16px;
+    border-radius: 16px;
+    pointer-events: auto;
+    /* Re-enable clicks on the bar */
+
+    /* Glassmorphism Effect */
+    background: rgba(20, 20, 35, 0.6);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow:
+        0 4px 24px -1px rgba(0, 0, 0, 0.2),
+        0 0 0 1px rgba(255, 255, 255, 0.05) inset;
+
+    transition: all 0.3s ease;
+}
+
+/* Glow effect at the bottom */
+.glass-navbar::after {
+    content: '';
+    position: absolute;
+    bottom: -1px;
+    left: 20%;
+    right: 20%;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(139, 92, 246, 0.5), transparent);
+    filter: blur(1px);
+    opacity: 0.6;
+}
+
+/* Left Section: Logo & Insert */
+.nav-left {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+}
+
+.nav-logo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    text-decoration: none;
+    color: #fff;
+}
+
+.logo-icon {
+    width: 36px;
+    height: 36px;
+    background: transparent;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.logo-text {
+    font-family: 'Inter', sans-serif;
+    font-weight: 600;
+    font-size: 18px;
+    background: linear-gradient(to right, #fff, #a5b4fc);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+.insert-btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: transparent;
+    border: none;
+    color: #e2e8f0;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    padding: 8px 12px;
+    border-radius: 8px;
+    transition: background 0.2s;
+}
+
+.insert-btn:hover {
+    background: rgba(255, 255, 255, 0.05);
+}
+
+.insert-icon-circle {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #f472b6, #a78bfa, #22d3ee);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* Center Section: Search/Canvas Selector */
+.nav-center {
+    flex: 1;
+    display: flex;
+    justify-content: center;
+    margin: 0 20px;
+}
+
+.canvas-selector {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: rgba(0, 0, 0, 0.2);
+    border: 1px solid rgba(255, 255, 255, 0.05);
+    padding: 8px 16px;
+    border-radius: 12px;
+    width: 100%;
+    max-width: 320px;
+    color: #94a3b8;
+    font-size: 14px;
+    transition: all 0.2s;
+    cursor: pointer;
+}
+
+.canvas-selector:hover {
+    background: rgba(0, 0, 0, 0.3);
+    border-color: rgba(255, 255, 255, 0.1);
+    color: #e2e8f0;
+}
+
+/* Right Section: Actions & Profile */
+.nav-right {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+
+.nav-action-btn {
+    background: transparent;
+    border: none;
+    color: #94a3b8;
+    cursor: pointer;
+    padding: 8px;
+    border-radius: 8px;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.nav-action-btn:hover {
+    color: #fff;
+    background: rgba(255, 255, 255, 0.05);
+}
+
+.profile-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    overflow: hidden;
+    border: 2px solid rgba(139, 92, 246, 0.3);
+    cursor: pointer;
+    padding: 0;
+    transition: border-color 0.2s;
+}
+
+.profile-btn:hover {
+    border-color: rgba(139, 92, 246, 0.8);
+}
+
+.profile-avatar {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+    .app-navbar-container {
+        bottom: 24px;
+        top: auto;
+        /* Move to bottom on mobile? Or keep top but full width */
+        width: calc(100% - 32px);
+    }
+
+    .logo-text,
+    .insert-btn span {
+        display: none;
+    }
+
+    .nav-center {
+        display: none;
+        /* Hide search on small mobile or make icon */
+    }
+}

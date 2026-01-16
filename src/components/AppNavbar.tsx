@@ -1,9 +1,3 @@
-/**
- * StickerNest v2 - AppNavbar
- * Shared navigation bar component for all pages
- * Provides consistent navigation across the app
- */
-
 import React, { useState, useRef, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
@@ -13,6 +7,7 @@ import { NotificationCenter } from './social/NotificationCenter';
 import { FriendsListPanel } from './social/FriendsListPanel';
 import { PendingInvitationsPanel } from './social/PendingInvitationsPanel';
 import { useTotalUnread } from '../state/useDirectMessageStore';
+import './AppNavbar.css';
 
 interface NavItem {
   id: string;
@@ -37,7 +32,7 @@ interface AppNavbarProps {
   showCreateButton?: boolean;
   /** Additional actions for the right side */
   actions?: React.ReactNode;
-  /** Use transparent/glass style */
+  /** Use transparent/glass style (defaulting to true now) */
   transparent?: boolean;
 }
 
@@ -45,13 +40,11 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
   pageTitle,
   showCreateButton = true,
   actions,
-  transparent = false,
 }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const { isAuthenticated, profile, signOut, isLocalDevMode, user } = useAuth();
   const [showUserMenu, setShowUserMenu] = useState(false);
-  const [showMobileMenu, setShowMobileMenu] = useState(false);
   const [showFriendsPanel, setShowFriendsPanel] = useState(false);
   const [showInvitationsPanel, setShowInvitationsPanel] = useState(false);
   const userMenuRef = useRef<HTMLDivElement>(null);
@@ -67,13 +60,6 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const isActive = (route: string) => {
-    if (route === '/app') {
-      return location.pathname === '/app' || location.pathname.startsWith('/canvas/');
-    }
-    return location.pathname === route || location.pathname.startsWith(route + '/');
-  };
-
   const handleSignOut = async () => {
     setShowUserMenu(false);
     await signOut();
@@ -82,337 +68,151 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
 
   return (
     <>
-      <header
-        style={{
-          position: 'sticky',
-          top: 0,
-          zIndex: 100,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          padding: '0 20px',
-          height: 56,
-          background: transparent
-            ? 'rgba(15, 15, 25, 0.8)'
-            : 'var(--sn-bg-secondary, #1a1a2e)',
-          backdropFilter: 'blur(20px)',
-          WebkitBackdropFilter: 'blur(20px)',
-          borderBottom: '1px solid var(--sn-border-primary, rgba(139, 92, 246, 0.2))',
-        }}
-      >
-        {/* Left: Logo + Nav */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 24 }}>
-          {/* Logo */}
-          <Link
-            to="/"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 10,
-              textDecoration: 'none',
-              color: 'var(--sn-text-primary)',
-            }}
-          >
-            <div
-              style={{
-                width: 32,
-                height: 32,
-                borderRadius: 8,
-                background: 'var(--sn-accent-gradient, linear-gradient(135deg, #6366f1, #8b5cf6, #a855f7))',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <SNIcon name="sticker" size="md" color="white" />
-            </div>
-            <span style={{ fontWeight: 700, fontSize: 16 }}>StickerNest</span>
-            <span
-              style={{
-                fontSize: 10,
-                color: 'var(--sn-accent-secondary)',
-                background: 'rgba(139, 92, 246, 0.15)',
-                padding: '2px 6px',
-                borderRadius: 4,
-                fontWeight: 600,
-              }}
-            >
-              ALPHA
-            </span>
-          </Link>
-
-          {/* Page Title */}
-          {pageTitle && (
-            <>
-              <div style={{ width: 1, height: 24, background: 'var(--sn-border-primary)' }} />
-              <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--sn-text-primary)' }}>
-                {pageTitle}
-              </span>
-            </>
-          )}
-
-          {/* Desktop Nav Links */}
-          <nav
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 4,
-              marginLeft: 8,
-            }}
-            className="sn-nav-desktop"
-          >
-            {NAV_ITEMS.map((item) => (
-              <Link
-                key={item.id}
-                to={item.route}
-                style={{
+      <div className="app-navbar-container">
+        <nav className="glass-navbar">
+          {/* Left: Logo + Insert */}
+          <div className="nav-left">
+            <Link to="/" className="nav-logo">
+              <div className="logo-icon">
+                {/* Improved Logo Icon */}
+                <div style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: 10,
+                  background: 'linear-gradient(135deg, #6366f1, #8b5cf6)',
                   display: 'flex',
                   alignItems: 'center',
-                  gap: 6,
-                  padding: '6px 12px',
-                  borderRadius: 6,
-                  textDecoration: 'none',
-                  fontSize: 13,
-                  fontWeight: isActive(item.route) ? 600 : 400,
-                  color: isActive(item.route)
-                    ? 'var(--sn-accent-primary)'
-                    : 'var(--sn-text-secondary)',
-                  background: isActive(item.route)
-                    ? 'rgba(139, 92, 246, 0.1)'
-                    : 'transparent',
-                  transition: 'all 0.15s ease',
-                }}
-                title={item.description}
-              >
-                <SNIcon name={item.icon} size="sm" />
-                <span className="sn-nav-label">{item.label}</span>
-              </Link>
-            ))}
-          </nav>
-        </div>
-
-        {/* Right: Actions + Profile */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          {/* Create Canvas Button */}
-          {showCreateButton && (
-            <button
-              onClick={() => navigate('/create')}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-                padding: '8px 14px',
-                background: 'var(--sn-accent-gradient, linear-gradient(135deg, #6366f1, #8b5cf6))',
-                color: 'white',
-                border: 'none',
-                borderRadius: 6,
-                cursor: 'pointer',
-                fontWeight: 600,
-                fontSize: 13,
-                transition: 'all 0.15s ease',
-                boxShadow: '0 2px 8px rgba(139, 92, 246, 0.3)',
-              }}
-              className="sn-create-btn"
-            >
-              <SNIcon name="add" size="sm" />
-              <span className="sn-create-label">Create</span>
-            </button>
-          )}
-
-          {/* Additional Actions */}
-          {actions}
-
-          {/* Messages Button */}
-          {isAuthenticated && <MessagesButton />}
-
-          {/* Notification Center */}
-          {isAuthenticated && (
-            <NotificationCenter
-              userId={user?.id}
-              userEmail={user?.email}
-              onNotificationClick={(notification) => {
-                if (notification.actionUrl) {
-                  navigate(notification.actionUrl);
-                }
-              }}
-              onOpenFriends={() => setShowFriendsPanel(true)}
-              onOpenInvitations={() => setShowInvitationsPanel(true)}
-            />
-          )}
-
-          {/* Mobile Menu Toggle */}
-          <SNIconButton
-            icon="menu"
-            variant="ghost"
-            size="sm"
-            onClick={() => setShowMobileMenu(!showMobileMenu)}
-            tooltip="Menu"
-            className="sn-mobile-menu-toggle"
-            style={{ display: 'none' }}
-          />
-
-          {/* User Menu */}
-          <div ref={userMenuRef} style={{ position: 'relative' }}>
-            <button
-              onClick={() => isAuthenticated ? setShowUserMenu(!showUserMenu) : navigate('/login')}
-              style={{
-                width: 36,
-                height: 36,
-                borderRadius: '50%',
-                border: isAuthenticated
-                  ? '2px solid var(--sn-accent-primary)'
-                  : '1px solid var(--sn-border-secondary)',
-                background: isAuthenticated
-                  ? profile?.avatarUrl
-                    ? `url(${profile.avatarUrl}) center/cover`
-                    : 'var(--sn-accent-gradient)'
-                  : 'rgba(255, 255, 255, 0.05)',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                padding: 0,
-                transition: 'all 0.2s ease',
-              }}
-              aria-label={isAuthenticated ? 'User menu' : 'Sign in'}
-            >
-              {!isAuthenticated && <SNIcon name="user" size="sm" color="#94a3b8" />}
-              {isAuthenticated && !profile?.avatarUrl && (
-                <span style={{ color: 'white', fontSize: 14, fontWeight: 600 }}>
-                  {profile?.username?.[0]?.toUpperCase() || 'U'}
-                </span>
-              )}
-            </button>
-
-            {/* User Dropdown */}
-            {showUserMenu && isAuthenticated && (
-              <div
-                style={{
-                  position: 'absolute',
-                  top: 'calc(100% + 8px)',
-                  right: 0,
-                  minWidth: 220,
-                  background: 'rgba(20, 20, 30, 0.98)',
-                  backdropFilter: 'blur(20px)',
-                  borderRadius: 12,
-                  border: '1px solid var(--sn-border-primary)',
-                  boxShadow: '0 8px 32px rgba(0, 0, 0, 0.4)',
-                  overflow: 'hidden',
-                  zIndex: 200,
-                }}
-              >
-                {/* User Info */}
-                <div style={{ padding: 16, borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
-                  <div style={{ fontSize: 14, fontWeight: 600, color: '#f1f5f9' }}>
-                    {profile?.username || 'User'}
-                  </div>
-                  <div style={{ fontSize: 12, color: '#64748b' }}>
-                    {profile?.email || ''}
-                  </div>
-                  {isLocalDevMode && (
-                    <div
-                      style={{
-                        marginTop: 8,
-                        padding: '4px 8px',
-                        background: 'rgba(59, 130, 246, 0.1)',
-                        borderRadius: 4,
-                        fontSize: 11,
-                        color: '#3b82f6',
-                      }}
-                    >
-                      Local Dev Mode
-                    </div>
-                  )}
-                </div>
-
-                {/* Menu Items */}
-                <div style={{ padding: 8 }}>
-                  <MenuLink to={`/u/${profile?.username || 'me'}`} icon="user" label="My Profile" onClick={() => setShowUserMenu(false)} />
-                  <MenuLink to="/create" icon="add" label="Create Canvas" onClick={() => setShowUserMenu(false)} accent />
-                  <MenuLink to="/settings" icon="settings" label="Settings" onClick={() => setShowUserMenu(false)} />
-                </div>
-
-                {/* Sign Out */}
-                <div style={{ padding: 8, borderTop: '1px solid rgba(255,255,255,0.05)' }}>
-                  <button
-                    onClick={handleSignOut}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 12,
-                      width: '100%',
-                      padding: '10px 12px',
-                      borderRadius: 8,
-                      background: 'transparent',
-                      border: 'none',
-                      color: '#ef4444',
-                      fontSize: 14,
-                      cursor: 'pointer',
-                      textAlign: 'left',
-                    }}
-                  >
-                    <SNIcon name="logout" size="sm" />
-                    Sign Out
-                  </button>
+                  justifyContent: 'center',
+                  boxShadow: '0 2px 10px rgba(99, 102, 241, 0.3)'
+                }}>
+                  <SNIcon name="sticker" size="sm" color="white" />
                 </div>
               </div>
+              <span className="logo-text">StickerNest</span>
+            </Link>
+
+            {/* Insert Button */}
+            {showCreateButton && (
+              <button className="insert-btn" onClick={() => navigate('/create')}>
+                <div className="insert-icon-circle">
+                  <SNIcon name="add" size="xs" color="white" />
+                </div>
+                <span>Insert</span>
+              </button>
             )}
           </div>
-        </div>
-      </header>
 
-      {/* Mobile Menu Overlay */}
-      {showMobileMenu && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            top: 56,
-            background: 'rgba(15, 15, 25, 0.98)',
-            backdropFilter: 'blur(20px)',
-            zIndex: 99,
-            padding: 16,
-          }}
-        >
-          <nav style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {NAV_ITEMS.map((item) => (
-              <Link
-                key={item.id}
-                to={item.route}
-                onClick={() => setShowMobileMenu(false)}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 12,
-                  padding: '14px 16px',
-                  borderRadius: 10,
-                  textDecoration: 'none',
-                  fontSize: 15,
-                  fontWeight: isActive(item.route) ? 600 : 400,
-                  color: isActive(item.route) ? 'var(--sn-accent-primary)' : 'var(--sn-text-primary)',
-                  background: isActive(item.route) ? 'rgba(139, 92, 246, 0.1)' : 'transparent',
-                }}
+          {/* Center: Search / Selector */}
+          <div className="nav-center">
+            <div className="canvas-selector" onClick={() => navigate('/explore')}>
+              <SNIcon name="search" size="sm" />
+              <span>{pageTitle || 'Search Canvas...'}</span>
+              <SNIcon name="chevronDown" size="xs" style={{ marginLeft: 'auto', opacity: 0.5 }} />
+            </div>
+          </div>
+
+          {/* Right: Actions */}
+          <div className="nav-right">
+            {/* Friends / Users */}
+            {isAuthenticated && (
+              <button
+                className="nav-action-btn"
+                onClick={() => setShowFriendsPanel(true)}
+                title="Friends"
               >
-                <SNIcon name={item.icon} size="md" />
-                {item.label}
-              </Link>
-            ))}
-          </nav>
-        </div>
-      )}
+                <SNIcon name="users" size="sm" />
+              </button>
+            )}
 
-      {/* Responsive Styles */}
-      <style>{`
-        @media (max-width: 768px) {
-          .sn-nav-desktop { display: none !important; }
-          .sn-mobile-menu-toggle { display: flex !important; }
-          .sn-create-label { display: none; }
-          .sn-create-btn { padding: 8px 10px !important; }
-        }
-        @media (max-width: 1024px) {
-          .sn-nav-label { display: none; }
-        }
-      `}</style>
+            {/* Notifications / Chat */}
+            {isAuthenticated && (
+              <div className="nav-action-btn" title="Notifications">
+                <NotificationCenter
+                  userId={user?.id}
+                  userEmail={user?.email}
+                  onNotificationClick={(notification) => {
+                    if (notification.actionUrl) navigate(notification.actionUrl);
+                  }}
+                  onOpenFriends={() => setShowFriendsPanel(true)}
+                  onOpenInvitations={() => setShowInvitationsPanel(true)}
+                  simpleIcon={true} // Assumes NotificationCenter can handle a simpler render mode or we wrap it
+                />
+              </div>
+            )}
+
+            {/* User Profile */}
+            <div ref={userMenuRef} style={{ position: 'relative' }}>
+              <button
+                className="profile-btn"
+                onClick={() => isAuthenticated ? setShowUserMenu(!showUserMenu) : navigate('/login')}
+              >
+                {isAuthenticated && profile?.avatarUrl ? (
+                  <img src={profile.avatarUrl} alt="Avatar" className="profile-avatar" />
+                ) : (
+                  <div style={{ width: '100%', height: '100%', background: 'linear-gradient(135deg, #4f46e5, #9333ea)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <SNIcon name="user" size="sm" color="white" />
+                  </div>
+                )}
+              </button>
+
+              {/* User Dropdown */}
+              {showUserMenu && isAuthenticated && (
+                <div
+                  style={{
+                    position: 'absolute',
+                    top: 'calc(100% + 12px)',
+                    right: 0,
+                    minWidth: 240,
+                    background: 'rgba(20, 20, 35, 0.95)',
+                    backdropFilter: 'blur(24px)',
+                    borderRadius: 16,
+                    border: '1px solid rgba(255, 255, 255, 0.1)',
+                    boxShadow: '0 10px 40px -10px rgba(0, 0, 0, 0.5)',
+                    overflow: 'hidden',
+                    zIndex: 200,
+                    animation: 'fadeIn 0.2s ease'
+                  }}
+                >
+                  <div style={{ padding: 16, borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+                    <div style={{ fontSize: 15, fontWeight: 600, color: '#f8fafc' }}>
+                      {profile?.username || 'User'}
+                    </div>
+                    <div style={{ fontSize: 13, color: '#94a3b8' }}>
+                      {profile?.email || ''}
+                    </div>
+                  </div>
+
+                  <div style={{ padding: 8 }}>
+                    {NAV_ITEMS.map(item => (
+                      <MenuLink
+                        key={item.id}
+                        to={item.route}
+                        icon={item.icon}
+                        label={item.label}
+                        onClick={() => setShowUserMenu(false)}
+                      />
+                    ))}
+                  </div>
+
+                  <div style={{ padding: 8, borderTop: '1px solid rgba(255,255,255,0.05)' }}>
+                    <button
+                      onClick={handleSignOut}
+                      style={{
+                        display: 'flex', alignItems: 'center', gap: 12, width: '100%',
+                        padding: '10px 12px', borderRadius: 8, background: 'transparent',
+                        border: 'none', color: '#f87171', fontSize: 14, cursor: 'pointer', textAlign: 'left'
+                      }}
+                    >
+                      <SNIcon name="logout" size="sm" />
+                      Sign Out
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </nav>
+      </div>
 
       {/* Friends Panel */}
       <FriendsListPanel
@@ -436,6 +236,14 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
           navigate(`/create/${canvasId}`);
         }}
       />
+
+      {/* Keyframes for animations */}
+      <style>{`
+        @keyframes fadeIn {
+          from { opacity: 0; transform: translateY(-10px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+      `}</style>
     </>
   );
 };
@@ -508,17 +316,19 @@ const MenuLink: React.FC<{
       alignItems: 'center',
       gap: 12,
       padding: '10px 12px',
-      borderRadius: 8,
-      color: accent ? '#a78bfa' : '#e2e8f0',
+      borderRadius: 10,
+      color: accent ? '#a78bfa' : '#cbd5e1',
       textDecoration: 'none',
       fontSize: 14,
-      transition: 'background 0.15s ease',
+      transition: 'all 0.15s ease',
     }}
     onMouseEnter={(e) => {
-      e.currentTarget.style.background = accent ? 'rgba(139, 92, 246, 0.1)' : 'rgba(255, 255, 255, 0.05)';
+      e.currentTarget.style.background = 'rgba(255, 255, 255, 0.08)';
+      e.currentTarget.style.color = '#fff';
     }}
     onMouseLeave={(e) => {
       e.currentTarget.style.background = 'transparent';
+      e.currentTarget.style.color = accent ? '#a78bfa' : '#cbd5e1';
     }}
   >
     <SNIcon name={icon} size="sm" />

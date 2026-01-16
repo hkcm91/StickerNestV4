@@ -4,7 +4,7 @@
  */
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { SNIcon } from '../../shared-ui/SNIcon';
+import { SNIcon, type IconName } from '../../shared-ui/SNIcon';
 import { SNIconButton } from '../../shared-ui/SNIconButton';
 import { SNButton } from '../../shared-ui/SNButton';
 import { usePendingInvitationCount } from '../../hooks/useInviteRealtime';
@@ -34,6 +34,9 @@ export interface Notification {
   createdAt: string;
 }
 
+
+// ... (imports remain)
+
 interface NotificationCenterProps {
   /** Current user ID */
   userId?: string;
@@ -45,11 +48,11 @@ interface NotificationCenterProps {
   onOpenFriends?: () => void;
   /** Callback to open invitations */
   onOpenInvitations?: () => void;
+  /** Render a simple icon without background/border */
+  simpleIcon?: boolean;
 }
 
-// ============================================
-// Mock Notifications
-// ============================================
+// ... (NotificationType, Notification interface remain)
 
 const MOCK_NOTIFICATIONS: Notification[] = [
   {
@@ -81,16 +84,13 @@ const MOCK_NOTIFICATIONS: Notification[] = [
   },
 ];
 
-// ============================================
-// Component
-// ============================================
-
 export const NotificationCenter: React.FC<NotificationCenterProps> = ({
   userId,
   userEmail,
   onNotificationClick,
   onOpenFriends,
   onOpenInvitations,
+  simpleIcon = false,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [notifications, setNotifications] = useState<Notification[]>(MOCK_NOTIFICATIONS);
@@ -208,7 +208,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
   };
 
   // Get icon for notification type
-  const getNotificationIcon = (type: NotificationType): string => {
+  const getNotificationIcon = (type: NotificationType): IconName => {
     switch (type) {
       case 'follow':
         return 'userPlus';
@@ -251,15 +251,31 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
     <div style={styles.container} ref={dropdownRef}>
       {/* Bell Button */}
       <button
-        style={styles.bellButton}
+        style={{
+          ...styles.bellButton,
+          ...(simpleIcon ? {
+            background: 'transparent',
+            border: 'none',
+            width: 'auto',
+            height: 'auto',
+            padding: 0,
+          } : {}),
+        }}
         onClick={() => setIsOpen(!isOpen)}
         aria-label={`Notifications${unreadCount > 0 ? ` (${unreadCount} unread)` : ''}`}
         aria-expanded={isOpen}
         aria-haspopup="true"
       >
-        <SNIcon name="bell" size={20} color="#94a3b8" />
+        <SNIcon name="bell" size={simpleIcon ? 20 : 20} color={simpleIcon ? "#94a3b8" : "#94a3b8"} />
         {unreadCount > 0 && (
-          <span style={styles.badge}>
+          <span style={{
+            ...styles.badge,
+            ...(simpleIcon ? {
+              top: -6,
+              right: -6,
+              border: '2px solid rgba(20, 20, 35, 0.98)', // Match new navbar bg
+            } : {})
+          }}>
             {unreadCount > 99 ? '99+' : unreadCount}
           </span>
         )}
@@ -268,6 +284,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
       {/* Dropdown */}
       {isOpen && (
         <div style={styles.dropdown}>
+          {/* ... (dropdown content remains) */}
           {/* Header */}
           <div style={styles.header}>
             <span style={styles.title}>Notifications</span>
@@ -387,6 +404,9 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
     </div>
   );
 };
+
+// ... (styles remain)
+
 
 // ============================================
 // Styles
