@@ -24,3 +24,6 @@ export * from './skin';
 
 // Widget types (unified widget contract)
 export * from './widget';
+
+// Transform types (hierarchical transform system)
+export * from './transform';

@@ -61,3 +61,13 @@ export {
   useEventSubscription,
   useEventEmitter,
 } from './useEventBus';
+
+// Transform hooks
+export {
+  useWidgetTransform,
+  useTransformChanges,
+  useWorldPosition,
+  useWidgetGroup,
+  useTransformCSS,
+} from './useWidgetTransform';
+export type { UseWidgetTransformReturn } from './useWidgetTransform';
