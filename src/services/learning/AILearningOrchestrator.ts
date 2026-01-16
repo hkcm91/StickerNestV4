@@ -265,13 +265,75 @@ export class AILearningOrchestrator {
   }
 
   private async getSelfRefineStats() {
-    // These would come from aggregating ai_learning_records
-    // For now, return defaults
-    return {
-      totalRefinements: 0,
-      averageImprovement: 0,
-      patternsLearned: 0,
-    };
+    if (!this.config.enableSelfRefine) {
+      return {
+        totalRefinements: 0,
+        averageImprovement: 0,
+        patternsLearned: 0,
+      };
+    }
+
+    // Import supabaseClient dynamically to avoid circular dependencies
+    const { supabaseClient, isLocalDevMode } = await import('../supabaseClient');
+
+    if (isLocalDevMode || !supabaseClient) {
+      return {
+        totalRefinements: 0,
+        averageImprovement: 0,
+        patternsLearned: 0,
+      };
+    }
+
+    try {
+      // Query all self_refine records for this user/widget
+      const { data, count, error } = await supabaseClient
+        .from('ai_learning_records')
+        .select('*', { count: 'exact' })
+        .eq('user_id', this.userId)
+        .eq('widget_id', this.widgetId)
+        .eq('learning_type', 'self_refine');
+
+      if (error || !data) {
+        console.warn('[AILearningOrchestrator] Failed to fetch self-refine stats:', error);
+        return {
+          totalRefinements: 0,
+          averageImprovement: 0,
+          patternsLearned: 0,
+        };
+      }
+
+      const totalRefinements = count ?? data.length;
+
+      // Calculate average improvement from confidence scores
+      // (confidence in self_refine records represents the improvement score)
+      const averageImprovement = totalRefinements > 0
+        ? data.reduce((sum, record) => sum + (record.confidence ?? 0), 0) / totalRefinements
+        : 0;
+
+      // Count unique patterns by creating a set of stringified pattern contents
+      const uniquePatterns = new Set<string>();
+      for (const record of data) {
+        if (record.pattern_content) {
+          // Create a unique key from the pattern content
+          const patternKey = JSON.stringify(record.pattern_content);
+          uniquePatterns.add(patternKey);
+        }
+      }
+      const patternsLearned = uniquePatterns.size;
+
+      return {
+        totalRefinements,
+        averageImprovement,
+        patternsLearned,
+      };
+    } catch (error) {
+      console.warn('[AILearningOrchestrator] Error fetching self-refine stats:', error);
+      return {
+        totalRefinements: 0,
+        averageImprovement: 0,
+        patternsLearned: 0,
+      };
+    }
   }
 
   private async getFeedbackStats() {

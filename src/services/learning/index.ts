@@ -9,9 +9,22 @@ export {
   SelfRefineService,
   getSelfRefineService,
   clearSelfRefineServices,
+  resetDefaultAIProvider,
+  setDefaultAIProvider,
   type AIProvider,
   type RefineOptions,
 } from './SelfRefineService';
+
+// AI Provider Adapter (bridges learning services to full AI provider system)
+export {
+  createLearningAIProvider,
+  getDefaultLearningProvider,
+  isLearningAIAvailable,
+  createMockLearningProvider,
+  createLearningAIProviderWithFallback,
+  type AdapterConfig,
+  type ProviderType,
+} from './AIProviderAdapter';
 
 // User Feedback Service (RLHF-lite)
 export {

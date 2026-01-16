@@ -85,6 +85,57 @@ export class AIMemoryService {
   }
 
   /**
+   * Store multiple memories efficiently using batch embedding generation
+   */
+  async rememberBatch(inputs: CreateMemoryInput[]): Promise<string[]> {
+    if (inputs.length === 0) {
+      return [];
+    }
+
+    if (isLocalDevMode || !supabaseClient) {
+      // In local dev mode, return fake IDs
+      return inputs.map((_, i) => `local_${Date.now()}_${i}`);
+    }
+
+    // Generate all embeddings in a single batch request
+    const contents = inputs.map((input) => input.content);
+    const embeddings = await this.generateEmbeddings(contents);
+
+    // Encrypt and prepare all rows
+    const rows = await Promise.all(
+      inputs.map(async (input, index) => {
+        const encrypted = await this.encryption.encryptMemory(
+          input.content,
+          input.metadata
+        );
+
+        return {
+          user_id: this.userId,
+          widget_id: this.widgetId,
+          widget_instance_id: this.widgetInstanceId,
+          type: input.type,
+          content_encrypted: encrypted.content,
+          metadata_encrypted: encrypted.metadata,
+          importance: input.importance ?? 0.5,
+          embedding: embeddings[index],
+          expires_at: input.expiresAt?.toISOString(),
+        };
+      })
+    );
+
+    const { data, error } = await supabaseClient
+      .from('ai_memory')
+      .insert(rows)
+      .select('id');
+
+    if (error) {
+      throw new Error(`Failed to store memories: ${error.message}`);
+    }
+
+    return data.map((row: { id: string }) => row.id);
+  }
+
+  /**
    * Retrieve memories with optional filtering
    */
   async recall(options: RecallOptions = {}): Promise<MemoryEntry[]> {
@@ -526,9 +577,6 @@ export class AIMemoryService {
    * Generate embedding for semantic search
    */
   private async generateEmbedding(text: string): Promise<number[] | null> {
-    // TODO: Implement actual embedding generation
-    // This could use OpenAI's ada-002 or a local model
-    // For now, return null to skip embedding-based search
     try {
       const response = await fetch('/api/embeddings', {
         method: 'POST',
@@ -537,14 +585,53 @@ export class AIMemoryService {
       });
 
       if (!response.ok) {
+        console.warn('Embedding generation failed:', response.statusText);
         return null;
       }
 
       const { embedding } = await response.json();
       return embedding;
-    } catch {
+    } catch (error) {
       // Embeddings endpoint not available
+      console.warn('Embeddings endpoint unavailable:', error);
       return null;
+    }
+  }
+
+  /**
+   * Generate embeddings for multiple texts in a single batch request
+   * More efficient than calling generateEmbedding multiple times
+   */
+  private async generateEmbeddings(texts: string[]): Promise<(number[] | null)[]> {
+    if (texts.length === 0) {
+      return [];
+    }
+
+    // For single text, use the simpler method
+    if (texts.length === 1) {
+      const embedding = await this.generateEmbedding(texts[0]);
+      return [embedding];
+    }
+
+    try {
+      const response = await fetch('/api/embeddings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ texts }),
+      });
+
+      if (!response.ok) {
+        console.warn('Batch embedding generation failed:', response.statusText);
+        // Fall back to individual requests
+        return Promise.all(texts.map((text) => this.generateEmbedding(text)));
+      }
+
+      const { embeddings } = await response.json();
+      return embeddings;
+    } catch (error) {
+      console.warn('Batch embeddings request failed:', error);
+      // Fall back to individual requests
+      return Promise.all(texts.map((text) => this.generateEmbedding(text)));
     }
   }
 

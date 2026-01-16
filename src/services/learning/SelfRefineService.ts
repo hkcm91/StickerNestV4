@@ -13,6 +13,7 @@
 
 import { supabaseClient, isLocalDevMode } from '../supabaseClient';
 import { eventBus } from '../eventBus';
+import { getDefaultLearningProvider, createMockLearningProvider } from './AIProviderAdapter';
 import type { LearnedPattern } from '../../types/ai-memory';
 import type {
   RefinementStep,
@@ -50,25 +51,45 @@ export interface RefineOptions extends Partial<RefineConfig> {
 }
 
 // ============================================
-// Default AI Provider (Mock for development)
+// Default AI Provider
 // ============================================
 
 /**
- * Mock AI provider for development/testing
- * In production, this would be replaced with actual AI API calls
+ * Lazy-loaded default AI provider
+ *
+ * Uses the real AI provider system by default (via AIProviderAdapter).
+ * Falls back to mock provider in development mode or when API is unavailable.
  */
-const defaultAIProvider: AIProvider = {
-  async complete(prompt: string): Promise<string> {
-    // This is a placeholder that returns a mock response
-    // Real implementation would call OpenAI, Anthropic, etc.
-    console.warn('[SelfRefineService] Using mock AI provider');
-    return `Mock response for: ${prompt.substring(0, 50)}...`;
-  },
-  async embed(text: string): Promise<number[] | null> {
-    // Mock embedding - returns null to skip embedding-based search
-    return null;
-  },
-};
+let _defaultAIProvider: AIProvider | null = null;
+
+function getDefaultProvider(): AIProvider {
+  if (!_defaultAIProvider) {
+    // Use real provider by default, wrapped via the adapter
+    try {
+      _defaultAIProvider = getDefaultLearningProvider();
+      console.log('[SelfRefineService] Using real AI provider via adapter');
+    } catch (error) {
+      // Fall back to mock if provider creation fails
+      console.warn('[SelfRefineService] Failed to create AI provider, using mock:', error);
+      _defaultAIProvider = createMockLearningProvider();
+    }
+  }
+  return _defaultAIProvider;
+}
+
+/**
+ * Reset the default provider (useful for testing)
+ */
+export function resetDefaultAIProvider(): void {
+  _defaultAIProvider = null;
+}
+
+/**
+ * Set a custom default provider (useful for testing)
+ */
+export function setDefaultAIProvider(provider: AIProvider): void {
+  _defaultAIProvider = provider;
+}
 
 // ============================================
 // Self-Refine Service Class
@@ -88,7 +109,7 @@ export class SelfRefineService {
   ) {
     this.userId = userId;
     this.widgetId = widgetId;
-    this.aiProvider = aiProvider ?? defaultAIProvider;
+    this.aiProvider = aiProvider ?? getDefaultProvider();
     this.defaultConfig = {
       maxIterations: config?.maxIterations ?? 3,
       scoreThreshold: config?.scoreThreshold ?? 0.85,
