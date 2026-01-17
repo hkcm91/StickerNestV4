@@ -90,3 +90,12 @@ export {
   useImprovementInsights,
 } from './useAILearning';
 export type { UseAILearningOptions, UseAILearningReturn } from './useAILearning';
+
+// Data binding hook for view widgets
+export { useDataBinding, default as useDataBindingDefault } from './useDataBinding';
+export type {
+  UseDataBindingOptions,
+  UseDataBindingReturn,
+  QueryFilter,
+  OrderBy,
+} from './useDataBinding';
