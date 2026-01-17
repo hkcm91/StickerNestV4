@@ -183,7 +183,6 @@ export const MoreToolsModule: React.FC<MoreToolsModuleProps> = ({
             backdropFilter: 'blur(4px)',
             WebkitBackdropFilter: 'blur(4px)',
             zIndex: 999,
-            animation: 'sn-fade-in 0.2s ease',
           }}
         />
 
@@ -200,7 +199,6 @@ export const MoreToolsModule: React.FC<MoreToolsModuleProps> = ({
             borderRadius: '20px 20px 0 0',
             zIndex: 1000,
             paddingBottom: `${safeArea.bottom}px`,
-            animation: 'sn-slide-up 0.3s ease',
             transform: isDragging ? `translateY(${Math.max(0, dragY)}px)` : 'none',
             transition: isDragging ? 'none' : 'transform 0.2s ease',
             display: 'flex',
