@@ -304,7 +304,7 @@ export const IntegrationsSettings: React.FC<IntegrationsSettingsProps> = ({
         <IntegrationCard
           name="Obsidian"
           description="Sync your Obsidian vault to reference notes and documents."
-          icon={<SNIcon name="book" size="md" />}
+          icon={<SNIcon name="books" size="md" />}
           connected={false}
           onConnect={() => toast.info('Obsidian integration coming soon!')}
           onDisconnect={() => {}}
