@@ -317,6 +317,27 @@ class CanvasPermissionServiceClass {
     }
   }
 
+  async respondToInvitation(token: string, response: 'accept' | 'decline'): Promise<ServiceResult<AcceptInvitationResult | void>> {
+    if (response === 'accept') {
+      return this.acceptInvitation(token);
+    }
+
+    // Decline: Update invitation status to 'declined'
+    if (!this.supabase) return { success: false, error: 'Not available in local dev mode' };
+
+    try {
+      const { error } = await this.supabase
+        .from('canvas_invitations')
+        .update({ status: 'declined' })
+        .eq('token', token);
+
+      if (error) return { success: false, error: error.message };
+      return { success: true };
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+    }
+  }
+
   generateInviteLink(token: string): string {
     const baseUrl = typeof window !== 'undefined' ? window.location.origin : 'https://stickernest.com';
     return `${baseUrl}/invite/${token}`;

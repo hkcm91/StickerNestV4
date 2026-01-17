@@ -39,8 +39,9 @@ export interface UseInviteRealtimeOptions {
 // Table Existence Cache (prevents 404 flooding)
 // ============================================
 
-// Track if table exists to prevent repeated 404 errors
+// Track table/permission status to prevent repeated errors
 let tableExistsCache: boolean | null = null;
+let permissionDeniedCache: boolean = false;
 let lastTableCheck = 0;
 const TABLE_CHECK_INTERVAL = 60000; // Only recheck every 60 seconds
 
@@ -258,9 +259,9 @@ export function usePendingInvitationCount(userId?: string, userEmail?: string): 
       return;
     }
 
-    // Skip if we recently confirmed the table doesn't exist
+    // Skip if we recently confirmed the table doesn't exist or permissions are denied
     const now = Date.now();
-    if (tableExistsCache === false && now - lastTableCheck < TABLE_CHECK_INTERVAL) {
+    if ((tableExistsCache === false || permissionDeniedCache) && now - lastTableCheck < TABLE_CHECK_INTERVAL) {
       return;
     }
 
@@ -286,23 +287,33 @@ export function usePendingInvitationCount(userId?: string, userEmail?: string): 
 
         if (cancelled) return;
 
-        // Handle table not found (404) - cache the result to prevent flooding
+        // Handle any error - cache to prevent flooding
         if (error) {
           const errorMsg = error.message?.toLowerCase() || '';
           const errorCode = (error as { code?: string }).code;
+
+          // Log the actual error format for debugging (only once)
+          if (!permissionDeniedCache && tableExistsCache !== false) {
+            console.warn('[usePendingInvitationCount] Query error:', { code: errorCode, message: error.message, hint: (error as { hint?: string }).hint });
+          }
 
           // Check for table not found errors (404, PGRST116, relation does not exist)
           if (errorCode === 'PGRST116' || errorCode === '42P01' ||
               errorMsg.includes('relation') || errorMsg.includes('does not exist') ||
               errorMsg.includes('404')) {
             tableExistsCache = false;
-            lastTableCheck = Date.now();
-            console.warn('[usePendingInvitationCount] canvas_invitations table not found - skipping queries until table is created');
-            setHasError(true);
-            return;
+          } else {
+            // All other errors (including 403, RLS violations, etc.) - mark as permission denied
+            permissionDeniedCache = true;
           }
-          throw error;
+
+          lastTableCheck = Date.now();
+          setHasError(true);
+          return;
         }
+
+        // Success - clear any cached error states
+        permissionDeniedCache = false;
 
         // Table exists
         tableExistsCache = true;
@@ -311,7 +322,12 @@ export function usePendingInvitationCount(userId?: string, userEmail?: string): 
         setCount(inviteCount || 0);
       } catch (error) {
         if (cancelled) return;
-        console.error('[usePendingInvitationCount] Failed to load count:', error);
+        // Cache the error to prevent flooding
+        if (!permissionDeniedCache && tableExistsCache !== false) {
+          console.error('[usePendingInvitationCount] Failed to load count:', error);
+        }
+        permissionDeniedCache = true;
+        lastTableCheck = Date.now();
         setHasError(true);
       }
     };
