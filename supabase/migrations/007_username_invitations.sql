@@ -135,6 +135,7 @@ END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
 -- Add RLS policy for users to see invitations targeted at them
-CREATE POLICY IF NOT EXISTS "Users can view invitations for them"
+DROP POLICY IF EXISTS "Users can view invitations for them" ON canvas_invitations;
+CREATE POLICY "Users can view invitations for them"
     ON canvas_invitations FOR SELECT
     USING (target_user_id = auth.uid());
