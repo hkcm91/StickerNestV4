@@ -53,12 +53,12 @@ const getWidgetDisplayName = (widget: WidgetInstance): string => {
 
 const getWidgetIcon = (widgetDefId: string): string => {
   // Map widget types to icons
-  if (widgetDefId.includes('text')) return 'type';
+  if (widgetDefId.includes('text')) return 'text';
   if (widgetDefId.includes('image')) return 'image';
   if (widgetDefId.includes('shape')) return 'square';
-  if (widgetDefId.includes('container')) return 'box';
-  if (widgetDefId.includes('3d')) return 'cube';
-  return 'component';
+  if (widgetDefId.includes('container')) return 'widget';
+  if (widgetDefId.includes('3d')) return 'package';
+  return 'widget';
 };
 
 // ============================================
