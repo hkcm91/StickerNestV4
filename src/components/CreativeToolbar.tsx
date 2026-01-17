@@ -34,6 +34,7 @@ import {
 } from 'lucide-react';
 import { useToolStore, useActiveTool, useShapeSubmenuOpen, useObject3DSubmenuOpen } from '../state/useToolStore';
 import { useCanvasStore } from '../state/useCanvasStore';
+import { MoreToolsModule } from './MoreToolsModule';
 import { useSpatialModeStore, useActiveSpatialMode, useIsVRMode, useXRCapabilities } from '../state/useSpatialModeStore';
 import { xrStore } from './spatial/xrStore';
 import type { VectorShapeType, Object3DPrimitiveType } from '../types/entities';
@@ -388,8 +389,8 @@ export const CreativeToolbar: React.FC = () => {
   }, [setActiveTool]);
 
   const handleMoreTool = useCallback(() => {
-    setActiveTool({ category: 'more' });
-  }, [setActiveTool]);
+    setMoreToolsOpen(true);
+  }, []);
 
   const handleShapeSelect = useCallback(
     (value: string) => {
@@ -422,6 +423,9 @@ export const CreativeToolbar: React.FC = () => {
   const handleToggleMode = useCallback(() => {
     setMode(isEditMode ? 'view' : 'edit');
   }, [setMode, isEditMode]);
+
+  // More Tools Module state
+  const [moreToolsOpen, setMoreToolsOpen] = useState(false);
 
   // Drag state
   const [position, setPosition] = useState({ x: 0, y: 0 });
@@ -630,12 +634,18 @@ export const CreativeToolbar: React.FC = () => {
 
       <Divider />
 
-      {/* More Tools (TBD) */}
+      {/* More Tools */}
       <ToolButton
         icon={MoreHorizontal}
         tooltip="More Tools"
-        active={activeTool.category === 'more'}
+        active={moreToolsOpen}
         onClick={handleMoreTool}
+      />
+
+      {/* More Tools Module */}
+      <MoreToolsModule
+        isOpen={moreToolsOpen}
+        onClose={() => setMoreToolsOpen(false)}
       />
     </div>
   );
