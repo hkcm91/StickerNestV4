@@ -47,6 +47,7 @@ import {
   ChevronDown,
   ChevronUp,
   FolderOpen,
+  GitBranch,
 } from 'lucide-react';
 import { useToolStore } from '../../state/useToolStore';
 import { useCanvasStore } from '../../state/useCanvasStore';
@@ -140,10 +141,12 @@ export interface ExpandableToolbarProps {
   onOpenCanvasSize?: () => void;
   onOpenGallery?: () => void;
   onOpenPerformance?: () => void;
+  onOpenHierarchy?: () => void;
   isPropertiesOpen?: boolean;
   isDockOpen?: boolean;
   isGalleryOpen?: boolean;
   isPerformanceOpen?: boolean;
+  isHierarchyOpen?: boolean;
 }
 
 export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
@@ -159,10 +162,12 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
   onOpenCanvasSize,
   onOpenGallery,
   onOpenPerformance,
+  onOpenHierarchy,
   isPropertiesOpen = false,
   isDockOpen = false,
   isGalleryOpen = false,
   isPerformanceOpen = false,
+  isHierarchyOpen = false,
 }) => {
   const [showShapeDropdown, setShowShapeDropdown] = React.useState(false);
   const [show3DDropdown, setShow3DDropdown] = React.useState(false);
@@ -489,6 +494,12 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
               icon={Layers}
               label="Layers"
               onClick={() => onOpenLayers?.()}
+            />
+            <ToolButton
+              icon={GitBranch}
+              label="Hierarchy"
+              active={isHierarchyOpen}
+              onClick={() => onOpenHierarchy?.()}
             />
             <ToolButton
               icon={Settings}
