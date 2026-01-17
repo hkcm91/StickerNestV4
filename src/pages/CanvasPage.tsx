@@ -33,6 +33,7 @@ import { StickerLibrary } from '../components/StickerLibrary';
 import { StickerPropertiesPanel } from '../components/StickerPropertiesPanel';
 import { DockPanel } from '../components/DockPanel';
 import { LayerPanel } from '../components/LayerPanel';
+import { MoreToolsModule } from '../components/MoreToolsModule';
 import { CreativeToolbar } from '../components/CreativeToolbar';
 import { CanvasToolbar } from '../components/canvas/CanvasToolbar';
 import { ExpandableToolbar } from '../components/canvas/ExpandableToolbar';
@@ -186,6 +187,7 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
   // Expandable toolbar, layer panel, social sidebar, and gallery panel state
   const [isToolbarExpanded, setIsToolbarExpanded] = useState(false);
   const [showLayerPanel, setShowLayerPanel] = useState(false);
+  const [showHierarchyPanel, setShowHierarchyPanel] = useState(false);
   const [showSocialSidebar, setShowSocialSidebar] = useState(false);
   const [showGalleryPanel, setShowGalleryPanel] = useState(false);
 
@@ -1073,10 +1075,12 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
           onOpenCanvasSize={() => setShowSizeDialog(true)}
           onOpenGallery={() => setShowGalleryPanel(!showGalleryPanel)}
           onOpenPerformance={handleOpenPerformance}
+          onOpenHierarchy={() => setShowHierarchyPanel(!showHierarchyPanel)}
           isPropertiesOpen={isPropertiesPanelOpen}
           isDockOpen={mainDockZone?.visible}
           isGalleryOpen={showGalleryPanel}
           isPerformanceOpen={isPerformanceOpen}
+          isHierarchyOpen={showHierarchyPanel}
         />
       )}
 
@@ -1283,6 +1287,14 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
         <LayerPanel
           isOpen={showLayerPanel}
           onClose={() => setShowLayerPanel(false)}
+        />
+      )}
+
+      {/* Hierarchy Panel - More Tools Module */}
+      {!isFullscreen && (
+        <MoreToolsModule
+          isOpen={showHierarchyPanel}
+          onClose={() => setShowHierarchyPanel(false)}
         />
       )}
 
