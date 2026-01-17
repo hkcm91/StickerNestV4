@@ -5,7 +5,7 @@
 
 import type { WidgetInstance } from './domain';
 
-export type EventScope = "widget" | "canvas" | "user" | "global" | "spatial-widget";
+export type EventScope = "widget" | "canvas" | "user" | "global" | "spatial-widget" | "social";
 
 /**
  * Event metadata for identity and loop prevention

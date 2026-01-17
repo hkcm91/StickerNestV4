@@ -14,6 +14,51 @@ import { commandStackOperations, type Command } from '../../canvas/history';
 import type { CanvasStore, CanvasSnapshot, SelectionState, ViewportState, GridSettings } from './types';
 import { initialState, initialSelectionState, initialViewportState } from './initial';
 import { mapStorage } from './serialization';
+import { getTransformService } from '../../services/TransformService';
+import type { Transform2D } from '../../types/transform';
+
+// ==================
+// Transform Service Integration
+// ==================
+
+/**
+ * Sync a widget's transform to the TransformService for hierarchy support.
+ * This enables parent-child relationships where child transforms cascade from parents.
+ */
+function syncWidgetToTransformService(widget: WidgetInstance): void {
+  const transformService = getTransformService();
+
+  const localTransform: Transform2D = {
+    position: widget.position,
+    rotation: widget.rotation,
+    scale: { x: 1, y: 1 }, // Scale managed via width/height
+  };
+
+  if (!transformService.isRegistered(widget.id)) {
+    // Register new widget
+    transformService.register(widget.id, widget.parentId ?? null, localTransform);
+  } else {
+    // Update existing registration
+    transformService.setLocalTransform(widget.id, localTransform);
+
+    // Handle parent change
+    const currentParent = transformService.getParent(widget.id);
+    const newParent = widget.parentId ?? null;
+    if (currentParent !== newParent) {
+      transformService.setParent(widget.id, newParent);
+    }
+  }
+}
+
+/**
+ * Unregister a widget from the TransformService.
+ */
+function unregisterWidgetFromTransformService(widgetId: string, cascade: boolean = false): void {
+  const transformService = getTransformService();
+  if (transformService.isRegistered(widgetId)) {
+    transformService.unregister(widgetId, cascade);
+  }
+}
 
 // ==================
 // Store Creation
@@ -75,6 +120,10 @@ export const useCanvasStore = create<CanvasStore>()(
             : { ...widget, contentSize: { width: widget.width, height: widget.height } };
           widgets.set(widget.id, widgetWithContentSize);
           set({ widgets });
+
+          // Sync to TransformService for hierarchy support
+          syncWidgetToTransformService(widgetWithContentSize);
+
           console.log('[CanvasStore] widgets after add:', widgets.size, Array.from(widgets.keys()));
           get().saveSnapshot();
         },
@@ -86,8 +135,18 @@ export const useCanvasStore = create<CanvasStore>()(
           const widgets = new Map(currentWidgets);
           const existing = widgets.get(id);
           if (existing) {
-            widgets.set(id, { ...existing, ...updates });
+            const updated = { ...existing, ...updates };
+            widgets.set(id, updated);
             set({ widgets });
+
+            // Sync transform changes to TransformService
+            const hasTransformChange =
+              updates.position !== undefined ||
+              updates.rotation !== undefined ||
+              updates.parentId !== undefined;
+            if (hasTransformChange) {
+              syncWidgetToTransformService(updated);
+            }
           }
         },
 
@@ -109,6 +168,10 @@ export const useCanvasStore = create<CanvasStore>()(
               : null;
           }
           set({ widgets, selection });
+
+          // Unregister from TransformService (children reparent to grandparent)
+          unregisterWidgetFromTransformService(id, false);
+
           get().saveSnapshot();
         },
 

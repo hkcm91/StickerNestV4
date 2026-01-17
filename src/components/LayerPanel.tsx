@@ -5,8 +5,9 @@
  * Now mobile-responsive with bottom sheet layout on mobile devices
  */
 
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useState, useRef, useCallback, useMemo } from 'react';
 import { useCanvasStore } from '../state/useCanvasStore';
+import { useTransformStore } from '../state/useTransformStore';
 import { SNIcon } from '../shared-ui/SNIcon';
 import { SNIconButton } from '../shared-ui/SNIconButton';
 import type { WidgetInstance, WidgetGroup } from '../types/domain';
@@ -20,6 +21,11 @@ interface LayerItem {
   locked: boolean;
   visible: boolean;
   groupId?: string;
+  /** Parent widget ID for hierarchy nesting */
+  parentId?: string | null;
+  /** Depth in hierarchy (0 = root) */
+  depth: number;
+  /** Child widgets (for hierarchy) */
   children?: LayerItem[];
 }
 
@@ -67,10 +73,16 @@ export const LayerPanel: React.FC<LayerPanelProps> = ({ isOpen, onClose }) => {
     removeWidget,
   } = useCanvasStore();
 
+  // Get transform hierarchy for depth calculation
+  const transformStore = useTransformStore();
+  const transformVersion = transformStore.version; // Subscribe to transform changes
+
   // Build layer tree - use getState() inside to avoid Map reference deps
+  // Now includes parent-child hierarchy from TransformService
   const buildLayerTree = useCallback((): LayerItem[] => {
     const layers: LayerItem[] = [];
     const groupedWidgetIds = new Set<string>();
+    const processedWidgetIds = new Set<string>();
 
     // Get data from store at calculation time (avoids Map reference deps)
     // Include defensive checks for store hydration
@@ -80,8 +92,50 @@ export const LayerPanel: React.FC<LayerPanelProps> = ({ isOpen, onClose }) => {
     }
     const widgets = Array.from(storeState.widgets.values());
     const groups = Array.from(storeState.groups.values());
+    const widgetsMap = storeState.widgets;
 
-    // Add groups with their children
+    // Helper to get depth from TransformService
+    const getWidgetDepth = (widgetId: string): number => {
+      return transformStore.getAncestors(widgetId).length;
+    };
+
+    // Helper to get children from TransformService
+    const getWidgetChildren = (widgetId: string): string[] => {
+      return transformStore.getChildren(widgetId);
+    };
+
+    // Helper to build widget layer item with children
+    const buildWidgetItem = (w: WidgetInstance, depth: number): LayerItem => {
+      processedWidgetIds.add(w.id);
+      const childIds = getWidgetChildren(w.id);
+      const childItems: LayerItem[] = [];
+
+      // Build children recursively
+      childIds.forEach(childId => {
+        const childWidget = widgetsMap.get(childId);
+        if (childWidget && !processedWidgetIds.has(childId) && !groupedWidgetIds.has(childId)) {
+          childItems.push(buildWidgetItem(childWidget, depth + 1));
+        }
+      });
+
+      // Sort children by zIndex
+      childItems.sort((a, b) => b.zIndex - a.zIndex);
+
+      return {
+        id: w.id,
+        type: 'widget' as const,
+        name: w.name || getWidgetDisplayName(w),
+        zIndex: w.zIndex,
+        locked: w.locked ?? false,
+        visible: w.visible !== false,
+        groupId: w.groupId,
+        parentId: w.parentId ?? null,
+        depth,
+        children: childItems.length > 0 ? childItems : undefined,
+      };
+    };
+
+    // Add groups with their children (groups take precedence over hierarchy)
     groups.forEach(group => {
       group.widgetIds.forEach(id => groupedWidgetIds.add(id));
 
@@ -96,6 +150,8 @@ export const LayerPanel: React.FC<LayerPanelProps> = ({ isOpen, onClose }) => {
           locked: w.locked ?? false,
           visible: w.visible !== false,
           groupId: group.id,
+          parentId: w.parentId ?? null,
+          depth: 1, // Groups are always at depth 1 within the group
         }))
         .sort((a, b) => b.zIndex - a.zIndex);
 
@@ -106,27 +162,22 @@ export const LayerPanel: React.FC<LayerPanelProps> = ({ isOpen, onClose }) => {
         zIndex: group.zIndex,
         locked: group.locked ?? false,
         visible: group.visible !== false,
+        depth: 0,
         children,
       });
     });
 
-    // Add ungrouped widgets
+    // Add ungrouped widgets - build hierarchy from root widgets
     widgets
-      .filter(w => !groupedWidgetIds.has(w.id))
+      .filter(w => !groupedWidgetIds.has(w.id) && !processedWidgetIds.has(w.id))
+      .filter(w => !w.parentId) // Start with root widgets only
       .forEach(w => {
-        layers.push({
-          id: w.id,
-          type: 'widget',
-          name: w.name || getWidgetDisplayName(w),
-          zIndex: w.zIndex,
-          locked: w.locked ?? false,
-          visible: w.visible !== false,
-        });
+        layers.push(buildWidgetItem(w, 0));
       });
 
     // Sort by zIndex (highest first)
     return layers.sort((a, b) => b.zIndex - a.zIndex);
-  }, [widgetCount, groupCount]); // Only re-run when counts change
+  }, [widgetCount, groupCount, transformVersion, transformStore]); // Re-run when counts or hierarchy changes
 
   const getWidgetDisplayName = (widget: WidgetInstance): string => {
     // Extract a nice display name from widget definition ID
@@ -253,13 +304,16 @@ export const LayerPanel: React.FC<LayerPanelProps> = ({ isOpen, onClose }) => {
     ungroupSelectedWidgets();
   };
 
-  const renderLayerItem = (item: LayerItem, depth = 0) => {
+  const renderLayerItem = (item: LayerItem, overrideDepth?: number) => {
+    // Use item.depth from hierarchy, or override for nested groups
+    const effectiveDepth = overrideDepth ?? item.depth;
     // Defensive check for selection during store hydration
     const isSelected = selection?.selectedIds?.has(item.id) ?? false;
     const isDragging = draggedItem === item.id;
     const isDragOver = dragOverItem === item.id;
     const isExpanded = expandedGroups.has(item.id);
     const isEditing = editingName === item.id;
+    const hasChildren = item.children && item.children.length > 0;
 
     return (
       <div key={item.id}>
@@ -278,7 +332,7 @@ export const LayerPanel: React.FC<LayerPanelProps> = ({ isOpen, onClose }) => {
             alignItems: 'center',
             gap: 6,
             padding: '8px 12px',
-            paddingLeft: 12 + depth * 20,
+            paddingLeft: 12 + effectiveDepth * 20,
             backgroundColor: isSelected
               ? 'var(--sn-accent-primary-20)'
               : isDragOver
@@ -290,8 +344,8 @@ export const LayerPanel: React.FC<LayerPanelProps> = ({ isOpen, onClose }) => {
             opacity: isDragging ? 0.5 : item.visible ? 1 : 0.4,
           }}
         >
-          {/* Expand/collapse for groups */}
-          {item.type === 'group' && item.children && item.children.length > 0 ? (
+          {/* Expand/collapse for groups and widgets with children (hierarchy) */}
+          {hasChildren ? (
             <button
               onClick={(e) => {
                 e.stopPropagation();
@@ -300,7 +354,7 @@ export const LayerPanel: React.FC<LayerPanelProps> = ({ isOpen, onClose }) => {
               style={{
                 background: 'none',
                 border: 'none',
-                color: 'var(--sn-text-tertiary)',
+                color: item.type === 'group' ? 'var(--sn-rainbow-orange)' : 'var(--sn-accent-secondary)',
                 cursor: 'pointer',
                 padding: 0,
                 width: 16,
@@ -364,9 +418,14 @@ export const LayerPanel: React.FC<LayerPanelProps> = ({ isOpen, onClose }) => {
               }}
             >
               {item.name}
-              {item.type === 'group' && item.children && (
-                <span style={{ color: 'var(--sn-text-tertiary)', marginLeft: 6, fontSize: 10 }}>
-                  ({item.children.length})
+              {/* Show child count for groups or widgets with children */}
+              {hasChildren && (
+                <span style={{
+                  color: item.type === 'group' ? 'var(--sn-text-tertiary)' : 'var(--sn-accent-secondary-60)',
+                  marginLeft: 6,
+                  fontSize: 10,
+                }}>
+                  ({item.children?.length})
                 </span>
               )}
             </span>
@@ -399,10 +458,18 @@ export const LayerPanel: React.FC<LayerPanelProps> = ({ isOpen, onClose }) => {
           />
         </div>
 
-        {/* Group children */}
-        {item.type === 'group' && isExpanded && item.children && (
-          <div style={{ background: 'var(--sn-glass-bg-light)' }}>
-            {item.children.map(child => renderLayerItem(child, depth + 1))}
+        {/* Children (for groups and widget hierarchy) */}
+        {isExpanded && hasChildren && (
+          <div style={{
+            background: item.type === 'group'
+              ? 'var(--sn-glass-bg-light)'
+              : 'rgba(139, 92, 246, 0.03)', // Subtle hierarchy indent background
+            borderLeft: item.type === 'widget'
+              ? '1px solid var(--sn-accent-secondary-20)'
+              : undefined,
+            marginLeft: item.type === 'widget' ? 8 : 0,
+          }}>
+            {item.children?.map(child => renderLayerItem(child))}
           </div>
         )}
       </div>

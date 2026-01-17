@@ -37,6 +37,7 @@ const StickerLabPage = lazyWithRetry(() => import('../pages/StickerLabPage'));
 const InviteAcceptPage = lazyWithRetry(() => import('../pages/InviteAcceptPage'));
 const SharedWithMePage = lazyWithRetry(() => import('../pages/SharedWithMePage'));
 const MessagesPage = lazyWithRetry(() => import('../pages/MessagesPage'));
+const LearningDashboardPage = lazyWithRetry(() => import('../pages/LearningDashboardPage'));
 
 // Loading component
 const LoadingSpinner: React.FC = () => (
@@ -195,6 +196,11 @@ const router = createBrowserRouter([
       {
         path: 'messages',
         element: <MessagesPage />,
+      },
+      // AI Learning Dashboard (authenticated)
+      {
+        path: 'learning',
+        element: <LearningDashboardPage />,
       },
       // Canvas Editor - Create new canvas (uses LandingPage as editor)
       {

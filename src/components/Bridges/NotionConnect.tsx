@@ -9,6 +9,8 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useNotionBridge, useNotionDatabase } from '../../hooks/useNotionBridge';
 import type { NotionDatabase } from '../../services/bridges/types';
 import type { SchemaDefinition, FieldDefinition } from '../../types/schema';
+import { DatabasePicker } from './DatabasePicker';
+import { SchemaMapper } from './SchemaMapper';
 
 // ============================================
 // Styles
@@ -291,8 +293,14 @@ const DatabaseList: React.FC<DatabaseListProps> = ({
 export interface NotionConnectProps {
   /** Callback when a database is selected */
   onDatabaseSelect?: (database: NotionDatabase, schema: SchemaDefinition) => void;
+  /** Callback when field mappings change */
+  onMappingsChange?: (mappings: Record<string, string>) => void;
   /** Callback when connection status changes */
   onConnectionChange?: (connected: boolean) => void;
+  /** Target widget schema for field mapping */
+  targetSchema?: SchemaDefinition;
+  /** Show schema mapper */
+  showSchemaMapper?: boolean;
   /** Show compact view */
   compact?: boolean;
   /** Custom class name */
@@ -301,7 +309,10 @@ export interface NotionConnectProps {
 
 export const NotionConnect: React.FC<NotionConnectProps> = ({
   onDatabaseSelect,
+  onMappingsChange,
   onConnectionChange,
+  targetSchema,
+  showSchemaMapper = false,
   compact = false,
   className,
 }) => {
@@ -321,6 +332,7 @@ export const NotionConnect: React.FC<NotionConnectProps> = ({
 
   const [selectedDatabase, setSelectedDatabase] = useState<NotionDatabase | null>(null);
   const [schema, setSchema] = useState<SchemaDefinition | null>(null);
+  const [fieldMappings, setFieldMappings] = useState<Record<string, string>>({});
 
   // Notify parent of connection changes
   useEffect(() => {
@@ -331,6 +343,7 @@ export const NotionConnect: React.FC<NotionConnectProps> = ({
   const handleDatabaseSelect = useCallback(
     async (database: NotionDatabase) => {
       setSelectedDatabase(database);
+      setFieldMappings({}); // Reset mappings when database changes
       const inferredSchema = await previewSchema(database.id);
       setSchema(inferredSchema);
 
@@ -341,11 +354,21 @@ export const NotionConnect: React.FC<NotionConnectProps> = ({
     [previewSchema, onDatabaseSelect]
   );
 
+  // Handle field mapping changes
+  const handleMappingsChange = useCallback(
+    (mappings: Record<string, string>) => {
+      setFieldMappings(mappings);
+      onMappingsChange?.(mappings);
+    },
+    [onMappingsChange]
+  );
+
   // Handle disconnect
   const handleDisconnect = useCallback(async () => {
     await disconnect();
     setSelectedDatabase(null);
     setSchema(null);
+    setFieldMappings({});
   }, [disconnect]);
 
   // Loading state
@@ -405,16 +428,32 @@ export const NotionConnect: React.FC<NotionConnectProps> = ({
 
       <div style={styles.section}>
         <h4 style={styles.sectionTitle}>Select a Database</h4>
-        <DatabaseList
+        <DatabasePicker
           databases={databases}
           selectedId={selectedDatabase?.id ?? null}
           onSelect={handleDatabaseSelect}
           isLoading={isLoadingDatabases}
+          showSearch={databases.length > 5}
+          showViewToggle={databases.length > 3}
         />
       </div>
 
-      {selectedDatabase && (
+      {/* Schema Preview (legacy) */}
+      {selectedDatabase && !showSchemaMapper && (
         <SchemaPreview schema={schema} isLoading={isPreviewingSchema} />
+      )}
+
+      {/* Schema Mapper (new) */}
+      {selectedDatabase && showSchemaMapper && targetSchema && (
+        <div style={styles.section}>
+          <SchemaMapper
+            database={selectedDatabase}
+            targetSchema={targetSchema}
+            mappings={fieldMappings}
+            onMappingsChange={handleMappingsChange}
+            showAutoMap={true}
+          />
+        </div>
       )}
     </div>
   );

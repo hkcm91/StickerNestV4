@@ -27,6 +27,7 @@ import { vrLog } from '../xr/VRDebugPanel';
 import { getBuiltinWidget } from '../../../widgets/builtin';
 import { getWidgetHtml, createSpatial3DAPI } from './spatialWidgetUtils';
 import { getWidgetFetchStatus, fetchAndCacheWidgetHtml } from './vrWidgetHtmlCache';
+import { useTransformRegistration } from '../../../hooks/useTransformRegistration';
 
 // ============================================================================
 // Types
@@ -144,47 +145,61 @@ export function SpatialWidget({
     }
   }, [widget.widgetDefId, widget.metadata?.source]);
 
-  // Calculate 3D position from 2D canvas position
-  const position3D = useMemo((): [number, number, number] => {
-    const size3D = toSpatialSize({ width: widget.width, height: widget.height });
+  // === UNIFIED TRANSFORM REGISTRATION ===
+  // Register with TransformService for consistent hierarchy across 2D and 3D
+  const parentId = widget.parentId ?? null;
+  const {
+    worldTransform,
+    position3D: hierarchyPosition3D,
+    rotation3D: hierarchyRotation3D,
+    children: childWidgetIds,
+    isRegistered,
+  } = useTransformRegistration(widget.id, {
+    localTransform: {
+      position: widget.position,
+      rotation: widget.rotation || 0,
+      scale: { x: 1, y: 1 },
+    },
+    parentId,
+    spatial3D: {
+      enabled: true,
+      width: widget.width,
+      height: widget.height,
+      zOffset: DEFAULT_WIDGET_Z + zOffset,
+    },
+  });
 
-    // Assume standard canvas dimensions for normalization
+  // Use hierarchy-computed 3D position, falling back to manual calculation
+  const position3D = useMemo((): [number, number, number] => {
+    if (hierarchyPosition3D) {
+      return hierarchyPosition3D;
+    }
+    // Fallback: manual calculation (for backward compatibility)
+    const size3D = toSpatialSize({ width: widget.width, height: widget.height });
     const canvasWidth = 1920;
     const canvasHeight = 1080;
-
-    // Normalize position to 0-1 range
     const normalizedX = widget.position.x / canvasWidth;
     const normalizedY = widget.position.y / canvasHeight;
-
-    // Define VR viewing area dimensions
-    const viewingWidth = 4; // 4 meters wide (-2 to +2)
-    const viewingHeight = 1.5; // 1.5 meters tall
-
-    // X: Center at 0, spread across viewing width
+    const viewingWidth = 4;
+    const viewingHeight = 1.5;
     const x = (normalizedX - 0.5) * viewingWidth + size3D.width / 2;
-
-    // Y: Center at eye height, spread vertically
     const y = DEFAULT_EYE_HEIGHT - (normalizedY - 0.5) * viewingHeight - size3D.height / 2;
-
-    // Z: Fixed comfortable reading distance
     const z = DEFAULT_WIDGET_Z + zOffset;
-
     return [x, y, z];
-  }, [widget.position, widget.width, widget.height, zOffset]);
+  }, [hierarchyPosition3D, widget.position, widget.width, widget.height, zOffset]);
 
-  // Calculate 3D rotation (face towards user)
+  // Use hierarchy-computed 3D rotation with facing adjustment
   const rotation3D = useMemo((): [number, number, number] => {
     const widgetX = position3D[0];
     const widgetZ = position3D[2];
-
     // Calculate angle to face the origin (user position)
     const facingAngleY = Math.atan2(-widgetX, -widgetZ);
 
-    // Add any existing widget rotation plus additional rotation from handles
-    const existingRotation = toSpatialRotation(widget.rotation || 0);
+    // Start with hierarchy rotation if available
+    const baseRotation = hierarchyRotation3D ?? toSpatialRotation(widget.rotation || 0);
 
-    return [existingRotation[0], facingAngleY, existingRotation[2] + additionalRotation];
-  }, [widget.rotation, position3D, additionalRotation]);
+    return [baseRotation[0], facingAngleY, baseRotation[2] + additionalRotation];
+  }, [hierarchyRotation3D, widget.rotation, position3D, additionalRotation]);
 
   // Calculate 3D size (live during resize, or from widget)
   const size3D = useMemo(() => {

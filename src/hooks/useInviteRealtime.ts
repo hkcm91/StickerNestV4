@@ -211,7 +211,7 @@ export function useInviteRealtime(options: UseInviteRealtimeOptions): void {
     // Cleanup on unmount
     return () => {
       console.log(`[useInviteRealtime] Unsubscribing from invitations`);
-      supabaseClient.removeChannel(channel);
+      supabaseClient?.removeChannel(channel);
     };
   }, [userId, userEmail, canvasId, handleInvitationChange]);
 }
@@ -235,7 +235,7 @@ export function usePendingInvitationCount(userId?: string, userEmail?: string): 
 
     const loadCount = async () => {
       try {
-        let query = supabaseClient
+        let query = supabaseClient!
           .from('canvas_invitations')
           .select('id', { count: 'exact', head: true })
           .eq('status', 'pending');
@@ -259,14 +259,18 @@ export function usePendingInvitationCount(userId?: string, userEmail?: string): 
     loadCount();
   }, [userId, userEmail]);
 
+  // Memoize callbacks to prevent re-subscriptions on every render
+  const handleNewInvitation = useCallback(() => setCount((c) => c + 1), []);
+  const handleInvitationReduced = useCallback(() => setCount((c) => Math.max(0, c - 1)), []);
+
   // Real-time updates
   useInviteRealtime({
     userId,
     userEmail,
-    onNewInvitation: () => setCount((c) => c + 1),
-    onInvitationAccepted: () => setCount((c) => Math.max(0, c - 1)),
-    onInvitationDeclined: () => setCount((c) => Math.max(0, c - 1)),
-    onInvitationRevoked: () => setCount((c) => Math.max(0, c - 1)),
+    onNewInvitation: handleNewInvitation,
+    onInvitationAccepted: handleInvitationReduced,
+    onInvitationDeclined: handleInvitationReduced,
+    onInvitationRevoked: handleInvitationReduced,
   });
 
   return count;

@@ -3,6 +3,16 @@
  *
  * Container component that renders multiple widgets in 3D space.
  * Manages widget selection, transforms, and visibility.
+ *
+ * HIERARCHY ARCHITECTURE:
+ * - Widget hierarchy is managed by TransformService (shared with 2D canvas)
+ * - Each SpatialWidget registers with useTransformRegistration hook
+ * - World transforms are computed from parent-child relationships
+ * - Widgets render at their world positions (hierarchy already applied)
+ * - Moving a parent in 2D canvas automatically moves children in VR
+ *
+ * The container renders a flat list because world transforms are pre-computed.
+ * Nested Three.js groups are NOT needed for transform inheritance.
  */
 
 import React, { useCallback, useMemo, useEffect } from 'react';
@@ -11,6 +21,7 @@ import { useActiveSpatialMode } from '../../../state/useSpatialModeStore';
 import { toSpatialPosition, toSpatialSize, DEFAULT_WIDGET_Z } from '../../../utils/spatialCoordinates';
 import { SpatialWidget } from './SpatialWidget';
 import { vrLog } from '../xr/VRDebugPanel';
+import { useTransformStore } from '../../../state/useTransformStore';
 
 // ============================================================================
 // Native 3D Widgets (rendered by Native3DWidgetManager, not as 2D panels)
@@ -80,6 +91,7 @@ export function SpatialWidgetContainer({
   forceRender = false,
 }: SpatialWidgetContainerProps) {
   const spatialMode = useActiveSpatialMode();
+  const transformStore = useTransformStore();
 
   // Filter to visible widgets only, excluding native 3D widgets
   // Native 3D widgets are rendered by Native3DWidgetManager directly in Three.js
@@ -92,6 +104,19 @@ export function SpatialWidgetContainer({
       return true;
     });
   }, [widgets]);
+
+  // Compute z-offsets based on hierarchy depth (children render in front of parents)
+  const widgetZOffsets = useMemo(() => {
+    const offsets = new Map<string, number>();
+    visibleWidgets.forEach((w) => {
+      // Get depth from transform store (falls back to 0 if not registered yet)
+      const ancestors = transformStore.getAncestors(w.id);
+      const depth = ancestors.length;
+      // Each depth level adds 0.02 meters forward (closer to user)
+      offsets.set(w.id, depth * 0.02);
+    });
+    return offsets;
+  }, [visibleWidgets, transformStore]);
 
   // Handle widget click
   const handleWidgetClick = useCallback(
@@ -145,15 +170,22 @@ export function SpatialWidgetContainer({
       visibleWidgets.forEach((w, i) => {
         const pos3D = toSpatialPosition(w.position, DEFAULT_WIDGET_Z);
         const size3D = toSpatialSize({ width: w.width, height: w.height });
+        const ancestors = transformStore.getAncestors(w.id);
+        const children = transformStore.getChildren(w.id);
         console.log(`[Widget ${i}] "${w.name || w.widgetDefId}":`, {
+          id: w.id,
           '2D pos': w.position,
           '2D size': { width: w.width, height: w.height },
           '3D pos': pos3D,
           '3D size': size3D,
+          parentId: w.parentId ?? '(root)',
+          depth: ancestors.length,
+          children: children.length > 0 ? children : '(none)',
+          zOffset: widgetZOffsets.get(w.id) ?? 0,
         });
       });
     }
-  }, [spatialMode, forceRender, widgets.length, visibleWidgets, debug]);
+  }, [spatialMode, forceRender, widgets.length, visibleWidgets, debug, transformStore, widgetZOffsets]);
 
   // Only render in VR/AR modes (or when forceRender is true)
   if (spatialMode === 'desktop' && !forceRender) {
@@ -162,7 +194,7 @@ export function SpatialWidgetContainer({
 
   return (
     <group name="spatial-widget-container">
-      {visibleWidgets.map((widget, index) => (
+      {visibleWidgets.map((widget) => (
         <SpatialWidget
           key={widget.id}
           widget={widget}
@@ -171,7 +203,7 @@ export function SpatialWidgetContainer({
           onPositionChange={handlePositionChange}
           onRotationChange={handleRotationChange}
           onSizeChange={handleSizeChange}
-          zOffset={index * 0.05}
+          zOffset={widgetZOffsets.get(widget.id) ?? 0}
           interactive={interactive}
           debug={debug}
           accentColor="#8b5cf6"

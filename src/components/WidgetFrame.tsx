@@ -6,13 +6,14 @@
  * Updated with new design system: SNIcon, glass effects
  */
 
-import React, { useRef, useCallback, useState, useEffect, memo } from 'react';
+import React, { useRef, useCallback, useState, useEffect, memo, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import type { WidgetInstance } from '../types/domain';
 import type { CanvasMode } from '../types/runtime';
 import { useStickerStore } from '../state/useStickerStore';
 import { useSelectionStore, useIsMultiSelectActive } from '../state/useSelectionStore';
 import { SNIcon } from '../shared-ui/SNIcon';
+import { useTransformRegistration } from '../hooks/useTransformRegistration';
 
 /** Scale mode for widget content within the frame */
 export type WidgetScaleMode = 'crop' | 'scale' | 'stretch' | 'contain';
@@ -97,6 +98,29 @@ const WidgetFrameComponent: React.FC<WidgetFrameProps> = ({
 
   const isEditMode = mode === 'edit';
   const widgetIsDocked = isDocked || isWidgetDocked(instance.id);
+
+  // Transform hierarchy integration
+  // Register this widget with TransformService to get world transforms
+  const transformConfig = useMemo(() => ({
+    localTransform: {
+      position: instance.position,
+      rotation: instance.rotation,
+      scale: { x: 1, y: 1 }, // Scale managed separately via width/height
+    },
+    parentId: instance.parentId ?? null,
+    autoUnregister: true,
+  }), [instance.position, instance.rotation, instance.parentId]);
+
+  const {
+    worldTransform,
+    setWorldPosition,
+    isRegistered: isTransformRegistered,
+  } = useTransformRegistration(instance.id, transformConfig);
+
+  // Use world transform for rendering position (cascaded from parents)
+  // Fall back to instance position if not yet registered
+  const renderPosition = worldTransform?.position ?? instance.position;
+  const renderRotation = worldTransform?.rotation ?? instance.rotation;
 
   // Calculate content scaling based on scale mode
   const getContentStyle = useCallback((): React.CSSProperties => {
@@ -616,11 +640,11 @@ const WidgetFrameComponent: React.FC<WidgetFrameProps> = ({
       data-widget-docked={widgetIsDocked}
       style={{
         position: widgetIsDocked ? 'relative' : 'absolute',
-        left: widgetIsDocked ? 0 : instance.position.x,
-        top: widgetIsDocked ? 0 : instance.position.y,
+        left: widgetIsDocked ? 0 : renderPosition.x,
+        top: widgetIsDocked ? 0 : renderPosition.y,
         width: widgetIsDocked ? '100%' : instance.width,
         height: widgetIsDocked ? '100%' : instance.height,
-        transform: (!widgetIsDocked && instance.rotation !== 0) ? `rotate(${instance.rotation}deg)` : undefined,
+        transform: (!widgetIsDocked && renderRotation !== 0) ? `rotate(${renderRotation}deg)` : undefined,
         transformOrigin: 'center center',
         zIndex: isDraggingToDock ? 10000 : instance.zIndex,
         cursor: isEditMode ? (interactionMode === 'dragging' ? 'grabbing' : 'grab') : 'default',
