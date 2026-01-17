@@ -15,11 +15,11 @@ import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { SNIcon } from '../shared-ui/SNIcon';
-import { ProfileSettings, BillingSettings, CreatorSettings, EmbedSettings } from './settings/sections';
+import { ProfileSettings, BillingSettings, CreatorSettings, EmbedSettings, IntegrationsSettings } from './settings/sections';
 import { styles } from './settings/settingsStyles';
 import { AppNavbar } from '../components/AppNavbar';
 
-type SettingsTab = 'profile' | 'billing' | 'creator' | 'embed';
+type SettingsTab = 'profile' | 'billing' | 'creator' | 'embed' | 'integrations';
 
 const SettingsPage: React.FC = () => {
   const navigate = useNavigate();
@@ -105,6 +105,16 @@ const SettingsPage: React.FC = () => {
               <SNIcon name="code" size="sm" />
               <span>Embed</span>
             </button>
+            <button
+              onClick={() => handleTabChange('integrations')}
+              style={{
+                ...styles.tabButton,
+                ...(activeTab === 'integrations' ? styles.tabButtonActive : {}),
+              }}
+            >
+              <SNIcon name="link" size="sm" />
+              <span>Integrations</span>
+            </button>
           </div>
 
           <div style={styles.sidebarFooter}>
@@ -128,6 +138,9 @@ const SettingsPage: React.FC = () => {
           )}
           {activeTab === 'embed' && (
             <EmbedSettings user={user} isLocalDevMode={isLocalDevMode} />
+          )}
+          {activeTab === 'integrations' && (
+            <IntegrationsSettings user={user} onUpdate={refreshUser} isLocalDevMode={isLocalDevMode} />
           )}
         </main>
       </div>

@@ -14,3 +14,6 @@ export type { CreatorSettingsProps } from './CreatorSection';
 
 export { EmbedSettings } from './EmbedSection';
 export type { EmbedSettingsProps } from './EmbedSection';
+
+export { IntegrationsSettings } from './IntegrationsSection';
+export type { IntegrationsSettingsProps } from './IntegrationsSection';
