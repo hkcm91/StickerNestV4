@@ -133,7 +133,20 @@ export const PendingInvitationsPanel: React.FC<PendingInvitationsPanelProps> = (
 
       const { data, error: queryError } = await query.order('created_at', { ascending: false });
 
-      if (queryError) throw new Error(queryError.message);
+      if (queryError) {
+        const errorMsg = queryError.message?.toLowerCase() || '';
+        const errorCode = (queryError as { code?: string }).code;
+
+        // Handle table not found gracefully - show empty state instead of error
+        if (errorCode === 'PGRST116' || errorCode === '42P01' ||
+            errorMsg.includes('relation') || errorMsg.includes('does not exist') ||
+            errorMsg.includes('404')) {
+          console.warn('[PendingInvitations] canvas_invitations table not found - showing empty state');
+          setInvitations([]);
+          return;
+        }
+        throw new Error(queryError.message);
+      }
 
       const mapped: ExtendedInvitation[] = (data || []).map((row: {
         id: string;

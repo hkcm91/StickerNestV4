@@ -36,6 +36,15 @@ export interface UseInviteRealtimeOptions {
 }
 
 // ============================================
+// Table Existence Cache (prevents 404 flooding)
+// ============================================
+
+// Track if table exists to prevent repeated 404 errors
+let tableExistsCache: boolean | null = null;
+let lastTableCheck = 0;
+const TABLE_CHECK_INTERVAL = 60000; // Only recheck every 60 seconds
+
+// ============================================
 // Hook
 // ============================================
 
@@ -185,6 +194,12 @@ export function useInviteRealtime(options: UseInviteRealtimeOptions): void {
       return;
     }
 
+    // Skip if we know the table doesn't exist
+    if (tableExistsCache === false) {
+      console.log('[useInviteRealtime] Skipping subscription - table does not exist');
+      return;
+    }
+
     // Build filter - we need to listen to all changes and filter in handler
     // because Supabase doesn't support OR filters in realtime subscriptions
     const channelName = `invitations:${userId || canvasId || 'email'}:${Date.now()}`;
@@ -202,9 +217,18 @@ export function useInviteRealtime(options: UseInviteRealtimeOptions): void {
         },
         handleInvitationChange
       )
-      .subscribe((status) => {
+      .subscribe((status, err) => {
         if (status === 'SUBSCRIBED') {
           console.log(`[useInviteRealtime] Subscribed to invitations`);
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          console.warn(`[useInviteRealtime] Subscription ${status}:`, err?.message || 'Unknown error');
+          // Mark table as non-existent if subscription fails (likely 404)
+          if (err?.message?.includes('404') || err?.message?.includes('does not exist')) {
+            tableExistsCache = false;
+            lastTableCheck = Date.now();
+          }
+        } else if (status === 'CLOSED') {
+          console.log(`[useInviteRealtime] Channel closed`);
         }
       });
 
@@ -226,12 +250,21 @@ export function useInviteRealtime(options: UseInviteRealtimeOptions): void {
  */
 export function usePendingInvitationCount(userId?: string, userEmail?: string): number {
   const [count, setCount] = useState(0);
+  const [hasError, setHasError] = useState(false);
 
   // Initial load
   useEffect(() => {
     if (isLocalDevMode || !supabaseClient || (!userId && !userEmail)) {
       return;
     }
+
+    // Skip if we recently confirmed the table doesn't exist
+    const now = Date.now();
+    if (tableExistsCache === false && now - lastTableCheck < TABLE_CHECK_INTERVAL) {
+      return;
+    }
+
+    let cancelled = false;
 
     const loadCount = async () => {
       try {
@@ -249,22 +282,53 @@ export function usePendingInvitationCount(userId?: string, userEmail?: string): 
           query = query.or(filters.join(','));
         }
 
-        const { count: inviteCount } = await query;
+        const { count: inviteCount, error } = await query;
+
+        if (cancelled) return;
+
+        // Handle table not found (404) - cache the result to prevent flooding
+        if (error) {
+          const errorMsg = error.message?.toLowerCase() || '';
+          const errorCode = (error as { code?: string }).code;
+
+          // Check for table not found errors (404, PGRST116, relation does not exist)
+          if (errorCode === 'PGRST116' || errorCode === '42P01' ||
+              errorMsg.includes('relation') || errorMsg.includes('does not exist') ||
+              errorMsg.includes('404')) {
+            tableExistsCache = false;
+            lastTableCheck = Date.now();
+            console.warn('[usePendingInvitationCount] canvas_invitations table not found - skipping queries until table is created');
+            setHasError(true);
+            return;
+          }
+          throw error;
+        }
+
+        // Table exists
+        tableExistsCache = true;
+        lastTableCheck = Date.now();
+        setHasError(false);
         setCount(inviteCount || 0);
       } catch (error) {
+        if (cancelled) return;
         console.error('[usePendingInvitationCount] Failed to load count:', error);
+        setHasError(true);
       }
     };
 
     loadCount();
+
+    return () => {
+      cancelled = true;
+    };
   }, [userId, userEmail]);
 
   // Memoize callbacks to prevent re-subscriptions on every render
   const handleNewInvitation = useCallback(() => setCount((c) => c + 1), []);
   const handleInvitationReduced = useCallback(() => setCount((c) => Math.max(0, c - 1)), []);
 
-  // Real-time updates
-  useInviteRealtime({
+  // Real-time updates - only subscribe if we don't have an error (table exists)
+  useInviteRealtime(hasError ? {} : {
     userId,
     userEmail,
     onNewInvitation: handleNewInvitation,
