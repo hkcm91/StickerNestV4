@@ -32,7 +32,7 @@ import {
   type PolyHavenModel,
 } from '../../../../services/polyHavenApi';
 import { useSpatialFeedback } from '../../../../hooks/useSpatialFeedback';
-import { OptimizedModelRenderer } from './OptimizedModelRenderer';
+
 
 // ============================================================================
 // GLTF Loader Configuration
@@ -381,7 +381,7 @@ function _LegacyPlacedModelRenderer({ model, selected, onSelect }: PlacedModelRe
         mats.forEach((material) => {
           const mat = material as THREE.MeshStandardMaterial;
           const hasAnyTexture = mat.map || mat.normalMap || mat.roughnessMap ||
-                                mat.metalnessMap || mat.aoMap || mat.emissiveMap;
+            mat.metalnessMap || mat.aoMap || mat.emissiveMap;
           if (hasAnyTexture) texturedCount++;
         });
       }
@@ -607,128 +607,7 @@ function _LegacyPlacedModelRenderer({ model, selected, onSelect }: PlacedModelRe
 }
 
 // ============================================================================
-// Placement Preview (ghost of model being placed)
-// ============================================================================
 
-interface PlacementPreviewProps {
-  feedback: ReturnType<typeof useSpatialFeedback>;
-}
-
-function PlacementPreview({ feedback }: PlacementPreviewProps) {
-  const isPlacing = useIsPlacing();
-  const placingUrl = usePlacedModelsStore((s) => s.placingModelUrl);
-  const confirmPlacingStore = usePlacedModelsStore((s) => s.confirmPlacing);
-  const cancelPlacingStore = usePlacedModelsStore((s) => s.cancelPlacing);
-
-  // Wrap store actions with feedback
-  const confirmPlacing = useCallback((position: { x: number; y: number; z: number }) => {
-    feedback.place();
-    confirmPlacingStore(position);
-  }, [feedback, confirmPlacingStore]);
-
-  const cancelPlacing = useCallback(() => {
-    feedback.cancel();
-    cancelPlacingStore();
-  }, [feedback, cancelPlacingStore]);
-  const previewRef = useRef<THREE.Group>(null);
-  const currentPositionRef = useRef<THREE.Vector3>(new THREE.Vector3());
-
-  const rightController = useXRInputSourceState('controller', 'right');
-  const { camera, raycaster, pointer } = useThree();
-  const xrSession = useXR((state) => state.session);
-
-  const groundPlane = useRef(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0));
-  const intersectionPoint = useRef(new THREE.Vector3());
-  const localRaycaster = useRef(new THREE.Raycaster());
-
-  useFrame(() => {
-    if (!isPlacing || !previewRef.current) return;
-
-    let hitPoint: THREE.Vector3 | null = null;
-
-    if (xrSession && rightController?.object) {
-      // VR mode - raycast from controller
-      const position = new THREE.Vector3();
-      const direction = new THREE.Vector3(0, 0, -1);
-      const quaternion = new THREE.Quaternion();
-
-      rightController.object.getWorldPosition(position);
-      rightController.object.getWorldQuaternion(quaternion);
-      direction.applyQuaternion(quaternion);
-
-      localRaycaster.current.set(position, direction);
-
-      if (localRaycaster.current.ray.intersectPlane(groundPlane.current, intersectionPoint.current)) {
-        hitPoint = intersectionPoint.current;
-      }
-    } else {
-      // Desktop mode - raycast from mouse
-      raycaster.setFromCamera(pointer, camera);
-      if (raycaster.ray.intersectPlane(groundPlane.current, intersectionPoint.current)) {
-        hitPoint = intersectionPoint.current;
-      }
-    }
-
-    if (hitPoint) {
-      previewRef.current.position.copy(hitPoint);
-      previewRef.current.visible = true;
-      currentPositionRef.current.copy(hitPoint);
-    } else {
-      previewRef.current.visible = false;
-    }
-  });
-
-  // Desktop click handler - place model on click
-  const handleFloorClick = useCallback((e: ThreeEvent<MouseEvent>) => {
-    if (!isPlacing || xrSession) return; // Only handle desktop clicks
-    e.stopPropagation();
-
-    const pos = currentPositionRef.current;
-    console.log('[PlacementPreview] Desktop click to place at:', pos.x, pos.y, pos.z);
-    confirmPlacing({ x: pos.x, y: pos.y, z: pos.z });
-  }, [isPlacing, xrSession, confirmPlacing]);
-
-  // Right-click to cancel placement
-  const handleContextMenu = useCallback((e: ThreeEvent<MouseEvent>) => {
-    if (!isPlacing) return;
-    e.stopPropagation();
-    console.log('[PlacementPreview] Right-click to cancel placement');
-    cancelPlacing();
-  }, [isPlacing, cancelPlacing]);
-
-  if (!isPlacing || !placingUrl) return null;
-
-  return (
-    <>
-      {/* Invisible floor plane for click capture in desktop mode */}
-      {!xrSession && (
-        <mesh
-          rotation={[-Math.PI / 2, 0, 0]}
-          position={[0, 0.001, 0]}
-          onClick={handleFloorClick}
-          onContextMenu={handleContextMenu}
-        >
-          <planeGeometry args={[100, 100]} />
-          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
-        </mesh>
-      )}
-
-      <group ref={previewRef}>
-        {/* Ghost preview box */}
-        <mesh>
-          <boxGeometry args={[0.5, 0.5, 0.5]} />
-          <meshBasicMaterial color="#8b5cf6" transparent opacity={0.3} wireframe />
-        </mesh>
-
-        {/* Placement marker */}
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, 0]}>
-          <ringGeometry args={[0.2, 0.3, 32]} />
-          <meshBasicMaterial color="#22c55e" transparent opacity={0.5} />
-        </mesh>
-      </group>
-    </>
-  );
-}
 
 // ============================================================================
 // Main ModelBrowser3D Component
@@ -760,14 +639,13 @@ export function ModelBrowser3D({
   const modelsPerPage = 9;
 
   // Store
-  const placedModels = usePlacedModels();
+
   const isPlacing = useIsPlacing();
-  const selectedModelId = usePlacedModelsStore((s) => s.selectedModelId);
+
   const startPlacing = usePlacedModelsStore((s) => s.startPlacing);
   const confirmPlacing = usePlacedModelsStore((s) => s.confirmPlacing);
   const cancelPlacing = usePlacedModelsStore((s) => s.cancelPlacing);
-  const selectModel = usePlacedModelsStore((s) => s.selectModel);
-  const removeModel = usePlacedModelsStore((s) => s.removeModel);
+
   const { count: modelCount, status: modelCountStatus, canAdd } = useModelCountStatus();
 
   // VR controller
@@ -796,7 +674,26 @@ export function ModelBrowser3D({
           license: 'CC0',
         }));
 
-        setModels(converted);
+        // Built-in models (Character injection)
+        const BUILTIN_MODELS: Model3DEntry[] = [
+          {
+            id: 'builtin_parrot',
+            name: 'Parrot',
+            thumbnailUrl: 'https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/sprites/snowflake1.png',
+            modelUrl: 'widget:stickernest.parrot-companion',
+            format: 'glb',
+            source: 'local',
+            category: 'characters',
+            license: 'CC0'
+          }
+        ];
+
+        // Filter builtins based on category
+        const relevantBuiltins = BUILTIN_MODELS.filter(m =>
+          category === 'all' || m.category === category
+        );
+
+        setModels([...relevantBuiltins, ...converted]);
         setPage(0);
       } catch (err) {
         console.error('Failed to load models:', err);
@@ -819,8 +716,13 @@ export function ModelBrowser3D({
     setLoadingModelId(model.id);
 
     try {
-      // Get the actual model URL from Poly Haven
-      const url = await getModelDownloadUrl(model.id);
+      // Get the actual model URL (use existing if local/builtin, otherwise fetch from Poly Haven)
+      let url = model.modelUrl;
+      if (!url && model.source === 'polyhaven') {
+        const result = await getModelDownloadUrl(model.id);
+        if (result) url = result;
+      }
+
       if (url) {
         console.log(`[ModelBrowser3D] Starting placement with URL: ${url}`);
         startPlacing(url, model.name);
@@ -956,17 +858,25 @@ export function ModelBrowser3D({
           </RoundedBox>
         )}
 
-        {/* Category tabs */}
-        {MODEL_CATEGORIES.slice(0, 5).map((cat, i) => (
-          <CategoryTab3D
-            key={cat.id}
-            category={cat}
-            position={[-panelWidth / 2 + 0.06 + i * 0.09, panelHeight / 2 - 0.075, 0.01]}
-            active={category === cat.id}
-            onSelect={() => setCategory(cat.id)}
-            feedback={feedback}
-          />
-        ))}
+        {/* Category tabs (2 Rows) */}
+        {MODEL_CATEGORIES.map((cat, i) => {
+          const row = Math.floor(i / 4);
+          const col = i % 4;
+          return (
+            <CategoryTab3D
+              key={cat.id}
+              category={cat}
+              position={[
+                -panelWidth / 2 + 0.07 + col * 0.095,
+                panelHeight / 2 - 0.075 - row * 0.035,
+                0.01
+              ]}
+              active={category === cat.id}
+              onSelect={() => setCategory(cat.id)}
+              feedback={feedback}
+            />
+          );
+        })}
 
         {/* Divider */}
         <mesh position={[0, panelHeight / 2 - 0.10, 0.01]}>
@@ -1070,19 +980,6 @@ export function ModelBrowser3D({
         )}
       </group>
 
-      {/* Placement Preview */}
-      <PlacementPreview feedback={feedback} />
-
-      {/* Placed Models - Using OptimizedModelRenderer for VR performance */}
-      {placedModels.map((model) => (
-        <Suspense key={model.id} fallback={null}>
-          <OptimizedModelRenderer
-            model={model}
-            selected={selectedModelId === model.id}
-            onSelect={() => selectModel(model.id)}
-          />
-        </Suspense>
-      ))}
     </>
   );
 }

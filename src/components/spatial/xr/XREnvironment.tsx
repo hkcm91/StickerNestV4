@@ -13,6 +13,7 @@
 import React, { useMemo } from 'react';
 import * as THREE from 'three';
 import { useSpatialModeStore, useActiveSpatialMode } from '../../../state/useSpatialModeStore';
+import { useAmbientScene } from '../../../state/useSpatialEnvironmentStore';
 
 // ============================================================================
 // Color Palette - Unified across all environment elements
@@ -200,6 +201,7 @@ export function SpaceEnvironment({ radius = 50 }: SpaceEnvironmentProps) {
   const spatialMode = useActiveSpatialMode();
   const sessionState = useSpatialModeStore((s) => s.sessionState);
   const targetMode = useSpatialModeStore((s) => s.targetMode);
+  const ambientScene = useAmbientScene();
 
   const material = useSpaceSphereMaterial();
 
@@ -209,11 +211,16 @@ export function SpaceEnvironment({ radius = 50 }: SpaceEnvironmentProps) {
     (sessionState === 'active' && targetMode === 'ar') ||
     (sessionState === 'requesting' && targetMode === 'ar');
 
+  // Check if the current scene provides its own environment/skybox
+  // Earth orbit has its own large planet and stars
+  const hasCustomSkybox = ambientScene.type === 'earth-orbit';
+
   // Only show in VR or desktop 3D preview
   const shouldShow =
-    spatialMode === 'vr' ||
-    (sessionState === 'active' && !isARSession) ||
-    (sessionState === 'requesting' && targetMode === 'vr');
+    !hasCustomSkybox &&
+    (spatialMode === 'vr' ||
+      (sessionState === 'active' && !isARSession) ||
+      (sessionState === 'requesting' && targetMode === 'vr'));
 
   // Debug logging for VR black screen issues
   console.log('[SpaceEnvironment] Render check:', {
@@ -319,6 +326,7 @@ export function VRFloor() {
   const spatialMode = useActiveSpatialMode();
   const sessionState = useSpatialModeStore((s) => s.sessionState);
   const targetMode = useSpatialModeStore((s) => s.targetMode);
+  const ambientScene = useAmbientScene();
 
   const floorMaterial = useFloorGradientMaterial();
 
@@ -326,7 +334,10 @@ export function VRFloor() {
   const isARMode =
     spatialMode === 'ar' || (sessionState === 'requesting' && targetMode === 'ar');
 
-  if (isARMode) {
+  // Hide if using a custom terrain (Earth Orbit)
+  const hasCustomFloor = ambientScene.type === 'earth-orbit';
+
+  if (isARMode || hasCustomFloor) {
     return null;
   }
 

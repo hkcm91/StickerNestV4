@@ -154,3 +154,11 @@ export {
   YouTubePlaylistWidgetManifest,
   YouTubePlaylistWidgetHTML,
 } from './YouTubePlaylistWidget';
+
+export {
+  ParrotWidget,
+  ParrotWidgetManifest,
+  Parrot3D,
+} from './Parrot/ParrotWidget';
+export type { ParrotProps } from './Parrot/ParrotWidget';
+

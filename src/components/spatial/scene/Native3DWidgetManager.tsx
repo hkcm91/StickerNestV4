@@ -40,7 +40,7 @@ import { ARPortal3D } from '../../../widgets/builtin/spatial/ARPortalWidget';
 import { TeleportSpots3D } from '../../../widgets/builtin/spatial/TeleportSpotsWidget';
 import { BubbleWand3D } from '../../../widgets/builtin/spatial/BubbleWand';
 import { HomeBuilder3D } from '../../../widgets/builtin/spatial/HomeBuilder';
-import { ModelBrowser3D } from '../../../widgets/builtin/spatial/ModelBrowser3D';
+import { ModelBrowser3D, PlacedModelsRenderer } from '../../../widgets/builtin/spatial/ModelBrowser3D';
 import { SnareDrum3D } from '../../../widgets/builtin/spatial/SnareDrum';
 import { SceneLighting3D } from '../../../widgets/builtin/spatial/SceneLighting';
 import { RetroTV3D } from '../../../widgets/builtin/spatial/RetroTV3D';
@@ -613,6 +613,17 @@ export function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DW
             </group>
           </Widget3DErrorBoundary>
         ))}
+
+        {/* Placed Models Environment - Persists independently of the browser widget */}
+        {!safeModeActive && (
+          <Widget3DErrorBoundary
+            widgetId="placed-models-renderer"
+            widgetDefId="placed-models-renderer"
+            widgetName="Placed Models"
+          >
+            <PlacedModelsRenderer />
+          </Widget3DErrorBoundary>
+        )}
       </group>
     </Spatial3DProvider>
   );

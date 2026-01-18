@@ -275,20 +275,35 @@ export function useCanvasEntityEvents({
   // ============================================================================
 
   useEffect(() => {
-    if (!eventBus || !enabled) return;
+    console.log('[CanvasEntityEvents] Effect running:', {
+      hasEventBus: !!eventBus,
+      eventBusId: eventBus?.id,
+      enabled,
+      canvasId,
+    });
+
+    if (!eventBus || !enabled) {
+      console.log('[CanvasEntityEvents] Skipping subscription:', { hasEventBus: !!eventBus, enabled });
+      return;
+    }
 
     // Subscribe to canvas events using wildcard listener
     const unsubscribe = eventBus.on('*', (event) => {
-      if (event.scope !== 'canvas') return;
+      // Only process canvas-scoped events or events without scope that match our types
+      const isCanvasEvent = event.scope === 'canvas' || event.type.startsWith('canvas:') || event.type.startsWith('entity:');
+      if (!isCanvasEvent) return;
 
       switch (event.type) {
         case 'canvas:add-shape':
+          console.log('[CanvasEntityEvents] Received canvas:add-shape event:', event.payload);
           handleAddShape(event.payload as ShapeEventPayload);
           break;
         case 'canvas:add-text':
+          console.log('[CanvasEntityEvents] Received canvas:add-text event:', event.payload);
           handleAddText(event.payload as TextEventPayload);
           break;
         case 'canvas:add-image':
+          console.log('[CanvasEntityEvents] Received canvas:add-image event:', event.payload);
           handleAddImage(event.payload as ImageEventPayload);
           break;
         case 'entity:update':
@@ -303,7 +318,7 @@ export function useCanvasEntityEvents({
       }
     });
 
-    console.log('[CanvasEntityEvents] Subscribed to canvas events for:', canvasId);
+    console.log('[CanvasEntityEvents] ✅ Subscribed to canvas events for:', canvasId, 'EventBus:', eventBus.id);
 
     return () => {
       unsubscribe();

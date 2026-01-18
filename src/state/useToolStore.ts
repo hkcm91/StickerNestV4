@@ -61,6 +61,10 @@ export interface ToolState {
   shapeSubmenuOpen: boolean;
   /** Whether the 3D object submenu is expanded */
   object3dSubmenuOpen: boolean;
+  /** Whether the properties panel is explicitly open */
+  propertiesPanelOpen: boolean;
+  /** Type of properties panel to show when explicitly opened */
+  propertiesPanelType: 'text' | 'shape' | 'image' | null;
   /** Default settings for shapes */
   shapeDefaults: ShapeDefaults;
   /** Default settings for text */
@@ -90,6 +94,10 @@ export interface ToolActions {
   setObject3DDefaults: (defaults: Partial<Object3DDefaults>) => void;
   /** Reset to select tool */
   resetToSelect: () => void;
+  /** Open properties panel for a specific type */
+  openPropertiesPanel: (type: 'text' | 'shape' | 'image') => void;
+  /** Close properties panel */
+  closePropertiesPanel: () => void;
 }
 
 // ==================
@@ -125,6 +133,8 @@ const initialState: ToolState = {
   activeTool: { category: 'select' },
   shapeSubmenuOpen: false,
   object3dSubmenuOpen: false,
+  propertiesPanelOpen: false,
+  propertiesPanelType: null,
   shapeDefaults: initialShapeDefaults,
   textDefaults: initialTextDefaults,
   object3dDefaults: initialObject3DDefaults,
@@ -201,6 +211,20 @@ export const useToolStore = create<ToolState & ToolActions>()((set, get) => ({
       object3dSubmenuOpen: false,
     });
   },
+
+  openPropertiesPanel: (type: 'text' | 'shape' | 'image') => {
+    set({
+      propertiesPanelOpen: true,
+      propertiesPanelType: type,
+    });
+  },
+
+  closePropertiesPanel: () => {
+    set({
+      propertiesPanelOpen: false,
+      propertiesPanelType: null,
+    });
+  },
 }));
 
 // ==================
@@ -211,6 +235,8 @@ export const useActiveTool = () => useToolStore(state => state.activeTool);
 export const useActiveToolCategory = () => useToolStore(state => state.activeTool.category);
 export const useShapeSubmenuOpen = () => useToolStore(state => state.shapeSubmenuOpen);
 export const useObject3DSubmenuOpen = () => useToolStore(state => state.object3dSubmenuOpen);
+export const usePropertiesPanelOpen = () => useToolStore(state => state.propertiesPanelOpen);
+export const usePropertiesPanelType = () => useToolStore(state => state.propertiesPanelType);
 export const useShapeDefaults = () => useToolStore(state => state.shapeDefaults);
 export const useTextDefaults = () => useToolStore(state => state.textDefaults);
 export const useObject3DDefaults = () => useToolStore(state => state.object3dDefaults);

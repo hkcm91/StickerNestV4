@@ -104,6 +104,7 @@ import { CompanionWidget, CompanionWidgetManifest } from './spatial/Companion/Co
 import { RetroTV3DWidget, RetroTV3DManifest } from './spatial/RetroTV3D';
 import { SceneLightingWidget } from './spatial/SceneLighting';
 import { YouTubePlaylistWidget, YouTubePlaylistWidgetManifest } from './spatial/YouTubePlaylistWidget';
+import { ParrotWidget, ParrotWidgetManifest } from './spatial/Parrot/ParrotWidget';
 
 // Collaboration Widgets
 import { ViewSwitcherWidget } from './ViewSwitcherWidget';
@@ -335,6 +336,7 @@ export const BUILTIN_WIDGETS: Record<string, BuiltinWidget> = {
   'stickernest.scene-lighting': SceneLightingWidget,
   'stickernest.retro-tv-3d': RetroTV3DWidget,
   'stickernest.youtube-playlist-spatial': YouTubePlaylistWidget,
+  'stickernest.parrot-companion': ParrotWidget,
 
   // Collaboration Widgets
   'stickernest.view-switcher': ViewSwitcherWidget,
@@ -555,6 +557,8 @@ export {
   Win98StartMenuWidget,
   Win98TaskbarWidget,
   Win98MediaPlayerWidget,
+  // Spatial Widgets
+  ParrotWidget,
 };
 
 // Re-export automation, wizard, signin, halo, grocery, myspace, win98, and spatial modules

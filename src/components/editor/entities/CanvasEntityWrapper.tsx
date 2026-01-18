@@ -6,8 +6,10 @@
  */
 
 import React, { useCallback, useMemo } from 'react';
+import { Settings2 } from 'lucide-react';
 import type { CanvasEntity } from '../../../types/canvasEntity';
 import { useCanvasEntityStore } from '../../../state/useCanvasEntityStore';
+import { useToolStore } from '../../../state/useToolStore';
 
 // ============================================================================
 // Types
@@ -53,8 +55,27 @@ export function CanvasEntityWrapper({
 }: CanvasEntityWrapperProps) {
   const bringToFront = useCanvasEntityStore((s) => s.bringToFront);
   const removeEntity = useCanvasEntityStore((s) => s.removeEntity);
+  const openPropertiesPanel = useToolStore((s) => s.openPropertiesPanel);
 
   const handles: ResizeHandle[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
+
+  // Open properties panel for this entity type
+  const handleOpenProperties = useCallback((e: React.MouseEvent) => {
+    e.stopPropagation();
+    e.preventDefault();
+    // Open the properties panel based on entity type
+    switch (entity.type) {
+      case 'text':
+        openPropertiesPanel('text');
+        break;
+      case 'vector':
+        openPropertiesPanel('shape');
+        break;
+      case 'image':
+        openPropertiesPanel('image');
+        break;
+    }
+  }, [entity.type, openPropertiesPanel]);
 
   // Handle styles for each resize handle position
   const getHandleStyle = useCallback((handle: ResizeHandle): React.CSSProperties => {
@@ -265,6 +286,26 @@ export function CanvasEntityWrapper({
 
           {/* Action Buttons */}
           <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
+            {/* Properties/Settings button */}
+            <button
+              onClick={handleOpenProperties}
+              style={{
+                width: 22,
+                height: 22,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                background: 'var(--sn-bg-tertiary, #252538)',
+                border: '1px solid var(--sn-accent-primary)',
+                borderRadius: 4,
+                color: 'var(--sn-accent-primary)',
+                cursor: 'pointer',
+              }}
+              title="Edit properties"
+            >
+              <Settings2 size={12} />
+            </button>
+
             {/* Bring to Front button */}
             <button
               onClick={handleBringToFront}

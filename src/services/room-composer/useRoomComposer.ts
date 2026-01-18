@@ -35,7 +35,9 @@ export function useRoomComposer() {
     const handleEvent = (event: RoomEvent) => {
       switch (event.type) {
         case 'roomLoaded':
-          setCurrentRoom(event.room || null);
+          if (event.room?.id !== currentRoom?.id || event.room?.templateId !== currentRoom?.templateId) {
+            setCurrentRoom(event.room || null);
+          }
           setIsLoading(false);
           setLoadProgress(null);
           break;

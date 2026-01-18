@@ -381,10 +381,12 @@ export const CreativeToolbar: React.FC = () => {
   }, [setActiveTool]);
 
   const handleTextTool = useCallback(() => {
+    console.log('[CreativeToolbar] Text tool clicked - setting category to text');
     setActiveTool({ category: 'text' });
   }, [setActiveTool]);
 
   const handleImageTool = useCallback(() => {
+    console.log('[CreativeToolbar] Image tool clicked - setting category to image');
     setActiveTool({ category: 'image' });
   }, [setActiveTool]);
 
@@ -394,6 +396,7 @@ export const CreativeToolbar: React.FC = () => {
 
   const handleShapeSelect = useCallback(
     (value: string) => {
+      console.log('[CreativeToolbar] Shape selected:', value);
       selectShapeTool(value as VectorShapeType);
     },
     [selectShapeTool]

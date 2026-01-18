@@ -25,6 +25,9 @@ const InteriorEnvironment = React.lazy(() =>
 const EarthOrbitEnvironment = React.lazy(() =>
   import('./EarthOrbitEnvironment').then((m) => ({ default: m.EarthOrbitEnvironment }))
 );
+const RoomComposerRendererComponent = React.lazy(() =>
+  import('./RoomComposerRenderer').then((m) => ({ default: m.RoomComposerRenderer }))
+);
 
 export interface AmbientSceneRendererProps {
   /** Override scene intensity */
@@ -119,6 +122,10 @@ export function AmbientSceneRenderer({
             showClouds={options.showClouds ?? true}
             showAtmosphere={options.showAtmosphere ?? true}
           />
+        )}
+
+        {ambientScene.type === 'room-composer' && (
+          <RoomComposerRendererComponent />
         )}
       </group>
     </Suspense>

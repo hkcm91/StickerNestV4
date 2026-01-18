@@ -231,6 +231,7 @@ export function useToolCanvasInteraction({
     };
 
     // Emit canvas:add-text for useCanvasEntityEvents to create the entity
+    console.log('[ToolCanvasInteraction] Emitting canvas:add-text event to EventBus:', eventBus.id);
     eventBus.emit({
       type: 'canvas:add-text',
       scope: 'canvas',
@@ -244,6 +245,7 @@ export function useToolCanvasInteraction({
         position: { x, y },
       },
     });
+    console.log('[ToolCanvasInteraction] Event emitted successfully');
 
     resetToSelect();
   }, [enabled, eventBus, textDefaults, resetToSelect]);
@@ -257,6 +259,7 @@ export function useToolCanvasInteraction({
     const strokeWidth = shapeDefaults.strokeWidth;
 
     // Emit canvas:add-shape for useCanvasEntityEvents to create the entity
+    console.log('[ToolCanvasInteraction] Emitting canvas:add-shape event to EventBus:', eventBus.id, { shapeType, x, y });
     eventBus.emit({
       type: 'canvas:add-shape',
       scope: 'canvas',
@@ -267,6 +270,7 @@ export function useToolCanvasInteraction({
         position: { x, y },
       },
     });
+    console.log('[ToolCanvasInteraction] Shape event emitted successfully');
 
     resetToSelect();
   }, [enabled, eventBus, shapeDefaults, resetToSelect]);
@@ -391,11 +395,22 @@ export function useToolCanvasInteraction({
 
   // Handle canvas click based on active tool
   const handleCanvasToolClick = useCallback((e: React.MouseEvent, canvasRect: DOMRect) => {
-    if (!enabled || isCreatingRef.current) return false;
+    console.log('[ToolCanvasInteraction] handleCanvasToolClick called:', {
+      enabled,
+      isCreating: isCreatingRef.current,
+      activeTool,
+    });
+
+    if (!enabled || isCreatingRef.current) {
+      console.log('[ToolCanvasInteraction] Skipping - disabled or already creating');
+      return false;
+    }
 
     // Calculate position relative to canvas
     const x = e.clientX - canvasRect.left;
     const y = e.clientY - canvasRect.top;
+
+    console.log('[ToolCanvasInteraction] Click position:', { x, y, category: activeTool.category });
 
     const tool = activeTool;
 
@@ -405,6 +420,7 @@ export function useToolCanvasInteraction({
         return false;
 
       case 'text':
+        console.log('[ToolCanvasInteraction] Creating text at:', { x, y });
         isCreatingRef.current = true;
         createTextAtPosition(x, y);
         isCreatingRef.current = false;
@@ -412,6 +428,7 @@ export function useToolCanvasInteraction({
 
       case 'shape':
         if (tool.shapeType) {
+          console.log('[ToolCanvasInteraction] Creating shape at:', { x, y, type: tool.shapeType });
           isCreatingRef.current = true;
           createShapeAtPosition(x, y, tool.shapeType);
           isCreatingRef.current = false;
@@ -420,6 +437,7 @@ export function useToolCanvasInteraction({
         return false;
 
       case 'image':
+        console.log('[ToolCanvasInteraction] Opening image picker at:', { x, y });
         isCreatingRef.current = true;
         openImagePicker(x, y);
         isCreatingRef.current = false;

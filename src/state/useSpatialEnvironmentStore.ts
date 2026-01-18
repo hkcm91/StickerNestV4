@@ -173,7 +173,7 @@ export interface FogConfig {
 // Ambient Scene Types - Immersive 3D environment themes
 // ============================================================================
 
-export type AmbientSceneType = 'cosmos' | 'forest' | 'galaxy' | 'interior' | 'earth-orbit';
+export type AmbientSceneType = 'cosmos' | 'forest' | 'galaxy' | 'interior' | 'earth-orbit' | 'room-composer';
 
 export interface AmbientSceneConfig {
   /** The active ambient scene */
@@ -374,6 +374,26 @@ export const SCENE_PRESETS: Record<AmbientSceneType, { scene: AmbientSceneConfig
         colorGrading: { enabled: true, saturation: 1.1, contrast: 1.1, brightness: 1.0, tint: '#ffffff' },
         depthOfField: { enabled: false, focusDistance: 2, focalLength: 0.05, bokehScale: 2 },
       },
+    },
+  },
+  'room-composer': {
+    scene: {
+      type: 'room-composer',
+      intensity: 1.0,
+      animate: false,
+      options: {},
+    },
+    environment: {
+      // Default environment for composer (will be overridden by room theme)
+      lighting: {
+        ambient: { intensity: 0.5, color: '#ffffff' },
+        directional: { intensity: 0.8, color: '#ffffff', position: [5, 10, 5], castShadow: true },
+        points: [],
+        environmentMap: null,
+        environmentIntensity: 0.5,
+      },
+      background: { type: 'solid', color: '#1a1a2e' },
+      floor: { type: 'grid', height: -1, color: '#1a1a2e', gridColor: '#333355', gridSize: 1, reflectivity: 0, opacity: 1, size: 50, shape: 'infinite' },
     },
   },
 };

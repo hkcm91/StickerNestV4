@@ -33,6 +33,7 @@ import { usePanelsStore } from '../state/usePanelsStore';
 import { useCanvasStore } from '../state/useCanvasStore';
 import { useStickerStore } from '../state/useStickerStore';
 import { useCanvasEntityStore } from '../state/useCanvasEntityStore';
+import { CanvasEntityLayer } from './editor/CanvasEntityLayer';
 import { useCanvasExtendedStore, useIsCanvasLocked } from '../state/useCanvasExtendedStore';
 import { useCanvasAppearanceStore } from '../state/useCanvasAppearanceStore';
 import { useWidgetSync } from '../hooks/useWidgetSync';
@@ -40,6 +41,7 @@ import { useCanvasController } from '../hooks/useCanvasController';
 import { useCanvasGestures } from '../hooks/useCanvasGestures';
 import { useDesignToolEvents } from '../hooks/useDesignToolEvents';
 import { useToolCanvasInteraction } from '../hooks/useToolCanvasInteraction';
+import { useCanvasEntityEvents } from '../hooks/useCanvasEntityEvents';
 import { useCrossCanvasEvents } from '../hooks/useCanvasRouter';
 import { useCanvasWidgetBridge } from '../hooks/useCanvasWidgetBridge';
 import { listPipelinesForCanvas } from '../services/pipelinesClient';
@@ -139,6 +141,13 @@ export const CanvasRenderer: React.FC<CanvasRendererProps> = ({
     eventBus: runtime.eventBus,
     canvasId: runtime.canvasId,
     enabled: true,
+  });
+
+  // Canvas entity events - creates entities from tool events
+  useCanvasEntityEvents({
+    eventBus: runtime.eventBus,
+    canvasId: runtime.canvasId,
+    enabled: mode === 'edit',
   });
 
   // Store state - with defensive checks for store hydration
@@ -433,8 +442,30 @@ export const CanvasRenderer: React.FC<CanvasRendererProps> = ({
 
   // Handle click on canvas background
   const handleCanvasClick = useCallback((e: React.MouseEvent) => {
-    const isCanvasBackground = e.target === containerRef.current || e.target === canvasSurfaceRef.current;
-    if (!isCanvasBackground) return;
+    const target = e.target as HTMLElement;
+
+    // Check if click is on an interactive element (widget, sticker, entity)
+    const isOnInteractiveElement =
+      target.closest('[data-widget-id]') ||
+      target.closest('[data-widget-frame]') ||
+      target.closest('[data-sticker-id]') ||
+      target.closest('[data-sticker-frame]') ||
+      target.closest('[data-entity-id]') ||
+      target.closest('button') ||
+      target.closest('input') ||
+      target.closest('a');
+
+    // If clicked on interactive element, don't handle as canvas click
+    if (isOnInteractiveElement) return;
+
+    // Check if click is within the canvas surface
+    const isWithinCanvasSurface =
+      canvasSurfaceRef.current?.contains(target) ||
+      target === canvasSurfaceRef.current;
+
+    if (!isWithinCanvasSurface) return;
+
+    // If a creation tool is active, create the entity
     if (shouldCreateOnClick()) {
       const canvasRect = canvasSurfaceRef.current?.getBoundingClientRect();
       if (canvasRect && handleCanvasToolClick(e, canvasRect)) {
@@ -443,6 +474,8 @@ export const CanvasRenderer: React.FC<CanvasRendererProps> = ({
         return;
       }
     }
+
+    // Otherwise, deselect everything
     deselectAll();
     selectSticker(null);
   }, [deselectAll, selectSticker, shouldCreateOnClick, handleCanvasToolClick]);
@@ -585,6 +618,14 @@ export const CanvasRenderer: React.FC<CanvasRendererProps> = ({
             SNAP: {gridSize}px
           </div>
         )}
+
+        {/* Canvas Entities (shapes, text, images) - rendered below widgets */}
+        <CanvasEntityLayer
+          isEditing={mode === 'edit'}
+          zoom={viewport.zoom}
+          snapToGrid={effectiveGridSnap}
+          gridSize={effectiveGridSize}
+        />
 
         {/* Widgets */}
         {widgets.filter(widget => widget.visible !== false && !dockedWidgetIds.has(widget.id)).map((widget) => (

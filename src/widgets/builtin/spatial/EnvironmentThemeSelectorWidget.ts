@@ -246,6 +246,32 @@ export const EnvironmentThemeSelectorWidgetHTML = `
       box-shadow: 20px 10px 0 white, -30px 20px 0 white;
     }
 
+    .theme-preview.room-composer {
+      background: #1e1e24;
+      background-image:
+        linear-gradient(rgba(139, 92, 246, 0.1) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(139, 92, 246, 0.1) 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+    .theme-preview.room-composer::before {
+      content: '';
+      position: absolute;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      width: 40px; height: 40px;
+      border: 2px solid #8b5cf6;
+      box-shadow: 0 0 15px rgba(139, 92, 246, 0.5);
+    }
+    .theme-preview.room-composer::after {
+      content: 'MCP';
+      position: absolute;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      color: #8b5cf6;
+      font-size: 10px;
+      font-weight: bold;
+    }
+
     .theme-info {
       position: absolute;
       bottom: 0;
@@ -487,6 +513,14 @@ export const EnvironmentThemeSelectorWidgetHTML = `
             <div class="theme-desc">View from space</div>
           </div>
         </div>
+
+        <div class="theme-card" data-theme="room-composer">
+          <div class="theme-preview room-composer"></div>
+          <div class="theme-info">
+            <div class="theme-name">Custom Room</div>
+            <div class="theme-desc">Composer Room</div>
+          </div>
+        </div>
       </div>
 
       <!-- Scene Settings -->
@@ -620,6 +654,9 @@ export const EnvironmentThemeSelectorWidgetHTML = `
           { key: 'showClouds', label: 'Cloud Layer', type: 'toggle' },
           { key: 'showAtmosphere', label: 'Atmosphere', type: 'toggle' },
           { key: 'rotationSpeed', label: 'Rotation Speed', type: 'slider', min: 0, max: 2, step: 0.1 },
+        ],
+        'room-composer': [
+          { key: 'debug', label: 'Debug Info', type: 'toggle' } // Placeholder options
         ],
       };
 

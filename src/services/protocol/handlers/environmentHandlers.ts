@@ -25,6 +25,7 @@ import {
   type AmbientSceneType,
   type AmbientSceneConfig,
 } from '../../../state/useSpatialEnvironmentStore';
+import { getRoomComposer } from '../../room-composer';
 
 export interface EnvironmentRequest {
   type: string;
@@ -145,6 +146,13 @@ export function handleEnvironmentMessage(
       }
 
       store.setAmbientScene(payload.type, payload.applyEnvironment ?? true);
+
+      // If switching to room-composer, ensure a room is loaded
+      if (payload.type === 'room-composer') {
+        const composer = getRoomComposer();
+        composer.initDefaultRoom();
+      }
+
       return { success: true, data: { scene: payload.type } };
     }
 

@@ -218,6 +218,7 @@ export const useCanvasEntityStore = create<CanvasEntityState & CanvasEntityActio
 
       // === CRUD ===
       addEntity: (entity) => {
+        console.log('[CanvasEntityStore] addEntity called:', { id: entity.id, type: entity.type });
         set((state) => {
           const entities = new Map(state.entities);
           // Assign z-index if not set
@@ -225,6 +226,7 @@ export const useCanvasEntityStore = create<CanvasEntityState & CanvasEntityActio
             entity = { ...entity, zIndex: state.nextZIndex };
           }
           entities.set(entity.id, entity);
+          console.log('[CanvasEntityStore] Entity added, total count:', entities.size);
           return {
             entities,
             nextZIndex: Math.max(state.nextZIndex, entity.zIndex + 1),

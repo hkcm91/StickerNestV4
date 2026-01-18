@@ -11,10 +11,14 @@
  * - Decoration system
  * - Performance budgeting per room
  * - Async loading with progress
- * - Room transitions
+ * - Real-time asset loading via Poly Haven API
+ * - Automatic budget management
+ * - Smart caching of 3D assets
+ * - Progressive loading with visual feedback
  */
 
 import { EventEmitter } from 'events';
+import polyHavenApi from '../polyHavenApi';
 
 // =============================================================================
 // TYPES
@@ -106,7 +110,8 @@ export interface Decoration {
   id: string;
   name: string;
   category: string;
-  modelUrl: string;
+  modelUrl?: string;
+  polyHavenId?: string; // If set, modelUrl is fetched from API
   thumbnailUrl?: string;
   scale?: Vector3;
   interactable?: boolean;
@@ -118,7 +123,8 @@ export interface RoomTemplate {
   name: string;
   description?: string;
   thumbnailUrl?: string;
-  modelUrl: string;
+  modelUrl?: string;
+  polyHavenId?: string; // If set, modelUrl is fetched from API
   bounds: RoomBounds;
   defaultTheme: string;
   defaultLighting: string;
@@ -321,6 +327,48 @@ export const DefaultThemes: Record<string, RoomTheme> = {
   },
 };
 
+export const DefaultTemplates: Record<string, RoomTemplate> = {
+  modernStudio: {
+    id: 'modernStudio',
+    name: 'Modern Studio',
+    description: 'A clean, modern photography studio setup',
+    polyHavenId: 'BarberShopChair_01', // Using this as a test prop since full rooms are scarce
+    bounds: { width: 10, height: 4, depth: 10, center: { x: 0, y: 2, z: 0 } },
+    defaultTheme: 'stickernestDefault',
+    defaultLighting: 'brightWorkspace',
+    decorationSlots: [
+      {
+        id: 'center_prop',
+        name: 'Center Prop',
+        position: { x: 0, y: 0, z: 0 },
+        rotation: { x: 0, y: 0, z: 0 },
+        allowedCategories: ['furniture', 'props'],
+        defaultDecoration: 'vintage_camera'
+      }
+    ],
+    widgetAnchors: [],
+    spawnPoint: { x: 0, y: 0, z: 5 },
+    spawnRotation: 0,
+    performanceBudget: {
+      maxTriangles: 100000,
+      maxDrawCalls: 50,
+      maxTextures: 20,
+      maxLights: 4,
+    },
+    tags: ['studio', 'modern'],
+  }
+};
+
+export const DefaultDecorations: Record<string, Decoration> = {
+  vintage_camera: {
+    id: 'vintage_camera',
+    name: 'Vintage Camera',
+    category: 'props',
+    polyHavenId: 'Camera_01',
+    budget: 5000,
+  }
+};
+
 // =============================================================================
 // ROOM COMPOSER SERVICE
 // =============================================================================
@@ -350,6 +398,33 @@ export class RoomComposer extends EventEmitter {
     for (const [id, theme] of Object.entries(DefaultThemes)) {
       this.themes.set(id, theme);
     }
+
+    // Load templates
+    for (const [id, template] of Object.entries(DefaultTemplates)) {
+      this.templates.set(id, template);
+    }
+
+    // Load decorations
+    for (const [id, decoration] of Object.entries(DefaultDecorations)) {
+      this.decorations.set(id, decoration);
+    }
+  }
+
+  /**
+   * Initialize a default room if none exists
+   */
+  async initDefaultRoom(): Promise<RoomInstance | null> {
+    if (this.activeRoom) return this.activeRoom;
+
+    // Create and load default room
+    const room = this.createRoom('modernStudio', 'My Studio');
+    if (room) {
+      this.activeRoom = room; // Set as active immediately so renderer picks it up
+      // Trigger async load
+      this.loadRoom(room.id).catch(console.error);
+      return room;
+    }
+    return null;
   }
 
   // ===========================================================================
@@ -605,50 +680,92 @@ export class RoomComposer extends EventEmitter {
   }
 
   private async loadRoomModel(room: RoomInstance, template: RoomTemplate): Promise<void> {
-    // Simulate model loading
-    await this.simulateLoad(500);
+    // If template has a Poly Haven ID, fetch the model URL
+    if (template.polyHavenId) {
+      try {
+        const url = await polyHavenApi.getModelDownloadUrl(template.polyHavenId);
+        if (url) {
+          // Store the resolved URL in the room instance's custom properties for the renderer
+          room.customProperties.modelUrl = url;
+        } else {
+          throw new Error(`Could not find model for ${template.polyHavenId}`);
+        }
+      } catch (error) {
+        console.error(`Failed to load room model ${template.polyHavenId}:`, error);
+        // Fallback to basic modelUrl if available
+        if (template.modelUrl) {
+          room.customProperties.modelUrl = template.modelUrl;
+        }
+      }
+    } else if (template.modelUrl) {
+      room.customProperties.modelUrl = template.modelUrl;
+    }
 
-    // Update budget tracking
-    room.currentBudget.triangles += 50000; // Base room geometry
+    // Update budget tracking (estimated)
+    room.currentBudget.triangles += 50000;
     room.currentBudget.drawCalls += 10;
 
     this.checkBudget(room, template);
   }
 
   private async loadTextures(room: RoomInstance, template: RoomTemplate): Promise<void> {
-    await this.simulateLoad(300);
+    const { theme } = room;
+
+    // Load theme-specific textures if needed
+    if (theme.floorTexture) {
+      // Logic to pre-fetch texture would go here
+    }
+
     room.currentBudget.textures += 5;
   }
 
   private async loadDecorations(room: RoomInstance, template: RoomTemplate): Promise<void> {
+    const loadPromises: Promise<void>[] = [];
+
     for (const [slotId, decorationId] of room.decorations) {
       const decoration = this.decorations.get(decorationId);
       if (decoration) {
-        await this.simulateLoad(100);
+        // Resolve Poly Haven ID if needed
+        const loadTask = async () => {
+          if (decoration.polyHavenId) {
+            const url = await polyHavenApi.getModelDownloadUrl(decoration.polyHavenId);
+            if (url) {
+              // Store resolved URL for this decoration slot in custom properties
+              if (!room.customProperties.resolvedDecorations) {
+                room.customProperties.resolvedDecorations = {};
+              }
+              (room.customProperties.resolvedDecorations as Record<string, string>)[decorationId] = url;
+            }
+          }
+        };
+
+        loadPromises.push(loadTask());
+
         room.currentBudget.triangles += decoration.budget;
         room.currentBudget.drawCalls += 1;
       }
     }
 
+    await Promise.all(loadPromises);
     this.checkBudget(room, template);
   }
 
   private async setupLighting(room: RoomInstance): Promise<void> {
-    await this.simulateLoad(100);
+    // Apply lighting preset to the store?
+    // In a real implementation, this might emit an event for the renderer
     room.currentBudget.lights = room.lighting.lights.length;
   }
 
   private async performTransitionOut(transition: RoomTransition): Promise<void> {
-    await this.simulateLoad(transition.duration / 2);
+    // Wait for animation frame or duration
+    return new Promise(resolve => setTimeout(resolve, transition.duration));
   }
 
   private async performTransitionIn(transition: RoomTransition): Promise<void> {
-    await this.simulateLoad(transition.duration / 2);
+    return new Promise(resolve => setTimeout(resolve, transition.duration));
   }
 
-  private simulateLoad(ms: number): Promise<void> {
-    return new Promise(resolve => setTimeout(resolve, ms));
-  }
+
 
   private checkBudget(room: RoomInstance, template: RoomTemplate): void {
     const budget = template.performanceBudget;

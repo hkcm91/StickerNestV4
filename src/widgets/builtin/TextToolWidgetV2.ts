@@ -20,9 +20,7 @@ export const TextToolWidgetV2Manifest: WidgetManifest = {
   capabilities: {
     draggable: true,
     resizable: true,
-    canEdit: ['text'],
-    canCreate: ['text'],
-    isDesignTool: true,
+    rotatable: false,
   },
   inputs: {
     'text.load': {

@@ -18,6 +18,7 @@ import {
   useSpatialStickerStore,
   useDetectedQRCodes,
 } from '../../state/useSpatialStickerStore';
+import { useSpatialEnvironmentStore } from '../../state/useSpatialEnvironmentStore';
 import { useCanvasStore } from '../../state/useCanvasStore';
 import { useUndoRedoStore } from '../../state/useUndoRedoStore';
 import { ARHitTest, ARPlacedObject } from './ARHitTest';
@@ -71,6 +72,12 @@ export function SpatialScene() {
 
   // Widget library visibility - starts visible in XR modes for discoverability
   const [showWidgetLibrary, setShowWidgetLibrary] = useState(false);
+
+  // Environment-specific physics
+  const ambientScene = useSpatialEnvironmentStore((s) => s.ambientScene);
+  const isMoonLike = ambientScene.type === 'earth-orbit';
+  const gravity = isMoonLike ? -1.625 : -9.8;
+  const jumpForce = isMoonLike ? 3.0 : 4.0; // Standard jump on earth, floaty on moon
 
   // Effective mode considers transitioning states
   // When sessionState is 'requesting', use targetMode to determine what to render
@@ -393,6 +400,8 @@ export function SpatialScene() {
         floorSize={[20, 20]}
         enabled={effectiveMode === 'vr'}
         onTeleport={handleTeleport}
+        gravity={gravity}
+        jumpForce={jumpForce}
       />
 
       {/* AR Room Mapping - Occlusion Layer (renders first for proper depth) */}

@@ -43,4 +43,5 @@ export const MODEL_CATEGORIES: ModelCategory[] = [
   { id: 'props', name: 'Props' },
   { id: 'electronics', name: 'Electronics' },
   { id: 'vehicles', name: 'Vehicles' },
+  { id: 'characters', name: 'Characters' },
 ];

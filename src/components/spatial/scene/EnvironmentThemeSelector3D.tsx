@@ -66,6 +66,13 @@ const THEMES: ThemeOption[] = [
     color: '#f59e0b',
     description: 'Cozy room setting',
   },
+  {
+    type: 'earth-orbit',
+    name: 'Earth Orbit',
+    icon: '🌍',
+    color: '#0ea5e9',
+    description: 'Realistic view from orbit',
+  },
 ];
 
 // ============================================================================
@@ -184,7 +191,7 @@ export function EnvironmentThemeSelector3D({
   if (!visible) return null;
 
   const panelWidth = 0.38;
-  const panelHeight = 0.22;
+  const panelHeight = 0.36;
 
   return (
     <group ref={groupRef} position={position}>

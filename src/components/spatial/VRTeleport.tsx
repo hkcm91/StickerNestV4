@@ -46,6 +46,10 @@ interface VRTeleportProps {
   snapTurnAngle?: number;
   /** Velocity smoothing factor (0-1, lower = smoother, default 0.15) */
   velocitySmoothing?: number;
+  /** Gravity force in m/s^2 (default -9.8) */
+  gravity?: number;
+  /** Initial upward velocity for jumps (m/s) */
+  jumpForce?: number;
 }
 
 // ============================================================================
@@ -89,6 +93,10 @@ function TeleportFloor({ size, onTeleport }: TeleportFloorProps) {
 // Thumbstick Locomotion Component
 // ============================================================================
 
+// ============================================================================
+// Thumbstick Locomotion Component
+// ============================================================================
+
 interface ThumbstickLocomotionProps {
   playerRef: React.RefObject<THREE.Group>;
   speed?: number;
@@ -96,16 +104,20 @@ interface ThumbstickLocomotionProps {
   snapTurnThreshold?: number;
   snapTurnAngle?: number;
   velocitySmoothing?: number;
+  gravity?: number;
+  jumpForce?: number;
 }
 
 /**
- * Enables thumbstick walking for VR controllers.
+ * Enables thumbstick walking for VR controllers with physics.
  * Left stick = movement, Right stick = rotation
+ * Button A/X = Jump
  *
  * Features:
  * - Velocity smoothing for gradual acceleration/deceleration
  * - Vector magnitude deadzone for accurate stick detection
  * - Configurable snap turn parameters
+ * - Gravity and Jumping physics
  * - Optimized with cached THREE.js objects
  *
  * Moves a player rig group that contains the XROrigin.
@@ -117,11 +129,14 @@ function ThumbstickLocomotion({
   snapTurnThreshold = 0.7,
   snapTurnAngle = 30,
   velocitySmoothing = 0.15,
+  gravity = -9.8,
+  jumpForce = 5,
 }: ThumbstickLocomotionProps) {
   const { camera } = useThree();
   const leftController = useXRInputSourceState('controller', 'left');
   const rightController = useXRInputSourceState('controller', 'right');
   const canSnapTurn = useRef(true);
+  const canJump = useRef(true);
 
   // Cached THREE.js objects to avoid per-frame allocation
   const moveVector = useRef(new THREE.Vector3());
@@ -132,6 +147,7 @@ function ThumbstickLocomotion({
 
   // Smoothed velocity for gradual acceleration/deceleration
   const smoothedVelocity = useRef(new THREE.Vector2(0, 0));
+  const verticalVelocity = useRef(0);
 
   useFrame((_, delta) => {
     if (!playerRef.current) return;
@@ -142,8 +158,6 @@ function ThumbstickLocomotion({
 
     // Left thumbstick = movement
     // Quest 2 (xr-standard mapping): axes[2] = X, axes[3] = Y (thumbstick)
-    // axes[0]/[1] are for touchpad which Quest 2 doesn't have
-    // Safe access with validation
     const axes = leftGamepad?.axes;
     const rawMoveX = (axes && axes.length > 2) ? axes[2] : 0;
     const rawMoveZ = (axes && axes.length > 3) ? axes[3] : 0;
@@ -151,6 +165,9 @@ function ThumbstickLocomotion({
     // Right thumbstick = rotation (axes[2] = X for snap turn)
     const rightAxes = rightGamepad?.axes;
     const rotateX = (rightAxes && rightAxes.length > 2) ? rightAxes[2] : 0;
+
+    // Jump buttons (A on Right or X on Left - usually button 0)
+    const jumpPressed = (rightGamepad?.buttons?.[0]?.pressed) || (leftGamepad?.buttons?.[0]?.pressed);
 
     // Use vector magnitude for deadzone (more accurate than per-axis check)
     const stickMagnitude = Math.sqrt(rawMoveX * rawMoveX + rawMoveZ * rawMoveZ);
@@ -166,39 +183,52 @@ function ThumbstickLocomotion({
     }
 
     // Apply velocity smoothing (lerp towards target velocity)
-    // This prevents jerky movement and provides gradual acceleration/deceleration
     const targetVelocity = smoothedVelocity.current;
-    const smoothingFactor = 1 - Math.pow(1 - velocitySmoothing, delta * 60); // Frame-rate independent
+    const smoothingFactor = 1 - Math.pow(1 - velocitySmoothing, delta * 60);
     targetVelocity.x += (moveX - targetVelocity.x) * smoothingFactor;
     targetVelocity.y += (moveZ - targetVelocity.y) * smoothingFactor;
 
-    // Apply small threshold to prevent drift when stick is released
     if (Math.abs(targetVelocity.x) < 0.001) targetVelocity.x = 0;
     if (Math.abs(targetVelocity.y) < 0.001) targetVelocity.y = 0;
 
-    // Apply movement relative to camera direction
+    // 1. Horizontal Movement
     if (targetVelocity.x !== 0 || targetVelocity.y !== 0) {
-      // Get camera's forward direction (but only Y rotation)
       camera.getWorldQuaternion(quaternionHelper.current);
 
-      // Create movement vector using smoothed velocity
       moveVector.current.set(
         targetVelocity.x * speed * delta,
         0,
         targetVelocity.y * speed * delta
       );
 
-      // Apply camera rotation to movement (only yaw) - using cached objects
       eulerHelper.current.setFromQuaternion(quaternionHelper.current, 'YXZ');
       yawEuler.current.set(0, eulerHelper.current.y, 0);
       yawQuaternion.current.setFromEuler(yawEuler.current);
       moveVector.current.applyQuaternion(yawQuaternion.current);
 
-      // Move the player rig
       playerRef.current.position.add(moveVector.current);
     }
 
-    // Snap turn with right thumbstick
+    // 2. Vertical Movement (Gravity & Jump)
+    if (jumpPressed && canJump.current && playerRef.current.position.y <= 0.01) {
+      // Jump!
+      verticalVelocity.current = jumpForce;
+      canJump.current = false; // Debounce
+    } else if (!jumpPressed) {
+      canJump.current = true;
+    }
+
+    // Apply gravity
+    verticalVelocity.current += gravity * delta;
+    playerRef.current.position.y += verticalVelocity.current * delta;
+
+    // Ground collision
+    if (playerRef.current.position.y < 0) {
+      playerRef.current.position.y = 0;
+      verticalVelocity.current = 0;
+    }
+
+    // 3. Snap Turn
     if (Math.abs(rotateX) > snapTurnThreshold) {
       if (canSnapTurn.current) {
         const angleRadians = (snapTurnAngle * Math.PI) / 180;
@@ -307,6 +337,8 @@ export function VRTeleport({
           snapTurnThreshold={snapTurnThreshold}
           snapTurnAngle={snapTurnAngle}
           velocitySmoothing={velocitySmoothing}
+          gravity={-1.625} // Low gravity (Moon ~1.625 m/s²)
+          jumpForce={3.0}  // Modest jump force that feels huge in low G
         />
       )}
 

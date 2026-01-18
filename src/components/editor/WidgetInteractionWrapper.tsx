@@ -689,7 +689,14 @@ export const WidgetInteractionWrapper = memo(function WidgetInteractionWrapper({
           height: '100%',
           overflow: 'hidden',
           borderRadius: 4,
-          pointerEvents: isEditing ? 'none' : 'auto',
+          // Allow widget interaction:
+          // - Always in view mode
+          // - In edit mode when selected and not being manipulated (drag/resize/rotate)
+          pointerEvents: !isEditing
+            ? 'auto'
+            : (isSelected && !isInteracting)
+              ? 'auto'
+              : 'none',
         }}
       >
         {children}

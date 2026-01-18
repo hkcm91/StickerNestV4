@@ -86,6 +86,15 @@ export function CanvasEntityLayer({
   const entitiesMap = useCanvasEntitiesMap();
   const selectedIds = useSelectedEntityIds();
 
+  // Debug log entities on change
+  useEffect(() => {
+    console.log('[CanvasEntityLayer] Entities updated:', {
+      count: entitiesMap.size,
+      entityIds: Array.from(entitiesMap.keys()),
+      isEditing,
+    });
+  }, [entitiesMap, isEditing]);
+
   // Derive sorted entities array with stable reference
   const entities = useMemo(
     () => Array.from(entitiesMap.values()).sort((a, b) => a.zIndex - b.zIndex),

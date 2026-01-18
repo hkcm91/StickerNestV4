@@ -123,6 +123,7 @@ export function useMainCanvasNavigation(options: UseMainCanvasNavigationOptions)
       target.closest('[data-widget-id]') ||
       target.closest('[data-sticker-id]') ||
       target.closest('[data-sticker-frame]') ||
+      target.closest('[data-entity-id]') ||
       target.closest('[data-edit-overlay]') ||
       target.closest('[data-resize-handle]') ||
       target.closest('button') ||

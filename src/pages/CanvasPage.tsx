@@ -60,6 +60,7 @@ import { useActiveSpatialMode } from '../state/useSpatialModeStore';
 import { SpatialModeToggle } from '../components/SpatialModeToggle';
 import { DeviceViewportSelector } from '../components/LandingCanvas/DeviceViewportSelector';
 import { useWidgetSync } from '../hooks/useWidgetSync';
+import { ToolPanelContainer } from '../components/tools';
 import styles from './CanvasPage.module.css';
 
 // =============================================================================
@@ -111,7 +112,7 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
   const [canvasBounds, setCanvasBounds] = useState({ width: 0, height: 0 });
 
   // Responsive hooks
-  const { isMobile } = useViewport();
+  const { isMobile, width, height } = useViewport();
 
   // Spatial mode (VR/AR/Desktop)
   const spatialMode = useActiveSpatialMode();
@@ -125,6 +126,15 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
       shouldShowSpatialCanvas: !isDesktopMode,
     });
   }, [spatialMode, isDesktopMode]);
+
+  // DEBUG: Log isMobile (isFullscreen logged later after it's defined)
+  useEffect(() => {
+    console.log('[CanvasPage] 🔴 MOBILE DEBUG:', {
+      isMobile,
+      viewportWidth: width,
+      viewportHeight: height,
+    });
+  }, [isMobile, width, height]);
 
   // IMPORTANT: Keep widgets synced to Zustand store at page level
   // This ensures SpatialScene can access widgets even when CanvasRenderer is unmounted
@@ -239,6 +249,16 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
   // Fullscreen mode (from store for toolbar integration)
   const isFullscreen = useCanvasStore(state => state.isFullscreen);
   const setFullscreen = useCanvasStore(state => state.setFullscreen);
+
+  // DEBUG: Log isFullscreen and full panel visibility check
+  useEffect(() => {
+    console.log('[CanvasPage] 🔴 TOOL PANEL VISIBILITY:', {
+      isMobile,
+      isFullscreen,
+      willShowToolPanel: !isMobile && !isFullscreen,
+      storeMode,
+    });
+  }, [isMobile, isFullscreen, storeMode]);
 
   // Sticker store - use useShallow to prevent infinite loops
   const {
@@ -1171,6 +1191,13 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
             <CreativeToolbar />
           </div>
         )}
+
+        {/* Tool Panel - Native React panels for text/shape/image tools */}
+        {/* FORCED: Always render regardless of isMobile/isFullscreen */}
+        <ToolPanelContainer
+          isEditMode={true}
+          canvasId={activeCanvasId}
+        />
 
         {/* Center Guides - hidden in fullscreen */}
         {!isMobile && !isFullscreen && (
