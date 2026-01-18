@@ -118,6 +118,7 @@ export function useMainCanvasNavigation(options: UseMainCanvasNavigationOptions)
   const isCanvasBackground = useCallback((e: React.PointerEvent | React.MouseEvent): boolean => {
     const target = e.target as HTMLElement;
 
+    // Exclude interactive elements
     if (
       target.closest('[data-widget-id]') ||
       target.closest('[data-sticker-id]') ||
@@ -132,11 +133,15 @@ export function useMainCanvasNavigation(options: UseMainCanvasNavigationOptions)
       return false;
     }
 
+    // Return true if:
+    // 1. Target has canvas background/transform attribute directly
+    // 2. Target IS the canvas background/transform element
+    // 3. Target is INSIDE a canvas background/transform element (new!)
     return Boolean(
       target.dataset.canvasBackground ||
       target.dataset.canvasTransform ||
-      target.closest('[data-canvas-background]') === target ||
-      target.closest('[data-canvas-transform]') === target
+      target.closest('[data-canvas-background]') ||
+      target.closest('[data-canvas-transform]')
     );
   }, []);
 

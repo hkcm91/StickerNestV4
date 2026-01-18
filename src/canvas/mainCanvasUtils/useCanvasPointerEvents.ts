@@ -83,8 +83,8 @@ export function useCanvasPointerEvents({
 
   // Check if current tool creates entities on click
   const isCreationTool = activeTool.category === 'shape' ||
-                         activeTool.category === 'text' ||
-                         activeTool.category === 'image';
+    activeTool.category === 'text' ||
+    activeTool.category === 'image';
 
   // Canvas pointer handlers
   const handleCanvasPointerDown = useCallback((e: React.PointerEvent) => {
@@ -180,7 +180,7 @@ export function useCanvasPointerEvents({
         const layout = getWidgetLayout(w, viewportMode);
         if (!layout.visible) return false;
         return !(layout.position.x > box.x + box.width || layout.position.x + layout.width < box.x ||
-                 layout.position.y > box.y + box.height || layout.position.y + layout.height < box.y);
+          layout.position.y > box.y + box.height || layout.position.y + layout.height < box.y);
       });
 
       if (e.shiftKey || e.ctrlKey || e.metaKey) {
@@ -252,7 +252,7 @@ export function useCanvasPointerEvents({
       const canvasY = (screenY - viewport.panY) / viewport.zoom;
 
       if (canvasX >= 0 && canvasX <= dragResizeHook.canvasSize.width &&
-          canvasY >= 0 && canvasY <= dragResizeHook.canvasSize.height) {
+        canvasY >= 0 && canvasY <= dragResizeHook.canvasSize.height) {
         eventBus.emit({
           type: 'canvas.click',
           scope: 'canvas',

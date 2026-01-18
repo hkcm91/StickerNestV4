@@ -268,10 +268,10 @@ export const CanvasBackground: React.FC<CanvasBackgroundProps> = ({
         filter: canvasController.canvasStyles.filter !== 'none'
           ? canvasController.canvasStyles.filter
           : properties.filter !== 'none'
-          ? properties.filter
-          : (hasBackgroundImage && imageSettings?.imageBlur
-            ? `blur(${imageSettings.imageBlur}px)`
-            : undefined),
+            ? properties.filter
+            : (hasBackgroundImage && imageSettings?.imageBlur
+              ? `blur(${imageSettings.imageBlur}px)`
+              : undefined),
         // Opacity - image opacity or default
         opacity: hasBackgroundImage && imageSettings
           ? imageSettings.imageOpacity / 100
@@ -279,7 +279,7 @@ export const CanvasBackground: React.FC<CanvasBackgroundProps> = ({
         transition: 'background 0.3s, filter 0.3s, border-radius 0.3s',
         cursor: isPanning ? 'grabbing' : mode === 'edit' ? 'default' : 'grab',
         zIndex: 1,
-        pointerEvents: mode === 'edit' ? 'none' : 'auto',
+        pointerEvents: 'auto', // Always receive clicks - needed for entity creation and deselection
         overflow: 'hidden',
       }}
     >

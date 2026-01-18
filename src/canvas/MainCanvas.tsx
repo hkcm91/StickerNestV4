@@ -142,14 +142,14 @@ export const MainCanvas = memo(forwardRef<MainCanvasRef, MainCanvasProps>(functi
   const effectiveWidth = isMobile
     ? deviceCanvas.width // Mobile device: use actual screen width
     : viewportMode === 'mobile'
-    ? mobileWidth // Desktop in mobile preview mode
-    : width; // Desktop in web mode
+      ? mobileWidth // Desktop in mobile preview mode
+      : width; // Desktop in web mode
 
   const effectiveHeight = isMobile
     ? deviceCanvas.height // Mobile device: use actual screen height
     : viewportMode === 'mobile'
-    ? mobileHeight // Desktop in mobile preview mode
-    : height; // Desktop in web mode
+      ? mobileHeight // Desktop in mobile preview mode
+      : height; // Desktop in web mode
 
   // Notify parent of selection changes
   useEffect(() => {
@@ -173,7 +173,7 @@ export const MainCanvas = memo(forwardRef<MainCanvasRef, MainCanvasProps>(functi
 
   // Tool-canvas interaction for creating shapes/text/images from toolbar
   // Create a dummy eventBus for when none is provided (hooks must be called unconditionally)
-  const dummyEventBusRef = useRef({ emit: () => {}, on: () => {}, off: () => {} } as any);
+  const dummyEventBusRef = useRef({ emit: () => { }, on: () => { }, off: () => { } } as any);
   const toolInteraction = useToolCanvasInteraction({
     eventBus: eventBus || dummyEventBusRef.current,
     canvasId,
@@ -260,7 +260,7 @@ export const MainCanvas = memo(forwardRef<MainCanvasRef, MainCanvasProps>(functi
     isCanvasResizeMode,
     setIsCanvasResizeMode,
     deselectAll: () => setSelectedIds(new Set()),
-    selectSticker: () => {},
+    selectSticker: () => { },
     setHasUnsavedChanges,
     initialWidth: effectiveWidth,
     initialHeight: effectiveHeight,

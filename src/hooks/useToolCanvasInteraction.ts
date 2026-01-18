@@ -230,30 +230,18 @@ export function useToolCanvasInteraction({
       textAlign: textDefaults.textAlign,
     };
 
-    const html = generateTextHtml(content, styles);
-    const width = Math.max(200, content.length * (textDefaults.fontSize || 32) * 0.6);
-    const height = Math.max(60, (textDefaults.fontSize || 32) * 1.5 + 30);
-
-    // Emit widget:add-request for CanvasRuntime to mount
+    // Emit canvas:add-text for useCanvasEntityEvents to create the entity
     eventBus.emit({
-      type: 'widget:add-request',
+      type: 'canvas:add-text',
       scope: 'canvas',
       payload: {
-        widgetDefId: 'text-entity',
-        version: '1.0.0',
-        source: 'generated',
+        content,
+        fontFamily: styles.fontFamily,
+        fontSize: styles.fontSize,
+        fontWeight: styles.fontWeight,
+        color: styles.color,
+        textAlign: styles.textAlign,
         position: { x, y },
-        generatedContent: {
-          html,
-          manifest: {
-            id: 'text-entity',
-            name: 'Text',
-            version: '1.0.0',
-            kind: '2d',
-            capabilities: { draggable: true, resizable: true },
-            size: { width, height },
-          },
-        },
       },
     });
 
@@ -268,31 +256,15 @@ export function useToolCanvasInteraction({
     const strokeColor = shapeDefaults.stroke;
     const strokeWidth = shapeDefaults.strokeWidth;
 
-    const svgGenerator = shapeGenerators[shapeType];
-    const svg = svgGenerator ? svgGenerator(fillColor, strokeColor, strokeWidth) : shapeGenerators.rectangle(fillColor, strokeColor, strokeWidth);
-    const html = generateShapeHtml(svg, shapeType);
-    const dimensions = shapeDimensions[shapeType] || { width: 150, height: 150 };
-
-    // Emit widget:add-request for CanvasRuntime to mount
+    // Emit canvas:add-shape for useCanvasEntityEvents to create the entity
     eventBus.emit({
-      type: 'widget:add-request',
+      type: 'canvas:add-shape',
       scope: 'canvas',
       payload: {
-        widgetDefId: `shape-entity-${shapeType}`,
-        version: '1.0.0',
-        source: 'generated',
+        type: shapeType,
+        fill: { enabled: true, color: fillColor },
+        stroke: { enabled: strokeWidth > 0, color: strokeColor, width: strokeWidth },
         position: { x, y },
-        generatedContent: {
-          html,
-          manifest: {
-            id: `shape-entity-${shapeType}`,
-            name: `Shape: ${shapeType}`,
-            version: '1.0.0',
-            kind: '2d',
-            capabilities: { draggable: true, resizable: true },
-            size: { width: dimensions.width, height: dimensions.height },
-          },
-        },
       },
     });
 
