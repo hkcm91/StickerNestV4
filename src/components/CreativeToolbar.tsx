@@ -288,7 +288,7 @@ export const CreativeToolbar: React.FC = () => {
   const closeAllSubmenus = useToolStore((s) => s.closeAllSubmenus);
 
   // Added defensive check for store hydration
-  const mode = useCanvasStore((s) => s?.mode ?? 'view');
+  const mode = useCanvasStore((s) => s?.mode ?? 'edit');
   const setMode = useCanvasStore((s) => s.setMode);
 
   // Spatial mode (VR/AR/Desktop)

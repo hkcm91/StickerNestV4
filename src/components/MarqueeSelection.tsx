@@ -42,7 +42,7 @@ export const MarqueeSelection: React.FC<MarqueeSelectionProps> = ({
   const widgetsMap = useCanvasStore(state => state?.widgets ?? new Map());
   const widgets = useMemo(() => Array.from(widgetsMap.values()), [widgetsMap]);
   const selectMultiple = useCanvasStore(state => state.selectMultiple);
-  const mode = useCanvasStore(state => state?.mode ?? 'view');
+  const mode = useCanvasStore(state => state?.mode ?? 'edit');
 
   const isEditMode = mode === 'edit';
 

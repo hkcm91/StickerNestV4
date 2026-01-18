@@ -53,6 +53,7 @@ Activated only when a feature explicitly requires them.
 - 3D Authoring Experience (Lee)
 - Camera & View Control (Avery)
 - Spatial UI & HUD (Noah)
+- Blender 3D Creation (Maya) - Creates 3D assets via Blender MCP
 
 ### Phase 3 — Dormant / Future
 

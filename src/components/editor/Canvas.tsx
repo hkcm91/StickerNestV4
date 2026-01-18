@@ -95,7 +95,7 @@ export function Canvas({
 
   // Use useCanvasStore instead of useEditorStore (migration from duplicate state)
   // Added defensive checks for store hydration
-  const mode = useCanvasStore(state => state?.mode ?? 'view');
+  const mode = useCanvasStore(state => state?.mode ?? 'edit');
   const selection = useCanvasStore(state => state?.selection ?? { selectedIds: new Set(), primaryId: null, mode: 'single', isSelecting: false, selectionBox: null });
   const grid = useCanvasStore(state => state?.grid ?? { snapToGrid: false, gridSize: 10, showGrid: false, snapToCenter: true, showCenterGuides: true });
   const viewport = useCanvasStore(state => state?.viewport ?? { panX: 0, panY: 0, zoom: 1, width: 0, height: 0 });

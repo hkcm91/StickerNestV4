@@ -52,7 +52,7 @@ export const SelectionBoundsOverlay: React.FC<SelectionBoundsOverlayProps> = ({
   const widgets = useCanvasStore(state => state?.widgets ?? new Map());
   const updateWidget = useCanvasStore(state => state.updateWidget);
   const saveSnapshot = useCanvasStore(state => state.saveSnapshot);
-  const mode = useCanvasStore(state => state?.mode ?? 'view');
+  const mode = useCanvasStore(state => state?.mode ?? 'edit');
 
   const isEditMode = mode === 'edit';
   const hasMultipleSelection = selectedIds.length >= 2;

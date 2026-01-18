@@ -2,6 +2,70 @@
   "mcpServers": {
     "supabase": {
       "url": "https://mcp.supabase.com/mcp?project_ref=tkcmownuuxwauzndtdqi"
+    },
+    "blender": {
+      "command": "cmd",
+      "args": ["/c", "C:\\Users\\Kimber\\.local\\bin\\uvx.exe", "blender-mcp"],
+      "env": {
+        "BLENDER_HOST": "localhost",
+        "BLENDER_PORT": "9876"
+      }
+    },
+    "blender-vr-export": {
+      "description": "Blender VR Export - GLB export, Quest textures, LOD, collision, anchors",
+      "type": "blender-addon",
+      "addonPath": "mcp-servers/blender-vr-export/addon.py",
+      "port": 9877
+    },
+    "quest-runtime-bridge": {
+      "description": "Quest Runtime Bridge - WebXR, controllers, hand tracking, passthrough",
+      "type": "internal-service",
+      "servicePath": "src/services/quest-runtime"
+    },
+    "spatial-widget-transformer": {
+      "description": "Spatial Widget Transformer - 2D→3D widgets, state sync, input remap",
+      "type": "internal-service",
+      "servicePath": "src/services/spatial-widget-transformer"
+    },
+    "vr-interaction-grammar": {
+      "description": "VR Interaction Grammar - grab, snap, resize, poke, hover, gaze, gestures",
+      "type": "internal-service",
+      "servicePath": "src/services/vr-interaction-grammar"
+    },
+    "spatial-memory": {
+      "description": "Spatial Memory - positions, anchors, layouts, cross-session persistence",
+      "type": "internal-service",
+      "servicePath": "src/services/spatial-memory"
+    },
+    "vr-physics": {
+      "description": "VR Physics Engine - Rapier-based physics, collisions, gravity, throws",
+      "type": "internal-service",
+      "servicePath": "src/services/vr-physics"
+    },
+    "haptics-library": {
+      "description": "Haptics Library - advanced haptic patterns, context-aware feedback",
+      "type": "internal-service",
+      "servicePath": "src/services/haptics-library"
+    },
+    "vr-performance-governor": {
+      "description": "VR Performance Governor - LOD, FPS, battery, textures, culling, adaptive quality",
+      "type": "internal-service",
+      "servicePath": "src/services/vr-performance-governor"
+    },
+    "spatial-ai-agent": {
+      "description": "Spatial AI Agent - voice commands, gesture AI, spatial understanding, conversational VR",
+      "type": "internal-service",
+      "servicePath": "src/services/spatial-ai-agent"
+    },
+    "passthrough-mixer": {
+      "description": "Passthrough Mixer - AR blending, occlusion, portals, environment lighting",
+      "type": "internal-service",
+      "servicePath": "src/services/passthrough-mixer"
+    },
+    "multi-user-presence": {
+      "description": "Multi-User Presence - avatars, voice chat, shared objects, rooms, proximity",
+      "type": "internal-service",
+      "servicePath": "src/services/multi-user-presence"
     }
   }
 }

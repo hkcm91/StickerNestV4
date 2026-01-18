@@ -40,7 +40,7 @@ export const CenterGuides: React.FC<CenterGuidesProps> = ({
   const primaryId = useCanvasStore(state => state?.selection?.primaryId ?? null);
   const snapToCenter = useCanvasStore(state => state?.grid?.snapToCenter ?? true);
   const showCenterGuides = useCanvasStore(state => state?.grid?.showCenterGuides ?? true);
-  const mode = useCanvasStore(state => state?.mode ?? 'view');
+  const mode = useCanvasStore(state => state?.mode ?? 'edit');
 
   // Calculate guide line positions - use getState() inside to avoid Map/Set deps
   const guides = useMemo((): GuideLineState => {

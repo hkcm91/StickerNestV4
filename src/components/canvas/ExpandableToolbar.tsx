@@ -86,7 +86,10 @@ const ToolButton: React.FC<ToolButtonProps> = ({
 }) => (
   <button
     className={`${styles.toolButton} ${active ? styles.active : ''} ${disabled ? styles.disabled : ''}`}
-    onClick={onClick}
+    onClick={() => {
+      console.log('[ToolButton] clicked:', label);
+      onClick();
+    }}
     disabled={disabled}
     title={label}
   >
@@ -169,6 +172,11 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
   isPerformanceOpen = false,
   isHierarchyOpen = false,
 }) => {
+  // Debug: Log props on every render
+  React.useEffect(() => {
+    console.log('[ExpandableToolbar] MOUNTED with onOpenHierarchy:', typeof onOpenHierarchy, 'isHierarchyOpen:', isHierarchyOpen);
+  }, []);
+  console.log('[ExpandableToolbar] RENDER - onOpenHierarchy type:', typeof onOpenHierarchy);
   const [showShapeDropdown, setShowShapeDropdown] = React.useState(false);
   const [show3DDropdown, setShow3DDropdown] = React.useState(false);
 
@@ -178,12 +186,26 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
   const selectShapeTool = useToolStore((s) => s.selectShapeTool);
 
   // Canvas store - with defensive checks for store hydration
-  const mode = useCanvasStore((s) => s?.mode ?? 'view');
+  const mode = useCanvasStore((s) => s?.mode ?? 'edit');
   const undo = useCanvasStore((s) => s.undo);
   const redo = useCanvasStore((s) => s.redo);
   const canUndo = useCanvasStore((s) => s.canUndo);
   const canRedo = useCanvasStore((s) => s.canRedo);
   const selection = useCanvasStore((s) => s?.selection ?? { selectedIds: new Set(), primaryId: null, mode: 'single', isSelecting: false, selectionBox: null });
+  const widgets = useCanvasStore((s) => s.widgets);
+
+  // Widget operations from canvas store
+  const canvasId = useCanvasStore((s) => s.canvasId);
+  const getSelectedWidgets = useCanvasStore((s) => s.getSelectedWidgets);
+  const addWidget = useCanvasStore((s) => s.addWidget);
+  const removeWidget = useCanvasStore((s) => s.removeWidget);
+  const bringWidgetToFront = useCanvasStore((s) => s.bringToFront);
+  const sendWidgetToBack = useCanvasStore((s) => s.sendToBack);
+  const lockSelectedWidgets = useCanvasStore((s) => s.lockSelectedWidgets);
+  const unlockSelectedWidgets = useCanvasStore((s) => s.unlockSelectedWidgets);
+  const hideSelectedWidgets = useCanvasStore((s) => s.hideSelectedWidgets);
+  const showSelectedWidgets = useCanvasStore((s) => s.showSelectedWidgets);
+  const deleteSelectedWidgets = useCanvasStore((s) => s.deleteSelectedWidgets);
 
   // Entity store
   const entitySelection = useCanvasEntityStore((s) => s.selection);
@@ -205,8 +227,11 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
     [entitySelection.selectedIds, entities]
   );
 
-  // Clipboard - use items array from store state
+  // Clipboard - use items array from store state and actions
   const clipboardItems = useClipboardStore((s) => s.items);
+  const copyToClipboard = useClipboardStore((s) => s.copyToClipboard);
+  const cutToClipboard = useClipboardStore((s) => s.cutToClipboard);
+  const pasteFromClipboard = useClipboardStore((s) => s.pasteFromClipboard);
   const hasClipboard = clipboardItems.length > 0;
   const clipboardCount = clipboardItems.length;
 
@@ -216,12 +241,34 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
   const setActiveMode = useSpatialModeStore((s) => s.setActiveMode);
   const enterPreviewMode = useSpatialModeStore((s) => s.enterPreviewMode);
 
+  // Compute selected widgets for lock/visibility state
+  const selectedWidgets = useMemo(() =>
+    Array.from(selection.selectedIds).map(id => widgets.get(id)).filter(Boolean),
+    [selection.selectedIds, widgets]
+  );
+
   // Computed
   const isEditMode = mode === 'edit';
+
+  // Debug: log mode state
+  console.log('[ExpandableToolbar] mode:', mode, 'isEditMode:', isEditMode);
   const hasSelection = selection.selectedIds.size > 0 || entitySelection.selectedIds.size > 0;
   const selectionCount = selection.selectedIds.size + entitySelection.selectedIds.size;
-  const allLocked = selectedEntities.length > 0 && selectedEntities.every(e => e?.locked);
-  const allHidden = selectedEntities.length > 0 && selectedEntities.every(e => !e?.visible);
+
+  // Check lock state for both entities and widgets
+  const entitiesAllLocked = selectedEntities.length > 0 && selectedEntities.every(e => e?.locked);
+  const widgetsAllLocked = selectedWidgets.length > 0 && selectedWidgets.every(w => w?.locked);
+  const allLocked = (selectedEntities.length > 0 || selectedWidgets.length > 0) &&
+    (selectedEntities.length === 0 || entitiesAllLocked) &&
+    (selectedWidgets.length === 0 || widgetsAllLocked);
+
+  // Check visibility state for both entities and widgets
+  const entitiesAllHidden = selectedEntities.length > 0 && selectedEntities.every(e => !e?.visible);
+  const widgetsAllHidden = selectedWidgets.length > 0 && selectedWidgets.every(w => w?.visible === false);
+  const allHidden = (selectedEntities.length > 0 || selectedWidgets.length > 0) &&
+    (selectedEntities.length === 0 || entitiesAllHidden) &&
+    (selectedWidgets.length === 0 || widgetsAllHidden);
+
   const showPerformanceTool = import.meta.env.DEV;
 
   // Current shape
@@ -238,6 +285,98 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
     // TODO: Implement 3D object creation
     setShow3DDropdown(false);
   }, []);
+
+  // Combined handlers for widgets AND entities
+  const handleLockUnlock = useCallback(() => {
+    if (allLocked) {
+      // Unlock both entities and widgets
+      unlockSelected();
+      unlockSelectedWidgets();
+    } else {
+      // Lock both entities and widgets
+      lockSelected();
+      lockSelectedWidgets();
+    }
+  }, [allLocked, unlockSelected, unlockSelectedWidgets, lockSelected, lockSelectedWidgets]);
+
+  const handleHideShow = useCallback(() => {
+    if (allHidden) {
+      // Show both entities and widgets
+      showSelected();
+      showSelectedWidgets();
+    } else {
+      // Hide both entities and widgets
+      hideSelected();
+      hideSelectedWidgets();
+    }
+  }, [allHidden, showSelected, showSelectedWidgets, hideSelected, hideSelectedWidgets]);
+
+  const handleDelete = useCallback(() => {
+    // Delete both entities and widgets
+    deleteSelected();
+    deleteSelectedWidgets();
+  }, [deleteSelected, deleteSelectedWidgets]);
+
+  // Clipboard handlers for widgets AND entities
+  const handleCopy = useCallback(() => {
+    // Copy entities (existing behavior)
+    copySelected();
+    // Copy widgets to clipboard store
+    const widgetsToClip = getSelectedWidgets();
+    if (widgetsToClip.length > 0 && canvasId) {
+      copyToClipboard({ widgets: widgetsToClip }, canvasId);
+    }
+  }, [copySelected, getSelectedWidgets, copyToClipboard, canvasId]);
+
+  const handleCut = useCallback(() => {
+    // Cut entities (existing behavior)
+    cutSelected();
+    // Cut widgets to clipboard store
+    const widgetsToClip = getSelectedWidgets();
+    if (widgetsToClip.length > 0 && canvasId) {
+      cutToClipboard({ widgets: widgetsToClip }, canvasId);
+      // Remove widgets after cutting (cutToClipboard stores them, we delete originals)
+      widgetsToClip.forEach(w => removeWidget(w.id));
+    }
+  }, [cutSelected, getSelectedWidgets, cutToClipboard, canvasId, removeWidget]);
+
+  const handlePaste = useCallback(() => {
+    // Paste entities (existing behavior)
+    paste({ x: 20, y: 20 });
+    // Paste widgets from clipboard store
+    if (canvasId) {
+      const pasteResult = pasteFromClipboard(canvasId, undefined, { x: 20, y: 20 });
+      if (pasteResult) {
+        // Add pasted widgets to canvas
+        pasteResult.widgets.forEach(widget => addWidget(widget));
+        // If it was a cut operation, the source widgets are already deleted
+        // (cutToClipboard clears the clipboard after paste for cut operations)
+      }
+    }
+  }, [paste, canvasId, pasteFromClipboard, addWidget]);
+
+  // Bring to front / send to back for widgets and entities
+  const handleBringToFront = useCallback(() => {
+    // Handle entities
+    if (selectedEntities.length === 1 && selectedEntities[0]) {
+      bringToFront(selectedEntities[0].id);
+    }
+    // Handle widgets
+    if (selectedWidgets.length === 1 && selectedWidgets[0]) {
+      bringWidgetToFront(selectedWidgets[0].id);
+    }
+  }, [selectedEntities, bringToFront, selectedWidgets, bringWidgetToFront]);
+
+  const handleSendToBack = useCallback(() => {
+    // Handle entities
+    if (selectedEntities.length === 1 && selectedEntities[0]) {
+      sendToBack(selectedEntities[0].id);
+    }
+    // Handle widgets
+    if (selectedWidgets.length === 1 && selectedWidgets[0]) {
+      sendWidgetToBack(selectedWidgets[0].id);
+    }
+  }, [selectedEntities, sendToBack, selectedWidgets, sendWidgetToBack]);
 
 
   // =============================================================================
@@ -366,20 +505,20 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
               icon={Scissors}
               label="Cut"
               disabled={!hasSelection}
-              onClick={cutSelected}
+              onClick={handleCut}
             />
             <ToolButton
               icon={Copy}
               label="Copy"
               disabled={!hasSelection}
-              onClick={copySelected}
+              onClick={handleCopy}
             />
             <ToolButton
               icon={ClipboardPaste}
               label="Paste"
               disabled={!hasClipboard}
               badge={clipboardCount}
-              onClick={() => paste({ x: 20, y: 20 })}
+              onClick={handlePaste}
             />
           </div>
 
@@ -390,39 +529,31 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
               icon={ArrowUpToLine}
               label="Front"
               disabled={selectionCount !== 1}
-              onClick={() => {
-                if (selectedEntities.length === 1 && selectedEntities[0]) {
-                  bringToFront(selectedEntities[0].id);
-                }
-              }}
+              onClick={handleBringToFront}
             />
             <ToolButton
               icon={ArrowDownToLine}
               label="Back"
               disabled={selectionCount !== 1}
-              onClick={() => {
-                if (selectedEntities.length === 1 && selectedEntities[0]) {
-                  sendToBack(selectedEntities[0].id);
-                }
-              }}
+              onClick={handleSendToBack}
             />
             <ToolButton
               icon={allLocked ? Unlock : Lock}
               label={allLocked ? 'Unlock' : 'Lock'}
               disabled={!hasSelection}
-              onClick={() => allLocked ? unlockSelected() : lockSelected()}
+              onClick={handleLockUnlock}
             />
             <ToolButton
               icon={allHidden ? Eye : EyeOff}
               label={allHidden ? 'Show' : 'Hide'}
               disabled={!hasSelection}
-              onClick={() => allHidden ? showSelected() : hideSelected()}
+              onClick={handleHideShow}
             />
             <ToolButton
               icon={Trash2}
               label="Delete"
               disabled={!hasSelection}
-              onClick={deleteSelected}
+              onClick={handleDelete}
             />
           </div>
 
@@ -499,7 +630,14 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
               icon={GitBranch}
               label="Hierarchy"
               active={isHierarchyOpen}
-              onClick={() => onOpenHierarchy?.()}
+              onClick={() => {
+                console.log('[ExpandableToolbar] onOpenHierarchy called, function is:', typeof onOpenHierarchy);
+                if (onOpenHierarchy) {
+                  onOpenHierarchy();
+                } else {
+                  console.error('[ExpandableToolbar] onOpenHierarchy is undefined!');
+                }
+              }}
             />
             <ToolButton
               icon={Settings}

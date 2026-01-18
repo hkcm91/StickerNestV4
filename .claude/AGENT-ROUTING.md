@@ -28,6 +28,9 @@ Quick reference for finding the right agent based on the problem you're facing.
 | 3D object editing feels confusing | Lee (3D Authoring Experience) | Avery (Camera & View Control) |
 | 3D widget tanks performance | Blake (3D Widget Performance) | Jamie (VR Device Compatibility) if headset-specific |
 | Users getting disoriented in 3D | Avery (Camera & View Control) | Noah (Spatial UI & HUD) |
+| Need to create 3D assets | Maya (Blender 3D Creation) | Lee (3D Authoring) for UX guidance |
+| Procedural geometry generation | Maya (Blender 3D Creation) | Blake (3D Widget Performance) for optimization |
+| Export 3D models for web | Maya (Blender 3D Creation) | Riley (Export) for format guidance |
 
 ### Import / Export
 
@@ -80,7 +83,7 @@ Quick reference for finding the right agent based on the problem you're facing.
 ### Phase 2 — Conditional Specialists
 - Riley (Export) / Casey (Import)
 - Taylor (Marketplace Readiness)
-- Lee (3D Authoring) / Avery (Camera) / Noah (Spatial UI)
+- Lee (3D Authoring) / Avery (Camera) / Noah (Spatial UI) / Maya (Blender 3D)
 - Eden (Theme Tokens) / Kai (Mediation)
 - Luna/Finn/Ivy (Sticker Systems)
 - Orion/Nova/Pax (Pipeline Systems)

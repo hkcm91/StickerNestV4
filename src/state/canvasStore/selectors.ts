@@ -37,8 +37,8 @@ export const useIsWidgetSelected = (id: string) =>
 // Mode Selectors
 // ==================
 
-/** Select canvas mode - with defensive check for hydration */
-export const useCanvasMode = () => useCanvasStore(state => state?.mode ?? 'view');
+/** Select canvas mode - with defensive check for hydration (default to 'edit' to match initial state) */
+export const useCanvasMode = () => useCanvasStore(state => state?.mode ?? 'edit');
 
 /** Check if in edit mode - with defensive check for hydration */
 export const useIsEditMode = () => useCanvasStore(state => state?.mode === 'edit');

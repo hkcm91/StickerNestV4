@@ -166,7 +166,7 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
   }, [canvasSizingMode, renderCanvasSize.height, renderCanvasSize.width, setCanvasDimensions]);
 
   // Canvas store integration - with defensive checks for store hydration
-  const storeMode = useCanvasStore(state => state?.mode ?? 'view');
+  const storeMode = useCanvasStore(state => state?.mode ?? 'edit');
   const setStoreMode = useCanvasStore(state => state.setMode);
   const isPropertiesPanelOpen = useCanvasStore(state => state?.isPropertiesPanelOpen ?? false);
   const setPropertiesPanelOpen = useCanvasStore(state => state.setPropertiesPanelOpen);
@@ -408,8 +408,8 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
   } = useCollaboration();
 
   // Canvas viewport for cursor overlay
-  const canvasScale = useCanvasStore((s) => s.scale);
-  const canvasPan = useCanvasStore((s) => s.pan);
+  const canvasScale = useCanvasStore((s) => s.viewport?.zoom ?? 1);
+  const canvasPan = useCanvasStore((s) => ({ x: s.viewport?.panX ?? 0, y: s.viewport?.panY ?? 0 }));
 
   // Autosave hook - only enabled when authenticated and can edit
   const {
@@ -833,228 +833,228 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
     <div className={`${styles.container} ${isFullscreen ? styles.fullscreen : ''}`}>
       {/* Header Bar - hidden in fullscreen */}
       {!isFullscreen && (
-      <header className={`${styles.header} ${isMobile ? styles.headerMobile : ''}`}>
-        {/* Mode selector */}
-        <div className={styles.modeSelector}>
-          {!isMobile && <strong className={styles.modeLabel}>Mode:</strong>}
-          <select
-            value={storeMode}
-            onChange={(e) => handleCanvasModeChange(e.target.value as CanvasMode)}
-            className={`sn-touch-target ${styles.modeSelect} ${isMobile ? styles.modeSelectMobile : ''}`}
-          >
-            <option value="view">View</option>
-            <option value="edit" disabled={!permissions.canEdit}>
-              Edit {!permissions.canEdit ? '(no permission)' : ''}
-            </option>
-            <option value="connect" disabled={!permissions.canEdit}>
-              Connect {!permissions.canEdit ? '(no permission)' : ''}
-            </option>
-          </select>
-        </div>
-
-        {/* Canvas Toolbar - Desktop only */}
-        {!isMobile && (
-          <>
-            <div className={styles.divider} />
-            <CanvasToolbar />
-          </>
-        )}
-
-        {/* Device & Spatial Mode Toggles */}
-        {!isMobile && (
-          <>
-            <div className={styles.divider} />
-            <DeviceViewportSelector compact />
-            <div className={styles.divider} />
-            <SpatialModeToggle compact />
-          </>
-        )}
-
-        {/* Canvas Selector Dropdown */}
-        {!isMobile && (
-          <>
-            <div className={styles.divider} />
-            <CanvasSelectorDropdown
-              canvases={canvases}
-              currentCanvasId={activeCanvasId}
-              onSelect={handleSelectCanvas}
-              onRename={handleRenameCanvas}
-              onDelete={handleDeleteCanvas}
-              onCreate={handleCreateCanvas}
-              isLoading={canvasLoading}
-            />
-            <div className={styles.divider} />
-          </>
-        )}
-
-        {/* Action Buttons */}
-        <div className={styles.actionButtons}>
-          <button
-            onClick={handleSaveDashboard}
-            disabled={isSaving || !permissions.canEdit}
-            className={`sn-touch-target ${styles.saveButton}`}
-            title={!permissions.canEdit ? 'You do not have edit permission' : undefined}
-          >
-            {isSaving ? 'Saving...' : (isMobile ? '💾' : '💾 Save')}
-          </button>
-          <button
-            onClick={() => setShowLoadDialog(true)}
-            disabled={isLoading}
-            className={`sn-touch-target ${styles.loadButton}`}
-          >
-            {isLoading ? 'Loading...' : (isMobile ? '📂' : '📂 Load')}
-          </button>
-          <button
-            onClick={() => setShowShareDialog(true)}
-            className={`sn-touch-target ${styles.shareButton}`}
-          >
-            {isMobile ? '🔗' : '🔗 Share'}
-          </button>
-          {/* Invite button - available to all users */}
-          {!isMobile && (
-            <button
-              onClick={() => setShowInviteDialog(true)}
-              className={`sn-touch-target ${styles.secondaryButton}`}
-              title="Invite collaborators"
+        <header className={`${styles.header} ${isMobile ? styles.headerMobile : ''}`}>
+          {/* Mode selector */}
+          <div className={styles.modeSelector}>
+            {!isMobile && <strong className={styles.modeLabel}>Mode:</strong>}
+            <select
+              value={storeMode}
+              onChange={(e) => handleCanvasModeChange(e.target.value as CanvasMode)}
+              className={`sn-touch-target ${styles.modeSelect} ${isMobile ? styles.modeSelectMobile : ''}`}
             >
-              👥 Invite
-            </button>
-          )}
-          {/* Collaborators button - only if user can manage */}
-          {(permissions.canManage || permissions.isOwner) && !isMobile && (
-            <button
-              onClick={() => setShowCollaboratorManager(true)}
-              className={`sn-touch-target ${styles.secondaryButton}`}
-              title="Manage collaborators"
-            >
-              ⚙️ Access
-            </button>
-          )}
+              <option value="view">View</option>
+              <option value="edit" disabled={!permissions.canEdit}>
+                Edit {!permissions.canEdit ? '(no permission)' : ''}
+              </option>
+              <option value="connect" disabled={!permissions.canEdit}>
+                Connect {!permissions.canEdit ? '(no permission)' : ''}
+              </option>
+            </select>
+          </div>
 
-          {/* Desktop-only buttons */}
+          {/* Canvas Toolbar - Desktop only */}
           {!isMobile && (
             <>
+              <div className={styles.divider} />
+              <CanvasToolbar />
+            </>
+          )}
+
+          {/* Device & Spatial Mode Toggles */}
+          {!isMobile && (
+            <>
+              <div className={styles.divider} />
+              <DeviceViewportSelector compact />
+              <div className={styles.divider} />
+              <SpatialModeToggle compact />
+            </>
+          )}
+
+          {/* Canvas Selector Dropdown */}
+          {!isMobile && (
+            <>
+              <div className={styles.divider} />
+              <CanvasSelectorDropdown
+                canvases={canvases}
+                currentCanvasId={activeCanvasId}
+                onSelect={handleSelectCanvas}
+                onRename={handleRenameCanvas}
+                onDelete={handleDeleteCanvas}
+                onCreate={handleCreateCanvas}
+                isLoading={canvasLoading}
+              />
+              <div className={styles.divider} />
+            </>
+          )}
+
+          {/* Action Buttons */}
+          <div className={styles.actionButtons}>
+            <button
+              onClick={handleSaveDashboard}
+              disabled={isSaving || !permissions.canEdit}
+              className={`sn-touch-target ${styles.saveButton}`}
+              title={!permissions.canEdit ? 'You do not have edit permission' : undefined}
+            >
+              {isSaving ? 'Saving...' : (isMobile ? '💾' : '💾 Save')}
+            </button>
+            <button
+              onClick={() => setShowLoadDialog(true)}
+              disabled={isLoading}
+              className={`sn-touch-target ${styles.loadButton}`}
+            >
+              {isLoading ? 'Loading...' : (isMobile ? '📂' : '📂 Load')}
+            </button>
+            <button
+              onClick={() => setShowShareDialog(true)}
+              className={`sn-touch-target ${styles.shareButton}`}
+            >
+              {isMobile ? '🔗' : '🔗 Share'}
+            </button>
+            {/* Invite button - available to all users */}
+            {!isMobile && (
               <button
-                onClick={enterFullscreen}
+                onClick={() => setShowInviteDialog(true)}
                 className={`sn-touch-target ${styles.secondaryButton}`}
-                title="Enter fullscreen (F to toggle, Esc to exit)"
+                title="Invite collaborators"
               >
-                ⛶ Fullscreen
+                👥 Invite
               </button>
+            )}
+            {/* Collaborators button - only if user can manage */}
+            {(permissions.canManage || permissions.isOwner) && !isMobile && (
               <button
-                onClick={() => setShowSizeDialog(true)}
+                onClick={() => setShowCollaboratorManager(true)}
                 className={`sn-touch-target ${styles.secondaryButton}`}
-                title="Change canvas size"
+                title="Manage collaborators"
               >
-                📐 Size
+                ⚙️ Access
               </button>
+            )}
+
+            {/* Desktop-only buttons */}
+            {!isMobile && (
+              <>
+                <button
+                  onClick={enterFullscreen}
+                  className={`sn-touch-target ${styles.secondaryButton}`}
+                  title="Enter fullscreen (F to toggle, Esc to exit)"
+                >
+                  ⛶ Fullscreen
+                </button>
+                <button
+                  onClick={() => setShowSizeDialog(true)}
+                  className={`sn-touch-target ${styles.secondaryButton}`}
+                  title="Change canvas size"
+                >
+                  📐 Size
+                </button>
+                <button
+                  onClick={() => setShowSettingsDialog(true)}
+                  className={`sn-touch-target ${styles.secondaryButton}`}
+                  title="Canvas settings"
+                >
+                  ⚙️ Settings
+                </button>
+                <button
+                  onClick={() => setShowStickerLibrary(!showStickerLibrary)}
+                  className={`sn-touch-target ${styles.secondaryButton} ${showStickerLibrary ? styles.active : ''}`}
+                  title="Add stickers"
+                >
+                  🎨 Stickers
+                </button>
+                <button
+                  onClick={() => {
+                    if (mainDockZone) {
+                      updateDockZone(mainDockZone.id, { visible: !mainDockZone.visible });
+                    }
+                  }}
+                  className={`sn-touch-target ${styles.secondaryButton} ${mainDockZone?.visible ? styles.active : ''}`}
+                  title="Widget dock panel"
+                >
+                  📌 Dock
+                </button>
+              </>
+            )}
+          </div>
+
+          {/* Save status */}
+          {saveStatus && !isMobile && (
+            <span className={`${styles.statusMessage} ${saveStatus.includes('Saved') || saveStatus.includes('Loaded') ? styles.success : styles.error}`}>
+              {saveStatus}
+            </span>
+          )}
+
+          {/* Properties toggle */}
+          {!isMobile && (
+            <>
+              <div className={styles.divider} />
               <button
-                onClick={() => setShowSettingsDialog(true)}
-                className={`sn-touch-target ${styles.secondaryButton}`}
-                title="Canvas settings"
+                onClick={() => setPropertiesPanelOpen(!isPropertiesPanelOpen)}
+                className={`sn-touch-target ${styles.propertiesToggle} ${isPropertiesPanelOpen ? styles.active : ''}`}
               >
-                ⚙️ Settings
-              </button>
-              <button
-                onClick={() => setShowStickerLibrary(!showStickerLibrary)}
-                className={`sn-touch-target ${styles.secondaryButton} ${showStickerLibrary ? styles.active : ''}`}
-                title="Add stickers"
-              >
-                🎨 Stickers
-              </button>
-              <button
-                onClick={() => {
-                  if (mainDockZone) {
-                    updateDockZone(mainDockZone.id, { visible: !mainDockZone.visible });
-                  }
-                }}
-                className={`sn-touch-target ${styles.secondaryButton} ${mainDockZone?.visible ? styles.active : ''}`}
-                title="Widget dock panel"
-              >
-                📌 Dock
+                {isPropertiesPanelOpen ? 'Hide Properties' : 'Show Properties'}
               </button>
             </>
           )}
-        </div>
 
-        {/* Save status */}
-        {saveStatus && !isMobile && (
-          <span className={`${styles.statusMessage} ${saveStatus.includes('Saved') || saveStatus.includes('Loaded') ? styles.success : styles.error}`}>
-            {saveStatus}
-          </span>
-        )}
-
-        {/* Properties toggle */}
-        {!isMobile && (
-          <>
-            <div className={styles.divider} />
-            <button
-              onClick={() => setPropertiesPanelOpen(!isPropertiesPanelOpen)}
-              className={`sn-touch-target ${styles.propertiesToggle} ${isPropertiesPanelOpen ? styles.active : ''}`}
-            >
-              {isPropertiesPanelOpen ? 'Hide Properties' : 'Show Properties'}
-            </button>
-          </>
-        )}
-
-        {/* Autosave status */}
-        {!isMobile && autosaveStatus !== 'idle' && (
-          <SaveStatusIndicator
-            status={autosaveStatus}
-            error={autosaveError}
-            lastSaved={lastAutosaved}
-          />
-        )}
-
-        {/* Collaboration status */}
-        {!isMobile && (
-          <div className={styles.collaborationStatus}>
-            <ConnectionStatusIndicator compact showLabel={false} />
-            <CollaboratorAvatars
-              maxVisible={4}
-              size={28}
-              showStatus={true}
+          {/* Autosave status */}
+          {!isMobile && autosaveStatus !== 'idle' && (
+            <SaveStatusIndicator
+              status={autosaveStatus}
+              error={autosaveError}
+              lastSaved={lastAutosaved}
             />
-            {collaboratorCount === 0 && (
-              <PresenceBadge
-                showCount={false}
+          )}
+
+          {/* Collaboration status */}
+          {!isMobile && (
+            <div className={styles.collaborationStatus}>
+              <ConnectionStatusIndicator compact showLabel={false} />
+              <CollaboratorAvatars
+                maxVisible={4}
+                size={28}
                 showStatus={true}
-                compact={false}
               />
+              {collaboratorCount === 0 && (
+                <PresenceBadge
+                  showCount={false}
+                  showStatus={true}
+                  compact={false}
+                />
+              )}
+            </div>
+          )}
+
+          {/* Social toggle - Desktop only */}
+          {!isMobile && (
+            <button
+              onClick={() => setShowSocialSidebar(!showSocialSidebar)}
+              className={`sn-touch-target ${styles.secondaryButton} ${showSocialSidebar ? styles.active : ''}`}
+              title="Social features"
+            >
+              👥 Social
+            </button>
+          )}
+
+          {/* User menu */}
+          <div className={styles.userMenu}>
+            {!isMobile && (
+              <span className={styles.username}>
+                {user.username || user.email || 'User'}
+              </span>
+            )}
+            {isLocalDevMode ? (
+              <span className={styles.devBadge}>DEV</span>
+            ) : (
+              <button
+                onClick={() => isAuthenticated ? signOut() : setShowAuthModal(true)}
+                className={`${styles.authButton} ${isAuthenticated ? styles.signOut : styles.signIn}`}
+              >
+                {isAuthenticated ? 'Sign Out' : 'Sign In'}
+              </button>
             )}
           </div>
-        )}
-
-        {/* Social toggle - Desktop only */}
-        {!isMobile && (
-          <button
-            onClick={() => setShowSocialSidebar(!showSocialSidebar)}
-            className={`sn-touch-target ${styles.secondaryButton} ${showSocialSidebar ? styles.active : ''}`}
-            title="Social features"
-          >
-            👥 Social
-          </button>
-        )}
-
-        {/* User menu */}
-        <div className={styles.userMenu}>
-          {!isMobile && (
-            <span className={styles.username}>
-              {user.username || user.email || 'User'}
-            </span>
-          )}
-          {isLocalDevMode ? (
-            <span className={styles.devBadge}>DEV</span>
-          ) : (
-            <button
-              onClick={() => isAuthenticated ? signOut() : setShowAuthModal(true)}
-              className={`${styles.authButton} ${isAuthenticated ? styles.signOut : styles.signIn}`}
-            >
-              {isAuthenticated ? 'Sign Out' : 'Sign In'}
-            </button>
-          )}
-        </div>
-      </header>
+        </header>
       )}
 
       {/* Expandable Toolbar - Desktop only (hidden in fullscreen) */}
@@ -1291,12 +1291,11 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
       )}
 
       {/* Hierarchy Panel - More Tools Module */}
-      {!isFullscreen && (
-        <MoreToolsModule
-          isOpen={showHierarchyPanel}
-          onClose={() => setShowHierarchyPanel(false)}
-        />
-      )}
+      {(() => { console.log('[CanvasPage] showHierarchyPanel:', showHierarchyPanel); return null; })()}
+      <MoreToolsModule
+        isOpen={showHierarchyPanel}
+        onClose={() => setShowHierarchyPanel(false)}
+      />
 
       {/* Sticker Library Panel - hidden in fullscreen */}
       {!isMobile && !isFullscreen && showStickerLibrary && (

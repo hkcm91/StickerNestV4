@@ -423,7 +423,7 @@ export const CanvasToolbar: React.FC = () => {
   const selectSticker = useStickerStore((s) => s.selectSticker);
 
   // Canvas mode and ID - with defensive checks for store hydration
-  const mode = useCanvasStore((s) => s?.mode ?? 'view');
+  const mode = useCanvasStore((s) => s?.mode ?? 'edit');
   const canvasId = useCanvasStore((s) => s?.canvasId ?? '');
   const isEditMode = mode === 'edit';
 

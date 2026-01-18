@@ -59,6 +59,7 @@ import { SpatialCanvas } from '../components/spatial';
 import { useActiveSpatialMode, useSpatialModeStore } from '../state/useSpatialModeStore';
 import { ExpandableToolbar } from '../components/canvas/ExpandableToolbar';
 import { LayerPanel } from '../components/LayerPanel';
+import { MoreToolsModule } from '../components/MoreToolsModule';
 
 // =============================================================================
 // Constants
@@ -172,7 +173,7 @@ const checkOAuthPopup = (): boolean => {
 
     // Method 3: Check if URL has OAuth callback indicators and window is small (popup-sized)
     const hasOAuthParams = window.location.hash.includes('access_token') ||
-                          window.location.search.includes('code=');
+      window.location.search.includes('code=');
     const isSmallWindow = window.innerWidth <= 600 && window.innerHeight <= 700;
     if (hasOAuthParams && isSmallWindow) {
       console.log('[LandingPage] OAuth popup detected via URL params + window size');
@@ -409,6 +410,7 @@ const LandingPage: React.FC = () => {
   // Expandable toolbar and layer panel state
   const [isToolbarExpanded, setIsToolbarExpanded] = useState(false);
   const [showLayerPanel, setShowLayerPanel] = useState(false);
+  const [showHierarchyPanel, setShowHierarchyPanel] = useState(false);
 
   const hasParallaxBackground = currentTheme?.appBackground?.type === 'parallax';
   const accentColor = currentTheme?.colors?.accent?.primary || '#8b5cf6';
@@ -999,7 +1001,7 @@ const LandingPage: React.FC = () => {
             <div style={styles.logo}>
               <span style={styles.logoText} className="sn-logo-text">StickerNest</span>
               <div style={styles.nestIcon} className="sn-nest-icon">
-                <svg width="24" height="24" viewBox="0 0 32 32" fill="none"><defs><linearGradient id="nestGrad" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stopColor="#92704A"/><stop offset="100%" stopColor="#5D4037"/></linearGradient><radialGradient id="eggShine" cx="30%" cy="25%" r="60%"><stop offset="0%" stopColor="#FFFFFF"/><stop offset="100%" stopColor="#FEF3C7"/></radialGradient></defs><ellipse cx="16" cy="19" rx="10" ry="5.5" fill="url(#nestGrad)"/><ellipse cx="16" cy="19" rx="7" ry="3" fill="#4A3728"/><path d="M7 18c3-1 6-1.5 9-1.5s6 .5 9 1.5" stroke="#A67C52" strokeWidth="0.8" strokeLinecap="round"/><ellipse cx="12" cy="16.5" rx="2.8" ry="3.5" fill="url(#eggShine)"/><ellipse cx="16" cy="15.5" rx="3" ry="3.8" fill="url(#eggShine)"/><ellipse cx="20" cy="16.5" rx="2.6" ry="3.3" fill="url(#eggShine)"/><ellipse cx="11" cy="15" rx="0.8" ry="1" fill="white" opacity="0.8"/><ellipse cx="15" cy="14" rx="0.9" ry="1.1" fill="white" opacity="0.85"/><ellipse cx="19" cy="15" rx="0.7" ry="0.9" fill="white" opacity="0.75"/></svg>
+                <svg width="24" height="24" viewBox="0 0 32 32" fill="none"><defs><linearGradient id="nestGrad" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stopColor="#92704A" /><stop offset="100%" stopColor="#5D4037" /></linearGradient><radialGradient id="eggShine" cx="30%" cy="25%" r="60%"><stop offset="0%" stopColor="#FFFFFF" /><stop offset="100%" stopColor="#FEF3C7" /></radialGradient></defs><ellipse cx="16" cy="19" rx="10" ry="5.5" fill="url(#nestGrad)" /><ellipse cx="16" cy="19" rx="7" ry="3" fill="#4A3728" /><path d="M7 18c3-1 6-1.5 9-1.5s6 .5 9 1.5" stroke="#A67C52" strokeWidth="0.8" strokeLinecap="round" /><ellipse cx="12" cy="16.5" rx="2.8" ry="3.5" fill="url(#eggShine)" /><ellipse cx="16" cy="15.5" rx="3" ry="3.8" fill="url(#eggShine)" /><ellipse cx="20" cy="16.5" rx="2.6" ry="3.3" fill="url(#eggShine)" /><ellipse cx="11" cy="15" rx="0.8" ry="1" fill="white" opacity="0.8" /><ellipse cx="15" cy="14" rx="0.9" ry="1.1" fill="white" opacity="0.85" /><ellipse cx="19" cy="15" rx="0.7" ry="0.9" fill="white" opacity="0.75" /></svg>
               </div>
             </div>
             <span style={styles.alphaTag} className="sn-alpha-tag">alpha</span>
@@ -1138,15 +1140,17 @@ const LandingPage: React.FC = () => {
             }}
             onOpenStickers={() => { togglePanel(); if (!isPanelOpen) handleModeChange('edit'); }}
             onOpenDock={() => { docker.toggle(); if (!docker.visible) handleModeChange('edit'); }}
-            onOpenSettings={() => {}}
-            onOpenProperties={() => {}}
+            onOpenSettings={() => { }}
+            onOpenProperties={() => { }}
             onOpenLayers={() => setShowLayerPanel(!showLayerPanel)}
             onEnterFullscreen={handleFullscreenToggle}
-            onOpenCanvasSize={() => {}}
+            onOpenCanvasSize={() => { }}
             onOpenPerformance={handleOpenPerformance}
+            onOpenHierarchy={() => setShowHierarchyPanel(!showHierarchyPanel)}
             isPropertiesOpen={false}
             isDockOpen={docker.visible}
             isPerformanceOpen={isPerformanceOpen}
+            isHierarchyOpen={showHierarchyPanel}
           />
         )}
 
@@ -1271,6 +1275,12 @@ const LandingPage: React.FC = () => {
 
       {/* Layer Panel */}
       <LayerPanel isOpen={showLayerPanel} onClose={() => setShowLayerPanel(false)} />
+
+      {/* Hierarchy Panel - More Tools Module */}
+      <MoreToolsModule
+        isOpen={showHierarchyPanel}
+        onClose={() => setShowHierarchyPanel(false)}
+      />
 
       {tabs.map((tab) => (
         <TabContainerWrapper
