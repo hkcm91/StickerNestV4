@@ -7,6 +7,38 @@ import type { WidgetManifest } from './manifest';
 import type { WidgetInstance } from './domain';
 
 // ============================================
+// Widget Type (8 types for categorization)
+// ============================================
+
+/**
+ * Widget type for categorization and visual badges
+ * Used in WidgetCardV3 for color-coded type indicators
+ */
+export type WidgetType =
+  | 'display'      // Text, data display, visualizations
+  | 'control'      // Buttons, sliders, inputs, toggles
+  | 'generator'    // AI generation, procedural content
+  | 'media'        // Audio, video, image players
+  | 'canvas'       // Canvas tools, backgrounds, filters
+  | 'data'         // Data transforms, charts, storage
+  | 'social'       // Social, chat, feeds, collaboration
+  | 'utility';     // Misc utilities, helpers
+
+/**
+ * Widget type metadata for UI display
+ */
+export const WIDGET_TYPE_META: Record<WidgetType, { label: string; shortLabel: string; color: string; bgColor: string }> = {
+  display: { label: 'Display', shortLabel: 'DSP', color: '#60a5fa', bgColor: 'rgba(96, 165, 250, 0.15)' },
+  control: { label: 'Control', shortLabel: 'CTL', color: '#34d399', bgColor: 'rgba(52, 211, 153, 0.15)' },
+  generator: { label: 'Generator', shortLabel: 'GEN', color: '#f472b6', bgColor: 'rgba(244, 114, 182, 0.15)' },
+  media: { label: 'Media', shortLabel: 'MED', color: '#fbbf24', bgColor: 'rgba(251, 191, 36, 0.15)' },
+  canvas: { label: 'Canvas', shortLabel: 'CVS', color: '#a78bfa', bgColor: 'rgba(167, 139, 250, 0.15)' },
+  data: { label: 'Data', shortLabel: 'DAT', color: '#22d3ee', bgColor: 'rgba(34, 211, 238, 0.15)' },
+  social: { label: 'Social', shortLabel: 'SOC', color: '#fb7185', bgColor: 'rgba(251, 113, 133, 0.15)' },
+  utility: { label: 'Utility', shortLabel: 'UTL', color: '#94a3b8', bgColor: 'rgba(148, 163, 184, 0.15)' },
+};
+
+// ============================================
 // Widget Categories
 // ============================================
 

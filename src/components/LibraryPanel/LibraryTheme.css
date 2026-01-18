@@ -1,0 +1,316 @@
+/**
+ * StickerNest Library Panel Theme Tokens
+ * CSS custom properties for consistent theming across Library Panel components
+ *
+ * Usage: Import this file at the top of LibraryPanel.tsx or index.ts
+ */
+
+/* ============================================
+   Panel Base Tokens
+   ============================================ */
+:root {
+  /* Panel backgrounds */
+  --lib-panel-bg: rgba(15, 15, 20, 0.95);
+  --lib-panel-bg-secondary: rgba(25, 25, 32, 0.9);
+  --lib-panel-bg-tertiary: rgba(35, 35, 45, 0.8);
+  --lib-panel-backdrop: blur(12px);
+
+  /* Panel borders */
+  --lib-border-primary: rgba(255, 255, 255, 0.06);
+  --lib-border-secondary: rgba(255, 255, 255, 0.04);
+  --lib-border-accent: rgba(139, 92, 246, 0.3);
+
+  /* Panel shadows */
+  --lib-shadow-sm: 0 2px 4px rgba(0, 0, 0, 0.2);
+  --lib-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.3);
+  --lib-shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.4);
+  --lib-shadow-glow: 0 0 20px rgba(139, 92, 246, 0.15);
+}
+
+/* ============================================
+   Tab Bar Tokens
+   ============================================ */
+:root {
+  /* Tab bar container */
+  --lib-tab-height: 36px;
+  --lib-tab-bg: rgba(0, 0, 0, 0.15);
+  --lib-tab-gap: 2px;
+  --lib-tab-padding: 4px 8px;
+
+  /* Individual tabs */
+  --lib-tab-inactive-bg: transparent;
+  --lib-tab-inactive-color: rgba(255, 255, 255, 0.5);
+  --lib-tab-hover-bg: rgba(255, 255, 255, 0.05);
+  --lib-tab-hover-color: rgba(255, 255, 255, 0.7);
+  --lib-tab-active-bg: rgba(139, 92, 246, 0.15);
+  --lib-tab-active-color: #a78bfa;
+
+  /* Tab indicator */
+  --lib-tab-indicator-bg: linear-gradient(90deg, #8b5cf6 0%, #a78bfa 100%);
+  --lib-tab-indicator-height: 2px;
+
+  /* Tab badge */
+  --lib-tab-badge-bg: linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%);
+  --lib-tab-badge-color: #fff;
+  --lib-tab-badge-size: 16px;
+}
+
+/* ============================================
+   Search Tokens
+   ============================================ */
+:root {
+  /* Search container */
+  --lib-search-height: 32px;
+  --lib-search-bg: rgba(255, 255, 255, 0.05);
+  --lib-search-bg-focus: rgba(255, 255, 255, 0.08);
+  --lib-search-border: rgba(255, 255, 255, 0.1);
+  --lib-search-border-focus: rgba(139, 92, 246, 0.5);
+  --lib-search-radius: 6px;
+
+  /* Search text */
+  --lib-search-color: #f1f5f9;
+  --lib-search-placeholder: rgba(255, 255, 255, 0.4);
+  --lib-search-icon-color: rgba(255, 255, 255, 0.4);
+}
+
+/* ============================================
+   Filter Chip Tokens
+   ============================================ */
+:root {
+  /* Chip container */
+  --lib-chip-height: 26px;
+  --lib-chip-gap: 6px;
+  --lib-chip-padding: 4px 10px;
+  --lib-chip-radius: 13px;
+
+  /* Inactive chips */
+  --lib-chip-bg: rgba(255, 255, 255, 0.05);
+  --lib-chip-border: rgba(255, 255, 255, 0.1);
+  --lib-chip-color: rgba(255, 255, 255, 0.6);
+
+  /* Hover state */
+  --lib-chip-hover-bg: rgba(255, 255, 255, 0.08);
+  --lib-chip-hover-border: rgba(255, 255, 255, 0.15);
+
+  /* Active state */
+  --lib-chip-active-bg: rgba(139, 92, 246, 0.2);
+  --lib-chip-active-border: rgba(139, 92, 246, 0.5);
+  --lib-chip-active-color: #e2e8f0;
+}
+
+/* ============================================
+   Card Base Tokens
+   ============================================ */
+:root {
+  /* Card container - compact 100px design */
+  --lib-card-size: 100px;
+  --lib-card-min-size: 88px;
+  --lib-card-max-size: 120px;
+  --lib-card-radius: 10px;
+  --lib-card-gap: 12px;
+
+  /* Card backgrounds */
+  --lib-card-bg: rgba(255, 255, 255, 0.03);
+  --lib-card-bg-hover: rgba(139, 92, 246, 0.12);
+  --lib-card-bg-selected: rgba(139, 92, 246, 0.2);
+
+  /* Card borders */
+  --lib-card-border: rgba(255, 255, 255, 0.06);
+  --lib-card-border-hover: rgba(139, 92, 246, 0.4);
+  --lib-card-border-selected: rgba(139, 92, 246, 0.6);
+
+  /* Card icon area */
+  --lib-card-icon-size: 40px;
+  --lib-card-icon-radius: 8px;
+  --lib-card-icon-font-size: 24px;
+
+  /* Card text */
+  --lib-card-title-size: 11px;
+  --lib-card-title-weight: 500;
+  --lib-card-title-color: rgba(255, 255, 255, 0.85);
+  --lib-card-subtitle-size: 9px;
+  --lib-card-subtitle-color: rgba(255, 255, 255, 0.45);
+
+  /* Card actions */
+  --lib-card-action-size: 22px;
+  --lib-card-action-bg: rgba(0, 0, 0, 0.4);
+  --lib-card-action-hover-bg: rgba(139, 92, 246, 0.6);
+}
+
+/* ============================================
+   Widget Type Color Tokens
+   ============================================ */
+:root {
+  /* Type-specific accent colors for badges/icons */
+  --lib-type-display: #60a5fa;      /* Blue - text, data display */
+  --lib-type-control: #34d399;      /* Green - buttons, inputs */
+  --lib-type-generator: #f472b6;    /* Pink - AI generation */
+  --lib-type-media: #fbbf24;        /* Yellow - audio, video, images */
+  --lib-type-canvas: #a78bfa;       /* Purple - canvas tools */
+  --lib-type-data: #22d3ee;         /* Cyan - data transforms */
+  --lib-type-social: #fb7185;       /* Rose - social, chat */
+  --lib-type-utility: #94a3b8;      /* Slate - misc utilities */
+
+  /* Type badge backgrounds (softer versions) */
+  --lib-type-display-bg: rgba(96, 165, 250, 0.15);
+  --lib-type-control-bg: rgba(52, 211, 153, 0.15);
+  --lib-type-generator-bg: rgba(244, 114, 182, 0.15);
+  --lib-type-media-bg: rgba(251, 191, 36, 0.15);
+  --lib-type-canvas-bg: rgba(167, 139, 250, 0.15);
+  --lib-type-data-bg: rgba(34, 211, 238, 0.15);
+  --lib-type-social-bg: rgba(251, 113, 133, 0.15);
+  --lib-type-utility-bg: rgba(148, 163, 184, 0.15);
+}
+
+/* ============================================
+   Grid Layout Tokens
+   ============================================ */
+:root {
+  /* Grid container */
+  --lib-grid-padding: 12px;
+  --lib-grid-gap: 12px;
+  --lib-grid-columns-min: 88px;
+  --lib-grid-columns-default: 100px;
+
+  /* Category sections */
+  --lib-category-header-height: 32px;
+  --lib-category-header-color: rgba(255, 255, 255, 0.6);
+  --lib-category-header-size: 10px;
+  --lib-category-header-weight: 600;
+  --lib-category-header-letter-spacing: 0.5px;
+}
+
+/* ============================================
+   Scrollbar Tokens
+   ============================================ */
+:root {
+  --lib-scrollbar-width: 6px;
+  --lib-scrollbar-track: transparent;
+  --lib-scrollbar-thumb: rgba(255, 255, 255, 0.15);
+  --lib-scrollbar-thumb-hover: rgba(255, 255, 255, 0.25);
+}
+
+/* ============================================
+   Animation Tokens
+   ============================================ */
+:root {
+  --lib-transition-fast: 120ms ease;
+  --lib-transition-normal: 200ms ease;
+  --lib-transition-slow: 300ms ease;
+  --lib-transition-bounce: 300ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* ============================================
+   Component-Specific Styles
+   ============================================ */
+
+/* Custom scrollbar for library panel */
+.lib-scrollable::-webkit-scrollbar {
+  width: var(--lib-scrollbar-width);
+}
+
+.lib-scrollable::-webkit-scrollbar-track {
+  background: var(--lib-scrollbar-track);
+}
+
+.lib-scrollable::-webkit-scrollbar-thumb {
+  background: var(--lib-scrollbar-thumb);
+  border-radius: calc(var(--lib-scrollbar-width) / 2);
+}
+
+.lib-scrollable::-webkit-scrollbar-thumb:hover {
+  background: var(--lib-scrollbar-thumb-hover);
+}
+
+/* Horizontal scroll for chip filters */
+.lib-chip-scroll {
+  display: flex;
+  gap: var(--lib-chip-gap);
+  padding: 8px var(--lib-grid-padding);
+  overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.lib-chip-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+/* Grid container utility */
+.lib-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--lib-grid-columns-min), 1fr));
+  gap: var(--lib-grid-gap);
+  padding: var(--lib-grid-padding);
+}
+
+/* 3-4 cards per row optimized grid */
+.lib-grid-compact {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--lib-card-min-size), 1fr));
+  gap: var(--lib-card-gap);
+  padding: var(--lib-grid-padding);
+}
+
+/* Category header */
+.lib-category-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  cursor: pointer;
+  user-select: none;
+}
+
+.lib-category-label {
+  font-size: var(--lib-category-header-size);
+  font-weight: var(--lib-category-header-weight);
+  text-transform: uppercase;
+  letter-spacing: var(--lib-category-header-letter-spacing);
+  color: var(--lib-category-header-color);
+}
+
+.lib-category-count {
+  font-size: 9px;
+  color: rgba(255, 255, 255, 0.35);
+}
+
+/* Badge utility for type indicators */
+.lib-type-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 8px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+
+/* Favorite star */
+.lib-favorite-star {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  color: #fbbf24;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.3));
+}
+
+/* Add button overlay */
+.lib-add-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(139, 92, 246, 0.85);
+  border-radius: var(--lib-card-radius);
+  opacity: 0;
+  transition: opacity var(--lib-transition-fast);
+}
+
+.lib-add-overlay:hover,
+.lib-card:hover .lib-add-overlay {
+  opacity: 1;
+}

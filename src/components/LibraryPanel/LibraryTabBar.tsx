@@ -10,7 +10,7 @@
  */
 
 import React, { useCallback } from 'react';
-import { Puzzle, Image, Upload, Sparkles, ShoppingBag, Workflow } from 'lucide-react';
+import { Puzzle, Image, Upload, Sparkles, ShoppingBag, Workflow, Star, Heart } from 'lucide-react';
 import { useLibraryStore, type LibraryTab } from '../../state/useLibraryStore';
 
 // ============================================
@@ -36,10 +36,11 @@ interface LibraryTabBarProps {
 // ============================================
 
 const DEFAULT_TABS: TabConfig[] = [
-  { id: 'widgets', label: 'Widgets', icon: <Puzzle size={16} /> },
-  { id: 'stickers', label: 'Stickers', icon: <Image size={16} /> },
-  { id: 'pipelines', label: 'Pipelines', icon: <Workflow size={16} /> },
-  { id: 'upload', label: 'Upload', icon: <Upload size={16} /> },
+  { id: 'marketplace', label: 'Browse', icon: <ShoppingBag size={14} /> },
+  { id: 'widgets', label: 'Widgets', icon: <Puzzle size={14} /> },
+  { id: 'stickers', label: 'Stickers', icon: <Image size={14} /> },
+  { id: 'pipelines', label: 'Pipes', icon: <Workflow size={14} /> },
+  { id: 'saved', label: 'Saved', icon: <Heart size={14} /> },
 ];
 
 // ============================================
@@ -49,10 +50,11 @@ const DEFAULT_TABS: TabConfig[] = [
 const styles: Record<string, React.CSSProperties> = {
   container: {
     display: 'flex',
-    gap: 4,
-    padding: '8px 12px',
-    background: 'rgba(0, 0, 0, 0.15)',
-    borderBottom: '1px solid rgba(255, 255, 255, 0.04)',
+    gap: 2,
+    padding: '4px 8px',
+    height: 36,
+    background: 'var(--lib-tab-bg, rgba(0, 0, 0, 0.15))',
+    borderBottom: '1px solid var(--lib-border-secondary, rgba(255, 255, 255, 0.04))',
   },
 
   tab: {
@@ -60,22 +62,23 @@ const styles: Record<string, React.CSSProperties> = {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    padding: '10px 16px',
+    gap: 4,
+    padding: '4px 6px',
     background: 'transparent',
     border: 'none',
-    borderRadius: 8,
+    borderRadius: 6,
     cursor: 'pointer',
-    transition: 'all 150ms ease',
+    transition: 'all 120ms ease',
     position: 'relative',
+    minWidth: 0,
   },
 
   tabActive: {
-    background: 'rgba(139, 92, 246, 0.15)',
+    background: 'var(--lib-tab-active-bg, rgba(139, 92, 246, 0.15))',
   },
 
   tabHover: {
-    background: 'rgba(255, 255, 255, 0.05)',
+    background: 'var(--lib-tab-hover-bg, rgba(255, 255, 255, 0.05))',
   },
 
   tabIcon: {
@@ -83,29 +86,33 @@ const styles: Record<string, React.CSSProperties> = {
     alignItems: 'center',
     justifyContent: 'center',
     color: 'inherit',
+    flexShrink: 0,
   },
 
   tabLabel: {
-    fontSize: 13,
+    fontSize: 11,
     fontWeight: 500,
     color: 'inherit',
+    whiteSpace: 'nowrap',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
   },
 
   badge: {
     position: 'absolute',
-    top: 4,
-    right: 4,
-    minWidth: 18,
-    height: 18,
-    padding: '0 5px',
-    borderRadius: 9,
-    fontSize: 10,
+    top: 2,
+    right: 2,
+    minWidth: 14,
+    height: 14,
+    padding: '0 3px',
+    borderRadius: 7,
+    fontSize: 8,
     fontWeight: 600,
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    background: 'linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%)',
-    color: '#fff',
+    background: 'var(--lib-tab-badge-bg, linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%))',
+    color: 'var(--lib-tab-badge-color, #fff)',
   },
 
   activeIndicator: {
@@ -113,10 +120,10 @@ const styles: Record<string, React.CSSProperties> = {
     bottom: 0,
     left: '50%',
     transform: 'translateX(-50%)',
-    width: 32,
-    height: 3,
-    borderRadius: '3px 3px 0 0',
-    background: 'linear-gradient(90deg, #8b5cf6 0%, #a78bfa 100%)',
+    width: 24,
+    height: 2,
+    borderRadius: '2px 2px 0 0',
+    background: 'var(--lib-tab-indicator-bg, linear-gradient(90deg, #8b5cf6 0%, #a78bfa 100%))',
   },
 };
 
@@ -155,11 +162,12 @@ export const LibraryTabBar: React.FC<LibraryTabBarProps> = ({
               ...styles.tab,
               ...(isActive ? styles.tabActive : {}),
               ...(isHovered ? styles.tabHover : {}),
-              color: isActive ? '#a78bfa' : 'rgba(255, 255, 255, 0.6)',
+              color: isActive ? 'var(--lib-tab-active-color, #a78bfa)' : 'var(--lib-tab-inactive-color, rgba(255, 255, 255, 0.5))',
             }}
             onClick={() => handleTabClick(tab.id)}
             onMouseEnter={() => setHoveredTab(tab.id)}
             onMouseLeave={() => setHoveredTab(null)}
+            title={tab.label}
           >
             <span style={styles.tabIcon}>{tab.icon}</span>
             <span style={styles.tabLabel}>{tab.label}</span>

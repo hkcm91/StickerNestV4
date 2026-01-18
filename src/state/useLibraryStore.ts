@@ -24,7 +24,7 @@ import type {
 // Types
 // ==================
 
-export type LibraryTab = 'widgets' | 'stickers' | 'pipelines' | 'upload';
+export type LibraryTab = 'marketplace' | 'widgets' | 'stickers' | 'pipelines' | 'saved';
 
 export type SortMode =
   | 'newest'
@@ -182,6 +182,14 @@ export interface LibraryState {
 
   /** Whether multi-select mode is active */
   isMultiSelectMode: boolean;
+
+  // === NEW: Marketplace ===
+
+  /** IDs of installed widgets from marketplace */
+  installedWidgetIds: string[];
+
+  /** Source filter for My Widgets tab: 'all' | 'builtin' | 'installed' | 'uploaded' */
+  widgetSourceFilter: 'all' | 'builtin' | 'installed' | 'uploaded';
 }
 
 export interface LibraryActions {
@@ -333,6 +341,20 @@ export interface LibraryActions {
 
   /** Check if item is multi-selected */
   isMultiSelected: (id: string) => boolean;
+
+  // === NEW: Marketplace Actions ===
+
+  /** Add widget to installed list */
+  addInstalledWidget: (widgetId: string) => void;
+
+  /** Remove widget from installed list */
+  removeInstalledWidget: (widgetId: string) => void;
+
+  /** Check if widget is installed */
+  isWidgetInstalled: (widgetId: string) => boolean;
+
+  /** Set widget source filter */
+  setWidgetSourceFilter: (filter: 'all' | 'builtin' | 'installed' | 'uploaded') => void;
 }
 
 // ==================
@@ -350,7 +372,7 @@ const PANEL_CONFIG = {
 };
 
 const initialState: LibraryState = {
-  activeTab: 'widgets',
+  activeTab: 'marketplace',
   searchQuery: '',
   searchHistory: [],
   isAISearchMode: false,
@@ -395,6 +417,10 @@ const initialState: LibraryState = {
   // Multi-select
   multiSelectedIds: new Set(),
   isMultiSelectMode: false,
+
+  // Marketplace
+  installedWidgetIds: [],
+  widgetSourceFilter: 'all',
 };
 
 // ==================
@@ -736,6 +762,23 @@ export const useLibraryStore = create<LibraryState & LibraryActions>()(
         clearMultiSelect: () =>
           set({ multiSelectedIds: new Set(), isMultiSelectMode: false }, false, 'clearMultiSelect'),
         isMultiSelected: (id) => get().multiSelectedIds.has(id),
+
+        // === NEW: Marketplace Actions ===
+        addInstalledWidget: (widgetId) => {
+          const current = get().installedWidgetIds;
+          if (!current.includes(widgetId)) {
+            set({ installedWidgetIds: [...current, widgetId] }, false, 'addInstalledWidget');
+          }
+        },
+        removeInstalledWidget: (widgetId) => {
+          set(
+            { installedWidgetIds: get().installedWidgetIds.filter((id) => id !== widgetId) },
+            false,
+            'removeInstalledWidget'
+          );
+        },
+        isWidgetInstalled: (widgetId) => get().installedWidgetIds.includes(widgetId),
+        setWidgetSourceFilter: (filter) => set({ widgetSourceFilter: filter }, false, 'setWidgetSourceFilter'),
       }),
       {
         name: 'stickernest-library',
@@ -790,6 +833,10 @@ export const useLibraryStore = create<LibraryState & LibraryActions>()(
 
           // NEW: AI preferences
           showAISuggestions: state.showAISuggestions,
+
+          // NEW: Marketplace persistence
+          installedWidgetIds: state.installedWidgetIds,
+          widgetSourceFilter: state.widgetSourceFilter,
         }),
       }
     ),

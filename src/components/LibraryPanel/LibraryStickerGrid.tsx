@@ -26,10 +26,15 @@ import {
   ChevronRight,
   X,
   Plus,
+  Globe,
+  Box,
+  RefreshCw,
 } from 'lucide-react';
 import { useStickerStore } from '../../state/useStickerStore';
 import { useLibraryStore } from '../../state/useLibraryStore';
 import { LottiePlayer } from '../LottiePlayer';
+import { giphyAPI, lottieFilesAPI, externalStickerToLibraryItem, type ExternalSticker } from '../../services/externalStickerAPIs';
+import { sketchfabAPI, sketchfabModelToLibraryItem, getPrimitiveLibraryItems } from '../../services/sketchfabAPI';
 import type { StickerMediaType, StickerLibraryItem, StickerInstance } from '../../types/domain';
 import type { LibraryViewMode } from '../../types/library';
 
@@ -119,6 +124,17 @@ const DEFAULT_STICKERS: StickerLibraryItem[] = [
   { id: 'emoji-plant', name: 'Plant', mediaType: 'emoji', mediaSrc: '🌱', category: 'decorative', tags: ['plant', 'grow', 'nature'], defaultWidth: 64, defaultHeight: 64, defaultBehavior: 'none' },
   { id: 'emoji-tree', name: 'Tree', mediaType: 'emoji', mediaSrc: '🌳', category: 'decorative', tags: ['tree', 'nature', 'forest'], defaultWidth: 64, defaultHeight: 64, defaultBehavior: 'none' },
 ];
+
+/** Source tabs for sticker filtering */
+const SOURCE_TABS = [
+  { id: 'local', name: 'Local', icon: Grid },
+  { id: 'uploads', name: 'Uploads', icon: Upload },
+  { id: 'giphy', name: 'Giphy', icon: Film },
+  { id: 'lottie', name: 'Lottie', icon: Sparkles },
+  { id: '3d', name: '3D', icon: Box },
+] as const;
+
+type StickerSourceTab = typeof SOURCE_TABS[number]['id'];
 
 const CATEGORIES = [
   { id: 'all', name: 'All', icon: Grid },
@@ -408,11 +424,18 @@ export const LibraryStickerGrid: React.FC<LibraryStickerGridProps> = memo(({
   onAddSticker,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
+  const [activeSource, setActiveSource] = useState<StickerSourceTab>('local');
   const [activeCategory, setActiveCategory] = useState('all');
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [containerWidth, setContainerWidth] = useState(300);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+
+  // External API state
+  const [externalStickers, setExternalStickers] = useState<StickerLibraryItem[]>([]);
+  const [isLoadingExternal, setIsLoadingExternal] = useState(false);
+  const [externalError, setExternalError] = useState<string | null>(null);
+  const searchTimeoutRef = useRef<NodeJS.Timeout>();
 
   // Store hooks
   const stickerLibrary = useStickerStore((s) => s.stickerLibrary);
@@ -421,13 +444,100 @@ export const LibraryStickerGrid: React.FC<LibraryStickerGridProps> = memo(({
   const pinItem = useLibraryStore((s) => s.pinItem);
   const pinnedItems = useLibraryStore((s) => s.pinnedItems);
 
+  // Fetch external stickers based on source and search
+  useEffect(() => {
+    if (activeSource === 'local' || activeSource === 'uploads') {
+      setExternalStickers([]);
+      setExternalError(null);
+      return;
+    }
+
+    // Debounce search queries
+    if (searchTimeoutRef.current) {
+      clearTimeout(searchTimeoutRef.current);
+    }
+
+    const fetchExternalStickers = async () => {
+      setIsLoadingExternal(true);
+      setExternalError(null);
+
+      try {
+        let stickers: StickerLibraryItem[] = [];
+
+        switch (activeSource) {
+          case 'giphy': {
+            const result = searchQuery
+              ? await giphyAPI.search({ query: searchQuery, limit: 30 })
+              : await giphyAPI.getTrending(30);
+            stickers = result.items.map(externalStickerToLibraryItem);
+            break;
+          }
+          case 'lottie': {
+            const result = searchQuery
+              ? await lottieFilesAPI.search({ query: searchQuery, limit: 30 })
+              : await lottieFilesAPI.getFeatured(30);
+            stickers = result.items.map(externalStickerToLibraryItem);
+            break;
+          }
+          case '3d': {
+            // Start with primitives
+            const primitives = getPrimitiveLibraryItems();
+            // Add Sketchfab models if searching
+            if (searchQuery) {
+              const result = await sketchfabAPI.search({ query: searchQuery, limit: 20 });
+              const models = result.items.map(sketchfabModelToLibraryItem);
+              stickers = [...primitives, ...models];
+            } else {
+              const result = await sketchfabAPI.getFeatured(20);
+              const models = result.items.map(sketchfabModelToLibraryItem);
+              stickers = [...primitives, ...models];
+            }
+            break;
+          }
+        }
+
+        setExternalStickers(stickers);
+      } catch (error) {
+        console.error('[StickerGrid] Failed to fetch external stickers:', error);
+        setExternalError('Failed to load stickers. Please try again.');
+      } finally {
+        setIsLoadingExternal(false);
+      }
+    };
+
+    searchTimeoutRef.current = setTimeout(fetchExternalStickers, 300);
+
+    return () => {
+      if (searchTimeoutRef.current) {
+        clearTimeout(searchTimeoutRef.current);
+      }
+    };
+  }, [activeSource, searchQuery]);
+
   // Combine default and user stickers
   const allStickers = useMemo(() => {
     return [...DEFAULT_STICKERS, ...stickerLibrary];
   }, [stickerLibrary]);
 
-  // Filter stickers
+  // Filter stickers based on source and category
   const filteredStickers = useMemo(() => {
+    // External sources return their own filtered results
+    if (activeSource === 'giphy' || activeSource === 'lottie' || activeSource === '3d') {
+      return externalStickers;
+    }
+
+    // Uploads only
+    if (activeSource === 'uploads') {
+      return stickerLibrary.filter((sticker) => {
+        const matchesSearch =
+          !searchQuery ||
+          sticker.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          sticker.tags.some((t) => t.toLowerCase().includes(searchQuery.toLowerCase()));
+        return matchesSearch;
+      });
+    }
+
+    // Local (default + user stickers, filtered)
     return allStickers.filter((sticker) => {
       const matchesCategory =
         activeCategory === 'all' ||
@@ -441,7 +551,7 @@ export const LibraryStickerGrid: React.FC<LibraryStickerGridProps> = memo(({
 
       return matchesCategory && matchesSearch;
     });
-  }, [allStickers, activeCategory, searchQuery]);
+  }, [allStickers, stickerLibrary, externalStickers, activeSource, activeCategory, searchQuery]);
 
   // Check if sticker is favorited
   const isStickerFavorite = useCallback(
@@ -486,23 +596,47 @@ export const LibraryStickerGrid: React.FC<LibraryStickerGridProps> = memo(({
       // Check for pre-configured widget association
       const association = WIDGET_ASSOCIATIONS[item.id];
 
+      // Get dimensions - handle both legacy and new format
+      const width = item.defaultWidth || item.imageConfig?.width || 100;
+      const height = item.defaultHeight || item.imageConfig?.height || 100;
+
       // Center the sticker on the canvas (assuming 1920x1080 default canvas)
-      // Offset from exact center so multiple additions don't overlap
-      const centerX = 960 - item.defaultWidth / 2;
-      const centerY = 540 - item.defaultHeight / 2;
+      const centerX = 960 - width / 2;
+      const centerY = 540 - height / 2;
       // Add small random offset to prevent perfect overlap when adding multiple stickers
       const offsetX = (Math.random() - 0.5) * 100;
       const offsetY = (Math.random() - 0.5) * 100;
+
+      // Determine media type and source for new sticker types
+      let mediaType: StickerMediaType = item.mediaType || 'image';
+      let mediaSrc = item.mediaSrc || '';
+
+      // Handle new v2 sticker types
+      if (item.type === 'lottie' && item.lottieConfig) {
+        mediaType = 'lottie';
+        mediaSrc = item.lottieConfig.url;
+      } else if (item.type === 'image' && item.imageConfig) {
+        mediaType = item.source === 'giphy' ? 'gif' : 'image';
+        mediaSrc = item.imageConfig.url;
+      } else if (item.type === '3d') {
+        // 3D stickers need special handling - for now use thumbnail as preview
+        mediaType = 'image';
+        mediaSrc = item.thumbnailUrl || item.model3DConfig?.previewUrl || '';
+      } else if (item.thumbnailUrl && !mediaSrc) {
+        // External stickers without explicit config
+        mediaType = item.source === 'giphy' ? 'gif' : 'image';
+        mediaSrc = item.sourceUrl || item.thumbnailUrl;
+      }
 
       const sticker: StickerInstance = {
         id: crypto.randomUUID(),
         canvasId,
         name: item.name,
-        mediaType: item.mediaType,
-        mediaSrc: item.mediaSrc,
+        mediaType,
+        mediaSrc,
         position: { x: centerX + offsetX, y: centerY + offsetY },
-        width: item.defaultWidth,
-        height: item.defaultHeight,
+        width,
+        height,
         rotation: 0,
         zIndex: 100,
         clickBehavior: item.defaultBehavior || 'toggle-widget',
@@ -610,6 +744,61 @@ export const LibraryStickerGrid: React.FC<LibraryStickerGridProps> = memo(({
 
   // Render sticker preview based on type
   const renderStickerPreview = (sticker: StickerLibraryItem, isHovered: boolean) => {
+    // Handle new v2 sticker types (external sources)
+    if (sticker.type === 'lottie' && sticker.lottieConfig) {
+      return (
+        <div style={{ width: 48, height: 48, position: 'relative' }}>
+          <LottiePlayer
+            src={sticker.lottieConfig.url}
+            loop={sticker.lottieConfig.loop !== false}
+            autoplay={false}
+            playOnHover={true}
+            style={{ width: '100%', height: '100%' }}
+          />
+          <span style={styles.typeBadge as React.CSSProperties}>
+            <Sparkles size={8} />
+          </span>
+        </div>
+      );
+    }
+
+    if (sticker.type === '3d') {
+      // 3D stickers show a preview image or placeholder
+      const previewUrl = sticker.thumbnailUrl || sticker.model3DConfig?.previewUrl;
+      return (
+        <>
+          {previewUrl ? (
+            <img src={previewUrl} alt={sticker.name} style={styles.imagePreview as React.CSSProperties} />
+          ) : (
+            <Box size={32} color="rgba(139, 92, 246, 0.7)" />
+          )}
+          <span style={styles.typeBadge as React.CSSProperties}>3D</span>
+        </>
+      );
+    }
+
+    if (sticker.type === 'image' && sticker.imageConfig) {
+      const isGif = sticker.imageConfig.url.includes('.gif') || sticker.source === 'giphy';
+      return (
+        <>
+          <img src={sticker.imageConfig.url} alt={sticker.name} style={styles.imagePreview as React.CSSProperties} />
+          {isGif && <span style={styles.typeBadge as React.CSSProperties}>GIF</span>}
+        </>
+      );
+    }
+
+    // Fall back to thumbnailUrl for external stickers
+    if (sticker.thumbnailUrl && !sticker.mediaSrc) {
+      const isGif = sticker.source === 'giphy';
+      return (
+        <>
+          <img src={sticker.thumbnailUrl} alt={sticker.name} style={styles.imagePreview as React.CSSProperties} />
+          {isGif && <span style={styles.typeBadge as React.CSSProperties}>GIF</span>}
+        </>
+      );
+    }
+
+    // Legacy sticker types (mediaType)
     switch (sticker.mediaType) {
       case 'emoji':
       case 'icon':
@@ -618,7 +807,7 @@ export const LibraryStickerGrid: React.FC<LibraryStickerGridProps> = memo(({
         return (
           <div style={{ width: 48, height: 48, position: 'relative' }}>
             <LottiePlayer
-              src={sticker.mediaSrc}
+              src={sticker.mediaSrc!}
               loop={true}
               autoplay={false}
               playOnHover={true}
@@ -659,48 +848,102 @@ export const LibraryStickerGrid: React.FC<LibraryStickerGridProps> = memo(({
         </div>
       </div>
 
-      {/* Categories */}
+      {/* Source Tabs */}
       <div style={styles.categories}>
-        {CATEGORIES.map((cat) => {
-          const Icon = cat.icon;
+        {SOURCE_TABS.map((tab) => {
+          const Icon = tab.icon;
           return (
             <button
-              key={cat.id}
-              onClick={() => setActiveCategory(cat.id)}
+              key={tab.id}
+              onClick={() => setActiveSource(tab.id)}
               style={{
                 ...styles.categoryBtn,
-                ...(activeCategory === cat.id ? styles.categoryBtnActive : {}),
+                ...(activeSource === tab.id ? styles.categoryBtnActive : {}),
               }}
             >
               <Icon size={12} />
-              {cat.name}
+              {tab.name}
             </button>
           );
         })}
       </div>
 
-      {/* Upload */}
-      <div style={styles.uploadSection}>
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/*,.json"
-          multiple
-          onChange={handleFileUpload}
-          style={{ display: 'none' }}
-        />
-        <button
-          onClick={() => fileInputRef.current?.click()}
-          style={styles.uploadBtn}
-        >
-          <Upload size={14} />
-          Upload Image or Lottie
-        </button>
-      </div>
+      {/* Categories - only show for local source */}
+      {activeSource === 'local' && (
+        <div style={styles.categories}>
+          {CATEGORIES.map((cat) => {
+            const Icon = cat.icon;
+            return (
+              <button
+                key={cat.id}
+                onClick={() => setActiveCategory(cat.id)}
+                style={{
+                  ...styles.categoryBtn,
+                  ...(activeCategory === cat.id ? styles.categoryBtnActive : {}),
+                }}
+              >
+                <Icon size={12} />
+                {cat.name}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Upload - only show for local/uploads sources */}
+      {(activeSource === 'local' || activeSource === 'uploads') && (
+        <div style={styles.uploadSection}>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*,.json"
+            multiple
+            onChange={handleFileUpload}
+            style={{ display: 'none' }}
+          />
+          <button
+            onClick={() => fileInputRef.current?.click()}
+            style={styles.uploadBtn}
+          >
+            <Upload size={14} />
+            Upload Image or Lottie
+          </button>
+        </div>
+      )}
+
+      {/* Loading indicator for external sources */}
+      {isLoadingExternal && (
+        <div style={{ ...styles.emptyState, padding: 24 } as React.CSSProperties}>
+          <RefreshCw size={24} style={{ animation: 'spin 1s linear infinite', marginBottom: 8 }} />
+          <div style={styles.emptyTitle}>Loading stickers...</div>
+        </div>
+      )}
+
+      {/* Error state for external sources */}
+      {externalError && !isLoadingExternal && (
+        <div style={{ ...styles.emptyState, padding: 24 } as React.CSSProperties}>
+          <Globe size={24} style={{ marginBottom: 8, opacity: 0.5, color: '#ef4444' }} />
+          <div style={{ ...styles.emptyTitle, color: '#ef4444' }}>{externalError}</div>
+          <button
+            onClick={() => setActiveSource(activeSource)}
+            style={{
+              marginTop: 12,
+              padding: '8px 16px',
+              background: 'rgba(139, 92, 246, 0.2)',
+              border: '1px solid rgba(139, 92, 246, 0.4)',
+              borderRadius: 6,
+              color: '#a78bfa',
+              cursor: 'pointer',
+            }}
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* Sticker Grid - Virtualized for performance */}
       <div ref={scrollContainerRef} style={styles.content}>
-        {filteredStickers.length === 0 ? (
+        {isLoadingExternal ? null : externalError ? null : filteredStickers.length === 0 ? (
           <div style={styles.emptyState as React.CSSProperties}>
             <Search size={32} style={styles.emptyIcon} />
             <div style={styles.emptyTitle}>No stickers found</div>

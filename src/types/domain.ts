@@ -893,29 +893,80 @@ export interface DockZoneTemplate {
 
 /**
  * Sticker library item - saved sticker template
+ * Enhanced for v2 with support for external APIs and 3D models
  */
 export interface StickerLibraryItem {
   id: string;
   /** Display name */
   name: string;
-  /** Media type */
-  mediaType: StickerMediaType;
-  /** Media source (URL or base64) */
-  mediaSrc: string;
-  /** Thumbnail for library view */
+
+  // ---- Legacy fields (for backward compatibility) ----
+  /** Media type (legacy) */
+  mediaType?: StickerMediaType;
+  /** Media source URL or base64 (legacy) */
+  mediaSrc?: string;
+  /** Thumbnail for library view (legacy) */
   thumbnail?: string;
+  /** Default size (legacy) */
+  defaultWidth?: number;
+  defaultHeight?: number;
+
+  // ---- Enhanced v2 fields ----
+  /** Sticker type: image, lottie, 3d */
+  type?: 'image' | 'lottie' | '3d';
   /** Category for organization */
   category: string;
   /** Tags for search */
   tags: string[];
-  /** Default size */
-  defaultWidth: number;
-  defaultHeight: number;
+  /** Source: builtin, upload, giphy, lottiefiles, sketchfab */
+  source?: 'builtin' | 'upload' | 'giphy' | 'lottiefiles' | 'sketchfab';
+  /** Source URL for the full asset */
+  sourceUrl?: string;
+  /** Thumbnail URL */
+  thumbnailUrl?: string;
+  /** Attribution info (required for external APIs) */
+  attribution?: {
+    text: string;
+    url: string;
+  };
+
+  // ---- Type-specific configs ----
+  /** Image-specific configuration */
+  imageConfig?: {
+    url: string;
+    width?: number;
+    height?: number;
+  };
+  /** Lottie animation configuration */
+  lottieConfig?: {
+    url: string;
+    autoplay?: boolean;
+    loop?: boolean;
+  };
+  /** 3D primitive configuration */
+  primitive3DConfig?: {
+    geometryType: string;
+    material?: {
+      color?: string;
+      metalness?: number;
+      roughness?: number;
+    };
+  };
+  /** 3D model configuration (Sketchfab etc) */
+  model3DConfig?: {
+    sketchfabUid?: string;
+    glbUrl?: string;
+    previewUrl?: string;
+    isAnimated?: boolean;
+    vertexCount?: number;
+    faceCount?: number;
+  };
+
   /** Default click behavior */
   defaultBehavior?: StickerClickBehavior;
   /** Whether this is a user-uploaded sticker */
   isUserUploaded?: boolean;
-  /** Upload date */
+  /** Upload/creation date */
   createdAt?: string;
 }
 

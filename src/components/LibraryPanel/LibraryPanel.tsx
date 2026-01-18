@@ -4,24 +4,33 @@
  * Main library panel composition that brings together all library components.
  * Features:
  * - Slide-out container with animations
- * - Tab navigation (Widgets, Stickers, Upload)
- * - Quick access section (favorites & recents)
- * - Widget grid with search and filters
- * - Sticker browser (placeholder for future)
- * - Upload area (placeholder for future)
+ * - Tab navigation (Marketplace, Widgets, Stickers, Pipelines, Saved)
+ * - Widget grid with compact cards
+ * - Sticker browser
+ * - Pipeline manager
+ * - Saved items (favorites + recents)
+ *
+ * Tab Structure (v3):
+ * 1. Marketplace (default) - Browse/install widgets
+ * 2. My Widgets - All widgets: builtin + installed + uploaded
+ * 3. Stickers - Enhanced with uploads, APIs, 3D
+ * 4. Pipelines - Existing pipeline management
+ * 5. Saved - Favorites + Recents
  */
 
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { LibrarySlideoutContainer } from './LibrarySlideoutContainer';
 import { LibraryTabBar } from './LibraryTabBar';
-import { LibraryQuickAccess } from './LibraryQuickAccess';
 import { LibraryWidgetGrid } from './LibraryWidgetGrid';
 import { LibraryStickerGrid } from './LibraryStickerGrid';
 import { LibraryPipelinesTab } from './LibraryPipelinesTab';
+import { LibrarySavedTab } from './LibrarySavedTab';
+import { LibraryMarketplaceTab } from './LibraryMarketplaceTab';
+import { WidgetUploadModal } from './WidgetUploadModal';
 import { useLibraryStore } from '../../state/useLibraryStore';
 import type { WidgetManifest } from '../../types/manifest';
 import type { StickerInstance } from '../../types/domain';
-import { Upload } from 'lucide-react';
+import './LibraryTheme.css';
 
 // ============================================
 // Types
@@ -77,6 +86,7 @@ const styles: Record<string, React.CSSProperties> = {
   placeholderIcon: {
     marginBottom: 16,
     opacity: 0.5,
+    color: 'var(--lib-tab-active-color, #a78bfa)',
   },
 
   placeholderTitle: {
@@ -90,22 +100,9 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: 13,
     lineHeight: 1.5,
     maxWidth: 280,
+    color: 'rgba(255, 255, 255, 0.4)',
   },
 };
-
-// ============================================
-// Placeholder Components
-// ============================================
-
-const UploadPlaceholder: React.FC = () => (
-  <div style={styles.placeholder}>
-    <Upload size={48} style={styles.placeholderIcon} />
-    <div style={styles.placeholderTitle}>Upload Assets</div>
-    <div style={styles.placeholderText}>
-      Drag and drop images, widgets, or sticker packs here to add them to your library.
-    </div>
-  </div>
-);
 
 // ============================================
 // Component
@@ -123,86 +120,45 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
   const activeTab = useLibraryStore((s) => s.activeTab);
   const trackItemAccess = useLibraryStore((s) => s.trackItemAccess);
 
-  // Create widget manifests map for quick access
-  const widgetManifestsForQuickAccess = useMemo(() => {
-    const map = new Map<string, { name: string; iconEmoji?: string }>();
-    widgetManifests.forEach((manifest, id) => {
-      // Try to determine emoji from tags or use default
-      const emoji = manifest.tags?.includes('ai') ? '🤖' :
-                    manifest.tags?.includes('media') ? '🎬' :
-                    manifest.tags?.includes('game') ? '🎮' :
-                    manifest.tags?.includes('canvas') ? '🎨' :
-                    '🧩';
-      map.set(id, {
-        name: manifest.name,
-        iconEmoji: emoji,
-      });
-    });
-    return map;
-  }, [widgetManifests]);
+  // Upload modal state
+  const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
 
-  // Create sticker info map for quick access (basic emoji stickers)
-  const stickerInfoForQuickAccess = useMemo(() => {
-    const map = new Map<string, { name: string; emoji: string }>();
-    // Common emoji stickers that users might favorite
-    const defaultStickers = [
-      { id: 'emoji-star', name: 'Star', emoji: '⭐' },
-      { id: 'emoji-heart', name: 'Heart', emoji: '❤️' },
-      { id: 'emoji-rocket', name: 'Rocket', emoji: '🚀' },
-      { id: 'emoji-fire', name: 'Fire', emoji: '🔥' },
-      { id: 'emoji-sparkle', name: 'Sparkle', emoji: '✨' },
-      { id: 'emoji-lightning', name: 'Lightning', emoji: '⚡' },
-      { id: 'emoji-music', name: 'Music', emoji: '🎵' },
-      { id: 'emoji-video', name: 'Video', emoji: '🎬' },
-      { id: 'emoji-camera', name: 'Camera', emoji: '📷' },
-      { id: 'emoji-palette', name: 'Palette', emoji: '🎨' },
-      { id: 'emoji-gear', name: 'Gear', emoji: '⚙️' },
-      { id: 'emoji-folder', name: 'Folder', emoji: '📁' },
-      { id: 'emoji-calendar', name: 'Calendar', emoji: '📅' },
-      { id: 'emoji-clock', name: 'Clock', emoji: '⏰' },
-      { id: 'emoji-chart', name: 'Chart', emoji: '📊' },
-      { id: 'emoji-globe', name: 'Globe', emoji: '🌐' },
-      { id: 'emoji-robot', name: 'Robot', emoji: '🤖' },
-      { id: 'emoji-brain', name: 'Brain', emoji: '🧠' },
-      { id: 'icon-play', name: 'Play', emoji: '▶️' },
-      { id: 'icon-pause', name: 'Pause', emoji: '⏸️' },
-      { id: 'emoji-gamepad', name: 'Gamepad', emoji: '🎮' },
-      { id: 'emoji-trophy', name: 'Trophy', emoji: '🏆' },
-    ];
-    defaultStickers.forEach(s => map.set(s.id, { name: s.name, emoji: s.emoji }));
-    return map;
-  }, []);
+  // Open/close upload modal
+  const handleOpenUpload = useCallback(() => setIsUploadModalOpen(true), []);
+  const handleCloseUpload = useCallback(() => setIsUploadModalOpen(false), []);
 
-  // Handle quick access item click
-  const handleQuickAccessClick = useCallback(
-    (id: string, type: 'widget' | 'sticker' | 'kit') => {
-      if (type === 'widget') {
-        onAddWidget?.(id);
-      }
-    },
-    [onAddWidget]
-  );
-
-  // Handle quick access item add
-  const handleQuickAccessAdd = useCallback(
-    (id: string, type: 'widget' | 'sticker' | 'kit') => {
-      trackItemAccess(id, type);
-      if (type === 'widget') {
-        onAddWidget?.(id);
-      }
+  // Handle widget add with tracking
+  const handleAddWidget = useCallback(
+    (widgetId: string) => {
+      trackItemAccess(widgetId, 'widget');
+      onAddWidget?.(widgetId);
     },
     [trackItemAccess, onAddWidget]
+  );
+
+  // Handle sticker add (by ID for saved tab)
+  const handleAddStickerById = useCallback(
+    (stickerId: string) => {
+      // This would need to look up the sticker data and create an instance
+      // For now, just track the access
+      trackItemAccess(stickerId, 'sticker');
+    },
+    [trackItemAccess]
   );
 
   // Render tab content
   const renderTabContent = () => {
     switch (activeTab) {
+      case 'marketplace':
+        return <LibraryMarketplaceTab onAddWidget={handleAddWidget} />;
+
       case 'widgets':
         return (
           <LibraryWidgetGrid
             widgets={widgetManifests}
-            onAddWidget={onAddWidget}
+            onAddWidget={handleAddWidget}
             onShowDetails={onShowWidgetDetails}
+            onOpenUpload={handleOpenUpload}
           />
         );
 
@@ -218,13 +174,19 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
         return (
           <LibraryPipelinesTab
             widgetManifests={widgetManifests}
-            onAddWidget={onAddWidget}
+            onAddWidget={handleAddWidget}
             onAddMultipleWidgets={onAddMultipleWidgets}
           />
         );
 
-      case 'upload':
-        return <UploadPlaceholder />;
+      case 'saved':
+        return (
+          <LibrarySavedTab
+            widgetManifests={widgetManifests}
+            onAddWidget={handleAddWidget}
+            onAddSticker={handleAddStickerById}
+          />
+        );
 
       default:
         return null;
@@ -232,25 +194,24 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
   };
 
   return (
-    <LibrarySlideoutContainer position={position}>
-      <div style={styles.container}>
-        {/* Tab Bar */}
-        <LibraryTabBar />
+    <>
+      <LibrarySlideoutContainer position={position}>
+        <div style={styles.container}>
+          {/* Tab Bar - Compact 36px */}
+          <LibraryTabBar />
 
-        {/* Quick Access - show on widgets, stickers, and pipelines tabs */}
-        {(activeTab === 'widgets' || activeTab === 'stickers' || activeTab === 'pipelines') && (
-          <LibraryQuickAccess
-            widgetManifests={widgetManifestsForQuickAccess}
-            stickerInfo={stickerInfoForQuickAccess}
-            onItemClick={handleQuickAccessClick}
-            onItemAdd={handleQuickAccessAdd}
-          />
-        )}
+          {/* Tab Content - No QuickAccess header anymore */}
+          <div style={styles.tabContent}>{renderTabContent()}</div>
+        </div>
+      </LibrarySlideoutContainer>
 
-        {/* Tab Content */}
-        <div style={styles.tabContent}>{renderTabContent()}</div>
-      </div>
-    </LibrarySlideoutContainer>
+      {/* Widget Upload Modal */}
+      <WidgetUploadModal
+        isOpen={isUploadModalOpen}
+        onClose={handleCloseUpload}
+        onWidgetInstalled={handleAddWidget}
+      />
+    </>
   );
 };
 
