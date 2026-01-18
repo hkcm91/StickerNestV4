@@ -1,8 +1,15 @@
 /**
- * StickerNest v2 - Image Tool Widget (Enhanced X5)
+ * StickerNest v2 - Image Tool Widget Pro (Industry Standard)
  *
- * Professional image tool with upload, filters, masks,
- * proper pipeline I/O, canvas entity integration, and mobile support.
+ * Professional image tool with Figma/Canva/Adobe-level features:
+ * - File/URL/drag upload with recent images
+ * - Crop with aspect ratio presets
+ * - Rotation and flip transforms
+ * - Extended filters (brightness, contrast, saturation, hue, sepia, etc.)
+ * - Filter presets (Vintage, B&W, High Contrast, Warm, Cool, etc.)
+ * - Blend modes
+ * - Mask shapes
+ * - Replace image functionality
  */
 
 import type { WidgetManifest } from '../../types/manifest';
@@ -11,12 +18,12 @@ import type { BuiltinWidget } from './index';
 export const ImageToolWidgetV2Manifest: WidgetManifest = {
   id: 'stickernest.image-tool-v2',
   name: 'Image Tool Pro',
-  version: '2.0.0',
+  version: '3.0.0',
   kind: '2d',
   entry: 'index.html',
-  description: 'Professional image tool for adding images with filters, masks, and adjustments',
+  description: 'Industry-standard image tool with crop, filters, presets, transforms, and blend modes',
   author: 'StickerNest',
-  tags: ['image', 'photo', 'design', 'tool', 'filter', 'mask', 'upload'],
+  tags: ['image', 'photo', 'design', 'tool', 'filter', 'mask', 'upload', 'crop', 'rotate', 'preset'],
   capabilities: {
     draggable: true,
     resizable: true,
@@ -57,11 +64,11 @@ export const ImageToolWidgetV2Manifest: WidgetManifest = {
     outputs: ['image.created', 'image.style-changed'],
   },
   size: {
-    width: 320,
-    height: 720,
-    minWidth: 280,
-    minHeight: 600,
-    maxWidth: 450,
+    width: 340,
+    height: 800,
+    minWidth: 300,
+    minHeight: 700,
+    maxWidth: 480,
   },
 };
 

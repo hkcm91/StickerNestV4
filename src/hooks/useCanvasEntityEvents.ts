@@ -9,7 +9,15 @@ import { useEffect, useCallback } from 'react';
 import type { EventBus } from '../runtime/EventBus';
 import { useCanvasEntityStore } from '../state/useCanvasEntityStore';
 import { useToolStore } from '../state/useToolStore';
-import type { VectorShapeType } from '../types/entities';
+import type {
+  VectorShapeType,
+  FillType,
+  GradientStop,
+  ShapeShadow,
+  StrokeLinecap,
+  StrokeLinejoin,
+  ArrowEndStyle,
+} from '../types/entities';
 
 // ============================================================================
 // Types
@@ -28,11 +36,23 @@ interface UseCanvasEntityEventsOptions {
 interface ShapeEventPayload {
   type: VectorShapeType;
   svg?: string;
-  fill?: { enabled: boolean; color: string };
+  fill?: { enabled: boolean; color: string; type?: FillType };
+  fillType?: FillType;
+  gradientStops?: GradientStop[];
+  gradientAngle?: number;
+  gradientCenter?: { x: number; y: number };
   stroke?: { enabled: boolean; color: string; width: number };
+  strokeDasharray?: string;
+  strokeLinecap?: StrokeLinecap;
+  strokeLinejoin?: StrokeLinejoin;
   cornerRadius?: number;
   opacity?: number;
-  shadow?: { enabled: boolean; blur: number; color?: string };
+  shadow?: ShapeShadow;
+  sides?: number;
+  points?: number;
+  innerRadius?: number;
+  arrowHead?: ArrowEndStyle;
+  arrowTail?: ArrowEndStyle;
   position?: { x: number; y: number };
 }
 
@@ -116,11 +136,24 @@ export function useCanvasEntityEvents({
         shapeType: payload.type,
         fill: payload.fill?.color || shapeDefaults.fill,
         fillOpacity: payload.fill?.enabled !== false ? shapeDefaults.fillOpacity : 0,
+        fillType: payload.fillType || payload.fill?.type || 'solid',
+        gradientStops: payload.gradientStops,
+        gradientAngle: payload.gradientAngle,
+        gradientCenter: payload.gradientCenter,
         stroke: payload.stroke?.color || shapeDefaults.stroke,
         strokeWidth: payload.stroke?.enabled ? (payload.stroke.width || shapeDefaults.strokeWidth) : 0,
         strokeOpacity: shapeDefaults.strokeOpacity,
+        strokeDasharray: payload.strokeDasharray,
+        strokeLinecap: payload.strokeLinecap,
+        strokeLinejoin: payload.strokeLinejoin,
         cornerRadius: payload.cornerRadius || shapeDefaults.cornerRadius,
         opacity: payload.opacity !== undefined ? payload.opacity / 100 : 1,
+        shadow: payload.shadow,
+        sides: payload.sides,
+        points: payload.points,
+        innerRadius: payload.innerRadius,
+        arrowHead: payload.arrowHead,
+        arrowTail: payload.arrowTail,
       });
 
       // Select the newly created entity

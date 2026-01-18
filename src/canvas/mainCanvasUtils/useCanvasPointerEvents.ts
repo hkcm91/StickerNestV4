@@ -81,6 +81,11 @@ export function useCanvasPointerEvents({
   const isToolClickRef = useRef(false);
   const toolClickPosRef = useRef<{ x: number; y: number } | null>(null);
 
+  // Track pointer start position for detecting actual pan movement
+  const pointerStartPosRef = useRef<{ x: number; y: number } | null>(null);
+  // Track if actual movement occurred (for distinguishing pan vs click)
+  const didActuallyPanRef = useRef(false);
+
   // Check if current tool creates entities on click
   const isCreationTool = activeTool.category === 'shape' ||
     activeTool.category === 'text' ||
@@ -121,6 +126,9 @@ export function useCanvasPointerEvents({
         panX: viewport.panX,
         panY: viewport.panY,
       };
+      // Track start position to detect actual pan movement
+      pointerStartPosRef.current = { x: e.clientX, y: e.clientY };
+      didActuallyPanRef.current = false;
       (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
       e.preventDefault();
     }
@@ -199,6 +207,15 @@ export function useCanvasPointerEvents({
     if (!navHook.isPanning || !navHook.panStartRef.current) return;
     const deltaX = e.clientX - navHook.panStartRef.current.x;
     const deltaY = e.clientY - navHook.panStartRef.current.y;
+
+    // Track if actual movement occurred (threshold of 3px)
+    if (pointerStartPosRef.current) {
+      const moveDist = Math.abs(deltaX) + Math.abs(deltaY);
+      if (moveDist > 3) {
+        didActuallyPanRef.current = true;
+      }
+    }
+
     setViewport({
       panX: navHook.panStartRef.current.panX + deltaX,
       panY: navHook.panStartRef.current.panY + deltaY,
@@ -223,6 +240,8 @@ export function useCanvasPointerEvents({
     if (!navHook.isPanning) return;
     navHook.setIsPanning(false);
     navHook.panStartRef.current = null;
+    // Reset pointer start tracking (but keep didActuallyPanRef for click handler)
+    pointerStartPosRef.current = null;
     (e.target as HTMLElement).releasePointerCapture?.(e.pointerId);
   }, [navHook]);
 
@@ -237,7 +256,12 @@ export function useCanvasPointerEvents({
       setIsCanvasResizeMode(false);
     }
 
-    if (!navHook.isPanning && (isBackground || isContainer)) {
+    // Only deselect if we didn't actually pan (using movement tracking instead of isPanning flag)
+    // This fixes the bug where deselection was blocked after panning because isPanning doesn't reset in time
+    const wasPanning = didActuallyPanRef.current;
+    didActuallyPanRef.current = false; // Reset for next interaction
+
+    if (!wasPanning && (isBackground || isContainer)) {
       setSelectedIds(new Set());
       stickerHook.selectSticker(null);
       deselectEntities();

@@ -10,7 +10,17 @@
  * - CanvasEntity.entityId links to Entity for data
  */
 
-import type { EntityType, VectorShapeType, Object3DPrimitiveType } from './entities';
+import type {
+  EntityType,
+  VectorShapeType,
+  Object3DPrimitiveType,
+  FillType,
+  GradientStop,
+  ShapeShadow,
+  StrokeLinecap,
+  StrokeLinejoin,
+  ArrowEndStyle,
+} from './entities';
 
 // ============================================================================
 // Core Canvas Entity Interface
@@ -66,13 +76,27 @@ export interface CanvasVectorEntity extends CanvasEntityBase {
   fill: string;
   /** Fill opacity (0-1) */
   fillOpacity: number;
+  /** Fill type (solid, linear-gradient, radial-gradient) */
+  fillType?: FillType;
+  /** Gradient color stops */
+  gradientStops?: GradientStop[];
+  /** Gradient angle in degrees (for linear gradients) */
+  gradientAngle?: number;
+  /** Gradient center point (for radial gradients) */
+  gradientCenter?: { x: number; y: number };
   /** Stroke color */
   stroke: string;
   /** Stroke width in pixels */
   strokeWidth: number;
   /** Stroke opacity (0-1) */
   strokeOpacity: number;
-  /** Corner radius for rectangles */
+  /** Stroke dash array (e.g., "5,5" for dashed) */
+  strokeDasharray?: string;
+  /** Stroke line cap style */
+  strokeLinecap?: StrokeLinecap;
+  /** Stroke line join style */
+  strokeLinejoin?: StrokeLinejoin;
+  /** Corner radius for rectangles and applicable shapes */
   cornerRadius: number;
   /** Number of sides for polygons */
   sides?: number;
@@ -87,9 +111,31 @@ export interface CanvasVectorEntity extends CanvasEntityBase {
   /** Line end point (for lines/arrows) */
   endPoint?: { x: number; y: number };
   /** Arrow head style */
-  arrowHead?: 'none' | 'arrow' | 'triangle' | 'circle' | 'square';
+  arrowHead?: ArrowEndStyle;
   /** Arrow tail style */
-  arrowTail?: 'none' | 'arrow' | 'triangle' | 'circle' | 'square';
+  arrowTail?: ArrowEndStyle;
+  /** Shadow configuration */
+  shadow?: ShapeShadow;
+}
+
+/** Text shadow settings */
+export interface TextShadow {
+  /** X offset in pixels */
+  offsetX: number;
+  /** Y offset in pixels */
+  offsetY: number;
+  /** Blur radius in pixels */
+  blur: number;
+  /** Shadow color */
+  color: string;
+}
+
+/** Text stroke/outline settings */
+export interface TextStroke {
+  /** Stroke width in pixels */
+  width: number;
+  /** Stroke color */
+  color: string;
 }
 
 /** Text canvas entity */
@@ -101,8 +147,10 @@ export interface CanvasTextEntity extends CanvasEntityBase {
   fontFamily: string;
   /** Font size in pixels */
   fontSize: number;
-  /** Font weight */
+  /** Font weight (100-900 or 'normal'/'bold') */
   fontWeight: number | 'normal' | 'bold';
+  /** Font style */
+  fontStyle?: 'normal' | 'italic';
   /** Text color */
   color: string;
   /** Text alignment */
@@ -111,8 +159,18 @@ export interface CanvasTextEntity extends CanvasEntityBase {
   lineHeight: number;
   /** Letter spacing in pixels */
   letterSpacing: number;
-  /** Text decoration */
-  textDecoration: 'none' | 'underline' | 'line-through';
+  /** Text decoration (can be combined: 'underline line-through') */
+  textDecoration: 'none' | 'underline' | 'line-through' | string;
+  /** Text transform */
+  textTransform?: 'none' | 'uppercase' | 'lowercase' | 'capitalize';
+  /** Text shadow effect */
+  textShadow?: TextShadow;
+  /** Text stroke/outline effect */
+  textStroke?: TextStroke;
+  /** Background color behind text */
+  backgroundColor?: string;
+  /** Padding around text when background is set */
+  backgroundPadding?: number;
   /** Whether text is currently being edited */
   isEditing?: boolean;
 }
@@ -134,6 +192,27 @@ export interface CanvasImageEntity extends CanvasEntityBase {
   borderRadius: number;
   /** Image filters */
   filters?: CanvasImageFilters;
+  /** Crop settings (ratios 0-1) */
+  crop?: CanvasImageCrop;
+  /** Image rotation in degrees (0-360) */
+  imageRotation?: number;
+  /** Flip horizontally */
+  flipX?: boolean;
+  /** Flip vertically */
+  flipY?: boolean;
+  /** Blend mode for compositing */
+  blendMode?: CanvasImageBlendMode;
+  /** Mask shape */
+  mask?: CanvasImageMaskShape;
+}
+
+/** Image crop settings */
+export interface CanvasImageCrop {
+  enabled: boolean;
+  x: number;      // crop start X (0-1 ratio)
+  y: number;      // crop start Y (0-1 ratio)
+  width: number;  // crop width (0-1 ratio)
+  height: number; // crop height (0-1 ratio)
 }
 
 /** Image filter settings */
@@ -143,7 +222,46 @@ export interface CanvasImageFilters {
   saturation?: number;  // 0-200, 100 = normal
   blur?: number;        // pixels
   grayscale?: number;   // 0-100
+  hue?: number;         // -180 to 180
+  sepia?: number;       // 0-100
+  invert?: number;      // 0-100
+  opacity?: number;     // 0-100
+  dropShadow?: CanvasImageDropShadow;
 }
+
+/** Drop shadow settings for images */
+export interface CanvasImageDropShadow {
+  offsetX: number;
+  offsetY: number;
+  blur: number;
+  color: string;
+}
+
+/** Blend modes for image compositing */
+export type CanvasImageBlendMode =
+  | 'normal'
+  | 'multiply'
+  | 'screen'
+  | 'overlay'
+  | 'darken'
+  | 'lighten'
+  | 'color-dodge'
+  | 'color-burn'
+  | 'hard-light'
+  | 'soft-light'
+  | 'difference'
+  | 'exclusion';
+
+/** Mask shapes for images */
+export type CanvasImageMaskShape =
+  | 'rect'
+  | 'rounded'
+  | 'circle'
+  | 'triangle'
+  | 'diamond'
+  | 'hexagon'
+  | 'star'
+  | 'heart';
 
 /** 3D object canvas entity */
 export interface Canvas3DEntity extends CanvasEntityBase {
@@ -245,11 +363,13 @@ export const DEFAULT_CANVAS_TEXT: Omit<CanvasTextEntity, 'id' | 'name' | 'create
   fontFamily: 'Inter, system-ui, sans-serif',
   fontSize: 24,
   fontWeight: 'normal',
+  fontStyle: 'normal',
   color: '#1f2937',
   textAlign: 'left',
   lineHeight: 1.5,
   letterSpacing: 0,
   textDecoration: 'none',
+  textTransform: 'none',
 };
 
 /** Default image entity properties */

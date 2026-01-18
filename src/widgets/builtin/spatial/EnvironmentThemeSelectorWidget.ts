@@ -6,7 +6,9 @@
  * - Cosmos: Purple geometric meshes, aurora, nebulae
  * - Forest: Procedural trees, grass, fireflies
  * - Galaxy: Deep space milky way, shooting stars
+ * - Galaxy: Deep space milky way, shooting stars
  * - Interior: Cozy explorable room
+ * - Earth Orbit: Realistic Earth view from space
  *
  * Features:
  * - Visual preview cards for each theme
@@ -218,13 +220,30 @@ export const EnvironmentThemeSelectorWidgetHTML = `
       background: linear-gradient(135deg, rgba(255, 214, 153, 0.4) 0%, transparent 50%);
       border: 2px solid rgba(255, 214, 153, 0.3);
     }
-    .theme-preview.interior::after {
-      content: '';
-      position: absolute;
-      bottom: 20%; left: 15%;
-      width: 40%; height: 15%;
       background: #5d4037;
       border-radius: 2px;
+    }
+
+    .theme-preview.earth-orbit {
+      background: linear-gradient(135deg, #000000 0%, #0a0a20 100%);
+    }
+    .theme-preview.earth-orbit::before {
+      content: '';
+      position: absolute;
+      bottom: -40%; left: -20%;
+      width: 140%; height: 100%;
+      border-radius: 50%;
+      background: radial-gradient(circle at 50% 0%, #4b8fcc 0%, #001030 80%);
+      box-shadow: 0 -10px 40px rgba(75, 143, 204, 0.4);
+    }
+    .theme-preview.earth-orbit::after {
+      content: '✦';
+      color: white;
+      position: absolute;
+      top: 20%; right: 20%;
+      font-size: 10px;
+      opacity: 0.8;
+      box-shadow: 20px 10px 0 white, -30px 20px 0 white;
     }
 
     .theme-info {
@@ -460,6 +479,14 @@ export const EnvironmentThemeSelectorWidgetHTML = `
             <div class="theme-desc">Cozy room to explore</div>
           </div>
         </div>
+
+        <div class="theme-card" data-theme="earth-orbit">
+          <div class="theme-preview earth-orbit"></div>
+          <div class="theme-info">
+            <div class="theme-name">Earth Orbit</div>
+            <div class="theme-desc">View from space</div>
+          </div>
+        </div>
       </div>
 
       <!-- Scene Settings -->
@@ -556,6 +583,10 @@ export const EnvironmentThemeSelectorWidgetHTML = `
           roomStyle: 'cozy',
           showWindowLight: true,
           showDustMotes: true,
+          // Earth Orbit
+          rotationSpeed: 0.5,
+          showClouds: true,
+          showAtmosphere: true,
         },
         lightingPreset: null,
       };
@@ -584,6 +615,11 @@ export const EnvironmentThemeSelectorWidgetHTML = `
           { key: 'showWindowLight', label: 'Window Light', type: 'toggle' },
           { key: 'showDustMotes', label: 'Dust Motes', type: 'toggle' },
           { key: 'roomStyle', label: 'Room Style', type: 'select', options: ['modern', 'cozy', 'minimal'] },
+        ],
+        'earth-orbit': [
+          { key: 'showClouds', label: 'Cloud Layer', type: 'toggle' },
+          { key: 'showAtmosphere', label: 'Atmosphere', type: 'toggle' },
+          { key: 'rotationSpeed', label: 'Rotation Speed', type: 'slider', min: 0, max: 2, step: 0.1 },
         ],
       };
 

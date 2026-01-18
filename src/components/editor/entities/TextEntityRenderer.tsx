@@ -84,30 +84,59 @@ export function TextEntityRenderer({
     [entity.content, handleBlur, onStopEditing]
   );
 
-  // Compute text styles
+  // Build text shadow CSS string
+  const buildTextShadow = useCallback(() => {
+    if (!entity.textShadow) return undefined;
+    const { offsetX, offsetY, blur, color } = entity.textShadow;
+    return `${offsetX}px ${offsetY}px ${blur}px ${color}`;
+  }, [entity.textShadow]);
+
+  // Build text stroke CSS (uses -webkit-text-stroke for broad support)
+  const buildTextStroke = useCallback(() => {
+    if (!entity.textStroke) return {};
+    const { width, color } = entity.textStroke;
+    return {
+      WebkitTextStroke: `${width}px ${color}`,
+      paintOrder: 'stroke fill' as const,
+    };
+  }, [entity.textStroke]);
+
+  // Compute text styles with all new properties
   const textStyle = useMemo((): React.CSSProperties => {
+    const strokeStyles = buildTextStroke();
+    const shadowValue = buildTextShadow();
+    const bgPadding = entity.backgroundPadding ?? 0;
+
     return {
       width: '100%',
       height: '100%',
       fontFamily: entity.fontFamily,
       fontSize: entity.fontSize,
       fontWeight: entity.fontWeight,
+      fontStyle: entity.fontStyle ?? 'normal',
       color: entity.color,
       textAlign: entity.textAlign,
       lineHeight: entity.lineHeight,
       letterSpacing: entity.letterSpacing,
-      textDecoration: entity.textDecoration,
+      textDecoration: entity.textDecoration === 'none' ? undefined : entity.textDecoration,
+      textTransform: entity.textTransform ?? 'none',
+      textShadow: shadowValue,
+      ...strokeStyles,
       outline: 'none',
       border: 'none',
-      background: 'transparent',
-      padding: 0,
+      background: entity.backgroundColor ?? 'transparent',
+      padding: entity.backgroundColor ? bgPadding : 0,
       margin: 0,
       overflow: 'hidden',
       wordWrap: 'break-word',
       whiteSpace: 'pre-wrap',
       cursor: isEditing ? 'text' : 'inherit',
+      // Ensure text stroke renders correctly
+      ...(entity.textStroke && {
+        WebkitBackgroundClip: 'text',
+      }),
     };
-  }, [entity, isEditing]);
+  }, [entity, isEditing, buildTextShadow, buildTextStroke]);
 
   // Render editable or static text
   if (isEditing) {

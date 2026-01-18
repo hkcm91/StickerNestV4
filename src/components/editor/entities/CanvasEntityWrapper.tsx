@@ -23,6 +23,8 @@ interface CanvasEntityWrapperProps {
   onMouseDown: (e: React.MouseEvent, entity: CanvasEntity) => void;
   onResizeMouseDown: (e: React.MouseEvent, entity: CanvasEntity, handle: ResizeHandle) => void;
   onDoubleClick?: (e: React.MouseEvent, entity: CanvasEntity) => void;
+  onMouseEnter?: (entity: CanvasEntity) => void;
+  onMouseLeave?: (entity: CanvasEntity) => void;
   children: React.ReactNode;
 }
 
@@ -45,6 +47,8 @@ export function CanvasEntityWrapper({
   onMouseDown,
   onResizeMouseDown,
   onDoubleClick,
+  onMouseEnter,
+  onMouseLeave,
   children,
 }: CanvasEntityWrapperProps) {
   const bringToFront = useCanvasEntityStore((s) => s.bringToFront);
@@ -149,11 +153,25 @@ export function CanvasEntityWrapper({
     [entity.id, bringToFront]
   );
 
+  // Handle mouse enter for hover state
+  const handleMouseEnter = useCallback(() => {
+    if (!entity.locked) {
+      onMouseEnter?.(entity);
+    }
+  }, [entity, onMouseEnter]);
+
+  // Handle mouse leave for hover state
+  const handleMouseLeave = useCallback(() => {
+    onMouseLeave?.(entity);
+  }, [entity, onMouseLeave]);
+
   return (
     <div
       style={wrapperStyle}
       onMouseDown={handleMouseDown}
       onDoubleClick={handleDoubleClick}
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
       data-entity-id={entity.id}
       data-entity-type={entity.type}
     >

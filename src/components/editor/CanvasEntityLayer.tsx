@@ -95,6 +95,7 @@ export function CanvasEntityLayer({
 
   const selectEntity = useCanvasEntityStore((s) => s.selectEntity);
   const deselectAll = useCanvasEntityStore((s) => s.deselectAll);
+  const toggleSelection = useCanvasEntityStore((s) => s.toggleSelection);
   const updateEntity = useCanvasEntityStore((s) => s.updateEntity);
   const updateEntities = useCanvasEntityStore((s) => s.updateEntities);
   const setHoveredEntity = useCanvasEntityStore((s) => s.setHoveredEntity);
@@ -130,8 +131,17 @@ export function CanvasEntityLayer({
 
       e.stopPropagation();
 
-      // Handle selection
-      selectEntity(entity.id, e.shiftKey);
+      // Handle selection with Ctrl/Cmd toggle support
+      if (e.ctrlKey || e.metaKey) {
+        // Ctrl/Cmd+click: toggle selection (add if not selected, remove if selected)
+        toggleSelection(entity.id);
+      } else if (e.shiftKey) {
+        // Shift+click: additive selection
+        selectEntity(entity.id, true);
+      } else {
+        // Normal click: replace selection
+        selectEntity(entity.id, false);
+      }
 
       // Start drag
       const startX = e.clientX / zoom;
@@ -159,7 +169,7 @@ export function CanvasEntityLayer({
 
       onEntityDragStart?.(entity.id);
     },
-    [isEditing, activeTool, selectEntity, selectedIds, entities, zoom, onEntityDragStart]
+    [isEditing, activeTool, selectEntity, toggleSelection, selectedIds, entities, zoom, onEntityDragStart]
   );
 
   // ============================================================================
@@ -378,6 +388,8 @@ export function CanvasEntityLayer({
           onMouseDown={handleEntityMouseDown}
           onResizeMouseDown={handleResizeMouseDown}
           onDoubleClick={handleEntityDoubleClick}
+          onMouseEnter={(e) => setHoveredEntity(e.id)}
+          onMouseLeave={() => setHoveredEntity(null)}
         >
           {renderEntityContent(entity)}
         </CanvasEntityWrapper>

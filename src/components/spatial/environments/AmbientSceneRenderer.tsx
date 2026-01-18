@@ -22,6 +22,9 @@ const GalaxyEnvironment = React.lazy(() =>
 const InteriorEnvironment = React.lazy(() =>
   import('./InteriorEnvironment').then((m) => ({ default: m.InteriorEnvironment }))
 );
+const EarthOrbitEnvironment = React.lazy(() =>
+  import('./EarthOrbitEnvironment').then((m) => ({ default: m.EarthOrbitEnvironment }))
+);
 
 export interface AmbientSceneRendererProps {
   /** Override scene intensity */
@@ -105,6 +108,16 @@ export function AmbientSceneRenderer({
             roomStyle={options.roomStyle ?? 'cozy'}
             showWindowLight={options.showWindowLight ?? true}
             showDustMotes={options.showDustMotes ?? true}
+          />
+        )}
+
+        {ambientScene.type === 'earth-orbit' && (
+          <EarthOrbitEnvironment
+            intensity={intensity}
+            animate={animate}
+            rotationSpeed={options.rotationSpeed ?? 0.5}
+            showClouds={options.showClouds ?? true}
+            showAtmosphere={options.showAtmosphere ?? true}
           />
         )}
       </group>

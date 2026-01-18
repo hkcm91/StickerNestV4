@@ -189,7 +189,58 @@ export interface VideoEntity extends EntityBase {
 }
 
 /** Vector shape types */
-export type VectorShapeType = 'rectangle' | 'circle' | 'triangle' | 'polygon' | 'star' | 'ellipse' | 'line' | 'arrow';
+export type VectorShapeType =
+  | 'rectangle'
+  | 'roundedRect'
+  | 'circle'
+  | 'triangle'
+  | 'roundedTriangle'
+  | 'polygon'
+  | 'star'
+  | 'ellipse'
+  | 'line'
+  | 'arrow'
+  | 'diamond'
+  | 'rhombus'
+  | 'pentagon'
+  | 'hexagon'
+  | 'octagon'
+  | 'cross'
+  | 'plus'
+  | 'heart'
+  | 'cloud'
+  | 'speechBubble'
+  | 'chevron'
+  | 'parallelogram';
+
+/** Gradient stop definition */
+export interface GradientStop {
+  offset: number; // 0-1
+  color: string;
+}
+
+/** Fill type options */
+export type FillType = 'solid' | 'linear-gradient' | 'radial-gradient';
+
+/** Shadow configuration */
+export interface ShapeShadow {
+  enabled: boolean;
+  offsetX: number;  // -50 to 50
+  offsetY: number;  // -50 to 50
+  blur: number;     // 0 to 50
+  spread: number;   // -20 to 50
+  color: string;
+  opacity: number;  // 0 to 1
+}
+
+/** Stroke line cap options */
+export type StrokeLinecap = 'butt' | 'round' | 'square';
+
+/** Stroke line join options */
+export type StrokeLinejoin = 'miter' | 'round' | 'bevel';
+
+/** Arrow endpoint styles */
+export type ArrowEndStyle = 'none' | 'arrow' | 'triangle' | 'circle' | 'diamond' | 'square';
 
 /** Vector shape entity for 2D graphics */
 export interface VectorShapeEntity extends EntityBase {
@@ -204,13 +255,27 @@ export interface VectorShapeEntity extends EntityBase {
   fill: string;
   /** Fill opacity (0-1) */
   fillOpacity: number;
+  /** Fill type (solid, linear-gradient, radial-gradient) */
+  fillType?: FillType;
+  /** Gradient color stops */
+  gradientStops?: GradientStop[];
+  /** Gradient angle in degrees (for linear gradients) */
+  gradientAngle?: number;
+  /** Gradient center point (for radial gradients) */
+  gradientCenter?: { x: number; y: number };
   /** Stroke color (CSS color string) */
   stroke: string;
   /** Stroke width in pixels */
   strokeWidth: number;
   /** Stroke opacity (0-1) */
   strokeOpacity: number;
-  /** Corner radius for rectangles */
+  /** Stroke dash array (e.g., "5,5" for dashed) */
+  strokeDasharray?: string;
+  /** Stroke line cap style */
+  strokeLinecap?: StrokeLinecap;
+  /** Stroke line join style */
+  strokeLinejoin?: StrokeLinejoin;
+  /** Corner radius for rectangles and applicable shapes */
   cornerRadius: number;
   /** Number of sides for polygons */
   sides?: number;
@@ -227,9 +292,11 @@ export interface VectorShapeEntity extends EntityBase {
   /** Line end point (for lines/arrows) */
   endPoint?: { x: number; y: number };
   /** Arrow head style */
-  arrowHead?: 'none' | 'arrow' | 'triangle' | 'circle' | 'square';
+  arrowHead?: ArrowEndStyle;
   /** Arrow tail style */
-  arrowTail?: 'none' | 'arrow' | 'triangle' | 'circle' | 'square';
+  arrowTail?: ArrowEndStyle;
+  /** Shadow configuration */
+  shadow?: ShapeShadow;
 }
 
 /** 3D object primitive types */

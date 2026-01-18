@@ -173,7 +173,7 @@ export interface FogConfig {
 // Ambient Scene Types - Immersive 3D environment themes
 // ============================================================================
 
-export type AmbientSceneType = 'cosmos' | 'forest' | 'galaxy' | 'interior';
+export type AmbientSceneType = 'cosmos' | 'forest' | 'galaxy' | 'interior' | 'earth-orbit';
 
 export interface AmbientSceneConfig {
   /** The active ambient scene */
@@ -203,6 +203,10 @@ export interface AmbientSceneConfig {
     roomStyle?: 'modern' | 'cozy' | 'minimal';
     showWindowLight?: boolean;
     showDustMotes?: boolean;
+    // Earth Orbit options
+    rotationSpeed?: number;
+    showClouds?: boolean;
+    showAtmosphere?: boolean;
   };
 }
 
@@ -338,6 +342,36 @@ export const SCENE_PRESETS: Record<AmbientSceneType, { scene: AmbientSceneConfig
         bloom: { enabled: true, intensity: 0.4, threshold: 0.7, radius: 0.4 },
         vignette: { enabled: true, offset: 0.6, darkness: 0.5 },
         colorGrading: { enabled: true, saturation: 0.95, contrast: 1.1, brightness: 0.95, tint: '#fff8f0' },
+        depthOfField: { enabled: false, focusDistance: 2, focalLength: 0.05, bokehScale: 2 },
+      },
+    },
+  },
+  'earth-orbit': {
+    scene: {
+      type: 'earth-orbit',
+      intensity: 1.0,
+      animate: true,
+      options: {
+        rotationSpeed: 0.5,
+        showClouds: true,
+        showAtmosphere: true,
+      },
+    },
+    environment: {
+      lighting: {
+        ambient: { intensity: 0.1, color: '#4b8fcc' },
+        directional: { intensity: 1.5, color: '#ffffff', position: [100, 50, 50], castShadow: true },
+        points: [],
+        environmentMap: null,
+        environmentIntensity: 0.2,
+      },
+      background: { type: 'solid', color: '#000000' },
+      floor: { type: 'none', height: -1, color: '#000000', gridColor: '#000000', gridSize: 1, reflectivity: 0, opacity: 0, size: 0, shape: 'infinite' },
+      fog: { enabled: false, type: 'exponential', color: '#000000', near: 1, far: 1000, density: 0 },
+      filters: {
+        bloom: { enabled: true, intensity: 0.5, threshold: 0.6, radius: 0.4 },
+        vignette: { enabled: true, offset: 0.3, darkness: 0.5 },
+        colorGrading: { enabled: true, saturation: 1.1, contrast: 1.1, brightness: 1.0, tint: '#ffffff' },
         depthOfField: { enabled: false, focusDistance: 2, focalLength: 0.05, bokehScale: 2 },
       },
     },

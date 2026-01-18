@@ -9,6 +9,7 @@ import { useCanvasStore } from '../state/useCanvasStore';
 import { useCanvasExtendedStore } from '../state/useCanvasExtendedStore';
 import { useStickerStore } from '../state/useStickerStore';
 import { useClipboardStore } from '../state/useClipboardStore';
+import { useCanvasEntityStore } from '../state/useCanvasEntityStore';
 import { createPasteCommand } from '../canvas/history/commands/ClipboardCommand';
 
 /**
@@ -293,8 +294,10 @@ export function useCanvasKeyboardShortcuts(
             removeSticker(selectedStickerId);
             selectSticker(null);
           }
-          // Also delete selected widgets
+          // Delete selected widgets
           deleteSelectedWidgets();
+          // Delete selected canvas entities (shapes, text, images)
+          useCanvasEntityStore.getState().deleteSelected();
         },
       },
       {
@@ -308,8 +311,10 @@ export function useCanvasKeyboardShortcuts(
             removeSticker(selectedStickerId);
             selectSticker(null);
           }
-          // Also delete selected widgets
+          // Delete selected widgets
           deleteSelectedWidgets();
+          // Delete selected canvas entities (shapes, text, images)
+          useCanvasEntityStore.getState().deleteSelected();
         },
       },
 
@@ -325,7 +330,14 @@ export function useCanvasKeyboardShortcuts(
         key: 'Escape',
         description: 'Deselect all',
         category: 'selection',
-        action: deselectAll,
+        action: () => {
+          // Deselect widgets
+          deselectAll();
+          // Deselect canvas entities (shapes, text, images)
+          useCanvasEntityStore.getState().deselectAll();
+          // Deselect stickers
+          selectSticker(null);
+        },
       },
       {
         key: 'g',
