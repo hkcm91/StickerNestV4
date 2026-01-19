@@ -1165,7 +1165,7 @@ const LandingPage: React.FC = () => {
             onOpenCanvasSize={() => { }}
             onOpenPerformance={handleOpenPerformance}
             onOpenHierarchy={() => setShowHierarchyPanel(!showHierarchyPanel)}
-            onOpenDataSources={() => {
+            onOpenDataSources={async () => {
               const { open } = await import('../state/useDatabaseManagerStore').then(m => m.useDatabaseManagerStore.getState());
               open();
             }}
