@@ -45,6 +45,9 @@ import {
   Columns3,
   RulerIcon,
   GalleryVerticalEnd,
+  // Grouping icons
+  Group,
+  Ungroup,
 } from 'lucide-react';
 import { useToolStore, useActiveTool, useShapeSubmenuOpen } from '../../state/useToolStore';
 import { useCanvasEntityStore, useHasSelection, useSelectionCount, useSelectedEntities } from '../../state/useCanvasEntityStore';
@@ -417,6 +420,11 @@ export const CanvasToolbar: React.FC = () => {
   const distributeSelectedWidgets = useCanvasStore((s) => s.distributeSelectedWidgets);
   const matchSelectedWidgetsSize = useCanvasStore((s) => s.matchSelectedWidgetsSize);
 
+  // Grouping actions for widgets
+  const groupSelectedWidgets = useCanvasStore((s) => s.groupSelectedWidgets);
+  const ungroupSelectedWidgets = useCanvasStore((s) => s.ungroupSelectedWidgets);
+  const widgets = useCanvasStore((s) => s.widgets);
+
   // Sticker store for sticker operations
   const addSticker = useStickerStore((s) => s.addSticker);
   const removeSticker = useStickerStore((s) => s.removeSticker);
@@ -431,6 +439,18 @@ export const CanvasToolbar: React.FC = () => {
   const hasWidgetSelection = widgetSelection.selectedIds.size > 0;
   const hasSelection = hasEntitySelection || hasWidgetSelection;
   const selectionCount = entitySelectionCount + widgetSelection.selectedIds.size;
+
+  // Check if any selected widget is part of a group (for ungroup button)
+  const hasGroupedWidgets = React.useMemo(() => {
+    if (!widgets || widgetSelection.selectedIds.size === 0) return false;
+    return Array.from(widgetSelection.selectedIds).some(id => {
+      const widget = widgets.get(id);
+      return widget?.groupId != null;
+    });
+  }, [widgets, widgetSelection.selectedIds]);
+
+  // Can group: 2+ unlocked widgets selected
+  const canGroup = widgetSelection.selectedIds.size >= 2;
 
   // Local state for shape dropdown
   const [showShapeDropdown, setShowShapeDropdown] = useState(false);
@@ -641,6 +661,19 @@ export const CanvasToolbar: React.FC = () => {
     [matchSelectedWidgetsSize]
   );
 
+  // Group/Ungroup handlers
+  const handleGroup = useCallback(() => {
+    if (canGroup) {
+      groupSelectedWidgets();
+    }
+  }, [canGroup, groupSelectedWidgets]);
+
+  const handleUngroup = useCallback(() => {
+    if (hasGroupedWidgets) {
+      ungroupSelectedWidgets();
+    }
+  }, [hasGroupedWidgets, ungroupSelectedWidgets]);
+
   return (
     <div className={styles.toolbar}>
       {/* Tool Selection Section */}
@@ -761,6 +794,20 @@ export const CanvasToolbar: React.FC = () => {
                 onMatchSize={handleMatchSize}
               />
             </div>
+
+            {/* Group/Ungroup */}
+            <ActionButton
+              icon={Group}
+              label={canGroup ? 'Group (Ctrl+G)' : 'Group (select 2+ items)'}
+              onClick={handleGroup}
+              disabled={!canGroup}
+            />
+            <ActionButton
+              icon={Ungroup}
+              label={hasGroupedWidgets ? 'Ungroup (Ctrl+Shift+G)' : 'Ungroup (select grouped items)'}
+              onClick={handleUngroup}
+              disabled={!hasGroupedWidgets}
+            />
 
             {/* Lock/Visibility */}
             <ActionButton
