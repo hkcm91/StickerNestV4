@@ -19,6 +19,7 @@ import React, {
   useState,
   useCallback,
   useEffect,
+  useMemo,
   memo,
   forwardRef,
   useImperativeHandle,
@@ -426,7 +427,9 @@ export const MainCanvas = memo(forwardRef<MainCanvasRef, MainCanvasProps>(functi
   });
 
   const canvasEntitiesMap = useCanvasEntitiesMap();
+  const canvasEntities = useMemo(() => Array.from(canvasEntitiesMap.values()), [canvasEntitiesMap]);
   const deselectEntities = useCanvasEntityStore((s) => s.deselectAll);
+  const selectEntities = useCanvasEntityStore((s) => s.selectEntities);
 
   // Auto-fit and center canvas when viewport mode changes (desktop mode switching)
   // Track the previous viewport mode to detect changes
@@ -467,18 +470,27 @@ export const MainCanvas = memo(forwardRef<MainCanvasRef, MainCanvasProps>(functi
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       // Only handle when not typing in an input
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+      const target = e.target as HTMLElement | null;
+      if (
+        target
+        && (target instanceof HTMLInputElement
+          || target instanceof HTMLTextAreaElement
+          || target instanceof HTMLSelectElement
+          || target.isContentEditable)
+      ) {
         return;
       }
 
+      const key = e.key.toLowerCase();
+
       // Ctrl+Z or Cmd+Z for undo
-      if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.shiftKey) {
+      if ((e.ctrlKey || e.metaKey) && key === 'z' && !e.shiftKey) {
         e.preventDefault();
         undoRedoStore.undo();
       }
 
       // Ctrl+Y or Cmd+Shift+Z for redo
-      if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || (e.key === 'z' && e.shiftKey))) {
+      if ((e.ctrlKey || e.metaKey) && (key === 'y' || (key === 'z' && e.shiftKey))) {
         e.preventDefault();
         undoRedoStore.redo();
       }
@@ -525,6 +537,8 @@ export const MainCanvas = memo(forwardRef<MainCanvasRef, MainCanvasProps>(functi
     deselectEntities,
     dragResizeHook,
     widgets,
+    canvasEntities,
+    selectEntities,
     viewportMode,
     setSelectedIds,
     isCanvasResizeMode,
@@ -688,11 +702,6 @@ export const MainCanvas = memo(forwardRef<MainCanvasRef, MainCanvasProps>(functi
           />
         ))}
 
-        {/* Marquee Selection Box */}
-        {navHook.isMarqueeSelecting && navHook.marqueeRect && (
-          <MarqueeSelection rect={navHook.marqueeRect} accentColor={accentColor} />
-        )}
-
         {/* Canvas Entities */}
         <CanvasEntityLayer
           isEditing={mode === 'edit'}
@@ -701,6 +710,11 @@ export const MainCanvas = memo(forwardRef<MainCanvasRef, MainCanvasProps>(functi
           gridSize={properties.gridSize}
         />
       </div>
+
+      {/* Marquee Selection Box */}
+      {navHook.isMarqueeSelecting && navHook.marqueeRect && (
+        <MarqueeSelection rect={navHook.marqueeRect} accentColor={accentColor} />
+      )}
 
       {/* Canvas Mask Overlay - hides content outside canvas bounds */}
       <CanvasMaskOverlay

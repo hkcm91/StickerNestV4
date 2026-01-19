@@ -30,6 +30,7 @@ import { useViewport } from './hooks/useResponsive';
 import { useCanvasManager } from './services/canvasManager';
 import { useSocialStore } from './state/useSocialStore';
 import { initializeHaloDocumentStore } from './state/useHaloDocumentStore';
+import { DatabaseManagerSlideout } from './components/DatabaseManager';
 import './App.css';
 
 // WebSocket server URL - defaults to same host with /ws path
@@ -319,6 +320,9 @@ const App: React.FC = () => {
           </div>
         </>
       )}
+
+      {/* Database Manager Slideout - Global */}
+      <DatabaseManagerSlideout />
     </DefaultLayout>
   );
 };

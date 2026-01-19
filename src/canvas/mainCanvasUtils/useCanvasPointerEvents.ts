@@ -7,6 +7,7 @@
 import { useCallback, useRef } from 'react';
 import type { RefObject, MutableRefObject } from 'react';
 import type { WidgetInstance } from '../../types/domain';
+import type { CanvasEntity } from '../../types/canvasEntity';
 import type { EventBus } from '../../runtime/EventBus';
 import type { ViewportMode } from '../../state/useViewportModeStore';
 import type { CanvasMode } from './types';
@@ -49,6 +50,8 @@ interface UseCanvasPointerEventsOptions {
   deselectEntities: () => void;
   dragResizeHook: DragResizeHook;
   widgets: WidgetInstance[];
+  canvasEntities: CanvasEntity[];
+  selectEntities: (ids: string[], replace?: boolean) => void;
   viewportMode: ViewportMode;
   setSelectedIds: React.Dispatch<React.SetStateAction<Set<string>>>;
   isCanvasResizeMode: boolean;
@@ -67,6 +70,8 @@ export function useCanvasPointerEvents({
   deselectEntities,
   dragResizeHook,
   widgets,
+  canvasEntities,
+  selectEntities,
   viewportMode,
   setSelectedIds,
   isCanvasResizeMode,
@@ -100,6 +105,7 @@ export function useCanvasPointerEvents({
       if (!(e.shiftKey || e.ctrlKey || e.metaKey)) {
         setSelectedIds(new Set());
         stickerHook.selectSticker(null);
+        deselectEntities();
       }
       navHook.marqueeStartRef.current = { x: e.clientX, y: e.clientY };
       navHook.setIsMarqueeSelecting(true);
@@ -132,7 +138,7 @@ export function useCanvasPointerEvents({
       (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
       e.preventDefault();
     }
-  }, [navHook, mode, stickerHook, viewport, setSelectedIds, isCreationTool]);
+  }, [navHook, mode, stickerHook, viewport, setSelectedIds, deselectEntities, isCreationTool]);
 
   const handleCanvasPointerMove = useCallback((e: React.PointerEvent) => {
     // If we started a tool click but user is dragging, convert to pan
@@ -191,7 +197,9 @@ export function useCanvasPointerEvents({
           layout.position.y > box.y + box.height || layout.position.y + layout.height < box.y);
       });
 
-      if (e.shiftKey || e.ctrlKey || e.metaKey) {
+      const hasSelectionModifier = e.shiftKey || e.ctrlKey || e.metaKey;
+
+      if (hasSelectionModifier) {
         setSelectedIds(prev => {
           const next = new Set(prev);
           intersecting.forEach(w => next.add(w.id));
@@ -199,6 +207,24 @@ export function useCanvasPointerEvents({
         });
       } else {
         setSelectedIds(new Set(intersecting.map(w => w.id)));
+      }
+
+      const intersectingEntities = canvasEntities.filter((entity) => {
+        if (entity.locked || entity.visible === false) return false;
+        return !(entity.x > box.x + box.width || entity.x + entity.width < box.x ||
+          entity.y > box.y + box.height || entity.y + entity.height < box.y);
+      });
+
+      const intersectingEntityIds = intersectingEntities.map((entity) => entity.id);
+
+      if (hasSelectionModifier) {
+        if (intersectingEntityIds.length > 0) {
+          selectEntities(intersectingEntityIds, false);
+        }
+      } else if (intersectingEntityIds.length > 0) {
+        selectEntities(intersectingEntityIds, true);
+      } else {
+        deselectEntities();
       }
       return;
     }
@@ -220,7 +246,18 @@ export function useCanvasPointerEvents({
       panX: navHook.panStartRef.current.panX + deltaX,
       panY: navHook.panStartRef.current.panY + deltaY,
     });
-  }, [navHook, viewport, widgets, viewportMode, setSelectedIds, setViewport, containerRef]);
+  }, [
+    navHook,
+    viewport,
+    widgets,
+    canvasEntities,
+    selectEntities,
+    deselectEntities,
+    viewportMode,
+    setSelectedIds,
+    setViewport,
+    containerRef,
+  ]);
 
   const handleCanvasPointerUp = useCallback((e: React.PointerEvent) => {
     // Reset tool click tracking

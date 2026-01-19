@@ -155,11 +155,6 @@ export function useCanvasKeyboardShortcuts(options: UseCanvasKeyboardShortcutsOp
       // MODE SWITCHING (V, E, C keys)
       // ============================================
       if (!ctrlOrMeta && !e.altKey && !e.shiftKey) {
-        if (e.key === 'v' || e.key === 'V') {
-          e.preventDefault();
-          onModeChange?.('view');
-          return;
-        }
         if (e.key === 'e' || e.key === 'E') {
           e.preventDefault();
           onModeChange?.('edit');

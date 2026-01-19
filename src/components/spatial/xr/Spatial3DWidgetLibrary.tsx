@@ -128,6 +128,13 @@ const SPATIAL_WIDGETS: SpatialWidgetDef[] = [
     icon: '📺',
     category: 'media',
   },
+  {
+    id: 'stickernest.aquarium',
+    name: 'Aquarium',
+    description: 'Stylized tank with animated fish',
+    icon: '><>',
+    category: 'media',
+  },
   // More Games
   {
     id: 'stickernest.dart-board-game',
@@ -436,7 +443,7 @@ export function Spatial3DWidgetLibrary({
   if (!visible) return null;
 
   const panelWidth = 0.38;
-  const panelHeight = 1.66; // Height for 14 native widgets
+  const panelHeight = 1.77; // Height for 15 native widgets
 
   return (
     <group ref={groupRef} position={position}>

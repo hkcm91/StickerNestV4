@@ -90,6 +90,13 @@ export {
 export type { Model3DEntry, PlacedModel, ModelCategory, ModelBrowser3DProps } from './ModelBrowser3D';
 
 export {
+  AquariumWidget,
+  AquariumWidgetManifest,
+  Aquarium3D,
+} from './Aquarium';
+export type { AquariumProps } from './Aquarium';
+
+export {
   SnareDrumWidget,
   SnareDrumManifest,
   SnareDrum3D,

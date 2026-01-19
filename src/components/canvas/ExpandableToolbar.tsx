@@ -48,6 +48,7 @@ import {
   ChevronUp,
   FolderOpen,
   GitBranch,
+  Database,
 } from 'lucide-react';
 import { useToolStore } from '../../state/useToolStore';
 import { useCanvasStore } from '../../state/useCanvasStore';
@@ -145,11 +146,13 @@ export interface ExpandableToolbarProps {
   onOpenGallery?: () => void;
   onOpenPerformance?: () => void;
   onOpenHierarchy?: () => void;
+  onOpenDataSources?: () => void;
   isPropertiesOpen?: boolean;
   isDockOpen?: boolean;
   isGalleryOpen?: boolean;
   isPerformanceOpen?: boolean;
   isHierarchyOpen?: boolean;
+  isDataSourcesOpen?: boolean;
 }
 
 export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
@@ -166,17 +169,19 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
   onOpenGallery,
   onOpenPerformance,
   onOpenHierarchy,
+  onOpenDataSources,
   isPropertiesOpen = false,
   isDockOpen = false,
   isGalleryOpen = false,
   isPerformanceOpen = false,
   isHierarchyOpen = false,
+  isDataSourcesOpen = false,
 }) => {
   // Debug: Log props on every render
   React.useEffect(() => {
-    console.log('[ExpandableToolbar] MOUNTED with onOpenHierarchy:', typeof onOpenHierarchy, 'isHierarchyOpen:', isHierarchyOpen);
+    console.log('[ExpandableToolbar] MOUNTED - onOpenDataSources:', typeof onOpenDataSources);
   }, []);
-  console.log('[ExpandableToolbar] RENDER - onOpenHierarchy type:', typeof onOpenHierarchy);
+  console.log('[ExpandableToolbar] RENDER - onOpenDataSources type:', typeof onOpenDataSources);
   const [showShapeDropdown, setShowShapeDropdown] = React.useState(false);
   const [show3DDropdown, setShow3DDropdown] = React.useState(false);
 
@@ -637,6 +642,15 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
                 } else {
                   console.error('[ExpandableToolbar] onOpenHierarchy is undefined!');
                 }
+              }}
+            />
+            <ToolButton
+              icon={Database}
+              label="Data"
+              active={isDataSourcesOpen}
+              onClick={() => {
+                console.log('[ExpandableToolbar] Data button clicked, onOpenDataSources:', typeof onOpenDataSources);
+                onOpenDataSources?.();
               }}
             />
             <ToolButton

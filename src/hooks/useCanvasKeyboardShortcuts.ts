@@ -11,6 +11,8 @@ import { useStickerStore } from '../state/useStickerStore';
 import { useClipboardStore } from '../state/useClipboardStore';
 import { useCanvasEntityStore } from '../state/useCanvasEntityStore';
 import { createPasteCommand } from '../canvas/history/commands/ClipboardCommand';
+import { useToolStore } from '../state/useToolStore';
+import { useUndoRedoStore } from '../state/useUndoRedoStore';
 
 /**
  * Keyboard shortcut configuration
@@ -27,7 +29,7 @@ export interface KeyboardShortcut {
   /** Description for UI display */
   description: string;
   /** Category for grouping in help UI */
-  category: 'edit' | 'selection' | 'view' | 'canvas' | 'z-index';
+  category: 'edit' | 'selection' | 'view' | 'canvas' | 'z-index' | 'tools';
   /** Action to perform */
   action: () => void;
 }
@@ -74,6 +76,10 @@ export function useCanvasKeyboardShortcuts(
   const redo = useCanvasStore(s => s.redoCommand);
   const canUndo = useCanvasStore(s => s.canUndoCommand);
   const canRedo = useCanvasStore(s => s.canRedoCommand);
+  const undoRedoUndo = useUndoRedoStore(s => s.undo);
+  const undoRedoRedo = useUndoRedoStore(s => s.redo);
+  const undoRedoCanUndo = useUndoRedoStore(s => s.canUndo);
+  const undoRedoCanRedo = useUndoRedoStore(s => s.canRedo);
   const selectAll = useCanvasStore(s => s.selectAll);
   const deselectAll = useCanvasStore(s => s.deselectAll);
   const deleteSelectedWidgets = useCanvasStore(s => s.deleteSelectedWidgets);
@@ -118,11 +124,18 @@ export function useCanvasKeyboardShortcuts(
   const addWidget = useCanvasStore(s => s.addWidget);
   const removeWidget = useCanvasStore(s => s.removeWidget);
   const canvasId = useCanvasStore(s => s?.canvasId ?? '');
+  // Tool store actions
   const recordCommand = useCanvasStore(s => s.recordCommand);
+  const setActiveTool = useToolStore(s => s.setActiveTool);
+  const selectShapeTool = useToolStore(s => s.selectShapeTool);
 
   // Selection state - with defensive check for hydration
   const getSelection = useCallback(() => {
     return useCanvasStore.getState().selection ?? { selectedIds: new Set(), primaryId: null, mode: 'single', isSelecting: false, selectionBox: null };
+  }, []);
+
+  const getEntitySelection = useCallback(() => {
+    return useCanvasEntityStore.getState().selection.selectedIds;
   }, []);
 
   // Get selected sticker
@@ -133,9 +146,59 @@ export function useCanvasKeyboardShortcuts(
   // Build shortcuts list
   const shortcuts = useRef<KeyboardShortcut[]>([]);
 
+  // Helper to set tool and ensure edit mode
+  const selectInputTool = useCallback((category: KeyboardShortcut['category'], toolAction: () => void) => {
+    setMode('edit');
+    toolAction();
+  }, [setMode]);
+
   // Update shortcuts whenever dependencies change
   useEffect(() => {
     shortcuts.current = [
+      // Tools category
+      {
+        key: 'v',
+        description: 'Select tool',
+        category: 'tools',
+        action: () => selectInputTool('tools', () => setActiveTool({ category: 'select' })),
+      },
+      {
+        key: 'h',
+        description: 'Hand / Pan tool',
+        category: 'tools',
+        action: () => selectInputTool('tools', () => setActiveTool({ category: 'pan' })),
+      },
+      {
+        key: 't',
+        description: 'Text tool',
+        category: 'tools',
+        action: () => selectInputTool('tools', () => setActiveTool({ category: 'text' })),
+      },
+      {
+        key: 'r',
+        description: 'Rectangle tool',
+        category: 'tools',
+        action: () => selectInputTool('tools', () => selectShapeTool('rectangle')),
+      },
+      {
+        key: 'l',
+        description: 'Line tool',
+        category: 'tools',
+        action: () => selectInputTool('tools', () => setActiveTool({ category: 'line' })),
+      },
+      {
+        key: 'c',
+        description: 'Circle tool',
+        category: 'tools',
+        action: () => selectInputTool('tools', () => selectShapeTool('circle')),
+      },
+      {
+        key: 'i',
+        description: 'Image tool',
+        category: 'tools',
+        action: () => selectInputTool('tools', () => setActiveTool({ category: 'image' })),
+      },
+
       // Edit category
       {
         key: 'z',
@@ -143,7 +206,11 @@ export function useCanvasKeyboardShortcuts(
         description: 'Undo',
         category: 'edit',
         action: () => {
-          if (canUndo()) undo();
+          if (undoRedoCanUndo()) {
+            undoRedoUndo();
+          } else if (canUndo()) {
+            undo();
+          }
         },
       },
       {
@@ -153,7 +220,11 @@ export function useCanvasKeyboardShortcuts(
         description: 'Redo',
         category: 'edit',
         action: () => {
-          if (canRedo()) redo();
+          if (undoRedoCanRedo()) {
+            undoRedoRedo();
+          } else if (canRedo()) {
+            redo();
+          }
         },
       },
       {
@@ -162,7 +233,11 @@ export function useCanvasKeyboardShortcuts(
         description: 'Redo (Alt)',
         category: 'edit',
         action: () => {
-          if (canRedo()) redo();
+          if (undoRedoCanRedo()) {
+            undoRedoRedo();
+          } else if (canRedo()) {
+            redo();
+          }
         },
       },
       {
@@ -170,7 +245,13 @@ export function useCanvasKeyboardShortcuts(
         ctrl: true,
         description: 'Duplicate selection',
         category: 'edit',
-        action: duplicateSelectedWidgets,
+        action: () => {
+          duplicateSelectedWidgets();
+          const entitySelection = getEntitySelection();
+          if (entitySelection.size > 0) {
+            useCanvasEntityStore.getState().duplicateSelected();
+          }
+        },
       },
       // Clipboard shortcuts
       {
@@ -197,6 +278,11 @@ export function useCanvasKeyboardShortcuts(
               { widgets, stickers: stickers.filter(Boolean) as any[] },
               canvasId || 'default'
             );
+          }
+
+          const entitySelection = getEntitySelection();
+          if (entitySelection.size > 0) {
+            useCanvasEntityStore.getState().copySelected();
           }
         },
       },
@@ -226,6 +312,11 @@ export function useCanvasKeyboardShortcuts(
               canvasId || 'default'
             );
           }
+
+          const entitySelection = getEntitySelection();
+          if (entitySelection.size > 0) {
+            useCanvasEntityStore.getState().cutSelected();
+          }
         },
       },
       {
@@ -235,22 +326,27 @@ export function useCanvasKeyboardShortcuts(
         category: 'edit',
         action: () => {
           if (isCanvasLocked()) return;
-          if (!hasClipboard()) return;
+          const entityClipboard = useCanvasEntityStore.getState().clipboard;
+          const hasEntityClipboard = Boolean(entityClipboard?.entities.length);
+          if (!hasClipboard() && !hasEntityClipboard) return;
 
-          const targetCanvasId = canvasId || 'default';
-          const result = pasteFromClipboard(targetCanvasId);
+          let result: ReturnType<typeof pasteFromClipboard> | undefined;
+          if (hasClipboard()) {
+            const targetCanvasId = canvasId || 'default';
+            result = pasteFromClipboard(targetCanvasId);
+          }
 
           if (result) {
             // Get original cut items for undo restoration
             const cutWidgets = result.wasCut
               ? result.cutSourceIds
-                  .map((id) => useCanvasStore.getState().getWidget(id))
-                  .filter(Boolean) as any[]
+                .map((id) => useCanvasStore.getState().getWidget(id))
+                .filter(Boolean) as any[]
               : undefined;
             const cutStickers = result.wasCut
               ? result.cutSourceIds
-                  .map((id) => useStickerStore.getState().getSticker(id))
-                  .filter(Boolean) as any[]
+                .map((id) => useStickerStore.getState().getSticker(id))
+                .filter(Boolean) as any[]
               : undefined;
 
             // Create command for undo support
@@ -280,6 +376,10 @@ export function useCanvasKeyboardShortcuts(
             if (result.stickers.length > 0 && result.stickers[0]) {
               selectSticker(result.stickers[0].id);
             }
+          }
+
+          if (hasEntityClipboard) {
+            useCanvasEntityStore.getState().paste();
           }
         },
       },
@@ -324,7 +424,10 @@ export function useCanvasKeyboardShortcuts(
         ctrl: true,
         description: 'Select all',
         category: 'selection',
-        action: selectAll,
+        action: () => {
+          selectAll();
+          useCanvasEntityStore.getState().selectAll();
+        },
       },
       {
         key: 'Escape',
@@ -506,6 +609,20 @@ export function useCanvasKeyboardShortcuts(
             moveSelectedWidgets(0, -1);
             saveSnapshot();
           }
+          const entitySelection = getEntitySelection();
+          if (!isCanvasLocked() && entitySelection.size > 0) {
+            const entityState = useCanvasEntityStore.getState();
+            const updates = Array.from(entitySelection)
+              .map((id) => {
+                const entity = entityState.entities.get(id);
+                if (!entity || entity.locked) return null;
+                return { id, updates: { x: entity.x, y: entity.y - 1 } };
+              })
+              .filter((update): update is { id: string; updates: { x: number; y: number } } => update !== null);
+            if (updates.length > 0) {
+              entityState.updateEntities(updates);
+            }
+          }
         },
       },
       {
@@ -516,6 +633,20 @@ export function useCanvasKeyboardShortcuts(
           if (!isCanvasLocked() && getSelection().selectedIds.size > 0) {
             moveSelectedWidgets(0, 1);
             saveSnapshot();
+          }
+          const entitySelection = getEntitySelection();
+          if (!isCanvasLocked() && entitySelection.size > 0) {
+            const entityState = useCanvasEntityStore.getState();
+            const updates = Array.from(entitySelection)
+              .map((id) => {
+                const entity = entityState.entities.get(id);
+                if (!entity || entity.locked) return null;
+                return { id, updates: { x: entity.x, y: entity.y + 1 } };
+              })
+              .filter((update): update is { id: string; updates: { x: number; y: number } } => update !== null);
+            if (updates.length > 0) {
+              entityState.updateEntities(updates);
+            }
           }
         },
       },
@@ -528,6 +659,20 @@ export function useCanvasKeyboardShortcuts(
             moveSelectedWidgets(-1, 0);
             saveSnapshot();
           }
+          const entitySelection = getEntitySelection();
+          if (!isCanvasLocked() && entitySelection.size > 0) {
+            const entityState = useCanvasEntityStore.getState();
+            const updates = Array.from(entitySelection)
+              .map((id) => {
+                const entity = entityState.entities.get(id);
+                if (!entity || entity.locked) return null;
+                return { id, updates: { x: entity.x - 1, y: entity.y } };
+              })
+              .filter((update): update is { id: string; updates: { x: number; y: number } } => update !== null);
+            if (updates.length > 0) {
+              entityState.updateEntities(updates);
+            }
+          }
         },
       },
       {
@@ -538,6 +683,20 @@ export function useCanvasKeyboardShortcuts(
           if (!isCanvasLocked() && getSelection().selectedIds.size > 0) {
             moveSelectedWidgets(1, 0);
             saveSnapshot();
+          }
+          const entitySelection = getEntitySelection();
+          if (!isCanvasLocked() && entitySelection.size > 0) {
+            const entityState = useCanvasEntityStore.getState();
+            const updates = Array.from(entitySelection)
+              .map((id) => {
+                const entity = entityState.entities.get(id);
+                if (!entity || entity.locked) return null;
+                return { id, updates: { x: entity.x + 1, y: entity.y } };
+              })
+              .filter((update): update is { id: string; updates: { x: number; y: number } } => update !== null);
+            if (updates.length > 0) {
+              entityState.updateEntities(updates);
+            }
           }
         },
       },
@@ -551,6 +710,20 @@ export function useCanvasKeyboardShortcuts(
             moveSelectedWidgets(0, -10);
             saveSnapshot();
           }
+          const entitySelection = getEntitySelection();
+          if (!isCanvasLocked() && entitySelection.size > 0) {
+            const entityState = useCanvasEntityStore.getState();
+            const updates = Array.from(entitySelection)
+              .map((id) => {
+                const entity = entityState.entities.get(id);
+                if (!entity || entity.locked) return null;
+                return { id, updates: { x: entity.x, y: entity.y - 10 } };
+              })
+              .filter((update): update is { id: string; updates: { x: number; y: number } } => update !== null);
+            if (updates.length > 0) {
+              entityState.updateEntities(updates);
+            }
+          }
         },
       },
       {
@@ -562,6 +735,20 @@ export function useCanvasKeyboardShortcuts(
           if (!isCanvasLocked() && getSelection().selectedIds.size > 0) {
             moveSelectedWidgets(0, 10);
             saveSnapshot();
+          }
+          const entitySelection = getEntitySelection();
+          if (!isCanvasLocked() && entitySelection.size > 0) {
+            const entityState = useCanvasEntityStore.getState();
+            const updates = Array.from(entitySelection)
+              .map((id) => {
+                const entity = entityState.entities.get(id);
+                if (!entity || entity.locked) return null;
+                return { id, updates: { x: entity.x, y: entity.y + 10 } };
+              })
+              .filter((update): update is { id: string; updates: { x: number; y: number } } => update !== null);
+            if (updates.length > 0) {
+              entityState.updateEntities(updates);
+            }
           }
         },
       },
@@ -575,6 +762,20 @@ export function useCanvasKeyboardShortcuts(
             moveSelectedWidgets(-10, 0);
             saveSnapshot();
           }
+          const entitySelection = getEntitySelection();
+          if (!isCanvasLocked() && entitySelection.size > 0) {
+            const entityState = useCanvasEntityStore.getState();
+            const updates = Array.from(entitySelection)
+              .map((id) => {
+                const entity = entityState.entities.get(id);
+                if (!entity || entity.locked) return null;
+                return { id, updates: { x: entity.x - 10, y: entity.y } };
+              })
+              .filter((update): update is { id: string; updates: { x: number; y: number } } => update !== null);
+            if (updates.length > 0) {
+              entityState.updateEntities(updates);
+            }
+          }
         },
       },
       {
@@ -587,6 +788,20 @@ export function useCanvasKeyboardShortcuts(
             moveSelectedWidgets(10, 0);
             saveSnapshot();
           }
+          const entitySelection = getEntitySelection();
+          if (!isCanvasLocked() && entitySelection.size > 0) {
+            const entityState = useCanvasEntityStore.getState();
+            const updates = Array.from(entitySelection)
+              .map((id) => {
+                const entity = entityState.entities.get(id);
+                if (!entity || entity.locked) return null;
+                return { id, updates: { x: entity.x + 10, y: entity.y } };
+              })
+              .filter((update): update is { id: string; updates: { x: number; y: number } } => update !== null);
+            if (updates.length > 0) {
+              entityState.updateEntities(updates);
+            }
+          }
         },
       },
     ];
@@ -595,6 +810,10 @@ export function useCanvasKeyboardShortcuts(
     redo,
     canUndo,
     canRedo,
+    undoRedoUndo,
+    undoRedoRedo,
+    undoRedoCanUndo,
+    undoRedoCanRedo,
     selectAll,
     deselectAll,
     deleteSelectedWidgets,
@@ -618,6 +837,7 @@ export function useCanvasKeyboardShortcuts(
     resetCanvasScale,
     zoomToFit,
     getSelection,
+    getEntitySelection,
     moveSelectedWidgets,
     saveSnapshot,
     removeSticker,
@@ -634,6 +854,9 @@ export function useCanvasKeyboardShortcuts(
     getSticker,
     canvasId,
     recordCommand,
+    setActiveTool,
+    selectShapeTool,
+    selectInputTool,
   ]);
 
   // Handle keydown events

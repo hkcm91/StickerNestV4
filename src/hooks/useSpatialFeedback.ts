@@ -8,7 +8,7 @@
  * Follows Meta Quest and Apple Vision Pro interaction guidelines.
  */
 
-import { useCallback, useRef } from 'react';
+import { useCallback, useRef, useMemo } from 'react';
 import { useXRInputSourceState } from '@react-three/xr';
 import {
   playHoverSound,
@@ -156,14 +156,18 @@ export function useSpatialFeedback(options: SpatialFeedbackOptions = {}): Spatia
     initGameAudio();
   }, []);
 
-  return {
-    hover,
-    select,
-    place,
-    cancel,
-    drag,
-    init,
-  };
+  // Return a stable object reference to prevent re-renders
+  return useMemo(
+    () => ({
+      hover,
+      select,
+      place,
+      cancel,
+      drag,
+      init,
+    }),
+    [hover, select, place, cancel, drag, init]
+  );
 }
 
 export default useSpatialFeedback;

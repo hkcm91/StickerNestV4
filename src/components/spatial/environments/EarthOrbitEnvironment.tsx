@@ -1,5 +1,5 @@
-import React, { useRef, useMemo } from 'react';
-import { useFrame, useLoader } from '@react-three/fiber';
+import React, { useRef, useMemo, useState, useEffect } from 'react';
+import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { Stars } from '@react-three/drei';
 
@@ -17,26 +17,131 @@ interface EarthProps {
 
 
 
+// Texture URLs - using jsDelivr CDN for reliability (mirrors Three.js GitHub repo)
+// Fallback chain: jsDelivr -> raw GitHub
+const TEXTURE_URLS = {
+    // Primary URLs (jsDelivr CDN - fast and reliable)
+    earth: 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r169/examples/textures/planets/earth_atmos_2048.jpg',
+    earthNormal: 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r169/examples/textures/planets/earth_normal_2048.jpg',
+    earthSpecular: 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r169/examples/textures/planets/earth_specular_2048.jpg',
+    clouds: 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r169/examples/textures/planets/earth_clouds_1024.png',
+    // Terrain
+    moon: 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r169/examples/textures/planets/moon_1024.jpg',
+};
+
+// Hook to load textures with error handling (non-blocking)
+function useAsyncTextures() {
+    const [textures, setTextures] = useState<{
+        colorMap: THREE.Texture | null;
+        normalMap: THREE.Texture | null;
+        specularMap: THREE.Texture | null;
+        cloudsMap: THREE.Texture | null;
+        loaded: boolean;
+        error: boolean;
+    }>({
+        colorMap: null,
+        normalMap: null,
+        specularMap: null,
+        cloudsMap: null,
+        loaded: false,
+        error: false,
+    });
+
+    useEffect(() => {
+        let cancelled = false;
+        const loader = new THREE.TextureLoader();
+        loader.setCrossOrigin('anonymous');
+
+        // Load textures with timeout and error handling
+        const loadWithTimeout = (url: string, timeoutMs = 15000): Promise<THREE.Texture | null> => {
+            return new Promise((resolve) => {
+                console.log(`[EarthOrbitEnvironment] Loading texture: ${url}`);
+                const timeout = setTimeout(() => {
+                    console.warn(`[EarthOrbitEnvironment] Texture load timeout after ${timeoutMs}ms: ${url}`);
+                    resolve(null);
+                }, timeoutMs);
+
+                loader.load(
+                    url,
+                    (texture) => {
+                        clearTimeout(timeout);
+                        console.log(`[EarthOrbitEnvironment] ✓ Texture loaded: ${url}`);
+                        resolve(texture);
+                    },
+                    (progress) => {
+                        // Progress callback - texture is loading
+                        if (progress.lengthComputable) {
+                            const pct = Math.round((progress.loaded / progress.total) * 100);
+                            console.log(`[EarthOrbitEnvironment] Loading ${pct}%: ${url}`);
+                        }
+                    },
+                    (error) => {
+                        clearTimeout(timeout);
+                        console.warn(`[EarthOrbitEnvironment] ✗ Failed to load texture: ${url}`, error);
+                        resolve(null);
+                    }
+                );
+            });
+        };
+
+        async function loadAllTextures() {
+            try {
+                const [colorMap, normalMap, specularMap, cloudsMap] = await Promise.all([
+                    loadWithTimeout(TEXTURE_URLS.earth),
+                    loadWithTimeout(TEXTURE_URLS.earthNormal),
+                    loadWithTimeout(TEXTURE_URLS.earthSpecular),
+                    loadWithTimeout(TEXTURE_URLS.clouds),
+                ]);
+
+                if (!cancelled) {
+                    const hasAnyTexture = colorMap || normalMap || specularMap || cloudsMap;
+                    setTextures({
+                        colorMap,
+                        normalMap,
+                        specularMap,
+                        cloudsMap,
+                        loaded: true,
+                        error: !hasAnyTexture,
+                    });
+                }
+            } catch (e) {
+                console.error('[EarthOrbitEnvironment] Error loading textures:', e);
+                if (!cancelled) {
+                    setTextures({
+                        colorMap: null,
+                        normalMap: null,
+                        specularMap: null,
+                        cloudsMap: null,
+                        loaded: true,
+                        error: true,
+                    });
+                }
+            }
+        }
+
+        loadAllTextures();
+
+        return () => {
+            cancelled = true;
+        };
+    }, []);
+
+    return textures;
+}
+
 function Earth({
     radius = 100,
     rotationSpeed = 0.05,
     animate = true,
     showClouds = true,
-    showAtmosphere = true,
 }: EarthProps) {
     const earthRef = useRef<THREE.Group>(null);
     const cloudsRef = useRef<THREE.Mesh>(null);
 
-    // Load realistic Earth textures (2K resolution from Three.js examples)
-    // These are standard NASA-derived textures commonly used for photorealistic Earth rendering
-    const [colorMap, normalMap, specularMap, cloudsMap] = useLoader(THREE.TextureLoader, [
-        'https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/planets/earth_atmos_2048.jpg',
-        'https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/planets/earth_normal_2048.jpg',
-        'https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/planets/earth_specular_2048.jpg',
-        'https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/planets/earth_clouds_1024.png',
-    ]);
+    // Load textures asynchronously with error handling (won't suspend/block)
+    const { colorMap, normalMap, specularMap, cloudsMap, loaded, error } = useAsyncTextures();
 
-    useFrame((state, delta) => {
+    useFrame((_, delta) => {
         if (!earthRef.current || !animate) return;
 
         // Rotate Earth
@@ -48,37 +153,50 @@ function Earth({
         }
     });
 
+    // Debug texture loading state
+    useEffect(() => {
+        console.log('[Earth] Texture state:', {
+            hasColorMap: !!colorMap,
+            hasNormalMap: !!normalMap,
+            hasCloudsMap: !!cloudsMap,
+            loaded,
+            error
+        });
+    }, [colorMap, normalMap, cloudsMap, loaded, error]);
+
     return (
         <group ref={earthRef}>
             {/* Main Planet Sphere */}
             <mesh>
-                <sphereGeometry args={[radius, 128, 128]} />
-                <meshPhongMaterial
-                    map={colorMap}
-                    normalMap={normalMap}
-                    normalScale={new THREE.Vector2(0.85, 0.85)}
-                    specularMap={specularMap}
-                    specular={new THREE.Color(0x333333)}
-                    shininess={15}
+                <sphereGeometry args={[radius, loaded ? 128 : 32, loaded ? 128 : 32]} />
+                <meshStandardMaterial
+                    map={colorMap ?? undefined}
+                    normalMap={normalMap ?? undefined}
+                    normalScale={normalMap ? new THREE.Vector2(0.85, 0.85) : undefined}
+                    roughnessMap={specularMap ?? undefined}
+                    color={colorMap ? '#ffffff' : '#4a90d9'}
+                    roughness={0.8}
+                    metalness={0.1}
+                    emissive={colorMap ? '#000000' : '#1a3050'}
+                    emissiveIntensity={colorMap ? 0 : 0.3}
                 />
             </mesh>
 
             {/* Cloud Layer */}
             {showClouds && (
                 <mesh ref={cloudsRef} scale={[1.02, 1.02, 1.02]}>
-                    <sphereGeometry args={[radius, 128, 128]} />
-                    <meshPhongMaterial
-                        map={cloudsMap}
+                    <sphereGeometry args={[radius, 64, 64]} />
+                    <meshBasicMaterial
+                        map={cloudsMap ?? undefined}
+                        color={cloudsMap ? '#ffffff' : '#aaaaaa'}
                         transparent={true}
-                        opacity={0.8}
+                        opacity={cloudsMap ? 0.8 : 0.2}
                         blending={THREE.AdditiveBlending}
                         side={THREE.DoubleSide}
-                        depthWrite={false} // Prevents clouds from occluding atmosphere bloom behind them
+                        depthWrite={false}
                     />
                 </mesh>
             )}
-
-
         </group>
     );
 }
@@ -140,48 +258,100 @@ function DistantHills() {
     )
 }
 
+// Hook to load terrain textures with error handling
+function useTerrainTextures() {
+    const [textures, setTextures] = useState<{
+        moonColor: THREE.Texture | null;
+        regolithTexture: THREE.Texture | null;
+        loaded: boolean;
+    }>({
+        moonColor: null,
+        regolithTexture: null,
+        loaded: false,
+    });
+
+    useEffect(() => {
+        let cancelled = false;
+        const loader = new THREE.TextureLoader();
+        loader.setCrossOrigin('anonymous');
+
+        const loadWithTimeout = (url: string, timeoutMs = 8000): Promise<THREE.Texture | null> => {
+            return new Promise((resolve) => {
+                const timeout = setTimeout(() => {
+                    console.warn(`[AlienTerrain] Texture load timeout: ${url}`);
+                    resolve(null);
+                }, timeoutMs);
+
+                loader.load(
+                    url,
+                    (texture) => {
+                        clearTimeout(timeout);
+                        resolve(texture);
+                    },
+                    undefined,
+                    (error) => {
+                        clearTimeout(timeout);
+                        console.warn(`[AlienTerrain] Failed to load texture: ${url}`, error);
+                        resolve(null);
+                    }
+                );
+            });
+        };
+
+        async function loadTextures() {
+            const [moonColor, regolithTexture] = await Promise.all([
+                loadWithTimeout('https://cdn.jsdelivr.net/gh/mrdoob/three.js@r169/examples/textures/planets/moon_1024.jpg'),
+                loadWithTimeout('https://cdn.jsdelivr.net/gh/mrdoob/three.js@r169/examples/textures/terrain/grasslight-big.jpg'),
+            ]);
+
+            if (!cancelled) {
+                // Configure textures if they loaded
+                if (moonColor) {
+                    moonColor.wrapS = moonColor.wrapT = THREE.MirroredRepeatWrapping;
+                    moonColor.repeat.set(80, 80);
+                    moonColor.anisotropy = 16;
+                    moonColor.minFilter = THREE.LinearMipmapLinearFilter;
+                }
+                if (regolithTexture) {
+                    regolithTexture.wrapS = regolithTexture.wrapT = THREE.RepeatWrapping;
+                    regolithTexture.repeat.set(800, 800);
+                    regolithTexture.anisotropy = 16;
+                    regolithTexture.minFilter = THREE.LinearMipmapLinearFilter;
+                }
+
+                setTextures({
+                    moonColor,
+                    regolithTexture,
+                    loaded: true,
+                });
+            }
+        }
+
+        loadTextures();
+
+        return () => {
+            cancelled = true;
+        };
+    }, []);
+
+    return textures;
+}
+
 function AlienTerrain() {
-    // Generate procedural "Moon Dust" textures in memory
-    // This creates high-frequency noise that looks like regolith/sand and never has tiling artifacts or 404 errors
-    // Macro (Moon Color) + Micro (Seamless Regolith) Strategy
-    // Using PlaneGeometry + Seamless Detail Texture eliminates visible seams.
-    const [moonColor, regolithTexture] = useLoader(THREE.TextureLoader, [
-        'https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/planets/moon_1024.jpg',
-        'https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/terrain/grasslight-big.jpg'
-    ]);
-
-    useMemo(() => {
-        // MACRO: Moon Color Map
-        // Increase repeat significantly to fix pixelation. 
-        // 1024px texture repeated 80 times over 4000m = ~20px/meter (much sharper)
-        moonColor.wrapS = moonColor.wrapT = THREE.MirroredRepeatWrapping;
-        moonColor.repeat.set(80, 80);
-        moonColor.anisotropy = 16;
-        moonColor.minFilter = THREE.LinearMipmapLinearFilter;
-
-        // MICRO: Seamless Regolith Detail
-        // Ultra-high repeat for razor-sharp grain right at your feet
-        regolithTexture.wrapS = regolithTexture.wrapT = THREE.RepeatWrapping;
-        regolithTexture.repeat.set(800, 800);
-        regolithTexture.anisotropy = 16;
-        regolithTexture.minFilter = THREE.LinearMipmapLinearFilter;
-    }, [moonColor, regolithTexture]);
-
-    const { map, normalMap } = { map: moonColor, normalMap: regolithTexture };
+    const { moonColor, regolithTexture, loaded } = useTerrainTextures();
 
     return (
         <group>
             {/* Ground Group */}
             <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.1, 0]} receiveShadow>
-                {/* Plane geometry provides perfect grid UVs for tiling, eliminating the "pinched" seams of CircleGeometry */}
                 <planeGeometry args={[4000, 4000]} />
                 <meshStandardMaterial
-                    map={map}
-                    normalMap={normalMap} // Using the seamless texture as a bump/normal map
-                    normalScale={new THREE.Vector2(0.3, 0.3)} // Gentle rocky detail
+                    map={moonColor ?? undefined}
+                    normalMap={regolithTexture ?? undefined}
+                    normalScale={regolithTexture ? new THREE.Vector2(0.3, 0.3) : undefined}
                     roughness={0.9}
                     metalness={0.1}
-                    color="#cccccc"
+                    color={loaded && moonColor ? '#cccccc' : '#3a3a4a'}
                 />
             </mesh>
 
@@ -360,12 +530,18 @@ export function EarthOrbitEnvironment({
             {/* Distant Sun Light for dramatic lighting from the Earth's direction */}
             <directionalLight
                 position={[500, 1000, -1000]}
-                intensity={1.8}
+                intensity={2.0}
                 color="#ffeedd"
                 castShadow
                 shadow-mapSize={[2048, 2048]}
             />
-            <ambientLight intensity={0.15} color="#0b1026" />
+            {/* Fill Light to ensure Earth is visible even on the shadow side */}
+            <directionalLight
+                position={[0, 50, 1000]}
+                intensity={0.5}
+                color="#404060"
+            />
+            <ambientLight intensity={0.4} color="#111122" />
         </group>
     );
 }

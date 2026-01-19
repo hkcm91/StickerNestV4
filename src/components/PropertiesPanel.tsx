@@ -7,12 +7,17 @@
  * Now mobile-responsive with bottom sheet layout on mobile devices
  */
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useCanvasStore } from '../state/useCanvasStore';
+import { useCanvasEntityStore, usePrimarySelectedEntity as usePrimarySelectedCanvasEntity } from '../state/useCanvasEntityStore';
 import { SNIcon } from '../shared-ui/SNIcon';
 import { SNIconButton } from '../shared-ui/SNIconButton';
 import { SNButton } from '../shared-ui/SNButton';
+import { PropertiesDockerSection } from './PropertiesPanel/PropertiesDockerSection';
+import { getCapabilityRegistry } from '../ai/CapabilityRegistry';
 import type { WidgetInstance, WidgetScaleMode } from '../types/domain';
+import type { EntityType } from '../types/entities';
+import type { CanvasEntity, CanvasTextEntity, CanvasVectorEntity } from '../types/canvasEntity';
 import { useViewport, useTouchDevice, useSafeArea, useScrollLock } from '../hooks/useResponsive';
 
 interface PropertiesPanelProps {
@@ -37,23 +42,42 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({ isOpen, onClos
 
   // Use primitive selectors to avoid Map/Set reference changes causing re-renders
   // Added defensive checks for store hydration
-  const primaryId = useCanvasStore(state => state?.selection?.primaryId ?? null);
-  const selectionCount = useCanvasStore(state => state?.selection?.selectedIds?.size ?? 0);
+  const widgetPrimaryId = useCanvasStore(state => state?.selection?.primaryId ?? null);
+  const widgetSelectionCount = useCanvasStore(state => state?.selection?.selectedIds?.size ?? 0);
   const updateWidget = useCanvasStore(state => state.updateWidget);
-  const bringToFront = useCanvasStore(state => state.bringToFront);
-  const sendToBack = useCanvasStore(state => state.sendToBack);
+  const bringWidgetToFront = useCanvasStore(state => state.bringToFront);
+  const sendWidgetToBack = useCanvasStore(state => state.sendToBack);
+
+  // Canvas entity store selectors
+  const entityPrimaryId = useCanvasEntityStore(state => state?.selection?.primaryId ?? null);
+  const entitySelectionCount = useCanvasEntityStore(state => state?.selection?.selectedIds?.size ?? 0);
+  const updateEntity = useCanvasEntityStore(state => state.updateEntity);
+  const bringEntityToFront = useCanvasEntityStore(state => state.bringToFront);
+  const sendEntityToBack = useCanvasEntityStore(state => state.sendToBack);
+
+  // Determine which selection is active (entity takes priority if both exist)
+  const hasEntitySelection = entitySelectionCount > 0;
+  const hasWidgetSelection = widgetSelectionCount > 0 && !hasEntitySelection;
+  const primaryId = hasEntitySelection ? entityPrimaryId : widgetPrimaryId;
+  const selectionCount = hasEntitySelection ? entitySelectionCount : widgetSelectionCount;
 
   const [localValues, setLocalValues] = useState<Partial<WidgetInstance>>({});
+  const [localEntityValues, setLocalEntityValues] = useState<Partial<CanvasEntity>>({});
 
   // Get selected widget from store at render time - with defensive check for hydration
   const storeWidgets = useCanvasStore.getState().widgets ?? new Map();
-  const selectedWidget = primaryId ? storeWidgets.get(primaryId) : undefined;
+  const selectedWidget = widgetPrimaryId && hasWidgetSelection ? storeWidgets.get(widgetPrimaryId) : undefined;
 
-  // Update local values when selection changes
+  // Get selected entity from store
+  const storeEntities = useCanvasEntityStore.getState().entities ?? new Map();
+  const selectedEntity = entityPrimaryId && hasEntitySelection ? storeEntities.get(entityPrimaryId) : undefined;
+
+  // Update local values when widget selection changes
   useEffect(() => {
+    if (!hasWidgetSelection) return;
     // Get fresh widget data when primaryId changes - with defensive check
     const effectStoreWidgets = useCanvasStore.getState().widgets ?? new Map();
-    const widget = primaryId ? effectStoreWidgets.get(primaryId) : undefined;
+    const widget = widgetPrimaryId ? effectStoreWidgets.get(widgetPrimaryId) : undefined;
     if (widget) {
       setLocalValues({
         position: { ...widget.position },
@@ -65,13 +89,40 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({ isOpen, onClos
         contentSize: widget.contentSize,
       });
     }
-  }, [primaryId]); // Only depend on the primitive ID, not the widget object
+  }, [widgetPrimaryId, hasWidgetSelection]); // Only depend on the primitive ID, not the widget object
 
-  // Apply changes
+  // Update local values when entity selection changes
+  useEffect(() => {
+    if (!hasEntitySelection) return;
+    const effectStoreEntities = useCanvasEntityStore.getState().entities ?? new Map();
+    const entity = entityPrimaryId ? effectStoreEntities.get(entityPrimaryId) : undefined;
+    if (entity) {
+      // Spread entity first, then override with explicit values to avoid duplicate key warnings
+      setLocalEntityValues({ ...entity });
+    }
+  }, [entityPrimaryId, hasEntitySelection]);
+
+  // Apply changes to widget
   const applyChange = (updates: Partial<WidgetInstance>) => {
-    if (!primaryId) return;
-    updateWidget(primaryId, updates);
+    if (!widgetPrimaryId || !hasWidgetSelection) return;
+    updateWidget(widgetPrimaryId, updates);
   };
+
+  // Apply changes to entity
+  const applyEntityChange = (updates: Partial<CanvasEntity>) => {
+    if (!entityPrimaryId || !hasEntitySelection) return;
+    updateEntity(entityPrimaryId, updates);
+    // Also update local state
+    setLocalEntityValues(prev => ({ ...prev, ...updates }));
+  };
+
+  // Helper to get the correct bringToFront/sendToBack based on selection type
+  const bringToFront = hasEntitySelection
+    ? () => entityPrimaryId && bringEntityToFront(entityPrimaryId)
+    : () => widgetPrimaryId && bringWidgetToFront(widgetPrimaryId);
+  const sendToBack = hasEntitySelection
+    ? () => entityPrimaryId && sendEntityToBack(entityPrimaryId)
+    : () => widgetPrimaryId && sendWidgetToBack(widgetPrimaryId);
 
   // Handle number input change
   const handleNumberChange = (
@@ -96,6 +147,34 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({ isOpen, onClos
     setLocalValues({ ...localValues, scaleMode: mode });
     applyChange({ scaleMode: mode });
   };
+
+  // Detect entity type from the selected widget
+  const detectedEntityType = useMemo((): EntityType | null => {
+    if (!selectedWidget) return null;
+
+    const registry = getCapabilityRegistry();
+    const manifest = registry.getWidgetManifest(selectedWidget.widgetDefId);
+
+    // Check manifest.io.entityTypes first
+    if (manifest?.io?.entityTypes?.length) {
+      return manifest.io.entityTypes[0];
+    }
+
+    // Infer from tags
+    const tags = manifest?.tags?.map((t) => t.toLowerCase()) || [];
+    const entityTypeHints: EntityType[] = [
+      'text', 'image', 'audio', 'video', 'timer', 'data', 'vector', 'object3d', 'lottie', 'widget'
+    ];
+
+    for (const hint of entityTypeHints) {
+      if (tags.includes(hint) || tags.includes(`${hint}-widget`)) {
+        return hint;
+      }
+    }
+
+    // Default to widget if no specific type detected
+    return 'widget';
+  }, [selectedWidget]);
 
   // Reset content size to current widget dimensions (re-capture "native" size)
   const handleResetContentSize = () => {
@@ -171,8 +250,18 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({ isOpen, onClos
             {selectionCount === 0
               ? 'Properties'
               : selectionCount === 1
-              ? 'Widget Properties'
-              : `${selectionCount} Widgets`}
+                ? hasEntitySelection && selectedEntity
+                  ? selectedEntity.type === 'text'
+                    ? 'Text Properties'
+                    : selectedEntity.type === 'vector'
+                      ? 'Shape Properties'
+                      : selectedEntity.type === 'image'
+                        ? 'Image Properties'
+                        : 'Entity Properties'
+                  : 'Widget Properties'
+                : hasEntitySelection
+                  ? `${selectionCount} Entities`
+                  : `${selectionCount} Widgets`}
           </span>
         </div>
         {onClose && (
@@ -193,9 +282,331 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({ isOpen, onClos
             <div style={styles.emptyIcon}>
               <SNIcon name="widget" size="xl" />
             </div>
-            <p style={styles.emptyText}>Select a widget to edit its properties</p>
+            <p style={styles.emptyText}>Select a widget or entity to edit its properties</p>
           </div>
+        ) : selectionCount === 1 && hasEntitySelection && selectedEntity ? (
+          /* ========================================
+           * ENTITY EDITING SECTION (Shape/Text)
+           * ======================================== */
+          <>
+            {/* Entity Info */}
+            <div style={styles.section}>
+              <span style={styles.sectionLabel}>
+                <SNIcon name={selectedEntity.type === 'text' ? 'text' : selectedEntity.type === 'vector' ? 'shapes' : 'image'} size="xs" />
+                {selectedEntity.type === 'text' ? 'Text' : selectedEntity.type === 'vector' ? 'Shape' : 'Image'}
+              </span>
+              <div style={styles.widgetInfo}>
+                <div style={styles.widgetName}>
+                  {selectedEntity.name || `${selectedEntity.type} entity`}
+                </div>
+                <div style={styles.widgetId}>
+                  ID: {selectedEntity.id.slice(0, 16)}...
+                </div>
+              </div>
+            </div>
+
+            {/* Position */}
+            <div style={styles.section}>
+              <span style={styles.sectionLabel}>
+                <SNIcon name="move" size="xs" />
+                Position
+              </span>
+              <div style={styles.inputRow}>
+                <span style={styles.inputLabel}>X</span>
+                <input
+                  type="number"
+                  style={styles.input}
+                  className="sn-input-animated"
+                  value={Math.round(localEntityValues.x ?? 0)}
+                  onChange={(e) => {
+                    const val = parseFloat(e.target.value);
+                    if (!isNaN(val)) applyEntityChange({ x: val });
+                  }}
+                />
+              </div>
+              <div style={styles.inputRow}>
+                <span style={styles.inputLabel}>Y</span>
+                <input
+                  type="number"
+                  style={styles.input}
+                  className="sn-input-animated"
+                  value={Math.round(localEntityValues.y ?? 0)}
+                  onChange={(e) => {
+                    const val = parseFloat(e.target.value);
+                    if (!isNaN(val)) applyEntityChange({ y: val });
+                  }}
+                />
+              </div>
+            </div>
+
+            {/* Size */}
+            <div style={styles.section}>
+              <span style={styles.sectionLabel}>
+                <SNIcon name="resize" size="xs" />
+                Size
+              </span>
+              <div style={styles.inputRow}>
+                <span style={styles.inputLabel}>W</span>
+                <input
+                  type="number"
+                  style={styles.input}
+                  className="sn-input-animated"
+                  value={Math.round(localEntityValues.width ?? 0)}
+                  min={10}
+                  onChange={(e) => {
+                    const val = parseFloat(e.target.value);
+                    if (!isNaN(val) && val >= 10) applyEntityChange({ width: val });
+                  }}
+                />
+              </div>
+              <div style={styles.inputRow}>
+                <span style={styles.inputLabel}>H</span>
+                <input
+                  type="number"
+                  style={styles.input}
+                  className="sn-input-animated"
+                  value={Math.round(localEntityValues.height ?? 0)}
+                  min={10}
+                  onChange={(e) => {
+                    const val = parseFloat(e.target.value);
+                    if (!isNaN(val) && val >= 10) applyEntityChange({ height: val });
+                  }}
+                />
+              </div>
+            </div>
+
+            {/* Transform */}
+            <div style={styles.section}>
+              <span style={styles.sectionLabel}>
+                <SNIcon name="rotate" size="xs" />
+                Transform
+              </span>
+              <div style={styles.inputRow}>
+                <span style={{ ...styles.inputLabel, width: 50 }}>Rotate</span>
+                <input
+                  type="number"
+                  style={styles.input}
+                  className="sn-input-animated"
+                  value={localEntityValues.rotation ?? 0}
+                  onChange={(e) => {
+                    const val = parseFloat(e.target.value);
+                    if (!isNaN(val)) applyEntityChange({ rotation: val });
+                  }}
+                />
+                <span style={styles.inputUnit}>°</span>
+              </div>
+            </div>
+
+            {/* Appearance */}
+            <div style={styles.section}>
+              <span style={styles.sectionLabel}>
+                <SNIcon name="palette" size="xs" />
+                Appearance
+              </span>
+              <div style={styles.inputRow}>
+                <span style={{ ...styles.inputLabel, width: 50 }}>Opacity</span>
+                <input
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.05"
+                  style={styles.slider}
+                  value={localEntityValues.opacity ?? 1}
+                  onChange={(e) => applyEntityChange({ opacity: parseFloat(e.target.value) })}
+                />
+                <span style={styles.inputUnit}>{Math.round((localEntityValues.opacity ?? 1) * 100)}%</span>
+              </div>
+              <div style={styles.toggleRow}>
+                <SNIconButton
+                  icon={selectedEntity.visible !== false ? 'visible' : 'hidden'}
+                  variant={selectedEntity.visible !== false ? 'glass' : 'danger'}
+                  size="sm"
+                  tooltip={selectedEntity.visible !== false ? 'Hide Entity' : 'Show Entity'}
+                  onClick={() => applyEntityChange({ visible: !(selectedEntity.visible !== false) })}
+                />
+                <SNIconButton
+                  icon={selectedEntity.locked ? 'lock' : 'unlock'}
+                  variant={selectedEntity.locked ? 'danger' : 'glass'}
+                  size="sm"
+                  tooltip={selectedEntity.locked ? 'Unlock Entity' : 'Lock Entity'}
+                  onClick={() => applyEntityChange({ locked: !selectedEntity.locked })}
+                />
+                <span style={styles.toggleLabel}>
+                  {selectedEntity.visible !== false ? 'Visible' : 'Hidden'} • {selectedEntity.locked ? 'Locked' : 'Unlocked'}
+                </span>
+              </div>
+            </div>
+
+            {/* Text-specific properties */}
+            {selectedEntity.type === 'text' && (
+              <div style={styles.section}>
+                <span style={styles.sectionLabel}>
+                  <SNIcon name="text" size="xs" />
+                  Text Style
+                </span>
+                <div style={styles.inputRow}>
+                  <span style={{ ...styles.inputLabel, width: 50 }}>Font</span>
+                  <select
+                    style={{ ...styles.input, padding: '6px 8px' }}
+                    value={(localEntityValues as CanvasTextEntity).fontFamily || 'Inter, system-ui, sans-serif'}
+                    onChange={(e) => applyEntityChange({ fontFamily: e.target.value } as Partial<CanvasTextEntity>)}
+                  >
+                    <option value="Inter, system-ui, sans-serif">Inter</option>
+                    <option value="Roboto, sans-serif">Roboto</option>
+                    <option value="Montserrat, sans-serif">Montserrat</option>
+                    <option value="Poppins, sans-serif">Poppins</option>
+                    <option value="Open Sans, sans-serif">Open Sans</option>
+                    <option value="Georgia, serif">Georgia</option>
+                    <option value="monospace">Monospace</option>
+                  </select>
+                </div>
+                <div style={styles.inputRow}>
+                  <span style={{ ...styles.inputLabel, width: 50 }}>Size</span>
+                  <input
+                    type="number"
+                    style={styles.input}
+                    className="sn-input-animated"
+                    value={(localEntityValues as CanvasTextEntity).fontSize || 24}
+                    min={8}
+                    max={200}
+                    onChange={(e) => {
+                      const val = parseInt(e.target.value);
+                      if (!isNaN(val) && val >= 8) applyEntityChange({ fontSize: val } as Partial<CanvasTextEntity>);
+                    }}
+                  />
+                  <span style={styles.inputUnit}>px</span>
+                </div>
+                <div style={styles.inputRow}>
+                  <span style={{ ...styles.inputLabel, width: 50 }}>Color</span>
+                  <input
+                    type="color"
+                    style={{ ...styles.input, width: 50, padding: 2, height: 32 }}
+                    value={(localEntityValues as CanvasTextEntity).color || '#1f2937'}
+                    onChange={(e) => applyEntityChange({ color: e.target.value } as Partial<CanvasTextEntity>)}
+                  />
+                  <span style={{ ...styles.inputUnit, fontFamily: 'monospace', fontSize: 11 }}>
+                    {(localEntityValues as CanvasTextEntity).color || '#1f2937'}
+                  </span>
+                </div>
+                <div style={styles.inputRow}>
+                  <span style={{ ...styles.inputLabel, width: 50 }}>Align</span>
+                  <div style={{ display: 'flex', gap: 4 }}>
+                    {(['left', 'center', 'right'] as const).map((align) => (
+                      <button
+                        key={align}
+                        onClick={() => applyEntityChange({ textAlign: align } as Partial<CanvasTextEntity>)}
+                        style={{
+                          ...styles.scaleModeButton,
+                          flex: 1,
+                          ...((localEntityValues as CanvasTextEntity).textAlign === align ? styles.scaleModeButtonActive : {}),
+                        }}
+                      >
+                        {align.charAt(0).toUpperCase() + align.slice(1)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Shape-specific properties */}
+            {selectedEntity.type === 'vector' && (
+              <div style={styles.section}>
+                <span style={styles.sectionLabel}>
+                  <SNIcon name="shapes" size="xs" />
+                  Shape Style
+                </span>
+                <div style={styles.inputRow}>
+                  <span style={{ ...styles.inputLabel, width: 50 }}>Fill</span>
+                  <input
+                    type="color"
+                    style={{ ...styles.input, width: 50, padding: 2, height: 32 }}
+                    value={(localEntityValues as CanvasVectorEntity).fill || '#8b5cf6'}
+                    onChange={(e) => applyEntityChange({ fill: e.target.value } as Partial<CanvasVectorEntity>)}
+                  />
+                  <span style={{ ...styles.inputUnit, fontFamily: 'monospace', fontSize: 11 }}>
+                    {(localEntityValues as CanvasVectorEntity).fill || '#8b5cf6'}
+                  </span>
+                </div>
+                <div style={styles.inputRow}>
+                  <span style={{ ...styles.inputLabel, width: 50 }}>Stroke</span>
+                  <input
+                    type="color"
+                    style={{ ...styles.input, width: 50, padding: 2, height: 32 }}
+                    value={(localEntityValues as CanvasVectorEntity).stroke || '#ffffff'}
+                    onChange={(e) => applyEntityChange({ stroke: e.target.value } as Partial<CanvasVectorEntity>)}
+                  />
+                  <input
+                    type="number"
+                    style={{ ...styles.input, width: 50 }}
+                    value={(localEntityValues as CanvasVectorEntity).strokeWidth || 0}
+                    min={0}
+                    max={50}
+                    onChange={(e) => {
+                      const val = parseInt(e.target.value);
+                      if (!isNaN(val)) applyEntityChange({ strokeWidth: val } as Partial<CanvasVectorEntity>);
+                    }}
+                  />
+                  <span style={styles.inputUnit}>px</span>
+                </div>
+                <div style={styles.inputRow}>
+                  <span style={{ ...styles.inputLabel, width: 50 }}>Corner</span>
+                  <input
+                    type="range"
+                    min="0"
+                    max="50"
+                    style={styles.slider}
+                    value={(localEntityValues as CanvasVectorEntity).cornerRadius || 0}
+                    onChange={(e) => applyEntityChange({ cornerRadius: parseInt(e.target.value) } as Partial<CanvasVectorEntity>)}
+                  />
+                  <span style={styles.inputUnit}>{(localEntityValues as CanvasVectorEntity).cornerRadius || 0}px</span>
+                </div>
+              </div>
+            )}
+
+            {/* Layer */}
+            <div style={styles.section}>
+              <span style={styles.sectionLabel}>
+                <SNIcon name="layers" size="xs" />
+                Layer
+              </span>
+              <div style={styles.inputRow}>
+                <span style={{ ...styles.inputLabel, width: 50 }}>Z-Index</span>
+                <input
+                  type="number"
+                  style={styles.input}
+                  className="sn-input-animated"
+                  value={localEntityValues.zIndex ?? 0}
+                  onChange={(e) => {
+                    const val = parseInt(e.target.value);
+                    if (!isNaN(val)) applyEntityChange({ zIndex: val });
+                  }}
+                />
+              </div>
+              <div style={styles.buttonRow}>
+                <SNButton
+                  variant="glass"
+                  size="sm"
+                  leftIcon="chevronUp"
+                  onClick={bringToFront}
+                >
+                  Front
+                </SNButton>
+                <SNButton
+                  variant="glass"
+                  size="sm"
+                  leftIcon="chevronDown"
+                  onClick={sendToBack}
+                >
+                  Back
+                </SNButton>
+              </div>
+            </div>
+          </>
         ) : selectionCount === 1 && selectedWidget ? (
+          /* ========================================
+           * WIDGET EDITING SECTION
+           * ======================================== */
           <>
             {/* Widget Info */}
             <div style={styles.section}>
@@ -442,7 +853,7 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({ isOpen, onClos
                   variant="glass"
                   size="sm"
                   leftIcon="chevronUp"
-                  onClick={() => bringToFront(selectedWidget.id)}
+                  onClick={() => bringWidgetToFront(selectedWidget.id)}
                 >
                   Front
                 </SNButton>
@@ -450,7 +861,7 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({ isOpen, onClos
                   variant="glass"
                   size="sm"
                   leftIcon="chevronDown"
-                  onClick={() => sendToBack(selectedWidget.id)}
+                  onClick={() => sendWidgetToBack(selectedWidget.id)}
                 >
                   Back
                 </SNButton>
@@ -467,6 +878,12 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({ isOpen, onClos
                 {JSON.stringify(selectedWidget.state, null, 2) || '{}'}
               </pre>
             </div>
+
+            {/* Widget Tools Docker */}
+            <PropertiesDockerSection
+              entityType={detectedEntityType}
+              selectedWidget={selectedWidget}
+            />
           </>
         ) : (
           // Multi-selection info

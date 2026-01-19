@@ -1,5 +1,5 @@
 
-import React, { useRef, useCallback } from 'react';
+import React, { useRef, useCallback, useMemo } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useXR, useXRInputSourceState } from '@react-three/xr';
 import { ThreeEvent } from '@react-three/fiber';
@@ -24,7 +24,9 @@ export function PlacementPreview({ feedback: feedbackProp }: PlacementPreviewPro
     const confirmPlacingStore = usePlacedModelsStore((s) => s.confirmPlacing);
     const cancelPlacingStore = usePlacedModelsStore((s) => s.cancelPlacing);
     const addWidget = useCanvasStore((s) => s.addWidget);
-    const widgets = useCanvasStore((s) => (s.widgets ? Array.from(s.widgets.values()) : []));
+    // Get the widgets Map directly, then memoize the count to avoid infinite loops
+    const widgetsMap = useCanvasStore((s) => s.widgets);
+    const widgetCount = useMemo(() => widgetsMap?.size ?? 0, [widgetsMap]);
     const canvasId = useCanvasStore((s) => s.canvasId);
 
     // Wrap store actions with feedback
@@ -50,7 +52,7 @@ export function PlacementPreview({ feedback: feedbackProp }: PlacementPreviewPro
                     height: manifest.size?.height || 300,
                     sizePreset: 'md',
                     rotation: 0,
-                    zIndex: widgets.length + 10,
+                    zIndex: widgetCount + 10,
                     state: {
                         spatialPosition: [position.x, position.y, position.z]
                     },
@@ -67,7 +69,7 @@ export function PlacementPreview({ feedback: feedbackProp }: PlacementPreviewPro
         } else {
             confirmPlacingStore(position);
         }
-    }, [feedback, confirmPlacingStore, placingUrl, addWidget, widgets, canvasId]);
+    }, [feedback, confirmPlacingStore, placingUrl, addWidget, widgetCount, canvasId]);
 
     const cancelPlacing = useCallback(() => {
         feedback.cancel();

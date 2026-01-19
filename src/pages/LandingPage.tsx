@@ -60,6 +60,9 @@ import { useActiveSpatialMode, useSpatialModeStore } from '../state/useSpatialMo
 import { ExpandableToolbar } from '../components/canvas/ExpandableToolbar';
 import { LayerPanel } from '../components/LayerPanel';
 import { MoreToolsModule } from '../components/MoreToolsModule';
+import { PropertiesPanel } from '../components/PropertiesPanel';
+import { useToolStore } from '../state/useToolStore';
+import { useCanvasKeyboardShortcuts } from '../hooks/useCanvasKeyboardShortcuts';
 
 // =============================================================================
 // Constants
@@ -390,7 +393,13 @@ const LandingPage: React.FC = () => {
   const canvasSizingMode = useCanvasExtendedStore((s) => s.canvasSizingMode);
   const setCanvasSizingMode = useCanvasExtendedStore((s) => s.setCanvasSizingMode);
 
-  // Canvas appearance settings
+  // Tool store for properties panel
+  const propertiesPanelOpen = useToolStore((s) => s.propertiesPanelOpen);
+  const openPropertiesPanel = useToolStore((s) => s.openPropertiesPanel);
+  const closePropertiesPanel = useToolStore((s) => s.closePropertiesPanel);
+
+  // Create default dock zone setup
+  useCanvasKeyboardShortcuts({ enabled: false });
   const glassSettings = useCanvasAppearanceStore((s) => s.glass);
   const borderSettings = useCanvasAppearanceStore((s) => s.border);
   const backgroundSettings = useCanvasAppearanceStore((s) => s.background);
@@ -442,6 +451,15 @@ const LandingPage: React.FC = () => {
     setShowNavHint(false);
     if (typeof window !== 'undefined') {
       window.localStorage.setItem(NAV_HINT_STORAGE_KEY, 'true');
+    }
+  }, []);
+
+  const syncSelectionToStore = useCallback((ids: string[]) => {
+    const store = useCanvasStore.getState();
+    if (ids.length > 0) {
+      store.selectMultiple(ids);
+    } else {
+      store.deselectAll();
     }
   }, []);
 
@@ -1141,13 +1159,17 @@ const LandingPage: React.FC = () => {
             onOpenStickers={() => { togglePanel(); if (!isPanelOpen) handleModeChange('edit'); }}
             onOpenDock={() => { docker.toggle(); if (!docker.visible) handleModeChange('edit'); }}
             onOpenSettings={() => { }}
-            onOpenProperties={() => { }}
+            onOpenProperties={() => openPropertiesPanel('shape')}
             onOpenLayers={() => setShowLayerPanel(!showLayerPanel)}
             onEnterFullscreen={handleFullscreenToggle}
             onOpenCanvasSize={() => { }}
             onOpenPerformance={handleOpenPerformance}
             onOpenHierarchy={() => setShowHierarchyPanel(!showHierarchyPanel)}
-            isPropertiesOpen={false}
+            onOpenDataSources={() => {
+              const { open } = await import('../state/useDatabaseManagerStore').then(m => m.useDatabaseManagerStore.getState());
+              open();
+            }}
+            isPropertiesOpen={propertiesPanelOpen}
             isDockOpen={docker.visible}
             isPerformanceOpen={isPerformanceOpen}
             isHierarchyOpen={showHierarchyPanel}
@@ -1170,6 +1192,7 @@ const LandingPage: React.FC = () => {
             height={canvasRenderSize.height}
             renderWidget={renderWidget}
             onModeChange={setMode}
+            onSelectionChange={syncSelectionToStore}
             externalWidgetManifests={widgetManifests}
             onDockWidget={handleDockToDocker}
             showModeToggle={false}
@@ -1280,6 +1303,12 @@ const LandingPage: React.FC = () => {
       <MoreToolsModule
         isOpen={showHierarchyPanel}
         onClose={() => setShowHierarchyPanel(false)}
+      />
+
+      {/* Properties Panel */}
+      <PropertiesPanel
+        isOpen={propertiesPanelOpen}
+        onClose={closePropertiesPanel}
       />
 
       {tabs.map((tab) => (

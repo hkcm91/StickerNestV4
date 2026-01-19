@@ -27,6 +27,7 @@
  * - stickernest.retro-tv-3d -> RetroTV3D
  * - stickernest.dart-board-game -> DartBoardGame
  * - stickernest.companion -> Companion3D
+ * - stickernest.aquarium -> Aquarium3D
  */
 
 import { useEffect, useMemo, useRef, useCallback } from 'react';
@@ -45,6 +46,7 @@ import { SnareDrum3D } from '../../../widgets/builtin/spatial/SnareDrum';
 import { SceneLighting3D } from '../../../widgets/builtin/spatial/SceneLighting';
 import { RetroTV3D } from '../../../widgets/builtin/spatial/RetroTV3D';
 import { Companion3D } from '../../../widgets/builtin/spatial/Companion/CompanionWidget';
+import { Aquarium3D } from '../../../widgets/builtin/spatial/Aquarium';
 import { EnvironmentThemeSelector3D } from './EnvironmentThemeSelector3D';
 import { Widget3DErrorBoundary } from './Widget3DErrorBoundary';
 import { Spatial3DProvider } from './Spatial3DContext';
@@ -277,6 +279,11 @@ export function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DW
 
   const companionWidgets = useMemo(
     () => safeWidgets.filter((w) => w.widgetDefId === 'stickernest.companion'),
+    [safeWidgets]
+  );
+
+  const aquariumWidgets = useMemo(
+    () => safeWidgets.filter((w) => w.widgetDefId === 'stickernest.aquarium'),
     [safeWidgets]
   );
 
@@ -613,6 +620,22 @@ export function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DW
             </group>
           </Widget3DErrorBoundary>
         ))}
+
+        {/* Aquarium instances */}
+        {aquariumWidgets.map((widget, index) => {
+          const position: [number, number, number] = [0 + index * 1.6, 0.6, -1.6];
+          return (
+            <Widget3DErrorBoundary
+              key={widget.id}
+              widgetId={widget.id}
+              widgetDefId={widget.widgetDefId}
+              widgetName="Aquarium"
+              position={position}
+            >
+              <Aquarium3D position={position} />
+            </Widget3DErrorBoundary>
+          );
+        })}
 
         {/* Placed Models Environment - Persists independently of the browser widget */}
         {!safeModeActive && (

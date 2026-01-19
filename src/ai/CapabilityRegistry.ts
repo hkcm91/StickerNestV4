@@ -227,6 +227,74 @@ export class CapabilityRegistry {
     return this.scanAllWidgets().filter(r => r.outputs.includes(capabilityId));
   }
 
+  /**
+   * Find widgets that can edit a specific entity type
+   * Used by the Properties Docker to suggest tool widgets
+   *
+   * Matches widgets based on:
+   * 1. Explicit entityTypes declaration in manifest.io
+   * 2. Capability inputs that match the entity domain prefix
+   * 3. Tags that hint at entity type support
+   */
+  findWidgetsThatCanEdit(entityType: EntityType): CapabilityScanResult[] {
+    const allScans = this.scanAllWidgets();
+    const entityPrefix = `${entityType}.`;
+
+    return allScans.filter(result => {
+      // Check explicit entityTypes declaration
+      if (result.entityTypes?.includes(entityType)) {
+        return true;
+      }
+
+      // Check if any inputs match the entity domain prefix
+      // e.g., 'text.set', 'text.format' for 'text' entity type
+      if (result.inputs.some(input => input.startsWith(entityPrefix))) {
+        return true;
+      }
+
+      // Also check manifest tags for entity type hints
+      const manifest = this.widgetManifests.get(result.widgetId);
+      if (manifest?.tags?.some(tag =>
+        tag.toLowerCase() === entityType ||
+        tag.toLowerCase() === `${entityType}-editor` ||
+        tag.toLowerCase() === `${entityType}-tool`
+      )) {
+        return true;
+      }
+
+      return false;
+    });
+  }
+
+  /**
+   * Find widgets that are universal tools (not tied to specific entity types)
+   * These can be used for any selection
+   */
+  findUniversalToolWidgets(): CapabilityScanResult[] {
+    const allScans = this.scanAllWidgets();
+
+    return allScans.filter(result => {
+      const manifest = this.widgetManifests.get(result.widgetId);
+
+      // Check for 'tool' or 'universal' tags
+      if (manifest?.tags?.some(tag =>
+        tag.toLowerCase() === 'tool' ||
+        tag.toLowerCase() === 'universal' ||
+        tag.toLowerCase() === 'utility'
+      )) {
+        return true;
+      }
+
+      // Check for UI-related capabilities (show, hide, style, etc.)
+      const universalInputs = ['ui.show', 'ui.hide', 'ui.toggle', 'state.set', 'style.set'];
+      if (result.inputs.some(input => universalInputs.includes(input))) {
+        return true;
+      }
+
+      return false;
+    });
+  }
+
   // ==================
   // Compatibility Analysis
   // ==================

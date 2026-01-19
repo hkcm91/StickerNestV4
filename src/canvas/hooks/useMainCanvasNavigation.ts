@@ -12,6 +12,7 @@ import {
 } from '../utils/navigationHelpers';
 import type { WidgetInstance } from '../../types/domain';
 import type { CanvasMode } from '../MainCanvas';
+import { useCanvasEntityStore } from '../../state/useCanvasEntityStore';
 
 export interface Viewport {
   panX: number;
@@ -149,12 +150,23 @@ export function useMainCanvasNavigation(options: UseMainCanvasNavigationOptions)
   // Keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement;
-      if (['INPUT', 'TEXTAREA'].includes(target.tagName) || target.isContentEditable) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable)) return;
+
+      const key = e.key.toLowerCase();
+      const isModKey = e.ctrlKey || e.metaKey;
+
+      const entityState = useCanvasEntityStore.getState();
+      const hasEntitySelection = entityState.selection.selectedIds.size > 0;
+      const entityClipboardReady = Boolean(entityState.clipboard?.entities.length);
 
       // Delete selected widgets or stickers
-      if ((e.key === 'Delete' || e.key === 'Backspace') && mode === 'edit') {
+      if ((key === 'delete' || key === 'backspace') && mode === 'edit') {
         e.preventDefault();
+        if (hasEntitySelection) {
+          entityState.deleteSelected();
+          return;
+        }
         if (selectedStickerId) {
           handleStickerDelete(selectedStickerId);
         }
@@ -163,12 +175,12 @@ export function useMainCanvasNavigation(options: UseMainCanvasNavigationOptions)
         }
       }
       // Save
-      if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+      if (isModKey && key === 's') {
         e.preventDefault();
         saveCanvas();
       }
       // Escape
-      if (e.key === 'Escape') {
+      if (key === 'escape') {
         if (isCanvasResizeMode) {
           setIsCanvasResizeMode(false);
         } else if (showStickerProperties) {
@@ -178,28 +190,78 @@ export function useMainCanvasNavigation(options: UseMainCanvasNavigationOptions)
           selectSticker(null);
         }
       }
+      // Entity shortcuts
+      if (mode === 'edit') {
+        if (isModKey && key === 'a') {
+          e.preventDefault();
+          entityState.selectAll();
+        }
+        if (hasEntitySelection && isModKey && key === 'c') {
+          e.preventDefault();
+          entityState.copySelected();
+        }
+        if (hasEntitySelection && isModKey && key === 'x') {
+          e.preventDefault();
+          entityState.cutSelected();
+        }
+        if ((hasEntitySelection || entityClipboardReady) && isModKey && key === 'v') {
+          e.preventDefault();
+          entityState.paste();
+        }
+        if (hasEntitySelection && isModKey && key === 'd') {
+          e.preventDefault();
+          entityState.duplicateSelected();
+        }
+
+        const nudge = e.shiftKey ? 10 : 1;
+        let dx = 0;
+        let dy = 0;
+        if (key === 'arrowleft') dx = -nudge;
+        if (key === 'arrowright') dx = nudge;
+        if (key === 'arrowup') dy = -nudge;
+        if (key === 'arrowdown') dy = nudge;
+        if ((dx || dy) && hasEntitySelection) {
+          e.preventDefault();
+          const updates = Array.from(entityState.selection.selectedIds)
+            .map((id) => {
+              const entity = entityState.entities.get(id);
+              if (!entity || entity.locked) return null;
+              return {
+                id,
+                updates: {
+                  x: entity.x + dx,
+                  y: entity.y + dy,
+                },
+              };
+            })
+            .filter((update): update is { id: string; updates: { x: number; y: number } } => update !== null);
+          if (updates.length > 0) {
+            entityState.updateEntities(updates);
+          }
+        }
+      }
       // Navigation shortcuts
-      if ((e.ctrlKey || e.metaKey) && e.key === '0') {
+      if (isModKey && key === '0') {
         e.preventDefault();
         handleZoomTo(1);
       }
-      if ((e.ctrlKey || e.metaKey) && e.key === '1') {
+      if (isModKey && key === '1') {
         e.preventDefault();
         handleFitToView();
       }
-      if ((e.ctrlKey || e.metaKey) && e.key === '2') {
+      if (isModKey && key === '2') {
         e.preventDefault();
         handleFitToContent();
       }
-      if ((e.ctrlKey || e.metaKey) && (e.key === '=' || e.key === '+')) {
+      if (isModKey && (key === '=' || key === '+')) {
         e.preventDefault();
         zoomIn();
       }
-      if ((e.ctrlKey || e.metaKey) && e.key === '-') {
+      if (isModKey && key === '-') {
         e.preventDefault();
         zoomOut();
       }
-      if (e.key === 'Home') {
+      if (key === 'home') {
         e.preventDefault();
         handleCenterCanvas();
       }

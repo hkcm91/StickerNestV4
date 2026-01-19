@@ -1,0 +1,617 @@
+/**
+ * StickerNest v2 - Database Manager Styles
+ *
+ * CSS variables and shared styles for the Database Manager panel.
+ * Uses the same design tokens as LibraryPanel for consistency.
+ */
+
+/* ============================================
+   Container Styles
+   ============================================ */
+
+.database-manager {
+  --dm-bg-primary: rgba(15, 15, 25, 0.95);
+  --dm-bg-secondary: rgba(0, 0, 0, 0.15);
+  --dm-bg-card: rgba(255, 255, 255, 0.03);
+  --dm-bg-card-hover: rgba(255, 255, 255, 0.06);
+
+  --dm-border-primary: rgba(139, 92, 246, 0.2);
+  --dm-border-secondary: rgba(255, 255, 255, 0.04);
+  --dm-border-focus: rgba(139, 92, 246, 0.5);
+
+  --dm-text-primary: rgba(255, 255, 255, 0.9);
+  --dm-text-secondary: rgba(255, 255, 255, 0.6);
+  --dm-text-muted: rgba(255, 255, 255, 0.4);
+
+  --dm-accent: #8b5cf6;
+  --dm-accent-hover: #a78bfa;
+  --dm-accent-bg: rgba(139, 92, 246, 0.15);
+
+  --dm-success: #10b981;
+  --dm-warning: #f59e0b;
+  --dm-error: #ef4444;
+
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+/* ============================================
+   Tab Content Common Styles
+   ============================================ */
+
+.dm-tab-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 12px;
+}
+
+.dm-tab-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.dm-tab-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--dm-text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+/* ============================================
+   Card Grid
+   ============================================ */
+
+.dm-card-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+  overflow-y: auto;
+  flex: 1;
+  padding-right: 4px;
+}
+
+.dm-card-grid::-webkit-scrollbar {
+  width: 6px;
+}
+
+.dm-card-grid::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.dm-card-grid::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 3px;
+}
+
+.dm-card-grid::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+/* ============================================
+   Card Component
+   ============================================ */
+
+.dm-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px;
+  background: var(--dm-bg-card);
+  border: 1px solid var(--dm-border-secondary);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 150ms ease;
+}
+
+.dm-card:hover {
+  background: var(--dm-bg-card-hover);
+  border-color: var(--dm-border-primary);
+}
+
+.dm-card.selected {
+  background: var(--dm-accent-bg);
+  border-color: var(--dm-accent);
+}
+
+.dm-card-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  background: var(--dm-accent-bg);
+  color: var(--dm-accent);
+  flex-shrink: 0;
+}
+
+.dm-card-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.dm-card-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--dm-text-primary);
+  margin: 0 0 2px 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dm-card-subtitle {
+  font-size: 11px;
+  color: var(--dm-text-muted);
+  margin: 0;
+}
+
+.dm-card-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.dm-card-stat {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  color: var(--dm-text-muted);
+}
+
+/* ============================================
+   Status Badges
+   ============================================ */
+
+.dm-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.dm-status-badge.active {
+  background: rgba(16, 185, 129, 0.15);
+  color: var(--dm-success);
+}
+
+.dm-status-badge.syncing {
+  background: rgba(245, 158, 11, 0.15);
+  color: var(--dm-warning);
+}
+
+.dm-status-badge.error {
+  background: rgba(239, 68, 68, 0.15);
+  color: var(--dm-error);
+}
+
+.dm-status-badge.disconnected {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--dm-text-muted);
+}
+
+/* ============================================
+   Buttons
+   ============================================ */
+
+.dm-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 150ms ease;
+  border: none;
+}
+
+.dm-button-primary {
+  background: var(--dm-accent);
+  color: white;
+}
+
+.dm-button-primary:hover {
+  background: var(--dm-accent-hover);
+}
+
+.dm-button-secondary {
+  background: var(--dm-bg-card);
+  color: var(--dm-text-secondary);
+  border: 1px solid var(--dm-border-secondary);
+}
+
+.dm-button-secondary:hover {
+  background: var(--dm-bg-card-hover);
+  color: var(--dm-text-primary);
+  border-color: var(--dm-border-primary);
+}
+
+.dm-button-icon {
+  padding: 6px;
+  background: transparent;
+  color: var(--dm-text-muted);
+}
+
+.dm-button-icon:hover {
+  background: var(--dm-bg-card-hover);
+  color: var(--dm-text-primary);
+}
+
+/* ============================================
+   Empty State
+   ============================================ */
+
+.dm-empty-state {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 40px;
+  text-align: center;
+}
+
+.dm-empty-icon {
+  margin-bottom: 16px;
+  opacity: 0.5;
+  color: var(--dm-accent);
+}
+
+.dm-empty-title {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--dm-text-secondary);
+  margin: 0 0 8px 0;
+}
+
+.dm-empty-text {
+  font-size: 12px;
+  color: var(--dm-text-muted);
+  margin: 0 0 16px 0;
+  max-width: 240px;
+  line-height: 1.5;
+}
+
+/* ============================================
+   Details Panel
+   ============================================ */
+
+.dm-details {
+  border-top: 1px solid var(--dm-border-secondary);
+  padding: 12px;
+  background: var(--dm-bg-secondary);
+}
+
+.dm-details-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.dm-details-title {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--dm-text-primary);
+  margin: 0;
+}
+
+.dm-details-section {
+  margin-bottom: 12px;
+}
+
+.dm-details-section-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--dm-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 8px;
+}
+
+/* ============================================
+   Field List
+   ============================================ */
+
+.dm-field-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dm-field-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  background: var(--dm-bg-card);
+  border-radius: 4px;
+  font-size: 12px;
+}
+
+.dm-field-icon {
+  color: var(--dm-text-muted);
+  flex-shrink: 0;
+}
+
+.dm-field-name {
+  color: var(--dm-text-primary);
+  flex: 1;
+}
+
+.dm-field-type {
+  color: var(--dm-text-muted);
+  font-size: 10px;
+}
+
+/* ============================================
+   Input Styles
+   ============================================ */
+
+.dm-input {
+  width: 100%;
+  padding: 8px 12px;
+  font-size: 12px;
+  color: var(--dm-text-primary);
+  background: var(--dm-bg-card);
+  border: 1px solid var(--dm-border-secondary);
+  border-radius: 6px;
+  outline: none;
+  transition: all 150ms ease;
+}
+
+.dm-input:focus {
+  border-color: var(--dm-border-focus);
+  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.1);
+}
+
+.dm-input::placeholder {
+  color: var(--dm-text-muted);
+}
+
+.dm-label {
+  display: block;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--dm-text-secondary);
+  margin-bottom: 4px;
+}
+
+/* ============================================
+   Table Styles
+   ============================================ */
+
+.dm-table-container {
+  flex: 1;
+  overflow: auto;
+  border: 1px solid var(--dm-border-secondary);
+  border-radius: 8px;
+}
+
+.dm-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.dm-table th {
+  position: sticky;
+  top: 0;
+  padding: 8px 12px;
+  background: var(--dm-bg-secondary);
+  border-bottom: 1px solid var(--dm-border-secondary);
+  text-align: left;
+  font-weight: 500;
+  color: var(--dm-text-secondary);
+  white-space: nowrap;
+}
+
+.dm-table td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--dm-border-secondary);
+  color: var(--dm-text-primary);
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dm-table tr:hover td {
+  background: var(--dm-bg-card-hover);
+}
+
+/* ============================================
+   Pagination
+   ============================================ */
+
+.dm-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 0;
+  font-size: 12px;
+  color: var(--dm-text-muted);
+}
+
+.dm-pagination-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.dm-pagination-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  background: var(--dm-bg-card);
+  border: 1px solid var(--dm-border-secondary);
+  border-radius: 4px;
+  cursor: pointer;
+  color: var(--dm-text-secondary);
+  transition: all 150ms ease;
+}
+
+.dm-pagination-button:hover:not(:disabled) {
+  background: var(--dm-bg-card-hover);
+  color: var(--dm-text-primary);
+  border-color: var(--dm-border-primary);
+}
+
+.dm-pagination-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ============================================
+   Dialog/Modal
+   ============================================ */
+
+.dm-dialog-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 300;
+}
+
+.dm-dialog {
+  width: 90%;
+  max-width: 480px;
+  max-height: 80vh;
+  background: var(--dm-bg-primary);
+  border: 1px solid var(--dm-border-primary);
+  border-radius: 12px;
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.dm-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px;
+  border-bottom: 1px solid var(--dm-border-secondary);
+}
+
+.dm-dialog-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--dm-text-primary);
+  margin: 0;
+}
+
+.dm-dialog-content {
+  flex: 1;
+  padding: 16px;
+  overflow-y: auto;
+}
+
+.dm-dialog-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--dm-border-secondary);
+  background: var(--dm-bg-secondary);
+}
+
+/* ============================================
+   Form Group
+   ============================================ */
+
+.dm-form-group {
+  margin-bottom: 16px;
+}
+
+.dm-form-group:last-child {
+  margin-bottom: 0;
+}
+
+.dm-form-row {
+  display: flex;
+  gap: 12px;
+}
+
+.dm-form-row > * {
+  flex: 1;
+}
+
+/* ============================================
+   Select Dropdown
+   ============================================ */
+
+.dm-select {
+  width: 100%;
+  padding: 8px 12px;
+  font-size: 12px;
+  color: var(--dm-text-primary);
+  background: var(--dm-bg-card);
+  border: 1px solid var(--dm-border-secondary);
+  border-radius: 6px;
+  outline: none;
+  cursor: pointer;
+  transition: all 150ms ease;
+}
+
+.dm-select:focus {
+  border-color: var(--dm-border-focus);
+  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.1);
+}
+
+.dm-select option {
+  background: var(--dm-bg-primary);
+  color: var(--dm-text-primary);
+}
+
+/* ============================================
+   Loading Spinner
+   ============================================ */
+
+.dm-spinner {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--dm-accent-bg);
+  border-top-color: var(--dm-accent);
+  border-radius: 50%;
+  animation: dm-spin 0.8s linear infinite;
+}
+
+@keyframes dm-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ============================================
+   Responsive Adjustments
+   ============================================ */
+
+@media (max-width: 480px) {
+  .dm-form-row {
+    flex-direction: column;
+  }
+}

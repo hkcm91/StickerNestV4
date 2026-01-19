@@ -268,6 +268,7 @@ export function CanvasEntityWrapper({
             gap: 8,
             pointerEvents: 'auto',
           }}
+          onMouseDown={(e) => e.stopPropagation()}
         >
           {/* Entity Name */}
           <div

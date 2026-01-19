@@ -61,6 +61,7 @@ import { SpatialModeToggle } from '../components/SpatialModeToggle';
 import { DeviceViewportSelector } from '../components/LandingCanvas/DeviceViewportSelector';
 import { useWidgetSync } from '../hooks/useWidgetSync';
 import { ToolPanelContainer } from '../components/tools';
+import { useDatabaseManagerStore } from '../state/useDatabaseManagerStore';
 import styles from './CanvasPage.module.css';
 
 // =============================================================================
@@ -303,7 +304,7 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
   });
 
   // Canvas keyboard shortcuts (Ctrl+Z undo, Ctrl+Y redo, Delete, etc.)
-  useCanvasKeyboardShortcuts({ enabled: storeMode === 'edit' || storeMode === 'connect' });
+  useCanvasKeyboardShortcuts({ enabled: true });
 
   // Initialize canvas store and load canvas from URL
   useEffect(() => {
@@ -1096,11 +1097,13 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
           onOpenGallery={() => setShowGalleryPanel(!showGalleryPanel)}
           onOpenPerformance={handleOpenPerformance}
           onOpenHierarchy={() => setShowHierarchyPanel(!showHierarchyPanel)}
+          onOpenDataSources={() => useDatabaseManagerStore.getState().open()}
           isPropertiesOpen={isPropertiesPanelOpen}
           isDockOpen={mainDockZone?.visible}
           isGalleryOpen={showGalleryPanel}
           isPerformanceOpen={isPerformanceOpen}
           isHierarchyOpen={showHierarchyPanel}
+          isDataSourcesOpen={useDatabaseManagerStore.getState().isOpen}
         />
       )}
 
@@ -1193,7 +1196,21 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
         )}
 
         {/* Tool Panel - Native React panels for text/shape/image tools */}
-        {/* FORCED: Always render regardless of isMobile/isFullscreen */}
+        <div style={{
+          position: 'fixed',
+          right: 20,
+          top: 100,
+          width: 300,
+          padding: 20,
+          background: '#ff0000',
+          color: 'white',
+          fontSize: 16,
+          fontWeight: 'bold',
+          zIndex: 99999,
+          borderRadius: 8,
+        }}>
+          TEST: This should be visible
+        </div>
         <ToolPanelContainer
           isEditMode={true}
           canvasId={activeCanvasId}

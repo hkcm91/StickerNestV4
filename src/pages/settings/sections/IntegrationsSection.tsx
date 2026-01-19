@@ -14,6 +14,7 @@ import { SNButton } from '../../../shared-ui/SNButton';
 import { useToast } from '../../../shared-ui';
 import { NotionBridgeService } from '../../../services/bridges/NotionBridgeService';
 import type { ConnectionStatus, NotionDatabase } from '../../../services/bridges/types';
+import { useDatabaseManagerStore } from '../../../state/useDatabaseManagerStore';
 import { styles } from '../settingsStyles';
 
 // ============================================
@@ -267,6 +268,11 @@ export const IntegrationsSettings: React.FC<IntegrationsSettingsProps> = ({
     }
   }, [notionService, toast, onUpdate]);
 
+  // Open Database Manager
+  const openDatabaseManager = useCallback(() => {
+    useDatabaseManagerStore.getState().open();
+  }, []);
+
   return (
     <div style={styles.settingsPanel}>
       <h1 style={styles.panelTitle}>Integrations</h1>
@@ -280,6 +286,20 @@ export const IntegrationsSettings: React.FC<IntegrationsSettingsProps> = ({
           <span>OAuth integrations require a production environment.</span>
         </div>
       )}
+
+      {/* Data Sources Manager Link */}
+      <div style={integrationStyles.managerCard} onClick={openDatabaseManager}>
+        <div style={integrationStyles.managerIcon}>
+          <SNIcon name="database" size="md" />
+        </div>
+        <div style={integrationStyles.managerInfo}>
+          <h3 style={integrationStyles.managerTitle}>Database Manager</h3>
+          <p style={integrationStyles.managerDescription}>
+            View all data sources, manage schemas, configure widget bindings, and browse data.
+          </p>
+        </div>
+        <SNIcon name="chevronRight" size="sm" style={{ color: '#64748b' }} />
+      </div>
 
       {/* Integration Cards */}
       <div style={integrationStyles.cardList}>
@@ -337,6 +357,44 @@ export const IntegrationsSettings: React.FC<IntegrationsSettingsProps> = ({
 // ============================================
 
 const integrationStyles: Record<string, React.CSSProperties> = {
+  managerCard: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 16,
+    padding: 20,
+    marginBottom: 24,
+    background: 'linear-gradient(135deg, rgba(139, 92, 246, 0.15) 0%, rgba(59, 130, 246, 0.1) 100%)',
+    borderRadius: 12,
+    border: '1px solid rgba(139, 92, 246, 0.2)',
+    cursor: 'pointer',
+    transition: 'all 200ms ease',
+  },
+  managerIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 12,
+    background: 'rgba(139, 92, 246, 0.2)',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    color: '#a78bfa',
+    flexShrink: 0,
+  },
+  managerInfo: {
+    flex: 1,
+    minWidth: 0,
+  },
+  managerTitle: {
+    fontSize: 16,
+    fontWeight: 600,
+    color: '#f1f5f9',
+    margin: 0,
+  },
+  managerDescription: {
+    fontSize: 13,
+    color: '#94a3b8',
+    margin: '4px 0 0',
+  },
   cardList: {
     display: 'flex',
     flexDirection: 'column',
