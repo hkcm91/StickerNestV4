@@ -53,6 +53,15 @@ interface ImageToolPanelProps {
 }
 
 export const ImageToolPanel: React.FC<ImageToolPanelProps> = ({ canvasId, eventBus }) => {
+  // Debug: Log eventBus status on mount and changes
+  useEffect(() => {
+    console.log('[ImageToolPanel] Component mounted/updated:', {
+      hasEventBus: !!eventBus,
+      eventBusId: eventBus?.id,
+      canvasId,
+    });
+  }, [eventBus, canvasId]);
+
   // Entity store - only used for editing selected images, not for creating new ones
   const updateEntity = useCanvasEntityStore((s) => s.updateEntity);
   const selectedIds = useCanvasEntityStore((s) => s.selection.selectedIds);
@@ -203,8 +212,10 @@ export const ImageToolPanel: React.FC<ImageToolPanelProps> = ({ canvasId, eventB
 
   // Add image to canvas via eventBus
   const handleAddImage = useCallback(() => {
+    console.log('[ImageToolPanel] handleAddImage called:', { previewUrl, hasEventBus: !!eventBus, eventBusId: eventBus?.id });
+
     if (!previewUrl || !eventBus) {
-      console.warn('[ImageToolPanel] Cannot add image - missing previewUrl or eventBus');
+      console.warn('[ImageToolPanel] Cannot add image - missing previewUrl or eventBus:', { previewUrl: !!previewUrl, eventBus: !!eventBus });
       return;
     }
 
@@ -215,7 +226,11 @@ export const ImageToolPanel: React.FC<ImageToolPanelProps> = ({ canvasId, eventB
     const img = new window.Image();
     img.onload = () => {
       // Emit canvas:add-image event for useCanvasEntityEvents to handle
-      console.log('[ImageToolPanel] Emitting canvas:add-image event');
+      console.log('[ImageToolPanel] Image loaded, emitting canvas:add-image event:', {
+        eventBusId: eventBus.id,
+        naturalWidth: img.naturalWidth,
+        naturalHeight: img.naturalHeight,
+      });
       eventBus.emit({
         type: 'canvas:add-image',
         scope: 'canvas',
@@ -236,6 +251,9 @@ export const ImageToolPanel: React.FC<ImageToolPanelProps> = ({ canvasId, eventB
           position: { x, y },
         },
       });
+    };
+    img.onerror = (err) => {
+      console.error('[ImageToolPanel] Failed to load image for dimensions:', err);
     };
     img.src = previewUrl;
   }, [
