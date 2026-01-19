@@ -116,10 +116,8 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
   const { isMobile, width, height } = useViewport();
   const touchCapabilities = useTouchDevice();
 
-  // Determine if we should show mobile UI
-  // Use isMobile OR touch capability as fallback for edge cases
-  const shouldShowMobileUI = isMobile ||
-    (touchCapabilities.hasTouch && !touchCapabilities.hasMouse && width < 1024);
+  // DISABLED: Show same UI on all devices - no mobile-specific hiding
+  const shouldShowMobileUI = false;
 
   // Spatial mode (VR/AR/Desktop)
   const spatialMode = useActiveSpatialMode();
