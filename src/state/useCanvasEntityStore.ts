@@ -988,26 +988,4 @@ export const useCanvasEntityActions = () =>
     createImage: state.createImage,
   }));
 
-/** Check if any selected entity is in a group */
-export const useHasGroupedEntities = () => {
-  const entities = useCanvasEntityStore((state) => state.entities);
-  const selectedIds = useCanvasEntityStore((state) => state.selection.selectedIds);
-  return useMemo(() => {
-    return Array.from(selectedIds).some((id) => {
-      const entity = entities.get(id);
-      return entity?.groupId != null;
-    });
-  }, [entities, selectedIds]);
-};
-
-/** Get alignment and group actions */
-export const useEntityAlignmentActions = () =>
-  useCanvasEntityStore((state) => ({
-    alignSelected: state.alignSelected,
-    distributeSelected: state.distributeSelected,
-    matchSelectedSize: state.matchSelectedSize,
-    groupSelected: state.groupSelected,
-    ungroupSelected: state.ungroupSelected,
-  }));
-
 export default useCanvasEntityStore;
