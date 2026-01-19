@@ -14,7 +14,7 @@
  */
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Plug, RefreshCw, AlertCircle } from 'lucide-react';
+import { Plug, RefreshCw, AlertCircle, LogIn } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { IntegrationCard } from './IntegrationCard';
 import { createNotionBridge, initiateNotionOAuth } from '../../services/bridges/NotionBridgeService';
@@ -152,6 +152,19 @@ const styles: Record<string, React.CSSProperties> = {
     marginTop: 1,
   },
 
+  info: {
+    display: 'flex',
+    alignItems: 'flex-start',
+    gap: 10,
+    padding: 12,
+    fontSize: 12,
+    color: 'var(--dm-text-secondary, rgba(255, 255, 255, 0.6))',
+    background: 'var(--dm-bg-card, rgba(255, 255, 255, 0.03))',
+    border: '1px solid var(--dm-border-secondary, rgba(255, 255, 255, 0.08))',
+    borderRadius: 8,
+    marginBottom: 12,
+  },
+
   spinner: {
     display: 'flex',
     alignItems: 'center',
@@ -175,7 +188,11 @@ export const IntegrationsTab: React.FC = () => {
 
   // Fetch connection statuses
   const fetchStatuses = useCallback(async () => {
-    if (!user?.id) return;
+    if (!user?.id) {
+      setIsLoading(false);
+      setIsRefreshing(false);
+      return;
+    }
 
     try {
       const notionBridge = createNotionBridge(user.id);
@@ -266,6 +283,11 @@ export const IntegrationsTab: React.FC = () => {
       {isLoading ? (
         <div style={styles.spinner}>
           <span className="dm-spinner" />
+        </div>
+      ) : !user?.id ? (
+        <div style={styles.info}>
+          <LogIn size={14} style={styles.errorIcon} />
+          <span>Sign in to connect external integrations like Notion, Google Sheets, and more.</span>
         </div>
       ) : (
         <div style={styles.list}>
