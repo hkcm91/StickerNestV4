@@ -864,35 +864,38 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
 
   return (
     <div className={`${styles.container} ${isFullscreen ? styles.fullscreen : ''}`}>
-      {/* DEBUG: Mobile visibility debug banner - REMOVE AFTER TESTING */}
-      {showMobileDebug && isMobile && (
+      {/* DEBUG: Visibility debug banner - SHOWS ON ALL DEVICES - REMOVE AFTER TESTING */}
+      {showMobileDebug && (
         <div style={{
           position: 'fixed',
           top: 60,
           left: 10,
           right: 10,
           zIndex: 99999,
-          background: 'red',
+          background: isMobile ? 'red' : 'blue',
           color: 'white',
           padding: '10px',
           borderRadius: '8px',
           fontSize: '12px',
           fontFamily: 'monospace',
         }}>
-          <strong>MOBILE DEBUG:</strong> isMobile={String(isMobile)}, isFullscreen={String(isFullscreen)}, showMobileUI={String(shouldShowMobileUI)}, viewport={width}x{height}
+          <strong>DEBUG:</strong> isMobile={String(isMobile)}, isFullscreen={String(isFullscreen)}, showMobileUI={String(shouldShowMobileUI)}, viewport={width}x{height}
         </div>
       )}
 
-      {/* Header Bar - hidden in fullscreen */}
+      {/* Header Bar - hidden in fullscreen - FORCE VISIBLE */}
       {!isFullscreen && (
         <header
           className={`${styles.header} ${isMobile ? styles.headerMobile : ''}`}
           style={{
-            // FORCE visibility on mobile with inline styles
+            // FORCE visibility on ALL devices with inline styles
             display: 'flex',
             visibility: 'visible',
             opacity: 1,
             minHeight: '50px',
+            zIndex: 500, // High z-index
+            background: 'var(--sn-bg-secondary, #1a1a2e)', // Solid background
+            position: 'relative',
           }}
         >
           {/* Mode selector */}

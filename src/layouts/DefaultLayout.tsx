@@ -413,22 +413,26 @@ export const DefaultLayout: React.FC<DefaultLayoutProps> = ({ children, activeTa
             }}
         >
             {hasParallaxBackground && <ThemedAppBackground />}
-            {/* Desktop Header */}
+            {/* Desktop Header - FORCE VISIBLE ON ALL DEVICES */}
             <header
                 style={{
                     padding: '0 20px',
                     height: 50,
-                    background: hasParallaxBackground ? 'var(--sn-glass-bg)' : 'var(--sn-bg-secondary)',
+                    minHeight: 50,
+                    background: hasParallaxBackground ? 'var(--sn-glass-bg)' : 'var(--sn-bg-secondary, #1a1a2e)',
                     backdropFilter: hasParallaxBackground ? 'blur(var(--sn-glass-blur-lg, 20px))' : undefined,
                     WebkitBackdropFilter: hasParallaxBackground ? 'blur(var(--sn-glass-blur-lg, 20px))' : undefined,
-                    color: 'var(--sn-text-primary)',
+                    color: 'var(--sn-text-primary, #e2e8f0)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    borderBottom: '1px solid var(--sn-border-primary)',
+                    borderBottom: '1px solid var(--sn-border-primary, rgba(139, 92, 246, 0.3))',
                     flexShrink: 0,
                     position: 'relative',
-                    zIndex: 10,
+                    zIndex: 1000, // HIGH z-index to ensure visibility
+                    // FORCE visibility
+                    visibility: 'visible',
+                    opacity: 1,
                 }}
             >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
