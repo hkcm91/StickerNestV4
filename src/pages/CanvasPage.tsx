@@ -864,24 +864,32 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
 
   return (
     <div className={`${styles.container} ${isFullscreen ? styles.fullscreen : ''}`}>
-      {/* DEBUG: Visibility debug banner - SHOWS ON ALL DEVICES - REMOVE AFTER TESTING */}
-      {showMobileDebug && (
-        <div style={{
-          position: 'fixed',
-          top: 60,
-          left: 10,
-          right: 10,
-          zIndex: 99999,
-          background: isMobile ? 'red' : 'blue',
-          color: 'white',
-          padding: '10px',
-          borderRadius: '8px',
-          fontSize: '12px',
-          fontFamily: 'monospace',
-        }}>
-          <strong>DEBUG:</strong> isMobile={String(isMobile)}, isFullscreen={String(isFullscreen)}, showMobileUI={String(shouldShowMobileUI)}, viewport={width}x{height}
-        </div>
-      )}
+      {/* MASSIVE DEBUG BANNER - ABSOLUTELY MUST BE VISIBLE - REMOVE AFTER FIX */}
+      <div style={{
+        position: 'fixed',
+        top: 0,
+        left: 0,
+        right: 0,
+        height: '120px',
+        zIndex: 999999,
+        background: 'linear-gradient(135deg, #ff0000 0%, #ff6600 50%, #ffcc00 100%)',
+        color: 'black',
+        padding: '10px',
+        fontSize: '14px',
+        fontWeight: 'bold',
+        fontFamily: 'Arial, sans-serif',
+        display: 'flex',
+        flexDirection: 'column',
+        justifyContent: 'center',
+        alignItems: 'center',
+        textAlign: 'center',
+        boxShadow: '0 4px 20px rgba(0,0,0,0.5)',
+      }}>
+        <div style={{ fontSize: '18px', marginBottom: '5px' }}>🚨 CANVAS PAGE DEBUG v2 🚨</div>
+        <div>isMobile: {String(isMobile)} | isFullscreen: {String(isFullscreen)}</div>
+        <div>viewport: {width}x{height} | shouldShowMobileUI: {String(shouldShowMobileUI)}</div>
+        <div style={{ fontSize: '12px', marginTop: '5px' }}>If you see this, the code is deployed!</div>
+      </div>
 
       {/* Header Bar - hidden in fullscreen - FORCE VISIBLE */}
       {!isFullscreen && (
