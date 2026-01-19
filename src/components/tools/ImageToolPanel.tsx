@@ -53,16 +53,8 @@ interface ImageToolPanelProps {
 }
 
 export const ImageToolPanel: React.FC<ImageToolPanelProps> = ({ canvasId, eventBus }) => {
-  // Debug: Log eventBus status on mount and changes
-  useEffect(() => {
-    console.log('[ImageToolPanel] Component mounted/updated:', {
-      hasEventBus: !!eventBus,
-      eventBusId: eventBus?.id,
-      canvasId,
-    });
-  }, [eventBus, canvasId]);
-
-  // Entity store - only used for editing selected images, not for creating new ones
+  // Entity store - for editing selected images and creating new ones
+  const createImage = useCanvasEntityStore((s) => s.createImage);
   const updateEntity = useCanvasEntityStore((s) => s.updateEntity);
   const selectedIds = useCanvasEntityStore((s) => s.selection.selectedIds);
   const entities = useCanvasEntityStore((s) => s.entities);
@@ -210,14 +202,9 @@ export const ImageToolPanel: React.FC<ImageToolPanelProps> = ({ canvasId, eventB
     setIsLoading(false);
   }, [imageUrl]);
 
-  // Add image to canvas via eventBus
+  // Add image to canvas - uses eventBus if available, falls back to direct store call
   const handleAddImage = useCallback(() => {
-    console.log('[ImageToolPanel] handleAddImage called:', { previewUrl, hasEventBus: !!eventBus, eventBusId: eventBus?.id });
-
-    if (!previewUrl || !eventBus) {
-      console.warn('[ImageToolPanel] Cannot add image - missing previewUrl or eventBus:', { previewUrl: !!previewUrl, eventBus: !!eventBus });
-      return;
-    }
+    if (!previewUrl) return;
 
     const x = 200 + Math.random() * 100;
     const y = 200 + Math.random() * 100;
@@ -225,17 +212,48 @@ export const ImageToolPanel: React.FC<ImageToolPanelProps> = ({ canvasId, eventB
     // Create a temporary image to get dimensions
     const img = new window.Image();
     img.onload = () => {
-      // Emit canvas:add-image event for useCanvasEntityEvents to handle
-      console.log('[ImageToolPanel] Image loaded, emitting canvas:add-image event:', {
-        eventBusId: eventBus.id,
-        naturalWidth: img.naturalWidth,
-        naturalHeight: img.naturalHeight,
-      });
-      eventBus.emit({
-        type: 'canvas:add-image',
-        scope: 'canvas',
-        payload: {
-          src: previewUrl,
+      let width = img.naturalWidth;
+      let height = img.naturalHeight;
+
+      // Scale down if too large
+      const maxSize = 400;
+      if (width > maxSize || height > maxSize) {
+        const ratio = Math.min(maxSize / width, maxSize / height);
+        width = Math.round(width * ratio);
+        height = Math.round(height * ratio);
+      }
+
+      // Try eventBus first (preferred for event-driven architecture)
+      if (eventBus) {
+        console.log('[ImageToolPanel] Emitting canvas:add-image event');
+        eventBus.emit({
+          type: 'canvas:add-image',
+          scope: 'canvas',
+          payload: {
+            src: previewUrl,
+            naturalWidth: img.naturalWidth,
+            naturalHeight: img.naturalHeight,
+            filters: {
+              brightness,
+              contrast,
+              saturation,
+              blur,
+              grayscale,
+            },
+            opacity,
+            borderRadius,
+            mask: mask as string,
+            position: { x, y },
+          },
+        });
+      } else {
+        // Fallback to direct store call if eventBus not available
+        console.log('[ImageToolPanel] Using direct createImage (no eventBus)');
+        createImage(previewUrl, {
+          x,
+          y,
+          width,
+          height,
           naturalWidth: img.naturalWidth,
           naturalHeight: img.naturalHeight,
           filters: {
@@ -244,16 +262,17 @@ export const ImageToolPanel: React.FC<ImageToolPanelProps> = ({ canvasId, eventB
             saturation,
             blur,
             grayscale,
+            hue,
+            sepia,
+            opacity,
           },
-          opacity,
+          imageRotation: rotation,
+          flipX,
+          flipY,
           borderRadius,
-          mask: mask as string,
-          position: { x, y },
-        },
-      });
-    };
-    img.onerror = (err) => {
-      console.error('[ImageToolPanel] Failed to load image for dimensions:', err);
+          mask: mask as CanvasImageEntity['mask'],
+        });
+      }
     };
     img.src = previewUrl;
   }, [
@@ -263,10 +282,16 @@ export const ImageToolPanel: React.FC<ImageToolPanelProps> = ({ canvasId, eventB
     saturation,
     blur,
     grayscale,
+    hue,
+    sepia,
     opacity,
+    rotation,
+    flipX,
+    flipY,
     borderRadius,
     mask,
     eventBus,
+    createImage,
   ]);
 
   // Apply filter preset
@@ -298,7 +323,7 @@ export const ImageToolPanel: React.FC<ImageToolPanelProps> = ({ canvasId, eventB
       <button
         className={styles.addButton}
         onClick={handleAddImage}
-        disabled={!previewUrl || !eventBus}
+        disabled={!previewUrl}
       >
         <Plus size={18} />
         Add Image to Canvas
