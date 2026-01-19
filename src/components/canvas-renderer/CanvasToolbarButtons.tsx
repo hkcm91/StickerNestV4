@@ -13,6 +13,7 @@ interface CanvasToolbarButtonsProps {
   showInspector?: boolean;
   onToggleInspector?: () => void;
   onShowShortcutsHelp: () => void;
+  onOpenWorkflowEditor?: () => void;
 }
 
 export const CanvasToolbarButtons: React.FC<CanvasToolbarButtonsProps> = ({
@@ -23,6 +24,7 @@ export const CanvasToolbarButtons: React.FC<CanvasToolbarButtonsProps> = ({
   showInspector = false,
   onToggleInspector,
   onShowShortcutsHelp,
+  onOpenWorkflowEditor,
 }) => {
   const buttonStyle = (active: boolean): React.CSSProperties => ({
     width: 28,
@@ -76,6 +78,24 @@ export const CanvasToolbarButtons: React.FC<CanvasToolbarButtonsProps> = ({
             <path d="M12 3v18" />
             <path d="M3 12h18" />
             <circle cx="12" cy="12" r="3" />
+          </svg>
+        </button>
+      )}
+
+      {/* Workflow Editor button */}
+      {onOpenWorkflowEditor && (
+        <button
+          onClick={onOpenWorkflowEditor}
+          style={buttonStyle(false)}
+          title="Workflow Editor (W)"
+          aria-label="Open workflow editor"
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <rect x="3" y="3" width="6" height="6" rx="1" />
+            <rect x="15" y="3" width="6" height="6" rx="1" />
+            <rect x="9" y="15" width="6" height="6" rx="1" />
+            <path d="M9 6h6" />
+            <path d="M12 6v9" />
           </svg>
         </button>
       )}
