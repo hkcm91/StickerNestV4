@@ -1385,15 +1385,15 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
         </div>
       )}
 
-      {/* Mobile Canvas Toolbar - enabled for mobile tools access */}
-      {shouldShowMobileUI && !isFullscreen && (
+      {/* Mobile Canvas Toolbar - disabled, using ExpandableToolbar instead */}
+      {/* {shouldShowMobileUI && !isFullscreen && (
         <MobileCanvasToolbar
           mode={storeMode}
           onModeChange={handleCanvasModeChange}
           onOpenWidgetLibrary={() => setShowMobileWidgetLibrary(true)}
           onOpenLayers={() => setShowLayerPanel(!showLayerPanel)}
         />
-      )}
+      )} */}
 
       {/* Mobile Widget Library */}
       {shouldShowMobileUI && (
