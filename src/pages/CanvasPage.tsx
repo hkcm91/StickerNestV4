@@ -134,14 +134,17 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
 
   // DEBUG: Log mobile detection
   useEffect(() => {
-    console.log('[CanvasPage] 🔴 MOBILE DEBUG:', {
+    console.log('[CanvasPage] 🔴 MOBILE DEBUG - BUILD 2026-01-19-v1:', {
       isMobile,
       shouldShowMobileUI,
       viewportWidth: width,
       viewportHeight: height,
       touchCapabilities,
+      willShowHeader: !isFullscreen,
+      willShowExpandableToolbar: !isFullscreen,
+      willShowDesktopFeatures: !shouldShowMobileUI,
     });
-  }, [isMobile, shouldShowMobileUI, width, height, touchCapabilities]);
+  }, [isMobile, shouldShowMobileUI, width, height, touchCapabilities, isFullscreen]);
 
   // IMPORTANT: Keep widgets synced to Zustand store at page level
   // This ensures SpatialScene can access widgets even when CanvasRenderer is unmounted
