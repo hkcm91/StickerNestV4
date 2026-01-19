@@ -530,13 +530,59 @@
   }
 }
 
-/* Hide action buttons on very small screens */
+/* Mobile-friendly toolbar - show all with horizontal scrolling */
 @media (max-width: 700px) {
-  .actionSection {
+  .toolbar {
+    /* Allow toolbar to scroll horizontally on mobile */
+    overflow-x: auto;
+    overflow-y: visible;
+    -webkit-overflow-scrolling: touch;
+    /* Ensure minimum width */
+    min-width: max-content;
+    /* Compact padding */
+    padding: 6px 10px;
+    margin: 0 8px 8px;
+    border-radius: 12px;
+    /* Hide scrollbar for cleaner look */
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .toolbar::-webkit-scrollbar {
     display: none;
   }
 
-  .toolbarDivider:last-of-type {
-    display: none;
+  /* Show action section on mobile - don't hide it */
+  .actionSection {
+    display: flex;
+    flex-shrink: 0;
+  }
+
+  .toolSection {
+    flex-shrink: 0;
+  }
+
+  .toolbarDivider {
+    flex-shrink: 0;
+  }
+
+  .toolButton {
+    /* Touch-friendly size */
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    flex-shrink: 0;
+  }
+
+  .actionButton {
+    width: 32px;
+    height: 32px;
+    min-width: 32px;
+    flex-shrink: 0;
+  }
+
+  .selectionIndicator {
+    flex-shrink: 0;
+    white-space: nowrap;
   }
 }
