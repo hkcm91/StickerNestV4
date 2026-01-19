@@ -145,7 +145,7 @@ export const SceneHierarchyPanel: React.FC<SceneHierarchyPanelProps> = ({
 
   // Canvas entities
   const entityCount = useCanvasEntityStore((s) => s?.entities?.size ?? 0);
-  const entitySelection = useCanvasEntityStore((s) => s?.selectedIds);
+  const entitySelection = useCanvasEntityStore((s) => s?.selection?.selectedIds);
   const {
     select: selectEntity,
     selectMultiple: selectMultipleEntities,
@@ -180,6 +180,15 @@ export const SceneHierarchyPanel: React.FC<SceneHierarchyPanelProps> = ({
     const widgetsMap = useCanvasStore.getState()?.widgets ?? new Map();
     const entitiesMap = useCanvasEntityStore.getState()?.entities ?? new Map();
     const gameObjectStore = useGameObjectStore.getState();
+
+    // Debug: Log what data we're getting from stores
+    console.log('[SceneHierarchyPanel] buildHierarchy called:', {
+      widgetCount: widgetsMap.size,
+      entityCount: entitiesMap.size,
+      gameObjectCount: gameObjectStore.getAll().length,
+      widgetIds: Array.from(widgetsMap.keys()),
+      entityIds: Array.from(entitiesMap.keys()),
+    });
 
     // Helper to get depth from TransformService
     const getDepth = (id: string): number => {
