@@ -495,10 +495,34 @@
 }
 
 /* =============================================================================
+   Expandable Toolbar Wrapper - CRITICAL for mobile visibility
+   ============================================================================= */
+
+.expandableToolbarWrapper {
+  /* CRITICAL: Prevent flex from squishing this element */
+  flex-shrink: 0 !important;
+  flex-grow: 0;
+  /* Minimum height to ensure visibility */
+  min-height: 36px;
+  /* Ensure it's visible */
+  position: relative;
+  z-index: 90;
+  /* Don't clip content */
+  overflow: visible;
+}
+
+/* =============================================================================
    Responsive
    ============================================================================= */
 
 @media (max-width: 768px) {
+  /* CRITICAL: Ensure toolbar wrapper is visible on mobile */
+  .expandableToolbarWrapper {
+    flex-shrink: 0 !important;
+    min-height: 40px !important;
+    /* Visual debug - remove after confirming it works */
+    /* border: 2px solid lime; */
+  }
   .container {
     height: 100dvh;
     min-height: 100dvh;
