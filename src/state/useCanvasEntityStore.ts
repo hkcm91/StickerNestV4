@@ -804,7 +804,15 @@ export const useCanvasEntityStore = create<CanvasEntityState & CanvasEntityActio
         const { selection, entities, groups } = get();
         const selectedIds = Array.from(selection.selectedIds);
 
-        if (selectedIds.length < 2) return null;
+        console.log('[CanvasEntityStore] groupSelected called', {
+          selectedIds,
+          selectionSize: selection.selectedIds.size,
+        });
+
+        if (selectedIds.length < 2) {
+          console.log('[CanvasEntityStore] Not enough entities to group');
+          return null;
+        }
 
         // Filter out locked entities
         const unlockedIds = selectedIds.filter((id) => {
@@ -835,6 +843,12 @@ export const useCanvasEntityStore = create<CanvasEntityState & CanvasEntityActio
 
         const newGroups = new Map(groups);
         newGroups.set(groupId, newGroup);
+
+        console.log('[CanvasEntityStore] Creating group:', {
+          groupId,
+          entityIds: unlockedIds,
+          groupName: newGroup.name,
+        });
 
         set({ entities: entityUpdates, groups: newGroups });
         return groupId;

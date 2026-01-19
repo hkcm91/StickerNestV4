@@ -68,7 +68,10 @@ const App: React.FC = () => {
     return () => window.removeEventListener('sn:toggle-ai-sidebar', handleAIToggle);
   }, []);
 
-  // Initialize runtimes - recreate when canvas changes
+  // Track current canvas/user to avoid recreating runtimes unnecessarily
+  const runtimeConfigRef = useRef({ canvasId: activeCanvasId, userId });
+
+  // Initialize runtimes - use refs to track instances for cleanup
   const [runtime, setRuntime] = useState(() => new RuntimeContext(userId, activeCanvasId));
   const [canvasRuntime, setCanvasRuntime] = useState(() => new CanvasRuntime({
     canvasId: activeCanvasId,
@@ -77,15 +80,35 @@ const App: React.FC = () => {
     debugEnabled: true
   }));
 
-  // Recreate runtime when canvas changes
+  // Recreate runtime ONLY when canvas/user actually changes (not on initial mount)
   useEffect(() => {
-    setRuntime(new RuntimeContext(userId, activeCanvasId));
-    setCanvasRuntime(new CanvasRuntime({
+    const configChanged = runtimeConfigRef.current.canvasId !== activeCanvasId ||
+                          runtimeConfigRef.current.userId !== userId;
+
+    if (!configChanged) {
+      return; // Skip if nothing changed (prevents StrictMode double-creation)
+    }
+
+    // Update ref to track new config
+    runtimeConfigRef.current = { canvasId: activeCanvasId, userId };
+
+    // Destroy old runtimes before creating new ones
+    // Note: intentionally capturing current runtime/canvasRuntime from closure to destroy the old instances
+    canvasRuntime.destroy().catch(console.error);
+    runtime.destroy();
+
+    // Create new runtimes
+    const newRuntime = new RuntimeContext(userId, activeCanvasId);
+    const newCanvasRuntime = new CanvasRuntime({
       canvasId: activeCanvasId,
       userId: userId,
       mode: 'view',
       debugEnabled: true
-    }));
+    });
+
+    setRuntime(newRuntime);
+    setCanvasRuntime(newCanvasRuntime);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeCanvasId, userId]);
 
   // Track SocialEventBridge instance

@@ -316,6 +316,20 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
   // Has grouped items (widgets OR entities)
   const hasGroupedItems = hasGroupedWidgets || hasGroupedEntities;
 
+  // Debug: log selection state changes
+  React.useEffect(() => {
+    console.log('[ExpandableToolbar] Selection state:', {
+      entitySelectionSize: entitySelection.selectedIds.size,
+      widgetSelectionSize: selection.selectedIds.size,
+      canGroupEntities,
+      canGroupWidgets,
+      canGroup,
+      hasGroupedEntities,
+      hasGroupedWidgets,
+      hasGroupedItems,
+    });
+  }, [entitySelection.selectedIds.size, selection.selectedIds.size, canGroupEntities, canGroupWidgets, canGroup, hasGroupedEntities, hasGroupedWidgets, hasGroupedItems]);
+
   // Current shape
   const currentShapeType = activeTool.shapeType || 'rectangle';
   const CurrentShapeIcon = SHAPES.find(s => s.type === currentShapeType)?.icon || Square;
@@ -437,24 +451,39 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
 
   // Group handler
   const handleGroup = useCallback(() => {
+    console.log('[ExpandableToolbar] handleGroup called', {
+      canGroupWidgets,
+      canGroupEntities,
+      widgetSelectionSize: selection.selectedIds.size,
+      entitySelectionSize: entitySelection.selectedIds.size,
+    });
     // Group widgets if 2+ widgets are selected
     if (canGroupWidgets) {
+      console.log('[ExpandableToolbar] Grouping widgets...');
       groupSelectedWidgets();
     }
     // Group entities if 2+ entities are selected
     if (canGroupEntities) {
-      groupSelectedEntities();
+      console.log('[ExpandableToolbar] Grouping entities...');
+      const result = groupSelectedEntities();
+      console.log('[ExpandableToolbar] Entity group result:', result);
     }
-  }, [canGroupWidgets, canGroupEntities, groupSelectedWidgets, groupSelectedEntities]);
+  }, [canGroupWidgets, canGroupEntities, groupSelectedWidgets, groupSelectedEntities, selection.selectedIds.size, entitySelection.selectedIds.size]);
 
   // Ungroup handler
   const handleUngroup = useCallback(() => {
+    console.log('[ExpandableToolbar] handleUngroup called', {
+      hasGroupedWidgets,
+      hasGroupedEntities,
+    });
     // Ungroup widgets if any selected widget is grouped
     if (hasGroupedWidgets) {
+      console.log('[ExpandableToolbar] Ungrouping widgets...');
       ungroupSelectedWidgets();
     }
     // Ungroup entities if any selected entity is grouped
     if (hasGroupedEntities) {
+      console.log('[ExpandableToolbar] Ungrouping entities...');
       ungroupSelectedEntities();
     }
   }, [hasGroupedWidgets, hasGroupedEntities, ungroupSelectedWidgets, ungroupSelectedEntities]);
