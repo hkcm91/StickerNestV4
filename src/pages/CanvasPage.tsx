@@ -860,6 +860,27 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
 
   return (
     <div className={`${styles.container} ${isFullscreen ? styles.fullscreen : ''}`}>
+      {/* DEBUG: Force toolbar at very top with no conditions */}
+      <div
+        style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          height: '50px',
+          backgroundColor: '#ff0000',
+          color: 'white',
+          fontSize: '20px',
+          fontWeight: 'bold',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 99999,
+        }}
+      >
+        DEBUG: isFullscreen={String(isFullscreen)} | isMobile={String(isMobile)}
+      </div>
+
       {/* Header Bar - hidden in fullscreen */}
       {!isFullscreen && (
         <header className={`${styles.header} ${isMobile ? styles.headerMobile : ''}`}>
