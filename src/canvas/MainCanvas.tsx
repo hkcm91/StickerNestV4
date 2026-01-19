@@ -36,7 +36,6 @@ import { StickerPropertiesPanel } from '../components/StickerPropertiesPanel';
 import { CanvasEntityLayer } from '../components/editor/CanvasEntityLayer';
 import { useCanvasEntitiesMap, useCanvasEntityStore } from '../state/useCanvasEntityStore';
 import { MobileGestureHint } from '../components/MobileGestureHint';
-import { MobileToolbar } from '../components/MobileToolbar';
 import { DEFAULT_CANVAS_SETTINGS, type WidgetInstance } from '../types/domain';
 import {
   useViewportModeStore,
@@ -798,33 +797,6 @@ export const MainCanvas = memo(forwardRef<MainCanvasRef, MainCanvasProps>(functi
 
       {/* Mobile Gesture Hints */}
       <MobileGestureHint />
-
-      {/* Mobile Toolbar */}
-      {isMobile && (
-        <MobileToolbar
-          mode={mode}
-          showModeToggle={showModeToggle}
-          canUndo={canUndo}
-          canRedo={canRedo}
-          hasSelection={selectedIds.size > 0}
-          onUndo={() => undoRedoStore.undo()}
-          onRedo={() => undoRedoStore.redo()}
-          onAdd={() => {
-            widgetHook.addWidget({
-              defId: 'stickernest.basic-text',
-              position: { x: 100, y: 100 },
-              width: 200,
-              height: 100,
-            });
-          }}
-          onDelete={() => {
-            selectedIds.forEach(id => widgetHook.removeWidget(id));
-            setSelectedIds(new Set());
-          }}
-          onFitView={navHook.handleFitToView}
-          onModeChange={handleModeChange}
-        />
-      )}
 
       {/* Children */}
       {children && (
