@@ -864,40 +864,9 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
 
   return (
     <div className={`${styles.container} ${isFullscreen ? styles.fullscreen : ''}`}>
-      {/* DEBUG: Visibility debug banner - SHOWS ON ALL DEVICES - REMOVE AFTER TESTING */}
-      {showMobileDebug && (
-        <div style={{
-          position: 'fixed',
-          top: 60,
-          left: 10,
-          right: 10,
-          zIndex: 99999,
-          background: isMobile ? 'red' : 'blue',
-          color: 'white',
-          padding: '10px',
-          borderRadius: '8px',
-          fontSize: '12px',
-          fontFamily: 'monospace',
-        }}>
-          <strong>DEBUG:</strong> isMobile={String(isMobile)}, isFullscreen={String(isFullscreen)}, showMobileUI={String(shouldShowMobileUI)}, viewport={width}x{height}
-        </div>
-      )}
-
-      {/* Header Bar - hidden in fullscreen - FORCE VISIBLE */}
+      {/* Header Bar - hidden in fullscreen */}
       {!isFullscreen && (
-        <header
-          className={`${styles.header} ${isMobile ? styles.headerMobile : ''}`}
-          style={{
-            // FORCE visibility on ALL devices with inline styles
-            display: 'flex',
-            visibility: 'visible',
-            opacity: 1,
-            minHeight: '50px',
-            zIndex: 500, // High z-index
-            background: 'var(--sn-bg-secondary, #1a1a2e)', // Solid background
-            position: 'relative',
-          }}
-        >
+        <header className={`${styles.header} ${isMobile ? styles.headerMobile : ''}`}>
           {/* Mode selector */}
           <div className={styles.modeSelector}>
             {!isMobile && <strong className={styles.modeLabel}>Mode:</strong>}

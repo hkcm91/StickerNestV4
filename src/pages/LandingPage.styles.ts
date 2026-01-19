@@ -975,9 +975,21 @@ export const landingAnimationsCSS = `
       overflow: hidden !important;
     }
 
-    /* Hide controls bar on mobile - use header instead */
+    /* SHOW controls bar on mobile - enable horizontal scrolling */
     .sn-controls-bar {
+      display: flex !important;
+      overflow-x: auto !important;
+      overflow-y: hidden !important;
+      -webkit-overflow-scrolling: touch !important;
+      scrollbar-width: none !important;
+      padding: 8px 12px !important;
+    }
+    .sn-controls-bar::-webkit-scrollbar {
       display: none !important;
+    }
+    /* Ensure controls bar content doesn't wrap */
+    .sn-controls-bar > div {
+      flex-shrink: 0 !important;
     }
 
     /* Canvas container fills the space */

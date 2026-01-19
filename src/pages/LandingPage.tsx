@@ -426,7 +426,8 @@ const LandingPage: React.FC = () => {
   const hasParallaxBackground = currentTheme?.appBackground?.type === 'parallax';
   const accentColor = currentTheme?.colors?.accent?.primary || '#8b5cf6';
   const safeArea = useSafeArea();
-  const showAdvancedUI = !isMobile;
+  // FIXED: Show all PC features on mobile - no mobile-specific hiding
+  const showAdvancedUI = true;
 
   // OAuth popup - try to close window on mount if we're in a popup
   useEffect(() => {
@@ -1149,9 +1150,8 @@ const LandingPage: React.FC = () => {
           onSizeChange={handleSizeChange}
         />
 
-        {/* More Tools Expandable Toolbar - Desktop only */}
-        {!isMobile && (
-          <ExpandableToolbar
+        {/* More Tools Expandable Toolbar - Show on ALL devices */}
+        <ExpandableToolbar
             isExpanded={isToolbarExpanded}
             onToggle={() => setIsToolbarExpanded(!isToolbarExpanded)}
             onCollapseControls={() => {
@@ -1174,7 +1174,6 @@ const LandingPage: React.FC = () => {
             isHierarchyOpen={showHierarchyPanel}
             isDataSourcesOpen={useDatabaseManagerStore.getState().isOpen}
           />
-        )}
 
         <div
           ref={canvasContainerRef}
