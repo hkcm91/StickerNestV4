@@ -74,6 +74,30 @@ export {
   type CollisionEvent,
 } from './components/PhysicsComponent';
 
+// === ENTITY COMPONENTS ===
+export {
+  EntityComponent,
+  VectorComponent,
+  TextEntityComponent,
+  ImageComponent,
+  Object3DComponent,
+  LottieComponent,
+  AudioComponent,
+  VideoComponent,
+  GifComponent,
+  ButtonComponent,
+  type EntityComponentConfig,
+  type VectorComponentConfig,
+  type TextEntityComponentConfig,
+  type ImageComponentConfig,
+  type Object3DComponentConfig,
+  type LottieComponentConfig,
+  type AudioComponentConfig,
+  type VideoComponentConfig,
+  type GifComponentConfig,
+  type ButtonComponentConfig,
+} from './components/EntityComponents';
+
 // === TYPES ===
 export type {
   IComponent,
