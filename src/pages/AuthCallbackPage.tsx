@@ -14,7 +14,18 @@ const AuthCallbackPage: React.FC = () => {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Helper to signal parent window and close popup
-  const signalSuccessAndClose = () => {
+  const signalSuccessAndClose = (session?: { access_token: string; refresh_token: string }) => {
+    // Store session tokens for parent window to use
+    // This is necessary because Supabase's in-memory cache in the parent window
+    // won't automatically see the session stored in localStorage by the popup
+    if (session) {
+      localStorage.setItem('stickernest:oauth-session', JSON.stringify({
+        access_token: session.access_token,
+        refresh_token: session.refresh_token,
+      }));
+      console.log('[AuthCallback] Stored session tokens for parent window');
+    }
+
     // Set completion flag so parent window knows auth succeeded
     localStorage.setItem('stickernest:oauth-complete', Date.now().toString());
     console.log('[AuthCallback] Set oauth-complete flag, closing popup');
@@ -105,9 +116,9 @@ const AuthCallbackPage: React.FC = () => {
           if (data.session) {
             console.log('[AuthCallback] Session established successfully');
             if (isPopup) {
-              // Signal parent window and close popup
+              // Signal parent window and close popup, passing session tokens
               setStatus('success');
-              signalSuccessAndClose();
+              signalSuccessAndClose(data.session);
             } else {
               navigate('/gallery', { replace: true });
             }
@@ -136,7 +147,7 @@ const AuthCallbackPage: React.FC = () => {
           console.log('[AuthCallback] Session found');
           if (isPopup) {
             setStatus('success');
-            signalSuccessAndClose();
+            signalSuccessAndClose(session);
           } else {
             navigate('/gallery', { replace: true });
           }

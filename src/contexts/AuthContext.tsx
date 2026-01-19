@@ -410,43 +410,54 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
           if (!supabaseClient) return;
 
-          // Try multiple times with increasing delays - session may take time to sync
-          for (let attempt = 1; attempt <= 5; attempt++) {
-            await new Promise(resolve => setTimeout(resolve, attempt * 300));
-            console.log(`[Auth] Session check attempt ${attempt}...`);
+          // First, check for session tokens passed from the popup
+          const storedSession = localStorage.getItem('stickernest:oauth-session');
+          if (storedSession) {
+            try {
+              const { access_token, refresh_token } = JSON.parse(storedSession);
+              localStorage.removeItem('stickernest:oauth-session');
+              console.log('[Auth] Found stored session tokens, setting session...');
 
-            // Try refreshSession first to force reload from storage
-            const { data: refreshData } = await supabaseClient.auth.refreshSession();
-            if (refreshData?.session?.user) {
-              console.log('[Auth] Session found via refresh!', refreshData.session.user.email);
-              const user = supabaseUserToProfile(refreshData.session.user);
-              setState({
-                user,
-                isLoading: false,
-                isAuthenticated: true,
+              // Use setSession to establish the session in this window's Supabase client
+              const { data, error } = await supabaseClient.auth.setSession({
+                access_token,
+                refresh_token,
               });
-              syncIdentity(user);
-              return;
-            }
 
-            // Fallback to getSession
-            const { data: sessionData } = await supabaseClient.auth.getSession();
-            if (sessionData?.session?.user) {
-              console.log('[Auth] Session found via getSession!', sessionData.session.user.email);
-              const user = supabaseUserToProfile(sessionData.session.user);
-              setState({
-                user,
-                isLoading: false,
-                isAuthenticated: true,
-              });
-              syncIdentity(user);
-              return;
+              if (data?.session?.user && !error) {
+                console.log('[Auth] Session established via stored tokens!', data.session.user.email);
+                const user = supabaseUserToProfile(data.session.user);
+                setState({
+                  user,
+                  isLoading: false,
+                  isAuthenticated: true,
+                });
+                syncIdentity(user);
+                return;
+              } else if (error) {
+                console.error('[Auth] Failed to set session from stored tokens:', error);
+              }
+            } catch (e) {
+              console.error('[Auth] Failed to parse stored session:', e);
+              localStorage.removeItem('stickernest:oauth-session');
             }
           }
 
-          console.warn('[Auth] No session found after 5 attempts');
-          // Show alert asking user to refresh
-          alert('Sign in completed! Please refresh the page to continue.');
+          // Fallback: Try to get session from localStorage (may work if timing is right)
+          const { data: sessionData } = await supabaseClient.auth.getSession();
+          if (sessionData?.session?.user) {
+            console.log('[Auth] Session found via getSession!', sessionData.session.user.email);
+            const user = supabaseUserToProfile(sessionData.session.user);
+            setState({
+              user,
+              isLoading: false,
+              isAuthenticated: true,
+            });
+            syncIdentity(user);
+            return;
+          }
+
+          console.warn('[Auth] No session found after OAuth completion');
         }
       }, 500);
     }
