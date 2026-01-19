@@ -6,7 +6,8 @@
 
 .toolbar {
   position: fixed;
-  bottom: 0;
+  /* Position above MobileNav (60px height + safe area) */
+  bottom: calc(60px + env(safe-area-inset-bottom, 0px));
   left: 0;
   right: 0;
   background: var(--sn-glass-bg, rgba(15, 15, 25, 0.95));
@@ -16,7 +17,7 @@
   box-shadow:
     0 -4px 20px rgba(0, 0, 0, 0.3),
     inset 0 1px 0 rgba(255, 255, 255, 0.05);
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  /* No additional padding needed since we're above the nav bar */
   z-index: 1000;
   /* Prevent flickering */
   -webkit-backface-visibility: hidden;
@@ -62,7 +63,8 @@
 /* Shape Submenu */
 .shapeSubmenu {
   position: fixed;
-  bottom: calc(140px + env(safe-area-inset-bottom, 0px));
+  /* Account for MobileNav (60px) + toolbar height (~80px) + some spacing */
+  bottom: calc(200px + env(safe-area-inset-bottom, 0px));
   left: 16px;
   right: 16px;
   max-width: 320px;

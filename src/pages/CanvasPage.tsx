@@ -1385,17 +1385,15 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
         </div>
       )}
 
-      {/* Mobile Canvas Toolbar - disabled, using desktop toolbar with horizontal scroll instead */}
-      {/* {shouldShowMobileUI && !isFullscreen && (
+      {/* Mobile Canvas Toolbar - enabled for mobile tools access */}
+      {shouldShowMobileUI && !isFullscreen && (
         <MobileCanvasToolbar
           mode={storeMode}
           onModeChange={handleCanvasModeChange}
           onOpenWidgetLibrary={() => setShowMobileWidgetLibrary(true)}
-          onOpenLayers={() => {
-            // TODO: Implement layers panel for mobile
-          }}
+          onOpenLayers={() => setShowLayerPanel(!showLayerPanel)}
         />
-      )} */}
+      )}
 
       {/* Mobile Widget Library */}
       {shouldShowMobileUI && (

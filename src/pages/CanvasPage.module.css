@@ -333,7 +333,8 @@
 
 .mobileToast {
   position: fixed;
-  bottom: 80px;
+  /* Position above both MobileNav (60px) and MobileCanvasToolbar (~90px) */
+  bottom: calc(160px + env(safe-area-inset-bottom, 0px));
   left: 16px;
   right: 16px;
   padding: 12px 16px;
@@ -341,7 +342,7 @@
   border-radius: 8px;
   font-size: 14px;
   text-align: center;
-  z-index: 1000;
+  z-index: 1001;
   animation: slideUp 0.2s ease;
 }
 
@@ -553,7 +554,22 @@
   }
 }
 
-/* Mobile toolbar spacing class */
+/* Mobile toolbar spacing class - accounts for MobileCanvasToolbar height (~80px) */
 .mobileToolbarSpacing {
-  padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+}
+
+/* Canvas area needs extra bottom margin on mobile to account for MobileCanvasToolbar */
+@media (max-width: 768px) {
+  .canvasArea {
+    /* MobileCanvasToolbar sits above MobileNav, need margin to prevent overlap with interactive elements */
+    margin-bottom: 80px;
+  }
+}
+
+/* Touch devices with coarse pointer (phones/tablets) */
+@media (pointer: coarse) and (max-width: 1023px) {
+  .canvasArea {
+    margin-bottom: 80px;
+  }
 }
