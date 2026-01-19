@@ -212,9 +212,9 @@ export const ImageToolPanel: React.FC<ImageToolPanelProps> = ({ canvasId, eventB
     setIsLoading(false);
   }, [imageUrl]);
 
-  // Add image to canvas - uses eventBus if available, falls back to direct store call
+  // Add image to canvas - ALWAYS uses direct store call for reliability
   const handleAddImage = useCallback(() => {
-    console.log('[ImageToolPanel] handleAddImage called, previewUrl:', previewUrl ? 'present' : 'missing');
+    console.log('[ImageToolPanel] handleAddImage called, previewUrl:', previewUrl ? `present (${previewUrl.substring(0, 50)}...)` : 'missing');
     if (!previewUrl) {
       console.log('[ImageToolPanel] No previewUrl, aborting');
       return;
@@ -225,7 +225,13 @@ export const ImageToolPanel: React.FC<ImageToolPanelProps> = ({ canvasId, eventB
 
     // Create a temporary image to get dimensions
     const img = new window.Image();
+
     img.onload = () => {
+      console.log('[ImageToolPanel] Image loaded successfully:', {
+        naturalWidth: img.naturalWidth,
+        naturalHeight: img.naturalHeight,
+      });
+
       let width = img.naturalWidth;
       let height = img.naturalHeight;
 
@@ -237,57 +243,71 @@ export const ImageToolPanel: React.FC<ImageToolPanelProps> = ({ canvasId, eventB
         height = Math.round(height * ratio);
       }
 
-      // Try eventBus first (preferred for event-driven architecture)
-      if (eventBus) {
-        console.log('[ImageToolPanel] Emitting canvas:add-image event');
-        eventBus.emit({
-          type: 'canvas:add-image',
-          scope: 'canvas',
-          payload: {
-            src: previewUrl,
-            naturalWidth: img.naturalWidth,
-            naturalHeight: img.naturalHeight,
-            filters: {
-              brightness,
-              contrast,
-              saturation,
-              blur,
-              grayscale,
-            },
-            opacity,
-            borderRadius,
-            mask: mask as string,
-            position: { x, y },
-          },
-        });
-      } else {
-        // Fallback to direct store call if eventBus not available
-        console.log('[ImageToolPanel] Using direct createImage (no eventBus)');
-        createImage(previewUrl, {
-          x,
-          y,
-          width,
-          height,
-          naturalWidth: img.naturalWidth,
-          naturalHeight: img.naturalHeight,
-          filters: {
-            brightness,
-            contrast,
-            saturation,
-            blur,
-            grayscale,
-            hue,
-            sepia,
-            opacity,
-          },
-          imageRotation: rotation,
-          flipX,
-          flipY,
-          borderRadius,
-          mask: mask as CanvasImageEntity['mask'],
-        });
-      }
+      // Always use direct store call for reliable image creation
+      // The eventBus path had timing issues with subscriptions
+      console.log('[ImageToolPanel] Creating image entity via store:', { x, y, width, height });
+      const entity = createImage(previewUrl, {
+        x,
+        y,
+        width,
+        height,
+        naturalWidth: img.naturalWidth,
+        naturalHeight: img.naturalHeight,
+        filters: {
+          brightness,
+          contrast,
+          saturation,
+          blur,
+          grayscale,
+          hue,
+          sepia,
+          opacity,
+        },
+        imageRotation: rotation,
+        flipX,
+        flipY,
+        borderRadius,
+        mask: mask as CanvasImageEntity['mask'],
+      });
+      console.log('[ImageToolPanel] ✅ Image entity created:', entity?.id);
     };
+
+    img.onerror = (error) => {
+      console.error('[ImageToolPanel] ❌ Failed to load image for dimension check:', error);
+      console.log('[ImageToolPanel] Attempting to create image with default dimensions...');
+
+      // Create image with default dimensions if we can't load it
+      const defaultWidth = 300;
+      const defaultHeight = 200;
+
+      const entity = createImage(previewUrl, {
+        x,
+        y,
+        width: defaultWidth,
+        height: defaultHeight,
+        naturalWidth: defaultWidth,
+        naturalHeight: defaultHeight,
+        filters: {
+          brightness,
+          contrast,
+          saturation,
+          blur,
+          grayscale,
+          hue,
+          sepia,
+          opacity,
+        },
+        imageRotation: rotation,
+        flipX,
+        flipY,
+        borderRadius,
+        mask: mask as CanvasImageEntity['mask'],
+      });
+      console.log('[ImageToolPanel] Image entity created with default dimensions:', entity?.id);
+    };
+
+    // For data URLs, the image should load synchronously or very fast
+    // For external URLs, this may fail due to CORS
     img.src = previewUrl;
   }, [
     previewUrl,
