@@ -860,27 +860,6 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
 
   return (
     <div className={`${styles.container} ${isFullscreen ? styles.fullscreen : ''}`}>
-      {/* DEBUG: Force toolbar at very top with no conditions */}
-      <div
-        style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          height: '50px',
-          backgroundColor: '#ff0000',
-          color: 'white',
-          fontSize: '20px',
-          fontWeight: 'bold',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 99999,
-        }}
-      >
-        DEBUG: isFullscreen={String(isFullscreen)} | isMobile={String(isMobile)}
-      </div>
-
       {/* Header Bar - hidden in fullscreen */}
       {!isFullscreen && (
         <header className={`${styles.header} ${isMobile ? styles.headerMobile : ''}`}>
@@ -1109,17 +1088,7 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
 
       {/* Expandable Toolbar - shown on all devices, horizontally scrollable on mobile */}
       {!isFullscreen && (
-        <div
-          className={styles.expandableToolbarWrapper}
-          style={{
-            flexShrink: 0,
-            minHeight: '44px',
-            backgroundColor: '#ff0000',
-            border: '3px solid yellow',
-            zIndex: 9999,
-            position: 'relative',
-          }}
-        >
+        <div className={styles.expandableToolbarWrapper}>
           <ExpandableToolbar
             isExpanded={isToolbarExpanded}
             onToggle={() => setIsToolbarExpanded(!isToolbarExpanded)}
