@@ -420,23 +420,15 @@ export const DefaultLayout: React.FC<DefaultLayoutProps> = ({ children, activeTa
                     actionLabel="Menu"
                 />
 
-                {/* Main Content - with bottom padding for nav */}
+                {/* Main Content */}
                 <main
                     style={{
                         flex: 1,
                         overflow: 'hidden',
-                        paddingBottom: 'calc(60px + var(--safe-area-bottom, 0px))',
                     }}
                 >
                     {children}
                 </main>
-
-                {/* Mobile Bottom Navigation */}
-                <MobileNav
-                    activeTab={appTabToMobileTab(activeTab)}
-                    onTabChange={handleMobileTabChange}
-                    debugEnabled={true}
-                />
 
                 {/* Mobile Menu Bottom Sheet */}
                 <MobileBottomSheet
