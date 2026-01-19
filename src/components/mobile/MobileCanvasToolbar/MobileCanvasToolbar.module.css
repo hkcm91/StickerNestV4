@@ -137,18 +137,43 @@
   color: white;
 }
 
-/* Hide on desktop devices with mouse */
-/* Show on: 1) Small screens (<768px), OR 2) Touch-primary devices (<1024px) */
+/* Show toolbar on:
+   1) All screens < 768px (phones)
+   2) Touch devices < 1024px (larger phones, small tablets)
+
+   Hide toolbar on:
+   1) Desktop devices with mouse AND hover capability AND width >= 768px
+   2) Large screens >= 1024px (tablets in landscape, desktops)
+
+   Note: The JS also controls rendering via isMobile check, so this CSS
+   is a safety net for edge cases where JS detection might differ */
+
+/* Hide on TRUE desktop devices (has mouse hover AND fine pointer) with adequate screen size */
 @media (min-width: 768px) and (hover: hover) and (pointer: fine) {
   .toolbar {
     display: none;
   }
 }
 
-/* Also hide on large touch devices (tablets in landscape, etc) */
+/* Hide on large screens regardless of input type (tablets in landscape, desktops) */
 @media (min-width: 1024px) {
   .toolbar {
     display: none;
+  }
+}
+
+/* FORCE SHOW on touch devices even if other rules would hide it */
+/* This ensures phones/tablets always see the mobile toolbar */
+@media (pointer: coarse) and (max-width: 1023px) {
+  .toolbar {
+    display: block !important;
+  }
+}
+
+/* Also force show if no hover capability (touch-only devices) */
+@media (hover: none) and (max-width: 1023px) {
+  .toolbar {
+    display: block !important;
   }
 }
 

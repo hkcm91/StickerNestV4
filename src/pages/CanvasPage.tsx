@@ -43,7 +43,7 @@ import { useAutosave } from '../hooks/useAutosave';
 import { SocialSidebar } from '../components/SocialSidebar/SocialSidebar';
 import { DEFAULT_CANVAS_SETTINGS, CanvasSettings } from '../types/domain';
 import { useStickerStore } from '../state/useStickerStore';
-import { useViewport } from '../hooks/useResponsive';
+import { useViewport, useTouchDevice } from '../hooks/useResponsive';
 import { MobileBottomSheet, MobileActionButton } from '../components/MobileNav';
 import { MobileCanvasToolbar } from '../components/mobile/MobileCanvasToolbar';
 import { useDebugShortcuts, useShowShortcutsHint } from '../hooks/useDebugShortcuts';
@@ -114,6 +114,12 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
 
   // Responsive hooks
   const { isMobile, width, height } = useViewport();
+  const touchCapabilities = useTouchDevice();
+
+  // Determine if we should show mobile UI
+  // Use isMobile OR touch capability as fallback for edge cases
+  const shouldShowMobileUI = isMobile ||
+    (touchCapabilities.hasTouch && !touchCapabilities.hasMouse && width < 1024);
 
   // Spatial mode (VR/AR/Desktop)
   const spatialMode = useActiveSpatialMode();
@@ -128,14 +134,16 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
     });
   }, [spatialMode, isDesktopMode]);
 
-  // DEBUG: Log isMobile (isFullscreen logged later after it's defined)
+  // DEBUG: Log mobile detection
   useEffect(() => {
     console.log('[CanvasPage] 🔴 MOBILE DEBUG:', {
       isMobile,
+      shouldShowMobileUI,
       viewportWidth: width,
       viewportHeight: height,
+      touchCapabilities,
     });
-  }, [isMobile, width, height]);
+  }, [isMobile, shouldShowMobileUI, width, height, touchCapabilities]);
 
   // IMPORTANT: Keep widgets synced to Zustand store at page level
   // This ensures SpatialScene can access widgets even when CanvasRenderer is unmounted
@@ -874,7 +882,7 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
           </div>
 
           {/* Canvas Toolbar - Desktop only */}
-          {!isMobile && (
+          {!shouldShowMobileUI && (
             <>
               <div className={styles.divider} />
               <CanvasToolbar />
@@ -882,7 +890,7 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
           )}
 
           {/* Device & Spatial Mode Toggles */}
-          {!isMobile && (
+          {!shouldShowMobileUI && (
             <>
               <div className={styles.divider} />
               <DeviceViewportSelector compact />
@@ -892,7 +900,7 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
           )}
 
           {/* Canvas Selector Dropdown */}
-          {!isMobile && (
+          {!shouldShowMobileUI && (
             <>
               <div className={styles.divider} />
               <CanvasSelectorDropdown
@@ -932,7 +940,7 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
               {isMobile ? '🔗' : '🔗 Share'}
             </button>
             {/* Invite button - available to all users */}
-            {!isMobile && (
+            {!shouldShowMobileUI && (
               <button
                 onClick={() => setShowInviteDialog(true)}
                 className={`sn-touch-target ${styles.secondaryButton}`}
@@ -942,7 +950,7 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
               </button>
             )}
             {/* Collaborators button - only if user can manage */}
-            {(permissions.canManage || permissions.isOwner) && !isMobile && (
+            {(permissions.canManage || permissions.isOwner) && !shouldShowMobileUI && (
               <button
                 onClick={() => setShowCollaboratorManager(true)}
                 className={`sn-touch-target ${styles.secondaryButton}`}
@@ -953,7 +961,7 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
             )}
 
             {/* Desktop-only buttons */}
-            {!isMobile && (
+            {!shouldShowMobileUI && (
               <>
                 <button
                   onClick={enterFullscreen}
@@ -999,14 +1007,14 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
           </div>
 
           {/* Save status */}
-          {saveStatus && !isMobile && (
+          {saveStatus && !shouldShowMobileUI && (
             <span className={`${styles.statusMessage} ${saveStatus.includes('Saved') || saveStatus.includes('Loaded') ? styles.success : styles.error}`}>
               {saveStatus}
             </span>
           )}
 
           {/* Properties toggle */}
-          {!isMobile && (
+          {!shouldShowMobileUI && (
             <>
               <div className={styles.divider} />
               <button
@@ -1019,7 +1027,7 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
           )}
 
           {/* Autosave status */}
-          {!isMobile && autosaveStatus !== 'idle' && (
+          {!shouldShowMobileUI && autosaveStatus !== 'idle' && (
             <SaveStatusIndicator
               status={autosaveStatus}
               error={autosaveError}
@@ -1028,7 +1036,7 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
           )}
 
           {/* Collaboration status */}
-          {!isMobile && (
+          {!shouldShowMobileUI && (
             <div className={styles.collaborationStatus}>
               <ConnectionStatusIndicator compact showLabel={false} />
               <CollaboratorAvatars
@@ -1047,7 +1055,7 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
           )}
 
           {/* Social toggle - Desktop only */}
-          {!isMobile && (
+          {!shouldShowMobileUI && (
             <button
               onClick={() => setShowSocialSidebar(!showSocialSidebar)}
               className={`sn-touch-target ${styles.secondaryButton} ${showSocialSidebar ? styles.active : ''}`}
@@ -1059,7 +1067,7 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
 
           {/* User menu */}
           <div className={styles.userMenu}>
-            {!isMobile && (
+            {!shouldShowMobileUI && (
               <span className={styles.username}>
                 {user.username || user.email || 'User'}
               </span>
@@ -1078,8 +1086,8 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
         </header>
       )}
 
-      {/* Expandable Toolbar - Desktop only (hidden in fullscreen) */}
-      {!isMobile && !isFullscreen && (
+      {/* Expandable Toolbar - shown on all devices, horizontally scrollable on mobile */}
+      {!isFullscreen && (
         <ExpandableToolbar
           isExpanded={isToolbarExpanded}
           onToggle={() => setIsToolbarExpanded(!isToolbarExpanded)}
@@ -1108,7 +1116,7 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
       )}
 
       {/* Context Toolbar - Desktop only (hidden in fullscreen) */}
-      {!isMobile && !isFullscreen && <ContextToolbar />}
+      {!shouldShowMobileUI && !isFullscreen && <ContextToolbar />}
 
       {/* Canvas Area */}
       <div
@@ -1189,28 +1197,13 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
         )}
 
         {/* Creative Toolbar - hidden in fullscreen */}
-        {!isMobile && !isFullscreen && (
+        {!shouldShowMobileUI && !isFullscreen && (
           <div className={styles.creativeToolbarWrapper}>
             <CreativeToolbar />
           </div>
         )}
 
         {/* Tool Panel - Native React panels for text/shape/image tools */}
-        <div style={{
-          position: 'fixed',
-          right: 20,
-          top: 100,
-          width: 300,
-          padding: 20,
-          background: '#ff0000',
-          color: 'white',
-          fontSize: 16,
-          fontWeight: 'bold',
-          zIndex: 99999,
-          borderRadius: 8,
-        }}>
-          TEST: This should be visible
-        </div>
         <ToolPanelContainer
           isEditMode={true}
           canvasId={activeCanvasId}
@@ -1218,7 +1211,7 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
         />
 
         {/* Center Guides - hidden in fullscreen */}
-        {!isMobile && !isFullscreen && (
+        {!shouldShowMobileUI && !isFullscreen && (
           <CenterGuides
             canvasWidth={canvasBounds.width}
             canvasHeight={canvasBounds.height}
@@ -1226,7 +1219,7 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
         )}
 
         {/* Dock Panel - hidden in fullscreen */}
-        {!isMobile && !isFullscreen && mainDockZone && (mainDockZone.visible || draggedWidgetId) && (
+        {!shouldShowMobileUI && !isFullscreen && mainDockZone && (mainDockZone.visible || draggedWidgetId) && (
           <DockPanel
             zone={mainDockZone}
             widgets={mainDockZone.dockedWidgetIds
@@ -1320,7 +1313,7 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
       </div>
 
       {/* Properties Panel - hidden in fullscreen */}
-      {!isMobile && !isFullscreen && (
+      {!shouldShowMobileUI && !isFullscreen && (
         <PropertiesPanel
           isOpen={isPropertiesPanelOpen}
           onClose={() => setPropertiesPanelOpen(false)}
@@ -1342,7 +1335,7 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
       />
 
       {/* Sticker Library Panel - hidden in fullscreen */}
-      {!isMobile && !isFullscreen && showStickerLibrary && (
+      {!shouldShowMobileUI && !isFullscreen && showStickerLibrary && (
         <div className={styles.stickerLibraryPanel}>
           <StickerLibrary
             canvasId={activeCanvasId}
@@ -1359,8 +1352,8 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
         </div>
       )}
 
-      {/* Mobile Canvas Toolbar */}
-      {isMobile && !isFullscreen && (
+      {/* Mobile Canvas Toolbar - disabled, using desktop toolbar with horizontal scroll instead */}
+      {/* {shouldShowMobileUI && !isFullscreen && (
         <MobileCanvasToolbar
           mode={storeMode}
           onModeChange={handleCanvasModeChange}
@@ -1369,10 +1362,10 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
             // TODO: Implement layers panel for mobile
           }}
         />
-      )}
+      )} */}
 
       {/* Mobile Widget Library */}
-      {isMobile && (
+      {shouldShowMobileUI && (
         <MobileBottomSheet
           isOpen={showMobileWidgetLibrary}
           onClose={() => setShowMobileWidgetLibrary(false)}
@@ -1386,7 +1379,7 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
       )}
 
       {/* Mobile status toast */}
-      {isMobile && saveStatus && (
+      {shouldShowMobileUI && saveStatus && (
         <div className={`${styles.mobileToast} ${saveStatus.includes('Saved') || saveStatus.includes('Loaded') ? styles.success : styles.error}`}>
           {saveStatus}
         </div>
@@ -1480,7 +1473,7 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
       )}
 
       {/* Social Sidebar - Desktop only */}
-      {!isMobile && (
+      {!shouldShowMobileUI && (
         <SocialSidebar
           isOpen={showSocialSidebar}
           onToggle={() => setShowSocialSidebar(!showSocialSidebar)}
@@ -1488,7 +1481,7 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
       )}
 
       {/* Gallery Panel - Desktop only */}
-      {!isMobile && (
+      {!shouldShowMobileUI && (
         <GalleryPanel
           isOpen={showGalleryPanel}
           onClose={() => setShowGalleryPanel(false)}
