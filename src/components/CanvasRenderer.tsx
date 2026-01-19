@@ -22,6 +22,8 @@ import { WidgetIOPorts } from './WidgetIOPorts';
 import { PipelineDebugger } from './PipelineDebugger';
 import { KeyboardShortcutsHelp } from './KeyboardShortcutsHelp';
 import { LayerPanel } from './LayerPanel';
+import { SceneHierarchyPanel } from './SceneHierarchyPanel';
+import { GameObjectInspector } from './GameObjectInspector';
 import { BuiltinWidgetWrapper } from './BuiltinWidgetWrapper';
 import { getBuiltinWidget } from '../widgets/builtin';
 import { FloatingPanelOverlay } from './panels/FloatingPanelOverlay';
@@ -101,6 +103,8 @@ export const CanvasRenderer: React.FC<CanvasRendererProps> = ({
   const [isGesturing, setIsGesturing] = useState(false);
   const [showShortcutsHelp, setShowShortcutsHelp] = useState(false);
   const [showLayerPanel, setShowLayerPanel] = useState(false);
+  const [showSceneHierarchy, setShowSceneHierarchy] = useState(false);
+  const [showInspector, setShowInspector] = useState(false);
   const [isDragOverCanvas, setIsDragOverCanvas] = useState(false);
 
   // Refs
@@ -722,9 +726,19 @@ export const CanvasRenderer: React.FC<CanvasRendererProps> = ({
 
       <GestureHint isGesturing={isGesturing} isSpaceHeld={isSpaceHeld} gestureType={getGestureState().gestureType} />
       <StickerAnimationStyles />
-      <CanvasToolbarButtons showLayerPanel={showLayerPanel} onToggleLayerPanel={() => setShowLayerPanel(prev => !prev)} onShowShortcutsHelp={() => setShowShortcutsHelp(true)} />
+      <CanvasToolbarButtons
+        showLayerPanel={showLayerPanel}
+        onToggleLayerPanel={() => setShowLayerPanel(prev => !prev)}
+        showSceneHierarchy={showSceneHierarchy}
+        onToggleSceneHierarchy={() => setShowSceneHierarchy(prev => !prev)}
+        showInspector={showInspector}
+        onToggleInspector={() => setShowInspector(prev => !prev)}
+        onShowShortcutsHelp={() => setShowShortcutsHelp(true)}
+      />
       <KeyboardShortcutsHelp isOpen={showShortcutsHelp} onClose={() => setShowShortcutsHelp(false)} />
       <LayerPanel isOpen={showLayerPanel} onClose={() => setShowLayerPanel(false)} />
+      <SceneHierarchyPanel isOpen={showSceneHierarchy} onClose={() => setShowSceneHierarchy(false)} />
+      <GameObjectInspector isOpen={showInspector} onClose={() => setShowInspector(false)} />
 
       {mode === 'edit' && isDragging && <SmartGuides canvasBounds={canvasBounds} enabled={true} showCenterGuides={true} />}
       {mode === 'edit' && <SelectionBoundsOverlay enabled={true} canvasBounds={canvasBounds} gridSize={effectiveGridSize} snapToGrid={effectiveGridSnap} />}
