@@ -12,7 +12,15 @@
   height: 100%;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  /* CRITICAL: Allow overflow on mobile to show all toolbar elements */
+  overflow: visible;
+}
+
+/* On desktop, hide overflow for cleaner look */
+@media (min-width: 769px) {
+  .container {
+    overflow: hidden;
+  }
 }
 
 /* =============================================================================
@@ -23,10 +31,14 @@
   padding: 10px 20px;
   border-bottom: 1px solid var(--sn-border-primary, rgba(139, 92, 246, 0.2));
   background: var(--sn-bg-secondary, #1a1a2e);
-  display: flex;
+  display: flex !important; /* FORCE SHOW */
+  visibility: visible !important; /* FORCE SHOW */
   gap: 15px;
   align-items: center;
   flex-shrink: 0;
+  /* Ensure header is always on top and visible */
+  position: relative;
+  z-index: 100;
 }
 
 .headerMobile {
@@ -522,6 +534,9 @@
   flex-grow: 0;
   /* Minimum height to ensure visibility */
   min-height: 36px;
+  /* FORCE visibility on all devices */
+  display: block !important;
+  visibility: visible !important;
   /* Ensure it's visible */
   position: relative;
   z-index: 90;

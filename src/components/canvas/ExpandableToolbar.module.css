@@ -311,6 +311,10 @@
 /* Responsive - Mobile */
 @media (max-width: 768px) {
   .container {
+    /* FORCE SHOW on mobile - this is critical */
+    display: block !important;
+    visibility: visible !important;
+    opacity: 1 !important;
     /* Show on mobile - ensure visibility */
     margin: 0;
     /* Ensure minimum height for collapsed state */
@@ -325,6 +329,8 @@
     );
     /* Prevent any flex squishing */
     flex-shrink: 0;
+    /* High z-index to ensure it's on top */
+    z-index: 100;
   }
 
   .allToolsWrapper {
