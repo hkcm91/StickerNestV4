@@ -408,13 +408,70 @@
   }
 }
 
-@media (max-width: 600px) {
+@media (max-width: 768px) {
   .sn-glass-toolbar {
-    padding: 6px 12px;
+    padding: 8px 12px;
     gap: 4px;
+    /* Enable horizontal scrolling on mobile */
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    /* Hide scrollbar but keep functionality */
+    scrollbar-width: none;
+    -ms-overflow-style: none;
   }
 
+  .sn-glass-toolbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .sn-glass-navbar {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  /* Keep dividers visible but thinner on mobile */
   .sn-toolbar-divider {
+    height: 20px;
+    margin: 0 4px;
+    flex-shrink: 0;
+  }
+
+  /* Prevent buttons from shrinking */
+  .sn-glass-toolbar .sn-icon-btn {
+    flex-shrink: 0;
+  }
+
+  .sn-mode-switcher {
+    flex-shrink: 0;
+  }
+
+  /* Ensure content doesn't wrap */
+  .sn-glass-navbar > div:last-child {
+    flex-wrap: nowrap;
+    min-width: max-content;
+  }
+}
+
+@media (max-width: 480px) {
+  .sn-glass-toolbar {
+    padding: 6px 8px;
+    gap: 3px;
+  }
+
+  .sn-glass-toolbar .sn-icon-btn {
+    width: 32px;
+    height: 32px;
+    min-width: 32px;
+  }
+
+  .sn-mode-switcher button {
+    padding: 4px 8px;
+    font-size: 10px;
+  }
+
+  /* Hide text in mode switcher on very small screens */
+  .sn-mode-switcher button span {
     display: none;
   }
 }
