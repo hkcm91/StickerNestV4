@@ -16,6 +16,10 @@
   /* CRITICAL: Prevent flex container from squishing this element */
   flex-shrink: 0;
 
+  /* DEBUG: Make toolbar very visible - red border */
+  border: 3px solid red !important;
+  min-height: 40px !important;
+
   /* Solid fallback background for browsers without backdrop-filter support */
   background-color: #1a1225;
 
