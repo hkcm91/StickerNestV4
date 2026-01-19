@@ -550,22 +550,3 @@
   }
 }
 
-/* Mobile toolbar spacing class - accounts for MobileCanvasToolbar height (~80px) */
-.mobileToolbarSpacing {
-  padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px));
-}
-
-/* Canvas area needs extra bottom margin on mobile to account for MobileCanvasToolbar */
-@media (max-width: 768px) {
-  .canvasArea {
-    /* MobileCanvasToolbar sits above MobileNav, need margin to prevent overlap with interactive elements */
-    margin-bottom: 80px;
-  }
-}
-
-/* Touch devices with coarse pointer (phones/tablets) */
-@media (pointer: coarse) and (max-width: 1023px) {
-  .canvasArea {
-    margin-bottom: 80px;
-  }
-}
