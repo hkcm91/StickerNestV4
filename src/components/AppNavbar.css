@@ -192,19 +192,56 @@
 /* Responsive */
 @media (max-width: 768px) {
     .app-navbar-container {
-        bottom: 24px;
-        top: auto;
-        /* Move to bottom on mobile? Or keep top but full width */
-        width: calc(100% - 32px);
+        /* Keep navbar at top on mobile for consistency with desktop */
+        top: 12px;
+        bottom: auto;
+        width: calc(100% - 24px);
+        max-width: none;
     }
 
-    .logo-text,
+    .glass-navbar {
+        height: auto;
+        min-height: 52px;
+        padding: 8px 12px;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .logo-text {
+        /* Show logo text on mobile - just make it smaller */
+        display: inline;
+        font-size: 14px;
+    }
+
     .insert-btn span {
         display: none;
     }
 
     .nav-center {
-        display: none;
-        /* Hide search on small mobile or make icon */
+        /* Show nav center on mobile but make it compact */
+        display: flex;
+        flex: 0 0 auto;
+        margin: 0 8px;
+    }
+
+    .canvas-selector {
+        max-width: 180px;
+        padding: 6px 10px;
+        font-size: 12px;
+    }
+
+    .nav-left,
+    .nav-right {
+        flex-shrink: 0;
+    }
+
+    .nav-action-btn {
+        padding: 6px;
+    }
+
+    .profile-btn {
+        width: 32px;
+        height: 32px;
     }
 }

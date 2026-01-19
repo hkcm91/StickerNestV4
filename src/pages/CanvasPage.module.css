@@ -33,12 +33,30 @@
   padding: 8px 12px;
   flex-wrap: nowrap;
   gap: 8px;
-  justify-content: space-between;
-  max-height: 56px;
+  justify-content: flex-start;
+  /* CRITICAL: Remove max-height constraint to show all toolbar items */
+  max-height: none;
+  /* Allow horizontal scrolling for all toolbar items */
   overflow-x: auto;
-  overflow-y: hidden;
+  overflow-y: visible;
   -webkit-overflow-scrolling: touch;
   flex-shrink: 0;
+  /* Hide scrollbar but keep functionality for cleaner look */
+  scrollbar-width: thin;
+  -ms-overflow-style: none;
+}
+
+.headerMobile::-webkit-scrollbar {
+  height: 4px;
+}
+
+.headerMobile::-webkit-scrollbar-track {
+  background: rgba(139, 92, 246, 0.1);
+}
+
+.headerMobile::-webkit-scrollbar-thumb {
+  background: rgba(139, 92, 246, 0.3);
+  border-radius: 2px;
 }
 
 /* =============================================================================
@@ -531,14 +549,69 @@
     gap: 8px;
     /* Prevent header from growing or shrinking */
     flex-shrink: 0;
+    /* CRITICAL: Allow horizontal scrolling on mobile */
+    overflow-x: auto;
+    overflow-y: visible;
+    -webkit-overflow-scrolling: touch;
+    /* Ensure all items stay in a row */
+    flex-wrap: nowrap;
+    /* Remove any height constraints */
+    max-height: none;
+    min-height: 50px;
+  }
+
+  /* Ensure all header children don't shrink on mobile */
+  .header > * {
+    flex-shrink: 0;
+  }
+
+  .divider {
+    /* Keep dividers visible on mobile */
+    height: 24px;
+    flex-shrink: 0;
+  }
+
+  .actionButtons {
+    /* Don't wrap action buttons on mobile */
+    flex-wrap: nowrap;
+    flex-shrink: 0;
   }
 
   .saveButton,
   .loadButton,
   .shareButton {
-    padding: 10px 16px;
-    font-size: 14px;
-    min-height: 44px;
+    padding: 8px 12px;
+    font-size: 12px;
+    min-height: 40px;
+    /* Ensure buttons stay compact but visible */
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .secondaryButton {
+    padding: 8px 10px;
+    font-size: 11px;
+    min-height: 40px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .modeSelector {
+    flex-shrink: 0;
+  }
+
+  .modeSelect {
+    min-width: 70px;
+    flex-shrink: 0;
+  }
+
+  .userMenu {
+    flex-shrink: 0;
+    margin-left: 8px;
+  }
+
+  .collaborationStatus {
+    flex-shrink: 0;
   }
 
   /* Canvas takes remaining space after header and ExpandableToolbar */
