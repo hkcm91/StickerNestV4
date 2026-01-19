@@ -58,6 +58,7 @@ import type { WidgetAPI } from '../types/runtime';
 import { SpatialCanvas } from '../components/spatial';
 import { useActiveSpatialMode, useSpatialModeStore } from '../state/useSpatialModeStore';
 import { useDatabaseManagerStore } from '../state/useDatabaseManagerStore';
+import { DatabaseManagerSlideout } from '../components/DatabaseManager';
 import { ExpandableToolbar } from '../components/canvas/ExpandableToolbar';
 import { LayerPanel } from '../components/LayerPanel';
 import { MoreToolsModule } from '../components/MoreToolsModule';
@@ -1171,6 +1172,7 @@ const LandingPage: React.FC = () => {
             isDockOpen={docker.visible}
             isPerformanceOpen={isPerformanceOpen}
             isHierarchyOpen={showHierarchyPanel}
+            isDataSourcesOpen={useDatabaseManagerStore.getState().isOpen}
           />
         )}
 
@@ -1308,6 +1310,9 @@ const LandingPage: React.FC = () => {
         isOpen={propertiesPanelOpen}
         onClose={closePropertiesPanel}
       />
+
+      {/* Database Manager Slideout */}
+      <DatabaseManagerSlideout />
 
       {tabs.map((tab) => (
         <TabContainerWrapper
