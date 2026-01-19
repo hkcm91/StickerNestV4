@@ -508,6 +508,8 @@
   .header {
     padding: 8px 12px;
     gap: 8px;
+    /* Prevent header from growing or shrinking */
+    flex-shrink: 0;
   }
 
   .saveButton,
@@ -518,12 +520,12 @@
     min-height: 44px;
   }
 
-  /* Ensure canvas takes remaining space with toolbar at bottom */
+  /* Canvas takes remaining space after header and ExpandableToolbar */
   .canvasArea {
     flex: 1;
     min-height: 0;
-    /* Account for header (56px) and toolbar (72px with safe area) */
-    max-height: calc(100dvh - 56px - 72px - env(safe-area-inset-bottom, 0px));
+    /* Let flexbox handle the height - ExpandableToolbar has flex-shrink: 0 */
+    max-height: none;
   }
 }
 
