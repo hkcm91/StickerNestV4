@@ -181,14 +181,24 @@ export const ImageToolPanel: React.FC<ImageToolPanelProps> = ({ canvasId, eventB
 
   // Handle file selection
   const handleFileSelect = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    console.log('[ImageToolPanel] handleFileSelect called');
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file) {
+      console.log('[ImageToolPanel] No file selected');
+      return;
+    }
 
+    console.log('[ImageToolPanel] File selected:', file.name, file.type, file.size);
     setIsLoading(true);
     const reader = new FileReader();
     reader.onload = (event) => {
       const dataUrl = event.target?.result as string;
+      console.log('[ImageToolPanel] File loaded, dataUrl length:', dataUrl?.length);
       setPreviewUrl(dataUrl);
+      setIsLoading(false);
+    };
+    reader.onerror = (error) => {
+      console.error('[ImageToolPanel] FileReader error:', error);
       setIsLoading(false);
     };
     reader.readAsDataURL(file);
@@ -204,7 +214,11 @@ export const ImageToolPanel: React.FC<ImageToolPanelProps> = ({ canvasId, eventB
 
   // Add image to canvas - uses eventBus if available, falls back to direct store call
   const handleAddImage = useCallback(() => {
-    if (!previewUrl) return;
+    console.log('[ImageToolPanel] handleAddImage called, previewUrl:', previewUrl ? 'present' : 'missing');
+    if (!previewUrl) {
+      console.log('[ImageToolPanel] No previewUrl, aborting');
+      return;
+    }
 
     const x = 200 + Math.random() * 100;
     const y = 200 + Math.random() * 100;
