@@ -1086,8 +1086,8 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
         </header>
       )}
 
-      {/* Expandable Toolbar - Desktop only (hidden in fullscreen) */}
-      {!shouldShowMobileUI && !isFullscreen && (
+      {/* Expandable Toolbar - shown on all devices, horizontally scrollable on mobile */}
+      {!isFullscreen && (
         <ExpandableToolbar
           isExpanded={isToolbarExpanded}
           onToggle={() => setIsToolbarExpanded(!isToolbarExpanded)}
@@ -1352,8 +1352,8 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
         </div>
       )}
 
-      {/* Mobile Canvas Toolbar */}
-      {shouldShowMobileUI && !isFullscreen && (
+      {/* Mobile Canvas Toolbar - disabled, using desktop toolbar with horizontal scroll instead */}
+      {/* {shouldShowMobileUI && !isFullscreen && (
         <MobileCanvasToolbar
           mode={storeMode}
           onModeChange={handleCanvasModeChange}
@@ -1362,7 +1362,7 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
             // TODO: Implement layers panel for mobile
           }}
         />
-      )}
+      )} */}
 
       {/* Mobile Widget Library */}
       {shouldShowMobileUI && (

@@ -302,10 +302,51 @@
   color: white;
 }
 
-/* Responsive */
+/* Responsive - Mobile */
 @media (max-width: 768px) {
   .container {
+    /* Show on mobile - don't hide */
+    margin: 0;
+  }
+
+  .allToolsWrapper {
+    /* Enable horizontal scrolling on mobile */
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    padding: 8px 12px;
+    /* Hide scrollbar but keep functionality */
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .allToolsWrapper::-webkit-scrollbar {
     display: none;
+  }
+
+  .toolsRow {
+    /* Don't wrap - single row for horizontal scroll */
+    flex-wrap: nowrap;
+    min-width: max-content;
+  }
+
+  .toolGroup {
+    flex-shrink: 0;
+  }
+
+  .toolLabel {
+    display: none;
+  }
+
+  .toolButton {
+    padding: 8px;
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  .toggleButton {
+    padding: 6px 12px;
+    font-size: 10px;
   }
 }
 
