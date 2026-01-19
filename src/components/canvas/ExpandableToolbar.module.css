@@ -13,12 +13,18 @@
   z-index: 90;
   isolation: isolate;
 
+  /* CRITICAL: Prevent flex container from squishing this element */
+  flex-shrink: 0;
+
+  /* Solid fallback background for browsers without backdrop-filter support */
+  background-color: #1a1225;
+
   /* Slightly darker than nav bar - nested effect */
   background: linear-gradient(
     180deg,
-    rgba(20, 15, 35, 0.7) 0%,
-    rgba(25, 18, 42, 0.8) 50%,
-    rgba(30, 22, 48, 0.85) 100%
+    rgba(20, 15, 35, 0.95) 0%,
+    rgba(25, 18, 42, 0.97) 50%,
+    rgba(30, 22, 48, 0.98) 100%
   );
   backdrop-filter: blur(30px) saturate(1.6);
   -webkit-backdrop-filter: blur(30px) saturate(1.6);
@@ -305,8 +311,20 @@
 /* Responsive - Mobile */
 @media (max-width: 768px) {
   .container {
-    /* Show on mobile - don't hide */
+    /* Show on mobile - ensure visibility */
     margin: 0;
+    /* Ensure minimum height for collapsed state */
+    min-height: 36px;
+    /* Stronger solid background for mobile - better visibility */
+    background-color: #1a1225;
+    background: linear-gradient(
+      180deg,
+      rgba(20, 15, 35, 0.98) 0%,
+      rgba(25, 18, 42, 0.99) 50%,
+      rgba(30, 22, 48, 1) 100%
+    );
+    /* Prevent any flex squishing */
+    flex-shrink: 0;
   }
 
   .allToolsWrapper {
@@ -318,6 +336,8 @@
     /* Hide scrollbar but keep functionality */
     scrollbar-width: none;
     -ms-overflow-style: none;
+    /* Ensure content is visible */
+    min-height: auto;
   }
 
   .allToolsWrapper::-webkit-scrollbar {
@@ -340,19 +360,33 @@
 
   .toolButton {
     padding: 8px;
-    min-width: 40px;
-    min-height: 40px;
+    min-width: 44px;
+    min-height: 44px;
+    /* Touch-friendly: ensure visibility */
+    background: rgba(255, 255, 255, 0.1);
   }
 
   .toggleButton {
-    padding: 6px 12px;
-    font-size: 10px;
+    padding: 8px 16px;
+    font-size: 11px;
+    min-height: 36px;
+    /* Ensure toggle button is visible on mobile */
+    background: rgba(139, 92, 246, 0.15);
+    color: rgba(255, 255, 255, 0.9);
+  }
+
+  .expandableContent {
+    /* Ensure solid background on mobile */
+    background: rgba(20, 15, 35, 0.98);
   }
 }
 
 @media (max-width: 1024px) {
   .container {
     margin: 0;
+    /* Prevent flex squishing on tablets too */
+    flex-shrink: 0;
+    min-height: 36px;
   }
 
   .allToolsWrapper {
@@ -365,5 +399,6 @@
 
   .toolButton {
     padding: 8px 10px;
+    min-height: 40px;
   }
 }
