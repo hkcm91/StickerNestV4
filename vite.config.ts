@@ -1,5 +1,6 @@
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
+import { createClient } from '@supabase/supabase-js'
 import basicSsl from '@vitejs/plugin-basic-ssl'
 import path from 'path'
 import type { Plugin } from 'vite'
@@ -11,6 +12,12 @@ function apiMiddleware(): Plugin {
     let anthropicKey: string | undefined;
     let googleKey: string | undefined;
 
+    // Notion & Supabase vars
+    let notionClientId: string | undefined;
+    let notionClientSecret: string | undefined;
+    let supabaseUrl: string | undefined;
+    let supabaseServiceKey: string | undefined;
+
     return {
         name: 'api-middleware',
         config(_, { mode }) {
@@ -19,7 +26,16 @@ function apiMiddleware(): Plugin {
             replicateKey = env.VITE_REPLICATE_API_TOKEN;
             openaiKey = env.VITE_OPENAI_API_KEY;
             anthropicKey = env.VITE_ANTHROPIC_API_KEY;
+            anthropicKey = env.VITE_ANTHROPIC_API_KEY;
             googleKey = env.VITE_GOOGLE_API_KEY;
+
+            // Notion & Supabase config
+            notionClientId = env.VITE_NOTION_CLIENT_ID;
+            notionClientSecret = env.NOTION_CLIENT_SECRET;
+            supabaseUrl = env.VITE_SUPABASE_URL;
+            // Use service role key for admin access (token retrieval/storage)
+            // Fallback to anon key but warn, though anon won't work for admin tasks usually
+            supabaseServiceKey = env.SUPABASE_SERVICE_ROLE_KEY || env.VITE_SUPABASE_ANON_KEY;
         },
         configureServer(server) {
             // ============================================
@@ -369,6 +385,229 @@ function apiMiddleware(): Plugin {
                     }
                 });
             });
+
+            // ============================================
+            // Notion API Proxy & Auth Handler
+            // ============================================
+            server.middlewares.use('/api/notion/token', async (req: any, res: any, next: any) => {
+                if (req.method !== 'GET') return next();
+
+                // Used inherited variables from config()
+
+
+                if (!supabaseUrl || !supabaseServiceKey) {
+                    res.statusCode = 500;
+                    res.setHeader('Content-Type', 'application/json');
+                    res.end(JSON.stringify({ error: 'Supabase configuration missing' }));
+                    return;
+                }
+
+                // Get auth token from header
+                const authHeader = req.headers.authorization;
+                if (!authHeader || !authHeader.startsWith('Bearer ')) {
+                    res.statusCode = 401;
+                    res.setHeader('Content-Type', 'application/json');
+                    res.end(JSON.stringify({ error: 'Authentication required' }));
+                    return;
+                }
+
+                const accessToken = authHeader.replace('Bearer ', '');
+
+                try {
+                    const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey, {
+                        auth: { persistSession: false }
+                    });
+
+                    // Verify user
+                    const { data: { user }, error: authError } = await supabaseAdmin.auth.getUser(accessToken);
+                    if (authError || !user) {
+                        res.statusCode = 401;
+                        res.setHeader('Content-Type', 'application/json');
+                        res.end(JSON.stringify({ error: 'Invalid token' }));
+                        return;
+                    }
+
+                    // Get integration
+                    const { data, error: dbError } = await supabaseAdmin
+                        .from('user_integrations')
+                        .select('id, user_id, provider, access_token, metadata, status')
+                        .eq('user_id', user.id)
+                        .eq('provider', 'notion')
+                        .single();
+
+                    if (dbError) {
+                        if (dbError.code === 'PGRST116') {
+                            res.statusCode = 404;
+                            res.setHeader('Content-Type', 'application/json');
+                            res.end(JSON.stringify({ error: 'Notion integration not found', code: 'NOT_CONNECTED' }));
+                            return;
+                        }
+                        throw dbError;
+                    }
+
+                    if (data.status !== 'active') {
+                        res.statusCode = 403;
+                        res.setHeader('Content-Type', 'application/json');
+                        res.end(JSON.stringify({ error: 'Integration inactive', code: 'INTEGRATION_INACTIVE' }));
+                        return;
+                    }
+
+                    // Return token
+                    res.statusCode = 200;
+                    res.setHeader('Content-Type', 'application/json');
+                    res.end(JSON.stringify({
+                        access_token: data.access_token,
+                        workspace_id: data.metadata?.workspaceId || '',
+                        workspace_name: data.metadata?.workspaceName || 'Unknown'
+                    }));
+
+                } catch (error: any) {
+                    console.error('[Notion Proxy] Error:', error);
+                    res.statusCode = 500;
+                    res.setHeader('Content-Type', 'application/json');
+                    res.end(JSON.stringify({ error: 'Internal server error' }));
+                }
+            });
+
+            server.middlewares.use('/api/auth/notion/callback', async (req: any, res: any, next: any) => {
+                if (req.method !== 'GET') return next();
+
+                // Use inherited variables from config()
+
+
+                // Helper to redirect with error
+                const redirectError = (error: string, desc: string) => {
+                    const url = new URL('/settings/integrations', 'http://localhost:3000');
+                    url.searchParams.set('notion_error', error);
+                    url.searchParams.set('notion_error_description', desc);
+                    res.statusCode = 302;
+                    res.setHeader('Location', url.toString());
+                    res.end();
+                };
+
+                if (!notionClientId || !notionClientSecret || !supabaseUrl || !supabaseServiceKey) {
+                    console.error('[Notion Callback] Missing credentials');
+                    return redirectError('server_configuration', 'Missing credentials');
+                }
+
+                // Parse query
+                // Note: req.url is just the path+query, e.g. /api/auth/notion/callback?code=...
+                // We construct a full URL to parse it easily
+                const protocol = req.headers['x-forwarded-proto'] || 'http';
+                const host = req.headers.host || 'localhost:3000';
+                const fullUrl = new URL(req.url, `${protocol}://${host}`);
+                const code = fullUrl.searchParams.get('code');
+                const state = fullUrl.searchParams.get('state');
+                const error = fullUrl.searchParams.get('error');
+
+                if (error) {
+                    return redirectError(error, fullUrl.searchParams.get('error_description') || '');
+                }
+
+                if (!code || !state) {
+                    return redirectError('missing_params', 'Code or state missing');
+                }
+
+                // Extract user ID from state (state format: "random:userId")
+                let userId: string | undefined;
+                if (state.includes(':')) {
+                    const parts = state.split(':');
+                    if (parts.length >= 2) userId = parts[1];
+                }
+
+                if (!userId) {
+                    // Try to get from cookie if state doesn't have it (fallback)
+                    // Simple cookie parsing
+                    const cookieHeader = req.headers.cookie || '';
+                    const cookies: Record<string, string> = {};
+                    cookieHeader.split(';').forEach((c: string) => {
+                        const [k, v] = c.trim().split('=');
+                        if (k && v) cookies[k] = v;
+                    });
+                    // Try standard supabase cookie names
+                    const accessToken = cookies['sb-access-token'] ||
+                        cookies[`sb-${new URL(supabaseUrl).hostname.split('.')[0]}-auth-token`];
+
+                    if (accessToken) {
+                        try {
+                            const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey, { auth: { persistSession: false } });
+                            const { data: { user } } = await supabaseAdmin.auth.getUser(accessToken);
+                            if (user) userId = user.id;
+                        } catch (e) { console.warn('Cookie auth failed', e); }
+                    }
+                }
+
+                if (!userId) {
+                    return redirectError('authentication', 'User not authenticated');
+                }
+
+                try {
+                    // Exchange code
+                    const redirectUri = `${protocol}://${host}/api/auth/notion/callback`;
+                    const tokenResp = await fetch('https://api.notion.com/v1/oauth/token', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Authorization': `Basic ${Buffer.from(`${notionClientId}:${notionClientSecret}`).toString('base64')}`
+                        },
+                        body: JSON.stringify({
+                            grant_type: 'authorization_code',
+                            code,
+                            redirect_uri: redirectUri
+                        })
+                    });
+
+                    const tokenData = await tokenResp.json();
+
+                    if (!tokenResp.ok) {
+                        console.error('[Notion Callback] Token exchange error:', tokenData);
+                        return redirectError(tokenData.error || 'token_exchange', tokenData.error_description || 'Failed to exchange token');
+                    }
+
+                    // Save to Supabase
+                    const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey, { auth: { persistSession: false } });
+
+                    const metadata = {
+                        workspaceId: tokenData.workspace_id,
+                        workspaceName: tokenData.workspace_name || 'Unnamed Workspace',
+                        workspaceIcon: tokenData.workspace_icon,
+                        botId: tokenData.bot_id,
+                        ownerType: tokenData?.owner?.type,
+                        ownerName: tokenData?.owner?.user?.name,
+                        connectedAt: new Date().toISOString()
+                    };
+
+                    const { error: dbError } = await supabaseAdmin.from('user_integrations').upsert({
+                        user_id: userId,
+                        provider: 'notion',
+                        access_token: tokenData.access_token,
+                        metadata,
+                        status: 'active',
+                        last_sync_at: new Date().toISOString(),
+                        error_message: null
+                    }, { onConflict: 'user_id,provider' });
+
+                    if (dbError) {
+                        console.error('[Notion Callback] DB Error:', dbError);
+                        return redirectError('database', 'Failed to save integration');
+                    }
+
+                    // Success redirect
+                    const successUrl = new URL('/settings/integrations', 'http://localhost:3000');
+                    successUrl.searchParams.set('notion_connected', 'true');
+                    successUrl.searchParams.set('workspace_name', metadata.workspaceName);
+
+                    res.statusCode = 302;
+                    res.setHeader('Location', successUrl.toString());
+                    res.end();
+
+                } catch (e: any) {
+                    console.error('[Notion Callback] Unexpected error:', e);
+                    return redirectError('unexpected', e.message);
+                }
+            });
+
+
         }
     };
 }

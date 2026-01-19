@@ -127,7 +127,9 @@
       "Bash(powershell -Command \"& ''C:\\\\Users\\\\Kimber\\\\.local\\\\bin\\\\uv.exe'' --version\")",
       "Bash(powershell -Command \"Invoke-WebRequest -Uri ''https://raw.githubusercontent.com/ahujasid/blender-mcp/main/addon.py'' -OutFile ''C:\\\\Users\\\\Kimber\\\\Downloads\\\\blender_mcp_addon.py''\")",
       "Bash(powershell -Command:*)",
-      "Bash(npx eslint:*)"
+      "Bash(npx eslint:*)",
+      "Bash(netstat:*)",
+      "Bash(git log:*)"
     ],
     "deny": [],
     "ask": []

@@ -233,10 +233,8 @@ export const IntegrationsSettings: React.FC<IntegrationsSettingsProps> = ({
       return;
     }
 
-    if (isLocalDevMode) {
-      toast.info('Notion OAuth requires production environment');
-      return;
-    }
+    // Production env check removed for local testing with proxy
+
 
     setNotionLoading(true);
     try {
@@ -280,12 +278,7 @@ export const IntegrationsSettings: React.FC<IntegrationsSettingsProps> = ({
         Connect external services to bring your data into StickerNest widgets.
       </p>
 
-      {isLocalDevMode && (
-        <div style={styles.devNotice}>
-          <SNIcon name="info" size="sm" />
-          <span>OAuth integrations require a production environment.</span>
-        </div>
-      )}
+
 
       {/* Data Sources Manager Link */}
       <div style={integrationStyles.managerCard} onClick={openDatabaseManager}>
@@ -327,7 +320,7 @@ export const IntegrationsSettings: React.FC<IntegrationsSettingsProps> = ({
           icon={<SNIcon name="books" size="md" />}
           connected={false}
           onConnect={() => toast.info('Obsidian integration coming soon!')}
-          onDisconnect={() => {}}
+          onDisconnect={() => { }}
         />
 
         <IntegrationCard
@@ -336,7 +329,7 @@ export const IntegrationsSettings: React.FC<IntegrationsSettingsProps> = ({
           icon={<SNIcon name="grid" size="md" />}
           connected={false}
           onConnect={() => toast.info('Airtable integration coming soon!')}
-          onDisconnect={() => {}}
+          onDisconnect={() => { }}
         />
 
         <IntegrationCard
@@ -345,7 +338,7 @@ export const IntegrationsSettings: React.FC<IntegrationsSettingsProps> = ({
           icon={<SNIcon name="file" size="md" />}
           connected={false}
           onConnect={() => toast.info('Google Sheets integration coming soon!')}
-          onDisconnect={() => {}}
+          onDisconnect={() => { }}
         />
       </div>
     </div>

@@ -95,6 +95,7 @@ export const StickerLibrary: React.FC<StickerLibraryProps> = ({
       const files = e.target.files;
       if (!files) return;
 
+      let uploadIndex = 0;
       for (const file of Array.from(files)) {
         // Validate file type
         const isImage = file.type.startsWith('image/');
@@ -105,6 +106,7 @@ export const StickerLibrary: React.FC<StickerLibraryProps> = ({
           continue;
         }
 
+        const currentIndex = uploadIndex++;
         // Read file as data URL
         const reader = new FileReader();
         reader.onload = (event) => {
@@ -132,6 +134,24 @@ export const StickerLibrary: React.FC<StickerLibraryProps> = ({
           // Add to local state and persist to store
           setUploadedStickers((prev) => [...prev, item]);
           addToLibrary(item);
+
+          // Also add to canvas immediately with position offset for multiple uploads
+          const sticker: StickerInstance = {
+            id: crypto.randomUUID(),
+            canvasId,
+            name: item.name,
+            mediaType: item.mediaType,
+            mediaSrc: item.mediaSrc,
+            position: { x: 100 + (currentIndex * 30), y: 100 + (currentIndex * 30) },
+            width: item.defaultWidth,
+            height: item.defaultHeight,
+            rotation: 0,
+            zIndex: 100 + currentIndex, // Ensure newer uploads are on top
+            clickBehavior: item.defaultBehavior || 'none',
+            hoverAnimation: 'scale',
+            clickAnimation: 'pulse',
+          };
+          onAddSticker(sticker);
         };
 
         reader.readAsDataURL(file);
@@ -142,7 +162,7 @@ export const StickerLibrary: React.FC<StickerLibraryProps> = ({
         fileInputRef.current.value = '';
       }
     },
-    [addToLibrary]
+    [addToLibrary, canvasId, onAddSticker]
   );
 
   return (

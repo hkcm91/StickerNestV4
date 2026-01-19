@@ -154,8 +154,8 @@ export class NotionBridgeService implements DatabaseBridgeService {
    * Removes tokens and clears cache.
    */
   async disconnect(): Promise<void> {
-    if (isLocalDevMode || !supabaseClient) {
-      console.warn('[NotionBridge] Local dev mode - disconnect skipped');
+    if (!supabaseClient) {
+      console.warn('[NotionBridge] Supabase client missing - disconnect skipped');
       return;
     }
 
@@ -190,7 +190,7 @@ export class NotionBridgeService implements DatabaseBridgeService {
    * Get the current connection status.
    */
   async getConnectionStatus(): Promise<ConnectionStatus> {
-    if (isLocalDevMode || !supabaseClient) {
+    if (!supabaseClient) {
       return { connected: false };
     }
 
@@ -526,7 +526,7 @@ export class NotionBridgeService implements DatabaseBridgeService {
    * Get cached data for a database.
    */
   async getCached(databaseId: string): Promise<CachedData | null> {
-    if (isLocalDevMode || !supabaseClient || !this.integration) {
+    if (!supabaseClient || !this.integration) {
       return null;
     }
 
@@ -552,7 +552,7 @@ export class NotionBridgeService implements DatabaseBridgeService {
     databaseId: string,
     data: Record<string, unknown>[]
   ): Promise<void> {
-    if (isLocalDevMode || !supabaseClient || !this.integration) {
+    if (!supabaseClient || !this.integration) {
       return;
     }
 
@@ -590,7 +590,7 @@ export class NotionBridgeService implements DatabaseBridgeService {
    * Invalidate cache for a database.
    */
   async invalidateCache(databaseId: string): Promise<void> {
-    if (isLocalDevMode || !supabaseClient || !this.integration) {
+    if (!supabaseClient || !this.integration) {
       return;
     }
 
@@ -696,7 +696,7 @@ export class NotionBridgeService implements DatabaseBridgeService {
       );
     }
 
-    if (isLocalDevMode || !supabaseClient) {
+    if (!supabaseClient) {
       throw new BridgeError(
         'Supabase not configured',
         'API_ERROR',

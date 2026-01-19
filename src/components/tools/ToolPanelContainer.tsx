@@ -49,15 +49,26 @@ export const ToolPanelContainer: React.FC<ToolPanelContainerProps> = ({
 
   // Get the panel type to show (priority: explicit open > tool > selected entity)
   const panelType = useMemo(() => {
+    console.log('[ToolPanelContainer] Computing panelType:', {
+      propertiesPanelOpen,
+      propertiesPanelType,
+      activeToolCategory: activeTool.category,
+      selectedEntityType: selectedEntity?.type,
+    });
+
     // 1. Explicit properties panel (from button click) takes highest priority
     if (propertiesPanelOpen && propertiesPanelType) {
+      console.log('[ToolPanelContainer] Using properties panel:', propertiesPanelType);
       return propertiesPanelType;
     }
 
     // 2. Tool panel if a creation tool is active
     if (activeTool.category === 'text') return 'text';
     if (activeTool.category === 'shape') return 'shape';
-    if (activeTool.category === 'image') return 'image';
+    if (activeTool.category === 'image') {
+      console.log('[ToolPanelContainer] ✅ Image tool active - showing ImageToolPanel');
+      return 'image';
+    }
 
     // 3. Show based on selected entity type
     if (selectedEntity) {
@@ -96,12 +107,14 @@ export const ToolPanelContainer: React.FC<ToolPanelContainerProps> = ({
   };
 
   const renderToolPanel = () => {
+    console.log('[ToolPanelContainer] Rendering panel type:', effectivePanelType);
     switch (effectivePanelType) {
       case 'text':
         return <TextToolPanel canvasId={canvasId} />;
       case 'shape':
         return <ShapeToolPanel canvasId={canvasId} />;
       case 'image':
+        console.log('[ToolPanelContainer] ✅ Rendering ImageToolPanel');
         return <ImageToolPanel canvasId={canvasId} eventBus={eventBus} />;
       default:
         return null;

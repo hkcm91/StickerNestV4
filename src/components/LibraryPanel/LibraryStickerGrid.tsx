@@ -440,6 +440,8 @@ export const LibraryStickerGrid: React.FC<LibraryStickerGridProps> = memo(({
   // Store hooks
   const stickerLibrary = useStickerStore((s) => s.stickerLibrary);
   const addToLibrary = useStickerStore((s) => s.addToLibrary);
+  const addCanvasSticker = useStickerStore((s) => s.addSticker);
+  const getStickers = useStickerStore((s) => s.getStickers);
   const trackItemAccess = useLibraryStore((s) => s.trackItemAccess);
   const pinItem = useLibraryStore((s) => s.pinItem);
   const pinnedItems = useLibraryStore((s) => s.pinnedItems);
@@ -699,6 +701,7 @@ export const LibraryStickerGrid: React.FC<LibraryStickerGridProps> = memo(({
       const files = e.target.files;
       if (!files) return;
 
+      let uploadIndex = 0;
       for (const file of Array.from(files)) {
         const isImage = file.type.startsWith('image/');
         const isLottie = file.name.endsWith('.json');
@@ -707,8 +710,9 @@ export const LibraryStickerGrid: React.FC<LibraryStickerGridProps> = memo(({
           continue;
         }
 
+        const currentIndex = uploadIndex++;
         const reader = new FileReader();
-        reader.onload = (event) => {
+        reader.onload = async (event) => {
           const mediaSrc = event.target?.result as string;
           const mediaType: StickerMediaType = isLottie
             ? 'lottie'
@@ -716,9 +720,12 @@ export const LibraryStickerGrid: React.FC<LibraryStickerGridProps> = memo(({
             ? 'gif'
             : 'image';
 
+          const itemId = crypto.randomUUID();
+          const itemName = file.name.replace(/\.[^/.]+$/, '');
+
           const item: StickerLibraryItem = {
-            id: crypto.randomUUID(),
-            name: file.name.replace(/\.[^/.]+$/, ''),
+            id: itemId,
+            name: itemName,
             mediaType,
             mediaSrc,
             category: 'uploaded',
@@ -730,6 +737,73 @@ export const LibraryStickerGrid: React.FC<LibraryStickerGridProps> = memo(({
           };
 
           addToLibrary(item);
+
+          // Also add to canvas directly
+          if (canvasId) {
+            // Get image dimensions for proper sizing
+            let width = 128;
+            let height = 128;
+
+            if (!isLottie && mediaSrc) {
+              try {
+                const img = document.createElement('img');
+                img.src = mediaSrc;
+                await new Promise<void>((resolve) => {
+                  img.onload = () => {
+                    // Scale down large images while maintaining aspect ratio
+                    const maxSize = 256;
+                    if (img.naturalWidth > maxSize || img.naturalHeight > maxSize) {
+                      const scale = Math.min(maxSize / img.naturalWidth, maxSize / img.naturalHeight);
+                      width = Math.round(img.naturalWidth * scale);
+                      height = Math.round(img.naturalHeight * scale);
+                    } else {
+                      width = img.naturalWidth || 128;
+                      height = img.naturalHeight || 128;
+                    }
+                    resolve();
+                  };
+                  img.onerror = () => resolve();
+                  setTimeout(() => resolve(), 1000);
+                });
+              } catch {
+                // Use defaults if image loading fails
+              }
+            }
+
+            // Calculate the highest z-index from existing stickers to place new one on top
+            const existingStickers = getStickers();
+            const maxZIndex = existingStickers.reduce(
+              (max, s) => Math.max(max, s.zIndex || 0),
+              0
+            );
+
+            // Position each uploaded sticker with a slight offset so they don't stack exactly
+            const baseX = 100;
+            const baseY = 100;
+            const offsetPerItem = 30;
+
+            const canvasStickerInstance: StickerInstance = {
+              id: crypto.randomUUID(),
+              canvasId,
+              name: itemName,
+              mediaType,
+              mediaSrc,
+              position: {
+                x: baseX + (currentIndex * offsetPerItem),
+                y: baseY + (currentIndex * offsetPerItem)
+              },
+              width,
+              height,
+              rotation: 0,
+              zIndex: maxZIndex + 1 + currentIndex, // Ensure each new sticker is on top
+              clickBehavior: 'none',
+              hoverAnimation: 'scale',
+              clickAnimation: 'pulse',
+            };
+
+            addCanvasSticker(canvasStickerInstance);
+            console.log('[LibraryStickerGrid] Added sticker to canvas:', { id: canvasStickerInstance.id, name: itemName, canvasId, zIndex: canvasStickerInstance.zIndex });
+          }
         };
 
         reader.readAsDataURL(file);
@@ -739,7 +813,7 @@ export const LibraryStickerGrid: React.FC<LibraryStickerGridProps> = memo(({
         fileInputRef.current.value = '';
       }
     },
-    [addToLibrary]
+    [addToLibrary, addCanvasSticker, getStickers, canvasId]
   );
 
   // Render sticker preview based on type

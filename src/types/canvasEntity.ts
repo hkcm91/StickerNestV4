@@ -54,6 +54,8 @@ export interface CanvasEntityBase {
   visible: boolean;
   /** Opacity (0-1) */
   opacity: number;
+  /** Group ID if entity belongs to a group */
+  groupId?: string;
   /** Creation timestamp */
   createdAt: number;
   /** Last update timestamp */

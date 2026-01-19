@@ -5,6 +5,9 @@
 
 import React, { useState, useCallback, useRef } from 'react';
 import { useLibraryStore } from '../../state/useLibraryStore';
+import { useStickerStore } from '../../state/useStickerStore';
+import { useCanvasStore } from '../../state/canvasStore';
+import type { StickerInstance } from '../../types/domain';
 import {
   Upload,
   Package,
@@ -58,7 +61,11 @@ const UPLOAD_OPTIONS: { type: UploadType; label: string; icon: React.ReactNode; 
   },
 ];
 
-export const UploaderTab: React.FC = () => {
+interface UploaderTabProps {
+  canvasId?: string;
+}
+
+export const UploaderTab: React.FC<UploaderTabProps> = ({ canvasId: propCanvasId }) => {
   const [state, setState] = useState<UploadState>({
     type: null,
     files: [],
@@ -70,8 +77,18 @@ export const UploaderTab: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
 
-  const addSticker = useLibraryStore((s) => s.addSticker);
+  // Library store functions (for sticker library)
+  const addLibrarySticker = useLibraryStore((s) => s.addSticker);
   const addToRecentlyAdded = useLibraryStore((s) => s.addToRecentlyAdded);
+
+  // Canvas sticker store functions (for placing on canvas)
+  const addCanvasSticker = useStickerStore((s) => s.addSticker);
+  const getStickers = useStickerStore((s) => s.getStickers);
+
+  // Get current canvas ID - prefer prop (from runtime context) over store value
+  // Fall back to 'canvas-1' as default to prevent silent failures
+  const storeCanvasId = useCanvasStore((s) => s.canvasId);
+  const canvasId = propCanvasId || storeCanvasId || 'canvas-1';
 
   const handleSelectType = useCallback((type: UploadType) => {
     setState((prev) => ({ ...prev, type, error: null, success: null }));
@@ -96,16 +113,18 @@ export const UploaderTab: React.FC = () => {
     e.preventDefault();
   }, []);
 
-  const processSticker = useCallback(async (file: File) => {
+  const processSticker = useCallback(async (file: File, index: number) => {
     const isLottie = file.name.endsWith('.json');
     const type = isLottie ? 'lottie' : file.type.includes('gif') ? 'gif' : file.type.includes('svg') ? 'svg' : 'png';
 
     const url = URL.createObjectURL(file);
     const id = `sticker-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+    const name = file.name.replace(/\.[^/.]+$/, '');
 
-    const sticker = {
+    // Add to library
+    const librarySticker = {
       id,
-      name: file.name.replace(/\.[^/.]+$/, ''),
+      name,
       type: type as 'png' | 'lottie' | 'gif' | 'svg',
       url,
       tags: [],
@@ -114,10 +133,85 @@ export const UploaderTab: React.FC = () => {
       isFavorite: false,
     };
 
-    addSticker(sticker);
+    addLibrarySticker(librarySticker);
     addToRecentlyAdded('sticker', id);
-    return sticker;
-  }, [addSticker, addToRecentlyAdded]);
+
+    // Also add to canvas if we have a canvasId
+    if (canvasId) {
+      // Get image dimensions
+      let width = 128;
+      let height = 128;
+
+      if (!isLottie) {
+        try {
+          const img = document.createElement('img');
+          img.src = url;
+          await new Promise<void>((resolve, reject) => {
+            img.onload = () => {
+              // Scale down large images while maintaining aspect ratio
+              const maxSize = 256;
+              if (img.naturalWidth > maxSize || img.naturalHeight > maxSize) {
+                const scale = Math.min(maxSize / img.naturalWidth, maxSize / img.naturalHeight);
+                width = Math.round(img.naturalWidth * scale);
+                height = Math.round(img.naturalHeight * scale);
+              } else {
+                width = img.naturalWidth || 128;
+                height = img.naturalHeight || 128;
+              }
+              resolve();
+            };
+            img.onerror = () => reject(new Error('Failed to load image'));
+            // Set a timeout in case onload doesn't fire
+            setTimeout(() => resolve(), 1000);
+          });
+        } catch {
+          // Use defaults if image loading fails
+        }
+      }
+
+      // Calculate the highest z-index from existing stickers to place new one on top
+      const existingStickers = getStickers();
+      const maxZIndex = existingStickers.reduce(
+        (max, s) => Math.max(max, s.zIndex || 0),
+        0
+      );
+
+      // Map library type to StickerInstance mediaType
+      // Note: StickerMediaType is 'image' | 'lottie' | 'gif' - SVG is treated as 'image'
+      const mediaType: StickerInstance['mediaType'] =
+        type === 'lottie' ? 'lottie' :
+        type === 'gif' ? 'gif' : 'image';
+
+      // Position each uploaded sticker with a slight offset so they don't stack exactly
+      const baseX = 100;
+      const baseY = 100;
+      const offsetPerItem = 30;
+
+      const canvasSticker: StickerInstance = {
+        id: crypto.randomUUID(), // Use different ID for canvas instance
+        canvasId,
+        name,
+        mediaType,
+        mediaSrc: url,
+        position: {
+          x: baseX + (index * offsetPerItem),
+          y: baseY + (index * offsetPerItem)
+        },
+        width,
+        height,
+        rotation: 0,
+        zIndex: maxZIndex + 1 + index, // Ensure each new sticker is on top
+        clickBehavior: 'none',
+        hoverAnimation: 'scale',
+        clickAnimation: 'pulse',
+      };
+
+      addCanvasSticker(canvasSticker);
+      console.log('[UploaderTab] Added sticker to canvas:', { id: canvasSticker.id, name, canvasId, zIndex: canvasSticker.zIndex });
+    }
+
+    return librarySticker;
+  }, [addLibrarySticker, addToRecentlyAdded, addCanvasSticker, getStickers, canvasId]);
 
   const handleUpload = useCallback(async () => {
     if (state.files.length === 0 || !state.type) return;
@@ -127,13 +221,13 @@ export const UploaderTab: React.FC = () => {
     try {
       switch (state.type) {
         case 'sticker': {
-          for (const file of state.files) {
-            await processSticker(file);
+          for (let i = 0; i < state.files.length; i++) {
+            await processSticker(state.files[i], i);
           }
           setState((prev) => ({
             ...prev,
             isProcessing: false,
-            success: `Successfully uploaded ${state.files.length} sticker(s)`,
+            success: `Successfully uploaded ${state.files.length} sticker(s) to canvas`,
             files: [],
           }));
           break;

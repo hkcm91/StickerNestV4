@@ -11,7 +11,6 @@
 import { useMemo } from 'react';
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
-import { shallow } from 'zustand/shallow';
 import type {
   CanvasEntity,
   CanvasEntityType,
@@ -55,6 +54,22 @@ export interface EntityClipboard {
   isCut: boolean;
 }
 
+/** Entity group for grouping canvas entities */
+export interface EntityGroup {
+  /** Unique group ID */
+  id: string;
+  /** Display name */
+  name: string;
+  /** IDs of entities in this group */
+  entityIds: string[];
+  /** Whether the group is locked */
+  locked: boolean;
+  /** Whether the group is visible */
+  visible: boolean;
+  /** Creation timestamp */
+  createdAt: number;
+}
+
 // ============================================================================
 // Store State
 // ============================================================================
@@ -62,6 +77,8 @@ export interface EntityClipboard {
 export interface CanvasEntityState {
   /** Map of entity ID to entity */
   entities: Map<string, CanvasEntity>;
+  /** Map of group ID to group */
+  groups: Map<string, EntityGroup>;
   /** Selection state */
   selection: EntitySelectionState;
   /** Clipboard for copy/paste */
@@ -157,6 +174,24 @@ export interface CanvasEntityActions {
   /** Toggle visible state of an entity */
   toggleVisible: (id: string) => void;
 
+  // === Alignment Operations ===
+  /** Align selected entities */
+  alignSelected: (alignment: 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom') => void;
+  /** Distribute selected entities evenly */
+  distributeSelected: (direction: 'horizontal' | 'vertical') => void;
+  /** Match size of selected entities to primary selection */
+  matchSelectedSize: (dimension: 'width' | 'height' | 'both') => void;
+
+  // === Group Operations ===
+  /** Group selected entities */
+  groupSelected: () => string | null;
+  /** Ungroup selected entities */
+  ungroupSelected: () => void;
+  /** Get all entity groups */
+  getGroups: () => Map<string, EntityGroup>;
+  /** Check if any selected entity is in a group */
+  hasGroupedEntities: () => boolean;
+
   // === Aliases for consistency ===
   /** Alias for selectEntity */
   select: (id: string, additive?: boolean) => void;
@@ -185,6 +220,7 @@ const initialSelection: EntitySelectionState = {
 
 const initialState: CanvasEntityState = {
   entities: new Map(),
+  groups: new Map(),
   selection: initialSelection,
   clipboard: null,
   nextZIndex: 1,
@@ -645,6 +681,211 @@ export const useCanvasEntityStore = create<CanvasEntityState & CanvasEntityActio
         }
       },
 
+      // === Alignment Operations ===
+      alignSelected: (alignment) => {
+        const { selection, entities } = get();
+        const selectedEntities = Array.from(selection.selectedIds)
+          .map((id) => entities.get(id))
+          .filter((e): e is CanvasEntity => e !== undefined);
+
+        if (selectedEntities.length < 2) return;
+
+        // Calculate bounds of all selected entities
+        const bounds = selectedEntities.reduce(
+          (acc, e) => ({
+            minX: Math.min(acc.minX, e.x),
+            maxX: Math.max(acc.maxX, e.x + e.width),
+            minY: Math.min(acc.minY, e.y),
+            maxY: Math.max(acc.maxY, e.y + e.height),
+          }),
+          { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity }
+        );
+
+        const centerX = (bounds.minX + bounds.maxX) / 2;
+        const centerY = (bounds.minY + bounds.maxY) / 2;
+
+        const updates = selectedEntities.map((entity) => {
+          let newX = entity.x;
+          let newY = entity.y;
+
+          switch (alignment) {
+            case 'left': newX = bounds.minX; break;
+            case 'center': newX = centerX - entity.width / 2; break;
+            case 'right': newX = bounds.maxX - entity.width; break;
+            case 'top': newY = bounds.minY; break;
+            case 'middle': newY = centerY - entity.height / 2; break;
+            case 'bottom': newY = bounds.maxY - entity.height; break;
+          }
+
+          return { id: entity.id, updates: { x: newX, y: newY } };
+        });
+
+        get().updateEntities(updates);
+      },
+
+      distributeSelected: (direction) => {
+        const { selection, entities } = get();
+        const selectedEntities = Array.from(selection.selectedIds)
+          .map((id) => entities.get(id))
+          .filter((e): e is CanvasEntity => e !== undefined);
+
+        if (selectedEntities.length < 3) return;
+
+        // Sort entities by position
+        const sorted = [...selectedEntities].sort((a, b) =>
+          direction === 'horizontal' ? a.x - b.x : a.y - b.y
+        );
+
+        const first = sorted[0];
+        const last = sorted[sorted.length - 1];
+
+        const updates: Array<{ id: string; updates: Partial<CanvasEntity> }> = [];
+
+        if (direction === 'horizontal') {
+          const totalSpan = (last.x + last.width) - first.x;
+          const totalEntityWidth = sorted.reduce((sum, e) => sum + e.width, 0);
+          const spacing = (totalSpan - totalEntityWidth) / (sorted.length - 1);
+
+          let currentX = first.x;
+          sorted.forEach((entity, index) => {
+            if (index > 0) {
+              updates.push({ id: entity.id, updates: { x: currentX } });
+            }
+            currentX += entity.width + spacing;
+          });
+        } else {
+          const totalSpan = (last.y + last.height) - first.y;
+          const totalEntityHeight = sorted.reduce((sum, e) => sum + e.height, 0);
+          const spacing = (totalSpan - totalEntityHeight) / (sorted.length - 1);
+
+          let currentY = first.y;
+          sorted.forEach((entity, index) => {
+            if (index > 0) {
+              updates.push({ id: entity.id, updates: { y: currentY } });
+            }
+            currentY += entity.height + spacing;
+          });
+        }
+
+        get().updateEntities(updates);
+      },
+
+      matchSelectedSize: (dimension) => {
+        const { selection, entities } = get();
+        const selectedEntities = Array.from(selection.selectedIds)
+          .map((id) => entities.get(id))
+          .filter((e): e is CanvasEntity => e !== undefined);
+
+        if (selectedEntities.length < 2) return;
+
+        // Use the primary selected entity as reference, or first one if no primary
+        const referenceEntity = selection.primaryId
+          ? selectedEntities.find((e) => e.id === selection.primaryId) || selectedEntities[0]
+          : selectedEntities[0];
+
+        const updates = selectedEntities
+          .filter((e) => e.id !== referenceEntity.id)
+          .map((entity) => {
+            const dimensionUpdates: Partial<CanvasEntity> = {};
+            if (dimension === 'width' || dimension === 'both') {
+              dimensionUpdates.width = referenceEntity.width;
+            }
+            if (dimension === 'height' || dimension === 'both') {
+              dimensionUpdates.height = referenceEntity.height;
+            }
+            return { id: entity.id, updates: dimensionUpdates };
+          });
+
+        get().updateEntities(updates);
+      },
+
+      // === Group Operations ===
+      groupSelected: () => {
+        const { selection, entities, groups } = get();
+        const selectedIds = Array.from(selection.selectedIds);
+
+        if (selectedIds.length < 2) return null;
+
+        // Filter out locked entities
+        const unlockedIds = selectedIds.filter((id) => {
+          const entity = entities.get(id);
+          return entity && !entity.locked;
+        });
+
+        if (unlockedIds.length < 2) return null;
+
+        const groupId = `eg-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 6)}`;
+        const newGroup: EntityGroup = {
+          id: groupId,
+          name: `Group ${groups.size + 1}`,
+          entityIds: unlockedIds,
+          locked: false,
+          visible: true,
+          createdAt: Date.now(),
+        };
+
+        // Update all entities with the group ID
+        const entityUpdates = new Map(entities);
+        unlockedIds.forEach((id) => {
+          const entity = entityUpdates.get(id);
+          if (entity) {
+            entityUpdates.set(id, { ...entity, groupId, updatedAt: Date.now() });
+          }
+        });
+
+        const newGroups = new Map(groups);
+        newGroups.set(groupId, newGroup);
+
+        set({ entities: entityUpdates, groups: newGroups });
+        return groupId;
+      },
+
+      ungroupSelected: () => {
+        const { selection, entities, groups } = get();
+        const selectedIds = Array.from(selection.selectedIds);
+
+        // Find all group IDs from selected entities
+        const groupIdsToUngroup = new Set<string>();
+        selectedIds.forEach((id) => {
+          const entity = entities.get(id);
+          if (entity?.groupId) {
+            groupIdsToUngroup.add(entity.groupId);
+          }
+        });
+
+        if (groupIdsToUngroup.size === 0) return;
+
+        // Remove groupId from all entities in those groups
+        const entityUpdates = new Map(entities);
+        const newGroups = new Map(groups);
+
+        groupIdsToUngroup.forEach((groupId) => {
+          const group = groups.get(groupId);
+          if (group) {
+            group.entityIds.forEach((entityId) => {
+              const entity = entityUpdates.get(entityId);
+              if (entity) {
+                const { groupId: _, ...rest } = entity;
+                entityUpdates.set(entityId, { ...rest, updatedAt: Date.now() } as CanvasEntity);
+              }
+            });
+            newGroups.delete(groupId);
+          }
+        });
+
+        set({ entities: entityUpdates, groups: newGroups });
+      },
+
+      getGroups: () => get().groups,
+
+      hasGroupedEntities: () => {
+        const { selection, entities } = get();
+        return Array.from(selection.selectedIds).some((id) => {
+          const entity = entities.get(id);
+          return entity?.groupId != null;
+        });
+      },
+
       // === Aliases ===
       select: (id, additive) => get().selectEntity(id, additive),
       selectMultiple: (ids, replace) => get().selectEntities(ids, replace),
@@ -660,6 +901,7 @@ export const useCanvasEntityStore = create<CanvasEntityState & CanvasEntityActio
       storage: customStorage,
       partialize: (state) => ({
         entities: state.entities,
+        groups: state.groups,
         nextZIndex: state.nextZIndex,
         canvasId: state.canvasId,
       }),
@@ -729,24 +971,43 @@ export const useSelectionCount = () =>
 export const useHasSelection = () =>
   useCanvasEntityStore((state) => state.selection.selectedIds.size > 0);
 
-/** Get entity actions - uses shallow comparison to prevent unnecessary re-renders */
+/** Get entity actions */
 export const useCanvasEntityActions = () =>
-  useCanvasEntityStore(
-    (state) => ({
-      addEntity: state.addEntity,
-      updateEntity: state.updateEntity,
-      removeEntity: state.removeEntity,
-      selectEntity: state.selectEntity,
-      deselectAll: state.deselectAll,
-      bringToFront: state.bringToFront,
-      sendToBack: state.sendToBack,
-      deleteSelected: state.deleteSelected,
-      duplicateSelected: state.duplicateSelected,
-      createVector: state.createVector,
-      createText: state.createText,
-      createImage: state.createImage,
-    }),
-    shallow
-  );
+  useCanvasEntityStore((state) => ({
+    addEntity: state.addEntity,
+    updateEntity: state.updateEntity,
+    removeEntity: state.removeEntity,
+    selectEntity: state.selectEntity,
+    deselectAll: state.deselectAll,
+    bringToFront: state.bringToFront,
+    sendToBack: state.sendToBack,
+    deleteSelected: state.deleteSelected,
+    duplicateSelected: state.duplicateSelected,
+    createVector: state.createVector,
+    createText: state.createText,
+    createImage: state.createImage,
+  }));
+
+/** Check if any selected entity is in a group */
+export const useHasGroupedEntities = () => {
+  const entities = useCanvasEntityStore((state) => state.entities);
+  const selectedIds = useCanvasEntityStore((state) => state.selection.selectedIds);
+  return useMemo(() => {
+    return Array.from(selectedIds).some((id) => {
+      const entity = entities.get(id);
+      return entity?.groupId != null;
+    });
+  }, [entities, selectedIds]);
+};
+
+/** Get alignment and group actions */
+export const useEntityAlignmentActions = () =>
+  useCanvasEntityStore((state) => ({
+    alignSelected: state.alignSelected,
+    distributeSelected: state.distributeSelected,
+    matchSelectedSize: state.matchSelectedSize,
+    groupSelected: state.groupSelected,
+    ungroupSelected: state.ungroupSelected,
+  }));
 
 export default useCanvasEntityStore;

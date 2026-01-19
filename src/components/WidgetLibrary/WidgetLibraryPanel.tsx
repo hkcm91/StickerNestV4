@@ -450,7 +450,7 @@ export const WidgetLibraryPanel: React.FC<Props> = ({
                     <StickerList groupBy="pack" runtime={runtime} />
                   )}
                   {activeTab === 'upload' && (
-                    <UploaderTab />
+                    <UploaderTab canvasId={runtime?.canvasId} />
                   )}
                 </>
               )}

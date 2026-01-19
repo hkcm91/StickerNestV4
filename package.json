@@ -29,7 +29,7 @@
         "@react-three/fiber": "^8.18.0",
         "@react-three/rapier": "^2.2.0",
         "@react-three/xr": "^6.6.28",
-        "@supabase/supabase-js": "^2.39.0",
+        "@supabase/supabase-js": "^2.90.1",
         "@tanstack/react-virtual": "^3.13.18",
         "@types/uuid": "^10.0.0",
         "date-fns": "^4.1.0",

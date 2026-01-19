@@ -45,12 +45,12 @@ import {
   Columns3,
   RulerIcon,
   GalleryVerticalEnd,
-  // Grouping icons
+  // Group icons
   Group,
   Ungroup,
 } from 'lucide-react';
 import { useToolStore, useActiveTool, useShapeSubmenuOpen } from '../../state/useToolStore';
-import { useCanvasEntityStore, useHasSelection, useSelectionCount, useSelectedEntities } from '../../state/useCanvasEntityStore';
+import { useCanvasEntityStore, useHasSelection, useSelectionCount, useSelectedEntities, useHasGroupedEntities, useEntityAlignmentActions } from '../../state/useCanvasEntityStore';
 import { useCanvasStore } from '../../state/useCanvasStore';
 import { useClipboardStore, useHasClipboard, useClipboardCount } from '../../state/useClipboardStore';
 import { createPasteCommand } from '../../canvas/history/commands/ClipboardCommand';
@@ -420,7 +420,7 @@ export const CanvasToolbar: React.FC = () => {
   const distributeSelectedWidgets = useCanvasStore((s) => s.distributeSelectedWidgets);
   const matchSelectedWidgetsSize = useCanvasStore((s) => s.matchSelectedWidgetsSize);
 
-  // Grouping actions for widgets
+  // Group actions for widgets
   const groupSelectedWidgets = useCanvasStore((s) => s.groupSelectedWidgets);
   const ungroupSelectedWidgets = useCanvasStore((s) => s.ungroupSelectedWidgets);
   const widgets = useCanvasStore((s) => s.widgets);
@@ -440,6 +440,18 @@ export const CanvasToolbar: React.FC = () => {
   const hasSelection = hasEntitySelection || hasWidgetSelection;
   const selectionCount = entitySelectionCount + widgetSelection.selectedIds.size;
 
+  // Entity alignment and group actions
+  const {
+    alignSelected: alignSelectedEntities,
+    distributeSelected: distributeSelectedEntities,
+    matchSelectedSize: matchSelectedEntitiesSize,
+    groupSelected: groupSelectedEntities,
+    ungroupSelected: ungroupSelectedEntities,
+  } = useEntityAlignmentActions();
+
+  // Check if any selected entity is in a group
+  const hasGroupedEntities = useHasGroupedEntities();
+
   // Check if any selected widget is part of a group (for ungroup button)
   const hasGroupedWidgets = React.useMemo(() => {
     if (!widgets || widgetSelection.selectedIds.size === 0) return false;
@@ -449,8 +461,13 @@ export const CanvasToolbar: React.FC = () => {
     });
   }, [widgets, widgetSelection.selectedIds]);
 
-  // Can group: 2+ unlocked widgets selected
-  const canGroup = widgetSelection.selectedIds.size >= 2;
+  // Can group: 2+ items selected (widgets OR entities)
+  const canGroupWidgets = widgetSelection.selectedIds.size >= 2;
+  const canGroupEntities = entitySelectionCount >= 2;
+  const canGroup = canGroupWidgets || canGroupEntities;
+
+  // Has grouped items (widgets OR entities)
+  const hasGroupedItems = hasGroupedWidgets || hasGroupedEntities;
 
   // Local state for shape dropdown
   const [showShapeDropdown, setShowShapeDropdown] = useState(false);
@@ -642,37 +659,68 @@ export const CanvasToolbar: React.FC = () => {
 
   const handleAlign = useCallback(
     (alignment: 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom') => {
-      alignSelectedWidgets(alignment);
+      // Align widgets if widgets are selected
+      if (widgetSelection.selectedIds.size >= 2) {
+        alignSelectedWidgets(alignment);
+      }
+      // Align entities if entities are selected
+      if (entitySelectionCount >= 2) {
+        alignSelectedEntities(alignment);
+      }
     },
-    [alignSelectedWidgets]
+    [alignSelectedWidgets, alignSelectedEntities, widgetSelection.selectedIds.size, entitySelectionCount]
   );
 
   const handleDistribute = useCallback(
     (direction: 'horizontal' | 'vertical') => {
-      distributeSelectedWidgets(direction);
+      // Distribute widgets if 3+ widgets are selected
+      if (widgetSelection.selectedIds.size >= 3) {
+        distributeSelectedWidgets(direction);
+      }
+      // Distribute entities if 3+ entities are selected
+      if (entitySelectionCount >= 3) {
+        distributeSelectedEntities(direction);
+      }
     },
-    [distributeSelectedWidgets]
+    [distributeSelectedWidgets, distributeSelectedEntities, widgetSelection.selectedIds.size, entitySelectionCount]
   );
 
   const handleMatchSize = useCallback(
     (dimension: 'width' | 'height' | 'both') => {
-      matchSelectedWidgetsSize(dimension);
+      // Match widgets if 2+ widgets are selected
+      if (widgetSelection.selectedIds.size >= 2) {
+        matchSelectedWidgetsSize(dimension);
+      }
+      // Match entities if 2+ entities are selected
+      if (entitySelectionCount >= 2) {
+        matchSelectedEntitiesSize(dimension);
+      }
     },
-    [matchSelectedWidgetsSize]
+    [matchSelectedWidgetsSize, matchSelectedEntitiesSize, widgetSelection.selectedIds.size, entitySelectionCount]
   );
 
   // Group/Ungroup handlers
   const handleGroup = useCallback(() => {
-    if (canGroup) {
+    // Group widgets if 2+ widgets are selected
+    if (canGroupWidgets) {
       groupSelectedWidgets();
     }
-  }, [canGroup, groupSelectedWidgets]);
+    // Group entities if 2+ entities are selected
+    if (canGroupEntities) {
+      groupSelectedEntities();
+    }
+  }, [canGroupWidgets, canGroupEntities, groupSelectedWidgets, groupSelectedEntities]);
 
   const handleUngroup = useCallback(() => {
+    // Ungroup widgets if any selected widget is grouped
     if (hasGroupedWidgets) {
       ungroupSelectedWidgets();
     }
-  }, [hasGroupedWidgets, ungroupSelectedWidgets]);
+    // Ungroup entities if any selected entity is grouped
+    if (hasGroupedEntities) {
+      ungroupSelectedEntities();
+    }
+  }, [hasGroupedWidgets, hasGroupedEntities, ungroupSelectedWidgets, ungroupSelectedEntities]);
 
   return (
     <div className={styles.toolbar}>
@@ -804,9 +852,9 @@ export const CanvasToolbar: React.FC = () => {
             />
             <ActionButton
               icon={Ungroup}
-              label={hasGroupedWidgets ? 'Ungroup (Ctrl+Shift+G)' : 'Ungroup (select grouped items)'}
+              label={hasGroupedItems ? 'Ungroup (Ctrl+Shift+G)' : 'Ungroup (select grouped items)'}
               onClick={handleUngroup}
-              disabled={!hasGroupedWidgets}
+              disabled={!hasGroupedItems}
             />
 
             {/* Lock/Visibility */}

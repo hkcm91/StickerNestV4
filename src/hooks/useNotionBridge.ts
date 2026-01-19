@@ -116,9 +116,14 @@ export function useNotionBridge(): UseNotionBridgeReturn {
   /**
    * Initiate OAuth connection to Notion.
    */
+
   const connect = useCallback(() => {
-    initiateNotionOAuth();
-  }, []);
+    if (service) {
+      service.connect();
+    } else if (user?.id) {
+      initiateNotionOAuth(user.id);
+    }
+  }, [service, user?.id]);
 
   /**
    * Disconnect from Notion.

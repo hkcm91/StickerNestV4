@@ -18,7 +18,6 @@ import {
   ArrowRight,
   RectangleHorizontal,
   Type,
-  Image,
   Box,
   // Transform icons
   Scissors,
@@ -453,13 +452,6 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
               active={activeTool.category === 'text'}
               disabled={!isEditMode}
               onClick={() => setActiveTool({ category: 'text' })}
-            />
-            <ToolButton
-              icon={Image}
-              label="Image"
-              active={activeTool.category === 'image'}
-              disabled={!isEditMode}
-              onClick={() => setActiveTool({ category: 'image' })}
             />
             <div className={styles.dropdownWrapper}>
               <ToolButton

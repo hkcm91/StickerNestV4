@@ -181,7 +181,7 @@ export const ImageToolPanel: React.FC<ImageToolPanelProps> = ({ canvasId, eventB
 
   // Handle file selection
   const handleFileSelect = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    console.log('[ImageToolPanel] handleFileSelect called');
+    console.log('[ImageToolPanel] handleFileSelect called, files:', e.target.files?.length);
     const file = e.target.files?.[0];
     if (!file) {
       console.log('[ImageToolPanel] No file selected');
@@ -193,12 +193,17 @@ export const ImageToolPanel: React.FC<ImageToolPanelProps> = ({ canvasId, eventB
     const reader = new FileReader();
     reader.onload = (event) => {
       const dataUrl = event.target?.result as string;
-      console.log('[ImageToolPanel] File loaded, dataUrl length:', dataUrl?.length);
-      setPreviewUrl(dataUrl);
+      console.log('[ImageToolPanel] ✅ File loaded as dataUrl, length:', dataUrl?.length);
+      if (dataUrl) {
+        setPreviewUrl(dataUrl);
+        console.log('[ImageToolPanel] ✅ Preview URL set, button should now be enabled');
+      } else {
+        console.error('[ImageToolPanel] ❌ dataUrl is empty/null');
+      }
       setIsLoading(false);
     };
     reader.onerror = (error) => {
-      console.error('[ImageToolPanel] FileReader error:', error);
+      console.error('[ImageToolPanel] ❌ FileReader error:', error);
       setIsLoading(false);
     };
     reader.readAsDataURL(file);
@@ -214,9 +219,12 @@ export const ImageToolPanel: React.FC<ImageToolPanelProps> = ({ canvasId, eventB
 
   // Add image to canvas - ALWAYS uses direct store call for reliability
   const handleAddImage = useCallback(() => {
-    console.log('[ImageToolPanel] handleAddImage called, previewUrl:', previewUrl ? `present (${previewUrl.substring(0, 50)}...)` : 'missing');
+    console.log('[ImageToolPanel] 🖼️ handleAddImage called');
+    console.log('[ImageToolPanel] previewUrl:', previewUrl ? `present (length: ${previewUrl.length})` : '❌ MISSING');
+    console.log('[ImageToolPanel] createImage function:', typeof createImage);
+
     if (!previewUrl) {
-      console.log('[ImageToolPanel] No previewUrl, aborting');
+      console.error('[ImageToolPanel] ❌ No previewUrl - button should have been disabled!');
       return;
     }
 
@@ -227,10 +235,11 @@ export const ImageToolPanel: React.FC<ImageToolPanelProps> = ({ canvasId, eventB
     const img = new window.Image();
 
     img.onload = () => {
-      console.log('[ImageToolPanel] Image loaded successfully:', {
+      console.log('[ImageToolPanel] ✅ Image dimensions loaded:', {
         naturalWidth: img.naturalWidth,
         naturalHeight: img.naturalHeight,
       });
+      console.log('[ImageToolPanel] About to call createImage...');
 
       let width = img.naturalWidth;
       let height = img.naturalHeight;
@@ -270,6 +279,7 @@ export const ImageToolPanel: React.FC<ImageToolPanelProps> = ({ canvasId, eventB
         mask: mask as CanvasImageEntity['mask'],
       });
       console.log('[ImageToolPanel] ✅ Image entity created:', entity?.id);
+      console.log('[ImageToolPanel] Entity details:', entity);
     };
 
     img.onerror = (error) => {
