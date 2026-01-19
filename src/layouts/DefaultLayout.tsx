@@ -775,7 +775,8 @@ export const DefaultLayout: React.FC<DefaultLayoutProps> = ({ children, activeTa
                     style={{
                         flex: 1,
                         position: 'relative',
-                        overflow: 'hidden',
+                        // CRITICAL: Allow overflow on mobile to show all toolbar elements
+                        overflow: isMobile ? 'visible' : 'hidden',
                         display: 'flex',
                         flexDirection: 'column',
                     }}
