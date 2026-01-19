@@ -57,6 +57,7 @@ import type { WidgetInstance, StickerInstance } from '../types/domain';
 import type { WidgetAPI } from '../types/runtime';
 import { SpatialCanvas } from '../components/spatial';
 import { useActiveSpatialMode, useSpatialModeStore } from '../state/useSpatialModeStore';
+import { useDatabaseManagerStore } from '../state/useDatabaseManagerStore';
 import { ExpandableToolbar } from '../components/canvas/ExpandableToolbar';
 import { LayerPanel } from '../components/LayerPanel';
 import { MoreToolsModule } from '../components/MoreToolsModule';
@@ -1165,10 +1166,7 @@ const LandingPage: React.FC = () => {
             onOpenCanvasSize={() => { }}
             onOpenPerformance={handleOpenPerformance}
             onOpenHierarchy={() => setShowHierarchyPanel(!showHierarchyPanel)}
-            onOpenDataSources={async () => {
-              const { open } = await import('../state/useDatabaseManagerStore').then(m => m.useDatabaseManagerStore.getState());
-              open();
-            }}
+            onOpenDataSources={() => useDatabaseManagerStore.getState().open()}
             isPropertiesOpen={propertiesPanelOpen}
             isDockOpen={docker.visible}
             isPerformanceOpen={isPerformanceOpen}
