@@ -397,64 +397,7 @@ export const DefaultLayout: React.FC<DefaultLayoutProps> = ({ children, activeTa
         onTabChange(mobileTabToAppTab(tab));
     };
 
-    // Mobile Layout
-    if (showMobileLayout) {
-        return (
-            <div
-                style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    height: '100dvh',
-                    fontFamily: 'system-ui, sans-serif',
-                    background: hasParallaxBackground ? 'transparent' : 'var(--sn-bg-primary)',
-                    color: 'var(--sn-text-primary)',
-                    position: 'relative',
-                }}
-            >
-                {hasParallaxBackground && <ThemedAppBackground />}
-                {/* Mobile Header */}
-                <MobileHeader
-                    title={getTabTitle(activeTab)}
-                    onAction={() => setIsMenuOpen(true)}
-                    actionIcon="menu"
-                    actionLabel="Menu"
-                />
-
-                {/* Main Content */}
-                <main
-                    style={{
-                        flex: 1,
-                        overflow: 'hidden',
-                    }}
-                >
-                    {children}
-                </main>
-
-                {/* Mobile Menu Bottom Sheet */}
-                <MobileBottomSheet
-                    isOpen={isMenuOpen}
-                    onClose={() => setIsMenuOpen(false)}
-                    title="Menu"
-                >
-                    <div style={{ padding: 16 }}>
-                        <MobileMenuItems
-                            activeTab={activeTab}
-                            onTabChange={(tab) => {
-                                onTabChange(tab);
-                                setIsMenuOpen(false);
-                            }}
-                            onNavigate={(route) => {
-                                navigate(route);
-                                setIsMenuOpen(false);
-                            }}
-                        />
-                    </div>
-                </MobileBottomSheet>
-            </div>
-        );
-    }
-
-    // Desktop/Tablet Layout
+    // Same layout for all devices (mobile, tablet, desktop)
     return (
         <div
             style={{
