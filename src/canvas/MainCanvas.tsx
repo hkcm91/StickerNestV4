@@ -35,7 +35,6 @@ import { StickerFrame } from '../components/StickerFrame';
 import { StickerPropertiesPanel } from '../components/StickerPropertiesPanel';
 import { CanvasEntityLayer } from '../components/editor/CanvasEntityLayer';
 import { useCanvasEntitiesMap, useCanvasEntityStore } from '../state/useCanvasEntityStore';
-import { MobileGestureHint } from '../components/MobileGestureHint';
 import { DEFAULT_CANVAS_SETTINGS, type WidgetInstance } from '../types/domain';
 import {
   useViewportModeStore,
@@ -794,9 +793,6 @@ export const MainCanvas = memo(forwardRef<MainCanvasRef, MainCanvasProps>(functi
           onDelete={stickerHook.handleStickerDelete}
         />
       )}
-
-      {/* Mobile Gesture Hints */}
-      <MobileGestureHint />
 
       {/* Children */}
       {children && (
