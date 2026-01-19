@@ -206,7 +206,29 @@ const App: React.FC = () => {
   });
 
   return (
-    <DefaultLayout activeTab={activeTab} onTabChange={setActiveTab}>
+    <>
+      {/* DEBUG: Unconditional fixed bar - MUST show if App renders */}
+      <div
+        style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          height: '60px',
+          backgroundColor: '#00ff00',
+          color: 'black',
+          fontSize: '16px',
+          fontWeight: 'bold',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 999999,
+          fontFamily: 'monospace',
+        }}
+      >
+        APP DEBUG - Build: {Date.now()}
+      </div>
+      <DefaultLayout activeTab={activeTab} onTabChange={setActiveTab}>
       {/* Canvas Tab */}
       <div style={{ height: '100%', display: activeTab === 'canvas' ? 'flex' : 'none', flexDirection: 'column' }}>
         <CanvasPage
@@ -324,6 +346,7 @@ const App: React.FC = () => {
       {/* Database Manager Slideout - Global */}
       <DatabaseManagerSlideout />
     </DefaultLayout>
+    </>
   );
 };
 
