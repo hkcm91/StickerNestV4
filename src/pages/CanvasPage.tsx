@@ -1214,6 +1214,7 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
         <ToolPanelContainer
           isEditMode={true}
           canvasId={activeCanvasId}
+          eventBus={runtime.eventBus}
         />
 
         {/* Center Guides - hidden in fullscreen */}
