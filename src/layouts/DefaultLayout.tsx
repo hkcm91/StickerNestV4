@@ -398,6 +398,9 @@ export const DefaultLayout: React.FC<DefaultLayoutProps> = ({ children, activeTa
     };
 
     // Same layout for all devices (mobile, tablet, desktop)
+    // DEBUG: Log render to confirm layout is showing
+    console.log('[DefaultLayout] 🟢 RENDER - BUILD 2026-01-19-v1', { isMobile, isTablet, showCompactSidebar });
+
     return (
         <div
             style={{

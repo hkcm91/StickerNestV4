@@ -177,11 +177,11 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
   isHierarchyOpen = false,
   isDataSourcesOpen = false,
 }) => {
-  // Debug: Log props on every render
+  // Debug: Log on every render to confirm toolbar is rendering
+  console.log('[ExpandableToolbar] 🟢 RENDER - BUILD 2026-01-19-v1 - isExpanded:', isExpanded);
   React.useEffect(() => {
-    console.log('[ExpandableToolbar] MOUNTED - onOpenDataSources:', typeof onOpenDataSources);
+    console.log('[ExpandableToolbar] 🟢 MOUNTED - BUILD 2026-01-19-v1');
   }, []);
-  console.log('[ExpandableToolbar] RENDER - onOpenDataSources type:', typeof onOpenDataSources);
   const [showShapeDropdown, setShowShapeDropdown] = React.useState(false);
   const [show3DDropdown, setShow3DDropdown] = React.useState(false);
 
