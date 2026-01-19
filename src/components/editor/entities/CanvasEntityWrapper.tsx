@@ -22,11 +22,11 @@ interface CanvasEntityWrapperProps {
   isSelected: boolean;
   isHovered: boolean;
   isEditing: boolean;
-  onMouseDown: (e: React.MouseEvent, entity: CanvasEntity) => void;
-  onResizeMouseDown: (e: React.MouseEvent, entity: CanvasEntity, handle: ResizeHandle) => void;
+  onPointerDown: (e: React.PointerEvent, entity: CanvasEntity) => void;
+  onResizePointerDown: (e: React.PointerEvent, entity: CanvasEntity, handle: ResizeHandle) => void;
   onDoubleClick?: (e: React.MouseEvent, entity: CanvasEntity) => void;
-  onMouseEnter?: (entity: CanvasEntity) => void;
-  onMouseLeave?: (entity: CanvasEntity) => void;
+  onPointerEnter?: (entity: CanvasEntity) => void;
+  onPointerLeave?: (entity: CanvasEntity) => void;
   children: React.ReactNode;
 }
 
@@ -46,11 +46,11 @@ export function CanvasEntityWrapper({
   isSelected,
   isHovered,
   isEditing,
-  onMouseDown,
-  onResizeMouseDown,
+  onPointerDown,
+  onResizePointerDown,
   onDoubleClick,
-  onMouseEnter,
-  onMouseLeave,
+  onPointerEnter,
+  onPointerLeave,
   children,
 }: CanvasEntityWrapperProps) {
   const bringToFront = useCanvasEntityStore((s) => s.bringToFront);
@@ -136,14 +136,15 @@ export function CanvasEntityWrapper({
     };
   }, [entity, isSelected, isHovered]);
 
-  // Handle click
-  const handleMouseDown = useCallback(
-    (e: React.MouseEvent) => {
+  // Handle pointer down (for both mouse and touch)
+  const handlePointerDown = useCallback(
+    (e: React.PointerEvent) => {
       if (entity.locked) return;
       e.stopPropagation();
-      onMouseDown(e, entity);
+      e.preventDefault();
+      onPointerDown(e, entity);
     },
-    [entity, onMouseDown]
+    [entity, onPointerDown]
   );
 
   // Handle double click (for text editing)
@@ -174,25 +175,28 @@ export function CanvasEntityWrapper({
     [entity.id, bringToFront]
   );
 
-  // Handle mouse enter for hover state
-  const handleMouseEnter = useCallback(() => {
+  // Handle pointer enter for hover state
+  const handlePointerEnter = useCallback(() => {
     if (!entity.locked) {
-      onMouseEnter?.(entity);
+      onPointerEnter?.(entity);
     }
-  }, [entity, onMouseEnter]);
+  }, [entity, onPointerEnter]);
 
-  // Handle mouse leave for hover state
-  const handleMouseLeave = useCallback(() => {
-    onMouseLeave?.(entity);
-  }, [entity, onMouseLeave]);
+  // Handle pointer leave for hover state
+  const handlePointerLeave = useCallback(() => {
+    onPointerLeave?.(entity);
+  }, [entity, onPointerLeave]);
 
   return (
     <div
-      style={wrapperStyle}
-      onMouseDown={handleMouseDown}
+      style={{
+        ...wrapperStyle,
+        touchAction: 'none', // Prevent browser touch gestures from interfering
+      }}
+      onPointerDown={handlePointerDown}
       onDoubleClick={handleDoubleClick}
-      onMouseEnter={handleMouseEnter}
-      onMouseLeave={handleMouseLeave}
+      onPointerEnter={handlePointerEnter}
+      onPointerLeave={handlePointerLeave}
       data-entity-id={entity.id}
       data-entity-type={entity.type}
     >
@@ -214,10 +218,11 @@ export function CanvasEntityWrapper({
           {handles.map((handle) => (
             <div
               key={handle}
-              style={getHandleStyle(handle)}
-              onMouseDown={(e) => {
+              style={{ ...getHandleStyle(handle), touchAction: 'none' }}
+              onPointerDown={(e) => {
                 e.stopPropagation();
-                onResizeMouseDown(e, entity, handle);
+                e.preventDefault();
+                onResizePointerDown(e, entity, handle);
               }}
             />
           ))}

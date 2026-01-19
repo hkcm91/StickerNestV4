@@ -35,6 +35,9 @@ interface GestureState {
   isSpaceHeld: boolean;
   lastClickTime: number;
   lastClickPosition: { x: number; y: number } | null;
+  // Track if the touch started on an interactive element (widget, entity, sticker)
+  // to prevent canvas pan from hijacking element drag operations
+  touchStartedOnInteractive: boolean;
 }
 
 // Utility functions
@@ -70,6 +73,25 @@ function getNearestZoomLevel(zoom: number, direction: 'in' | 'out'): number {
 }
 
 /**
+ * Check if an element is an interactive canvas element that should NOT trigger canvas pan.
+ * This matches the logic in useMainCanvasNavigation.isCanvasBackground but inverted.
+ */
+function isInteractiveElement(element: HTMLElement): boolean {
+  return Boolean(
+    element.closest('[data-widget-id]') ||
+    element.closest('[data-sticker-id]') ||
+    element.closest('[data-sticker-frame]') ||
+    element.closest('[data-entity-id]') ||
+    element.closest('[data-edit-overlay]') ||
+    element.closest('[data-resize-handle]') ||
+    element.closest('[data-interactive]') ||
+    element.closest('button') ||
+    element.closest('input') ||
+    element.closest('textarea')
+  );
+}
+
+/**
  * Hook for handling canvas gestures (zoom, pan, touch)
  */
 export function useCanvasGestures(
@@ -101,6 +123,7 @@ export function useCanvasGestures(
     isSpaceHeld: false,
     lastClickTime: 0,
     lastClickPosition: null,
+    touchStartedOnInteractive: false,
   });
 
   const lastPanRef = useRef<{ x: number; y: number } | null>(null);
@@ -168,16 +191,23 @@ export function useCanvasGestures(
       state.touchStart = { x: touch.clientX, y: touch.clientY, time: Date.now() };
 
       const target = e.target as HTMLElement;
-      const isOnCanvas = !target.closest('[data-widget-id]');
-      const canPan = (mode === 'view' && settings.touch.singleFingerPan) ||
-                     (isOnCanvas && settings.touch.panEnabled);
+      const isOnInteractive = isInteractiveElement(target);
+
+      // Track if touch started on an interactive element to prevent pan hijacking drag
+      state.touchStartedOnInteractive = isOnInteractive;
+
+      // Only allow pan if NOT touching an interactive element
+      const canPan = !isOnInteractive && (
+        (mode === 'view' && settings.touch.singleFingerPan) ||
+        settings.touch.panEnabled
+      );
 
       if (canPan) {
         lastPanRef.current = { x: touch.clientX, y: touch.clientY };
         momentum.trackVelocity(touch.clientX, touch.clientY);
       }
 
-      if (settings.touch.longPressSelect && mode === 'edit') {
+      if (settings.touch.longPressSelect && mode === 'edit' && !isOnInteractive) {
         state.longPressTimer = setTimeout(() => {
           if (state.touchStart) {
             state.gestureType = 'long-press';
@@ -208,7 +238,8 @@ export function useCanvasGestures(
         clearTimeout(state.longPressTimer);
         state.longPressTimer = null;
 
-        if (lastPanRef.current && !state.isGesturing) {
+        // Only start pan if touch didn't start on an interactive element
+        if (lastPanRef.current && !state.isGesturing && !state.touchStartedOnInteractive) {
           state.isGesturing = true;
           state.gestureType = 'pan';
           onGestureStart?.();
@@ -217,6 +248,7 @@ export function useCanvasGestures(
     }
 
     // Start single finger pan in view mode (no long press timer)
+    // But NOT if touch started on an interactive element (let element handle drag)
     if (
       touches.length === 1 &&
       !state.isGesturing &&
@@ -224,7 +256,8 @@ export function useCanvasGestures(
       state.touchStart &&
       lastPanRef.current &&
       mode === 'view' &&
-      settings.touch.singleFingerPan
+      settings.touch.singleFingerPan &&
+      !state.touchStartedOnInteractive
     ) {
       const touch = touches[0];
       const moved = Math.sqrt(
@@ -344,6 +377,7 @@ export function useCanvasGestures(
     state.isGesturing = false;
     state.gestureType = 'none';
     state.touchStart = null;
+    state.touchStartedOnInteractive = false;
     lastPanRef.current = null;
     onGestureEnd?.();
   }, [mode, settings, viewport.zoom, pan, zoom, containerRef, onGestureEnd, momentum]);

@@ -131,11 +131,11 @@ export function CanvasEntityLayer({
   );
 
   // ============================================================================
-  // Entity Mouse Down Handler
+  // Entity Pointer Down Handler (supports both mouse and touch)
   // ============================================================================
 
-  const handleEntityMouseDown = useCallback(
-    (e: React.MouseEvent, entity: CanvasEntity) => {
+  const handleEntityPointerDown = useCallback(
+    (e: React.PointerEvent, entity: CanvasEntity) => {
       if (!isEditing || activeTool.category !== 'select') return;
 
       e.stopPropagation();
@@ -182,11 +182,11 @@ export function CanvasEntityLayer({
   );
 
   // ============================================================================
-  // Resize Mouse Down Handler
+  // Resize Pointer Down Handler (supports both mouse and touch)
   // ============================================================================
 
-  const handleResizeMouseDown = useCallback(
-    (e: React.MouseEvent, entity: CanvasEntity, handle: ResizeHandle) => {
+  const handleResizePointerDown = useCallback(
+    (e: React.PointerEvent, entity: CanvasEntity, handle: ResizeHandle) => {
       if (!isEditing) return;
 
       e.stopPropagation();
@@ -223,11 +223,11 @@ export function CanvasEntityLayer({
   );
 
   // ============================================================================
-  // Mouse Move Handler
+  // Pointer Move Handler (supports both mouse and touch)
   // ============================================================================
 
   useEffect(() => {
-    const handleMouseMove = (e: MouseEvent) => {
+    const handlePointerMove = (e: PointerEvent) => {
       const currentX = e.clientX / zoom;
       const currentY = e.clientY / zoom;
 
@@ -299,7 +299,7 @@ export function CanvasEntityLayer({
       }
     };
 
-    const handleMouseUp = () => {
+    const handlePointerUp = () => {
       if (dragState) {
         onEntityDragEnd?.();
       }
@@ -307,12 +307,14 @@ export function CanvasEntityLayer({
       setResizeState(null);
     };
 
-    window.addEventListener('mousemove', handleMouseMove);
-    window.addEventListener('mouseup', handleMouseUp);
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerUp);
 
     return () => {
-      window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('mouseup', handleMouseUp);
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerUp);
     };
   }, [
     dragState,
@@ -394,11 +396,11 @@ export function CanvasEntityLayer({
           isSelected={selectedIds.has(entity.id)}
           isHovered={hoveredId === entity.id}
           isEditing={isEditing}
-          onMouseDown={handleEntityMouseDown}
-          onResizeMouseDown={handleResizeMouseDown}
+          onPointerDown={handleEntityPointerDown}
+          onResizePointerDown={handleResizePointerDown}
           onDoubleClick={handleEntityDoubleClick}
-          onMouseEnter={(e) => setHoveredEntity(e.id)}
-          onMouseLeave={() => setHoveredEntity(null)}
+          onPointerEnter={(e) => setHoveredEntity(e.id)}
+          onPointerLeave={() => setHoveredEntity(null)}
         >
           {renderEntityContent(entity)}
         </CanvasEntityWrapper>
