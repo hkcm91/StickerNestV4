@@ -89,15 +89,28 @@ function getViewportSize(): ViewportSize {
   const hasCoarsePointer = window.matchMedia('(pointer: coarse)').matches;
   const hasFinePointer = window.matchMedia('(pointer: fine)').matches;
   const hasHover = window.matchMedia('(hover: hover)').matches;
-  const isTouchPrimary = hasCoarsePointer && !hasFinePointer;
+  const hasTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+
+  // isTouchPrimary: device has coarse pointer OR has touch but no hover
+  // This catches phones that report both coarse and fine pointers
+  const isTouchPrimary = hasCoarsePointer || (hasTouch && !hasHover);
+
+  // Check if device is likely a phone based on user agent and screen characteristics
+  const userAgent = navigator.userAgent.toLowerCase();
+  const isMobileUserAgent = /mobile|android|iphone|ipod|blackberry|windows phone/i.test(userAgent);
+  const isTabletUserAgent = /tablet|ipad/i.test(userAgent);
+  const isPhoneLikeDevice = isMobileUserAgent && !isTabletUserAgent;
 
   const breakpoint = getBreakpoint(width);
 
-  // isMobile: true if either:
+  // isMobile: true if ANY of:
   // 1. Screen width is small (< 768px), OR
-  // 2. Device is touch-primary (coarse pointer, no fine pointer) AND width is reasonable for a phone (< 1024px)
+  // 2. Device is touch-primary AND width < 1024px (catches high-DPI phones), OR
+  // 3. User agent indicates mobile phone AND width < 1024px
   // This catches high-DPI phones that report viewports >= 768px
-  const isMobile = width < BREAKPOINTS.md || (isTouchPrimary && width < BREAKPOINTS.lg);
+  const isMobile = width < BREAKPOINTS.md ||
+    (isTouchPrimary && width < BREAKPOINTS.lg) ||
+    (isPhoneLikeDevice && width < BREAKPOINTS.lg);
 
   // isTablet: touch-primary device with medium screen size, or traditional tablet width
   const isTablet = !isMobile && (
