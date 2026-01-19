@@ -366,8 +366,8 @@ export const DefaultLayout: React.FC<DefaultLayoutProps> = ({ children, activeTa
     const currentTheme = useThemeStore((s) => s.currentTheme);
     const hasParallaxBackground = currentTheme?.appBackground?.type === 'parallax';
 
-    const showMobileLayout = isMobile;
-    const showCompactSidebar = isTablet;
+    // On mobile and tablet, use compact sidebar (hamburger menu)
+    const showCompactSidebar = isMobile || isTablet;
 
     // Handle navigation item click - either change tab or navigate to route
     const handleNavItemClick = useCallback((item: NavItem) => {
