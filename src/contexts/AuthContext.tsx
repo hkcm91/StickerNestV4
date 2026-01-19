@@ -291,7 +291,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!supabaseClient) {
       console.error('[Auth] supabaseClient is null - OAuth not available');
       console.error('[Auth] This should not happen if isLocalDevMode is false');
-      alert(`OAuth sign-in is not available.\n\nDebug info:\n- isLocalDevMode: ${isLocalDevMode}\n- supabaseClient: ${supabaseClient}`);
+
+      // Provide more helpful error message based on environment
+      const isProduction = window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1';
+
+      if (isProduction) {
+        alert(
+          `OAuth sign-in is not available.\n\n` +
+          `This usually means the Supabase environment variables are not configured in your deployment.\n\n` +
+          `To fix this:\n` +
+          `1. Go to your Vercel Dashboard → Project Settings → Environment Variables\n` +
+          `2. Add VITE_SUPABASE_URL (your Supabase project URL)\n` +
+          `3. Add VITE_SUPABASE_ANON_KEY (your Supabase anon key)\n` +
+          `4. Redeploy your application\n\n` +
+          `You can find these values in your Supabase Dashboard → Project Settings → API`
+        );
+      } else {
+        alert(
+          `OAuth sign-in is not available.\n\n` +
+          `Debug info:\n- isLocalDevMode: ${isLocalDevMode}\n- supabaseClient: ${supabaseClient}\n\n` +
+          `Create a .env file with VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to enable OAuth.`
+        );
+      }
       return { error: { message: 'OAuth not available - Supabase not configured' } };
     }
 

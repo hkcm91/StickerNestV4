@@ -31,6 +31,18 @@ export const isLocalDevMode = !hasValidUrl || !hasValidKey;
 // Debug log
 console.log('[Supabase] isLocalDevMode:', isLocalDevMode, 'hasValidUrl:', hasValidUrl, 'hasValidKey:', hasValidKey);
 
+// Warn if running in production without Supabase configured
+if (isLocalDevMode && typeof window !== 'undefined') {
+    const isProduction = window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1';
+    if (isProduction) {
+        console.error(
+            '[Supabase] WARNING: Running in production without Supabase configured!\n' +
+            'OAuth sign-in will not work.\n\n' +
+            'To fix: Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to your Vercel Environment Variables and redeploy.'
+        );
+    }
+}
+
 // Create a mock or real client based on environment
 // Session persistence is needed for OAuth to work (popup flow).
 // Auto sign-in prevention is handled in AuthContext via the 'stickernest:signed_out' flag.
