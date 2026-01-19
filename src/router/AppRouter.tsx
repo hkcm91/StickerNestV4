@@ -38,6 +38,7 @@ const InviteAcceptPage = lazyWithRetry(() => import('../pages/InviteAcceptPage')
 const SharedWithMePage = lazyWithRetry(() => import('../pages/SharedWithMePage'));
 const MessagesPage = lazyWithRetry(() => import('../pages/MessagesPage'));
 const LearningDashboardPage = lazyWithRetry(() => import('../pages/LearningDashboardPage'));
+const WorkflowEditorPage = lazyWithRetry(() => import('../pages/WorkflowEditorPage'));
 
 // Loading component
 const LoadingSpinner: React.FC = () => (
@@ -201,6 +202,21 @@ const router = createBrowserRouter([
       {
         path: 'learning',
         element: <LearningDashboardPage />,
+      },
+      // Workflow Editor - Visual automation builder (n8n/Zapier style)
+      {
+        path: 'workflows',
+        element: <WorkflowEditorPage />,
+      },
+      // Workflow Editor - Edit specific workflow
+      {
+        path: 'workflows/:workflowId',
+        element: <WorkflowEditorPage />,
+      },
+      // Workflow Editor - Canvas-linked workflows
+      {
+        path: 'canvas/:canvasId/workflows',
+        element: <WorkflowEditorPage />,
       },
       // Canvas Editor - Create new canvas (uses LandingPage as editor)
       {

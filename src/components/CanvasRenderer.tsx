@@ -6,6 +6,7 @@
  */
 
 import React, { useEffect, useState, useCallback, useRef, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { RuntimeContext } from '../runtime/RuntimeContext';
 import { CanvasRuntime } from '../runtime/CanvasRuntime';
 import { PipelineRuntime } from '../runtime/PipelineRuntime';
@@ -91,6 +92,9 @@ export const CanvasRenderer: React.FC<CanvasRendererProps> = ({
   // Widget sync
   const { widgets } = useWidgetSync({ runtime });
   const canvasBounds = useMemo(() => ({ width: canvasWidth, height: canvasHeight }), [canvasWidth, canvasHeight]);
+
+  // Navigation
+  const navigate = useNavigate();
 
   // Local state
   const [viewportBounds, setViewportBounds] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
@@ -734,6 +738,7 @@ export const CanvasRenderer: React.FC<CanvasRendererProps> = ({
         showInspector={showInspector}
         onToggleInspector={() => setShowInspector(prev => !prev)}
         onShowShortcutsHelp={() => setShowShortcutsHelp(true)}
+        onOpenWorkflowEditor={() => navigate(`/canvas/${runtime.canvasId}/workflows`)}
       />
       <KeyboardShortcutsHelp isOpen={showShortcutsHelp} onClose={() => setShowShortcutsHelp(false)} />
       <LayerPanel isOpen={showLayerPanel} onClose={() => setShowLayerPanel(false)} />
