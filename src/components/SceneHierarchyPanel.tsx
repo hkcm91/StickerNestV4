@@ -145,7 +145,7 @@ export const SceneHierarchyPanel: React.FC<SceneHierarchyPanelProps> = ({
 
   // Canvas entities
   const entityCount = useCanvasEntityStore((s) => s?.entities?.size ?? 0);
-  const entitySelection = useCanvasEntityStore((s) => s?.selectedIds);
+  const entitySelection = useCanvasEntityStore((s) => s?.selection?.selectedIds);
   const {
     select: selectEntity,
     selectMultiple: selectMultipleEntities,

@@ -152,6 +152,18 @@ export interface CanvasEntityActions {
   hideSelected: () => void;
   /** Show selected entities */
   showSelected: () => void;
+  /** Toggle locked state of an entity */
+  toggleLocked: (id: string) => void;
+  /** Toggle visible state of an entity */
+  toggleVisible: (id: string) => void;
+
+  // === Aliases for consistency ===
+  /** Alias for selectEntity */
+  select: (id: string, additive?: boolean) => void;
+  /** Alias for selectEntities */
+  selectMultiple: (ids: string[], replace?: boolean) => void;
+  /** Alias for removeEntity */
+  deleteEntity: (id: string) => void;
 
   // === State ===
   /** Set canvas ID */
@@ -618,6 +630,25 @@ export const useCanvasEntityStore = create<CanvasEntityState & CanvasEntityActio
           Array.from(selection.selectedIds).map((id) => ({ id, updates: { visible: true } }))
         );
       },
+
+      toggleLocked: (id) => {
+        const entity = get().entities.get(id);
+        if (entity) {
+          get().updateEntity(id, { locked: !entity.locked });
+        }
+      },
+
+      toggleVisible: (id) => {
+        const entity = get().entities.get(id);
+        if (entity) {
+          get().updateEntity(id, { visible: !entity.visible });
+        }
+      },
+
+      // === Aliases ===
+      select: (id, additive) => get().selectEntity(id, additive),
+      selectMultiple: (ids, replace) => get().selectEntities(ids, replace),
+      deleteEntity: (id) => get().removeEntity(id),
 
       // === State ===
       setCanvasId: (canvasId) => set({ canvasId }),
