@@ -33,7 +33,7 @@ import { StickerLibrary } from '../components/StickerLibrary';
 import { StickerPropertiesPanel } from '../components/StickerPropertiesPanel';
 import { DockPanel } from '../components/DockPanel';
 import { LayerPanel } from '../components/LayerPanel';
-import { MoreToolsModule } from '../components/MoreToolsModule';
+import { UnifiedHierarchyPanel } from '../components/UnifiedHierarchyPanel';
 import { CreativeToolbar } from '../components/CreativeToolbar';
 import { CanvasToolbar } from '../components/canvas/CanvasToolbar';
 import { ExpandableToolbar } from '../components/canvas/ExpandableToolbar';
@@ -1335,9 +1335,8 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
         />
       )}
 
-      {/* Hierarchy Panel - More Tools Module */}
-      {(() => { console.log('[CanvasPage] showHierarchyPanel:', showHierarchyPanel); return null; })()}
-      <MoreToolsModule
+      {/* Unified Hierarchy Panel - Shows all canvas items (widgets, entities, gameobjects) */}
+      <UnifiedHierarchyPanel
         isOpen={showHierarchyPanel}
         onClose={() => setShowHierarchyPanel(false)}
       />
