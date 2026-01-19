@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { useCanvasEntityStore } from '../../state/useCanvasEntityStore';
 import type { CanvasImageEntity, CanvasImageFilters } from '../../types/canvasEntity';
+import type { EventBus } from '../../runtime/EventBus';
 import styles from './ImageToolPanel.module.css';
 
 // Filter presets
@@ -48,11 +49,11 @@ const MASK_SHAPES = [
 
 interface ImageToolPanelProps {
   canvasId?: string;
+  eventBus?: EventBus | null;
 }
 
-export const ImageToolPanel: React.FC<ImageToolPanelProps> = ({ canvasId }) => {
-  // Entity store
-  const createImage = useCanvasEntityStore((s) => s.createImage);
+export const ImageToolPanel: React.FC<ImageToolPanelProps> = ({ canvasId, eventBus }) => {
+  // Entity store - only used for editing selected images, not for creating new ones
   const updateEntity = useCanvasEntityStore((s) => s.updateEntity);
   const selectedIds = useCanvasEntityStore((s) => s.selection.selectedIds);
   const entities = useCanvasEntityStore((s) => s.entities);
@@ -200,9 +201,12 @@ export const ImageToolPanel: React.FC<ImageToolPanelProps> = ({ canvasId }) => {
     setIsLoading(false);
   }, [imageUrl]);
 
-  // Add image to canvas
+  // Add image to canvas via eventBus
   const handleAddImage = useCallback(() => {
-    if (!previewUrl) return;
+    if (!previewUrl || !eventBus) {
+      console.warn('[ImageToolPanel] Cannot add image - missing previewUrl or eventBus');
+      return;
+    }
 
     const x = 200 + Math.random() * 100;
     const y = 200 + Math.random() * 100;
@@ -210,39 +214,27 @@ export const ImageToolPanel: React.FC<ImageToolPanelProps> = ({ canvasId }) => {
     // Create a temporary image to get dimensions
     const img = new window.Image();
     img.onload = () => {
-      let width = img.naturalWidth;
-      let height = img.naturalHeight;
-
-      // Scale down if too large
-      const maxSize = 400;
-      if (width > maxSize || height > maxSize) {
-        const ratio = Math.min(maxSize / width, maxSize / height);
-        width = Math.round(width * ratio);
-        height = Math.round(height * ratio);
-      }
-
-      createImage(previewUrl, {
-        x,
-        y,
-        width,
-        height,
-        naturalWidth: img.naturalWidth,
-        naturalHeight: img.naturalHeight,
-        filters: {
-          brightness,
-          contrast,
-          saturation,
-          blur,
-          grayscale,
-          hue,
-          sepia,
+      // Emit canvas:add-image event for useCanvasEntityEvents to handle
+      console.log('[ImageToolPanel] Emitting canvas:add-image event');
+      eventBus.emit({
+        type: 'canvas:add-image',
+        scope: 'canvas',
+        payload: {
+          src: previewUrl,
+          naturalWidth: img.naturalWidth,
+          naturalHeight: img.naturalHeight,
+          filters: {
+            brightness,
+            contrast,
+            saturation,
+            blur,
+            grayscale,
+          },
           opacity,
+          borderRadius,
+          mask: mask as string,
+          position: { x, y },
         },
-        imageRotation: rotation,
-        flipX,
-        flipY,
-        borderRadius,
-        mask: mask as CanvasImageEntity['mask'],
       });
     };
     img.src = previewUrl;
@@ -253,15 +245,10 @@ export const ImageToolPanel: React.FC<ImageToolPanelProps> = ({ canvasId }) => {
     saturation,
     blur,
     grayscale,
-    hue,
-    sepia,
     opacity,
-    rotation,
-    flipX,
-    flipY,
     borderRadius,
     mask,
-    createImage,
+    eventBus,
   ]);
 
   // Apply filter preset
@@ -293,7 +280,7 @@ export const ImageToolPanel: React.FC<ImageToolPanelProps> = ({ canvasId }) => {
       <button
         className={styles.addButton}
         onClick={handleAddImage}
-        disabled={!previewUrl}
+        disabled={!previewUrl || !eventBus}
       >
         <Plus size={18} />
         Add Image to Canvas

@@ -15,16 +15,19 @@ import { useCanvasEntityStore } from '../../state/useCanvasEntityStore';
 import { TextToolPanel } from './TextToolPanel';
 import { ShapeToolPanel } from './ShapeToolPanel';
 import { ImageToolPanel } from './ImageToolPanel';
+import type { EventBus } from '../../runtime/EventBus';
 import styles from './ToolPanelContainer.module.css';
 
 interface ToolPanelContainerProps {
   isEditMode: boolean;
   canvasId?: string;
+  eventBus?: EventBus | null;
 }
 
 export const ToolPanelContainer: React.FC<ToolPanelContainerProps> = ({
   isEditMode,
   canvasId,
+  eventBus,
 }) => {
   const activeTool = useToolStore((s) => s.activeTool);
   const setActiveTool = useToolStore((s) => s.setActiveTool);
@@ -99,7 +102,7 @@ export const ToolPanelContainer: React.FC<ToolPanelContainerProps> = ({
       case 'shape':
         return <ShapeToolPanel canvasId={canvasId} />;
       case 'image':
-        return <ImageToolPanel canvasId={canvasId} />;
+        return <ImageToolPanel canvasId={canvasId} eventBus={eventBus} />;
       default:
         return null;
     }
