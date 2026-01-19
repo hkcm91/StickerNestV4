@@ -18,6 +18,7 @@ import {
   ArrowRight,
   RectangleHorizontal,
   Type,
+  Image,
   Box,
   // Transform icons
   Scissors,
@@ -48,6 +49,10 @@ import {
   FolderOpen,
   GitBranch,
   Database,
+  // Alignment and grouping icons
+  AlignCenterVertical,
+  Group,
+  Ungroup,
 } from 'lucide-react';
 import { useToolStore } from '../../state/useToolStore';
 import { useCanvasStore } from '../../state/useCanvasStore';
@@ -231,6 +236,34 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
     [entitySelection.selectedIds, entities]
   );
 
+  // Entity alignment and group actions (select individually to avoid object recreation)
+  const alignSelectedEntities = useCanvasEntityStore((s) => s.alignSelected);
+  const groupSelectedEntities = useCanvasEntityStore((s) => s.groupSelected);
+  const ungroupSelectedEntities = useCanvasEntityStore((s) => s.ungroupSelected);
+
+  // Widget group/ungroup actions
+  const groupSelectedWidgets = useCanvasStore((s) => s.groupSelectedWidgets);
+  const ungroupSelectedWidgets = useCanvasStore((s) => s.ungroupSelectedWidgets);
+  const alignSelectedWidgets = useCanvasStore((s) => s.alignSelectedWidgets);
+
+  // Check if any selected entity is in a group
+  const hasGroupedEntities = useMemo(() => {
+    if (entitySelection.selectedIds.size === 0) return false;
+    return Array.from(entitySelection.selectedIds).some(id => {
+      const entity = entities.get(id);
+      return entity?.groupId != null;
+    });
+  }, [entitySelection.selectedIds, entities]);
+
+  // Check if any selected widget is part of a group
+  const hasGroupedWidgets = useMemo(() => {
+    if (selection.selectedIds.size === 0) return false;
+    return Array.from(selection.selectedIds).some(id => {
+      const widget = widgets.get(id);
+      return widget?.groupId != null;
+    });
+  }, [selection.selectedIds, widgets]);
+
   // Clipboard - use items array from store state and actions
   const clipboardItems = useClipboardStore((s) => s.items);
   const copyToClipboard = useClipboardStore((s) => s.copyToClipboard);
@@ -274,6 +307,14 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
     (selectedWidgets.length === 0 || widgetsAllHidden);
 
   const showPerformanceTool = import.meta.env.DEV;
+
+  // Can group: 2+ items selected (widgets OR entities)
+  const canGroupWidgets = selection.selectedIds.size >= 2;
+  const canGroupEntities = entitySelection.selectedIds.size >= 2;
+  const canGroup = canGroupWidgets || canGroupEntities;
+
+  // Has grouped items (widgets OR entities)
+  const hasGroupedItems = hasGroupedWidgets || hasGroupedEntities;
 
   // Current shape
   const currentShapeType = activeTool.shapeType || 'rectangle';
@@ -382,6 +423,44 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
     }
   }, [selectedEntities, sendToBack, selectedWidgets, sendWidgetToBack]);
 
+  // Alignment handler
+  const handleAlign = useCallback((alignment: 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom') => {
+    // Align widgets if widgets are selected
+    if (selection.selectedIds.size >= 2) {
+      alignSelectedWidgets(alignment);
+    }
+    // Align entities if entities are selected
+    if (entitySelection.selectedIds.size >= 2) {
+      alignSelectedEntities(alignment);
+    }
+  }, [alignSelectedWidgets, alignSelectedEntities, selection.selectedIds.size, entitySelection.selectedIds.size]);
+
+  // Group handler
+  const handleGroup = useCallback(() => {
+    // Group widgets if 2+ widgets are selected
+    if (canGroupWidgets) {
+      groupSelectedWidgets();
+    }
+    // Group entities if 2+ entities are selected
+    if (canGroupEntities) {
+      groupSelectedEntities();
+    }
+  }, [canGroupWidgets, canGroupEntities, groupSelectedWidgets, groupSelectedEntities]);
+
+  // Ungroup handler
+  const handleUngroup = useCallback(() => {
+    // Ungroup widgets if any selected widget is grouped
+    if (hasGroupedWidgets) {
+      ungroupSelectedWidgets();
+    }
+    // Ungroup entities if any selected entity is grouped
+    if (hasGroupedEntities) {
+      ungroupSelectedEntities();
+    }
+  }, [hasGroupedWidgets, hasGroupedEntities, ungroupSelectedWidgets, ungroupSelectedEntities]);
+
+  // Alignment dropdown state
+  const [showAlignDropdown, setShowAlignDropdown] = React.useState(false);
 
   // =============================================================================
   // Render
@@ -453,6 +532,13 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
               disabled={!isEditMode}
               onClick={() => setActiveTool({ category: 'text' })}
             />
+            <ToolButton
+              icon={Image}
+              label="Image"
+              active={activeTool.category === 'image'}
+              disabled={!isEditMode}
+              onClick={() => setActiveTool({ category: 'image' })}
+            />
             <div className={styles.dropdownWrapper}>
               <ToolButton
                 icon={Box}
@@ -522,6 +608,57 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
           {/* Arrange */}
           <div className={styles.toolGroup}>
             <span className={styles.groupLabel}>Arrange</span>
+            {/* Alignment Dropdown */}
+            <div className={styles.dropdownWrapper}>
+              <ToolButton
+                icon={AlignCenterVertical}
+                label="Align"
+                disabled={selectionCount < 2}
+                onClick={() => setShowAlignDropdown(!showAlignDropdown)}
+                hasDropdown
+              />
+              {showAlignDropdown && (
+                <div className={styles.dropdown}>
+                  <button className={styles.dropdownItem} onClick={() => { handleAlign('left'); setShowAlignDropdown(false); }}>
+                    <AlignCenterVertical size={16} style={{ transform: 'rotate(-90deg)' }} />
+                    <span>Align Left</span>
+                  </button>
+                  <button className={styles.dropdownItem} onClick={() => { handleAlign('center'); setShowAlignDropdown(false); }}>
+                    <AlignCenterVertical size={16} style={{ transform: 'rotate(-90deg)' }} />
+                    <span>Align Center</span>
+                  </button>
+                  <button className={styles.dropdownItem} onClick={() => { handleAlign('right'); setShowAlignDropdown(false); }}>
+                    <AlignCenterVertical size={16} style={{ transform: 'rotate(-90deg)' }} />
+                    <span>Align Right</span>
+                  </button>
+                  <button className={styles.dropdownItem} onClick={() => { handleAlign('top'); setShowAlignDropdown(false); }}>
+                    <AlignCenterVertical size={16} />
+                    <span>Align Top</span>
+                  </button>
+                  <button className={styles.dropdownItem} onClick={() => { handleAlign('middle'); setShowAlignDropdown(false); }}>
+                    <AlignCenterVertical size={16} />
+                    <span>Align Middle</span>
+                  </button>
+                  <button className={styles.dropdownItem} onClick={() => { handleAlign('bottom'); setShowAlignDropdown(false); }}>
+                    <AlignCenterVertical size={16} />
+                    <span>Align Bottom</span>
+                  </button>
+                </div>
+              )}
+            </div>
+            {/* Group / Ungroup */}
+            <ToolButton
+              icon={Group}
+              label="Group"
+              disabled={!canGroup}
+              onClick={handleGroup}
+            />
+            <ToolButton
+              icon={Ungroup}
+              label="Ungroup"
+              disabled={!hasGroupedItems}
+              onClick={handleUngroup}
+            />
             <ToolButton
               icon={ArrowUpToLine}
               label="Front"

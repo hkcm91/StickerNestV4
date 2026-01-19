@@ -16,7 +16,6 @@ import {
   Star,
   Minus,
   Type,
-  Image,
   Box,
   Trash2,
   Copy,
@@ -50,7 +49,7 @@ import {
   Ungroup,
 } from 'lucide-react';
 import { useToolStore, useActiveTool, useShapeSubmenuOpen } from '../../state/useToolStore';
-import { useCanvasEntityStore, useHasSelection, useSelectionCount, useSelectedEntities, useHasGroupedEntities, useEntityAlignmentActions } from '../../state/useCanvasEntityStore';
+import { useCanvasEntityStore, useHasSelection, useSelectionCount, useSelectedEntities } from '../../state/useCanvasEntityStore';
 import { useCanvasStore } from '../../state/useCanvasStore';
 import { useClipboardStore, useHasClipboard, useClipboardCount } from '../../state/useClipboardStore';
 import { createPasteCommand } from '../../canvas/history/commands/ClipboardCommand';
@@ -385,6 +384,8 @@ export const CanvasToolbar: React.FC = () => {
   const hasEntitySelection = useHasSelection();
   const entitySelectionCount = useSelectionCount();
   const selectedEntities = useSelectedEntities();
+  const entities = useCanvasEntityStore((s) => s.entities);
+  const entitySelection = useCanvasEntityStore((s) => s.selection);
   const {
     deleteSelected: deleteSelectedEntities,
     copySelected: copySelectedEntities,
@@ -398,6 +399,11 @@ export const CanvasToolbar: React.FC = () => {
     hideSelected: hideSelectedEntities,
     showSelected: showSelectedEntities,
     deselectAll: deselectAllEntities,
+    alignSelected: alignSelectedEntities,
+    distributeSelected: distributeSelectedEntities,
+    matchSelectedSize: matchSelectedEntitiesSize,
+    groupSelected: groupSelectedEntities,
+    ungroupSelected: ungroupSelectedEntities,
   } = useCanvasEntityStore();
 
   // Widget clipboard store (for widgets and stickers)
@@ -440,17 +446,14 @@ export const CanvasToolbar: React.FC = () => {
   const hasSelection = hasEntitySelection || hasWidgetSelection;
   const selectionCount = entitySelectionCount + widgetSelection.selectedIds.size;
 
-  // Entity alignment and group actions
-  const {
-    alignSelected: alignSelectedEntities,
-    distributeSelected: distributeSelectedEntities,
-    matchSelectedSize: matchSelectedEntitiesSize,
-    groupSelected: groupSelectedEntities,
-    ungroupSelected: ungroupSelectedEntities,
-  } = useEntityAlignmentActions();
-
   // Check if any selected entity is in a group
-  const hasGroupedEntities = useHasGroupedEntities();
+  const hasGroupedEntities = React.useMemo(() => {
+    if (entitySelection.selectedIds.size === 0) return false;
+    return Array.from(entitySelection.selectedIds).some(id => {
+      const entity = entities.get(id);
+      return entity?.groupId != null;
+    });
+  }, [entitySelection.selectedIds, entities]);
 
   // Check if any selected widget is part of a group (for ungroup button)
   const hasGroupedWidgets = React.useMemo(() => {
@@ -509,12 +512,6 @@ export const CanvasToolbar: React.FC = () => {
 
   const handleTextTool = useCallback(() => {
     setActiveTool({ category: 'text' });
-    closeAllSubmenus();
-    setShowShapeDropdown(false);
-  }, [setActiveTool, closeAllSubmenus]);
-
-  const handleImageTool = useCallback(() => {
-    setActiveTool({ category: 'image' });
     closeAllSubmenus();
     setShowShapeDropdown(false);
   }, [setActiveTool, closeAllSubmenus]);
@@ -756,14 +753,6 @@ export const CanvasToolbar: React.FC = () => {
           label="Text (T)"
           active={activeTool.category === 'text'}
           onClick={handleTextTool}
-          disabled={!isEditMode}
-        />
-
-        <ToolButton
-          icon={Image}
-          label="Image (I)"
-          active={activeTool.category === 'image'}
-          onClick={handleImageTool}
           disabled={!isEditMode}
         />
       </div>

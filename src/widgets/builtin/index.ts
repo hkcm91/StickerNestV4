@@ -13,6 +13,7 @@ import { ImageStickerWidget } from './ImageStickerWidget';
 import { LottiePlayerWidget } from './LottiePlayerWidget';
 import { ContainerWidget } from './ContainerWidget';
 import { DataDisplayWidget } from './DataDisplayWidget';
+import { DemoDataTableWidget } from './DemoDataTableWidget';
 import { ClockWidget } from './ClockWidget';
 import { WeatherWidget } from './WeatherWidget';
 import { QuoteWidget } from './QuoteWidget';
@@ -233,6 +234,7 @@ export const BUILTIN_WIDGETS: Record<string, BuiltinWidget> = {
   'stickernest.lottie-player': LottiePlayerWidget,
   'stickernest.container': ContainerWidget,
   'stickernest.data-display': DataDisplayWidget,
+  'stickernest.demo-data-table': DemoDataTableWidget,
 
   // New Core Widgets
   'stickernest.clock': ClockWidget,
@@ -427,6 +429,7 @@ export {
   LottiePlayerWidget,
   ContainerWidget,
   DataDisplayWidget,
+  DemoDataTableWidget,
   ClockWidget,
   WeatherWidget,
   QuoteWidget,

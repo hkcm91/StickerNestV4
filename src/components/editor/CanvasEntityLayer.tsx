@@ -140,17 +140,24 @@ export function CanvasEntityLayer({
 
       e.stopPropagation();
 
+      const isAlreadySelected = selectedIds.has(entity.id);
+
       // Handle selection with Ctrl/Cmd toggle support
+      // Only change selection if:
+      // 1. Entity is not already selected (need to select it)
+      // 2. Or modifier keys are held (adding/toggling selection)
+      // This preserves multi-selection when starting a drag
       if (e.ctrlKey || e.metaKey) {
         // Ctrl/Cmd+click: toggle selection (add if not selected, remove if selected)
         toggleSelection(entity.id);
       } else if (e.shiftKey) {
         // Shift+click: additive selection
         selectEntity(entity.id, true);
-      } else {
-        // Normal click: replace selection
+      } else if (!isAlreadySelected) {
+        // Normal click on unselected: replace selection
         selectEntity(entity.id, false);
       }
+      // If already selected without modifier keys, don't change selection (preserve multi-select for drag)
 
       // Start drag
       const startX = e.clientX / zoom;

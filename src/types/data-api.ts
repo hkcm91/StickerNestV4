@@ -11,7 +11,7 @@ import type { SchemaDefinition, FieldDefinition } from './schema';
 // Data Source
 // ============================================
 
-export type DataSourceType = 'schema' | 'core' | 'bridge';
+export type DataSourceType = 'schema' | 'core' | 'bridge' | 'demo';
 
 export interface DataSource {
   /**
@@ -375,5 +375,5 @@ export function isDataChangeType(type: string): type is DataChangeType {
 }
 
 export function isDataSourceType(type: string): type is DataSourceType {
-  return ['schema', 'core', 'bridge'].includes(type);
+  return ['schema', 'core', 'bridge', 'demo'].includes(type);
 }

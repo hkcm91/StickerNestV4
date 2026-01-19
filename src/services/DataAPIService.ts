@@ -61,11 +61,16 @@ export class DataAPIService implements DataAPI {
     source: DataSource,
     options: QueryOptions = {}
   ): Promise<QueryResult<T>> {
+    const parsed = this.parseSource(source.schema);
+
+    // Demo data works without Supabase - check first before local dev mode
+    if (parsed.type === 'demo') {
+      return this.queryDemoData<T>(parsed, options);
+    }
+
     if (isLocalDevMode || !supabaseClient) {
       return { data: [], count: 0, hasMore: false };
     }
-
-    const parsed = this.parseSource(source.schema);
 
     if (parsed.type === 'schema') {
       return this.querySchemaData<T>(parsed, options);
@@ -74,6 +79,24 @@ export class DataAPIService implements DataAPI {
     } else {
       throw new Error(`Unsupported source type: ${parsed.type}`);
     }
+  }
+
+  /**
+   * Query demo data from static datasets
+   */
+  private async queryDemoData<T>(
+    parsed: ParsedSource,
+    options: QueryOptions
+  ): Promise<QueryResult<T>> {
+    const { getDemoDataService } = await import('./DemoDataService');
+    const demoService = getDemoDataService();
+
+    const datasetName = parsed.name;
+    if (!datasetName || !demoService.isValidDataset(datasetName)) {
+      throw new Error(`Unknown demo dataset: ${datasetName}. Available: products, tasks, contacts`);
+    }
+
+    return demoService.query<T>(datasetName, options);
   }
 
   /**
@@ -267,6 +290,18 @@ export class DataAPIService implements DataAPI {
     id: string,
     options: GetOptions = {}
   ): Promise<T | null> {
+    const parsed = this.parseSource(source.schema);
+
+    // Demo data works without Supabase
+    if (parsed.type === 'demo') {
+      const { getDemoDataService } = await import('./DemoDataService');
+      const demoService = getDemoDataService();
+      if (parsed.name && demoService.isValidDataset(parsed.name)) {
+        return demoService.get<T>(parsed.name, id);
+      }
+      return null;
+    }
+
     if (isLocalDevMode || !supabaseClient) {
       return null;
     }
@@ -309,6 +344,26 @@ export class DataAPIService implements DataAPI {
     callback: (data: T[], event: DataChangeEvent) => void,
     options: SubscribeOptions = {}
   ): Subscription {
+    const parsed = this.parseSource(source.schema);
+
+    // Demo data - return static data immediately (no real-time updates)
+    if (parsed.type === 'demo') {
+      const subscriptionId = `demo_sub_${++this.subscriptionCounter}_${Date.now()}`;
+      // Fetch initial data
+      if (options.fetchInitial !== false) {
+        this.query<T>(source, options).then((result) => {
+          callback(result.data, {
+            type: 'insert',
+            timestamp: Date.now(),
+          });
+        });
+      }
+      return {
+        id: subscriptionId,
+        unsubscribe: () => {},
+      };
+    }
+
     if (isLocalDevMode || !supabaseClient) {
       return {
         id: 'local-dev-sub',
@@ -317,7 +372,6 @@ export class DataAPIService implements DataAPI {
     }
 
     const subscriptionId = `sub_${++this.subscriptionCounter}_${Date.now()}`;
-    const parsed = this.parseSource(source.schema);
 
     // Initial data fetch if requested
     if (options.fetchInitial !== false) {
@@ -713,6 +767,14 @@ export class DataAPIService implements DataAPI {
    * Parse a source string into components
    */
   private parseSource(sourceString: string): ParsedSource {
+    // Demo data sources: "demo.products", "demo.tasks", "demo.contacts"
+    if (sourceString.startsWith('demo.')) {
+      return {
+        type: 'demo',
+        name: sourceString.substring(5),
+      };
+    }
+
     // Core tables: "core.stickers"
     if (sourceString.startsWith('core.')) {
       return {

@@ -1,0 +1,222 @@
+[
+  {
+    "id": "task_001",
+    "title": "Design new logo concepts",
+    "description": "Create 3 different logo variations for the StickerNest rebrand project.",
+    "status": "completed",
+    "priority": "high",
+    "due_date": "2025-01-10",
+    "assignee": "Alice Chen",
+    "tags": ["design", "branding", "urgent"],
+    "created_at": "2025-01-05T09:00:00Z"
+  },
+  {
+    "id": "task_002",
+    "title": "Update product photography",
+    "description": "Reshoot sticker pack photos with new lighting setup.",
+    "status": "in_progress",
+    "priority": "medium",
+    "due_date": "2025-01-18",
+    "assignee": "Bob Martinez",
+    "tags": ["photography", "products"],
+    "created_at": "2025-01-06T10:30:00Z"
+  },
+  {
+    "id": "task_003",
+    "title": "Write blog post about design trends",
+    "description": "2000 word article covering 2025 sticker design trends.",
+    "status": "pending",
+    "priority": "low",
+    "due_date": "2025-01-25",
+    "assignee": "Carol Davis",
+    "tags": ["content", "blog", "marketing"],
+    "created_at": "2025-01-07T11:00:00Z"
+  },
+  {
+    "id": "task_004",
+    "title": "Fix checkout bug on mobile",
+    "description": "Users report payment button not responding on iOS Safari.",
+    "status": "in_progress",
+    "priority": "high",
+    "due_date": "2025-01-12",
+    "assignee": "David Kim",
+    "tags": ["bug", "mobile", "checkout", "urgent"],
+    "created_at": "2025-01-08T08:15:00Z"
+  },
+  {
+    "id": "task_005",
+    "title": "Create holiday collection",
+    "description": "Design 20 Valentine's Day themed stickers.",
+    "status": "pending",
+    "priority": "high",
+    "due_date": "2025-02-01",
+    "assignee": "Alice Chen",
+    "tags": ["design", "seasonal", "valentines"],
+    "created_at": "2025-01-09T14:00:00Z"
+  },
+  {
+    "id": "task_006",
+    "title": "Respond to customer inquiries",
+    "description": "Clear the support inbox - currently 15 pending tickets.",
+    "status": "in_progress",
+    "priority": "medium",
+    "due_date": "2025-01-15",
+    "assignee": "Emma Wilson",
+    "tags": ["support", "customers"],
+    "created_at": "2025-01-10T09:30:00Z"
+  },
+  {
+    "id": "task_007",
+    "title": "Optimize website images",
+    "description": "Compress and convert product images to WebP format.",
+    "status": "pending",
+    "priority": "low",
+    "due_date": "2025-01-30",
+    "assignee": "David Kim",
+    "tags": ["performance", "optimization", "images"],
+    "created_at": "2025-01-11T10:00:00Z"
+  },
+  {
+    "id": "task_008",
+    "title": "Launch email newsletter",
+    "description": "Send January newsletter featuring new products and discounts.",
+    "status": "completed",
+    "priority": "high",
+    "due_date": "2025-01-08",
+    "assignee": "Carol Davis",
+    "tags": ["marketing", "email", "newsletter"],
+    "created_at": "2025-01-04T15:00:00Z"
+  },
+  {
+    "id": "task_009",
+    "title": "Update terms of service",
+    "description": "Review and update TOS to comply with new regulations.",
+    "status": "pending",
+    "priority": "medium",
+    "due_date": "2025-02-15",
+    "assignee": "Frank Johnson",
+    "tags": ["legal", "compliance"],
+    "created_at": "2025-01-12T11:30:00Z"
+  },
+  {
+    "id": "task_010",
+    "title": "Set up analytics dashboard",
+    "description": "Configure Google Analytics 4 and create custom reports.",
+    "status": "completed",
+    "priority": "medium",
+    "due_date": "2025-01-11",
+    "assignee": "David Kim",
+    "tags": ["analytics", "reporting"],
+    "created_at": "2025-01-03T13:00:00Z"
+  },
+  {
+    "id": "task_011",
+    "title": "Redesign product page layout",
+    "description": "A/B test new product page with larger images and reviews section.",
+    "status": "pending",
+    "priority": "medium",
+    "due_date": "2025-01-28",
+    "assignee": "Alice Chen",
+    "tags": ["design", "ux", "testing"],
+    "created_at": "2025-01-13T09:45:00Z"
+  },
+  {
+    "id": "task_012",
+    "title": "Prepare Q4 financial report",
+    "description": "Compile sales data and create presentation for stakeholders.",
+    "status": "in_progress",
+    "priority": "high",
+    "due_date": "2025-01-20",
+    "assignee": "Frank Johnson",
+    "tags": ["finance", "reporting", "quarterly"],
+    "created_at": "2025-01-14T08:00:00Z"
+  },
+  {
+    "id": "task_013",
+    "title": "Fix search functionality",
+    "description": "Search results not showing all matching products.",
+    "status": "pending",
+    "priority": "high",
+    "due_date": "2025-01-16",
+    "assignee": "David Kim",
+    "tags": ["bug", "search", "urgent"],
+    "created_at": "2025-01-15T10:20:00Z"
+  },
+  {
+    "id": "task_014",
+    "title": "Create tutorial videos",
+    "description": "Record 5 short videos explaining how to use stickers in Canva.",
+    "status": "pending",
+    "priority": "low",
+    "due_date": "2025-02-10",
+    "assignee": "Bob Martinez",
+    "tags": ["content", "video", "tutorial"],
+    "created_at": "2025-01-16T14:30:00Z"
+  },
+  {
+    "id": "task_015",
+    "title": "Partner outreach",
+    "description": "Contact 10 potential influencer partners for collaboration.",
+    "status": "in_progress",
+    "priority": "medium",
+    "due_date": "2025-01-22",
+    "assignee": "Emma Wilson",
+    "tags": ["marketing", "partnerships", "influencers"],
+    "created_at": "2025-01-17T11:00:00Z"
+  },
+  {
+    "id": "task_016",
+    "title": "Inventory audit",
+    "description": "Count physical stock and reconcile with database records.",
+    "status": "completed",
+    "priority": "medium",
+    "due_date": "2025-01-09",
+    "assignee": "Frank Johnson",
+    "tags": ["inventory", "operations"],
+    "created_at": "2025-01-02T09:00:00Z"
+  },
+  {
+    "id": "task_017",
+    "title": "Add wishlist feature",
+    "description": "Implement save-for-later functionality for logged-in users.",
+    "status": "pending",
+    "priority": "medium",
+    "due_date": "2025-02-05",
+    "assignee": "David Kim",
+    "tags": ["feature", "development", "ux"],
+    "created_at": "2025-01-18T10:00:00Z"
+  },
+  {
+    "id": "task_018",
+    "title": "Translate website to Spanish",
+    "description": "Complete Spanish localization for all product pages.",
+    "status": "in_progress",
+    "priority": "low",
+    "due_date": "2025-02-28",
+    "assignee": "Carol Davis",
+    "tags": ["localization", "spanish", "international"],
+    "created_at": "2025-01-19T13:15:00Z"
+  },
+  {
+    "id": "task_019",
+    "title": "Security audit",
+    "description": "Run vulnerability scan and update dependencies.",
+    "status": "completed",
+    "priority": "high",
+    "due_date": "2025-01-13",
+    "assignee": "David Kim",
+    "tags": ["security", "maintenance", "urgent"],
+    "created_at": "2025-01-10T08:30:00Z"
+  },
+  {
+    "id": "task_020",
+    "title": "Design loyalty program",
+    "description": "Create rewards system mockups for customer retention.",
+    "status": "pending",
+    "priority": "medium",
+    "due_date": "2025-02-20",
+    "assignee": "Alice Chen",
+    "tags": ["design", "loyalty", "retention"],
+    "created_at": "2025-01-20T09:00:00Z"
+  }
+]

@@ -38,6 +38,12 @@ function apiMiddleware(): Plugin {
             supabaseServiceKey = env.SUPABASE_SERVICE_ROLE_KEY || env.VITE_SUPABASE_ANON_KEY;
         },
         configureServer(server) {
+            // Security headers
+            server.middlewares.use((req, res, next) => {
+                res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+                next();
+            });
+
             // ============================================
             // OpenAI API Proxy
             // ============================================

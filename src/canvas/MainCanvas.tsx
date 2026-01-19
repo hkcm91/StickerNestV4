@@ -599,7 +599,8 @@ export const MainCanvas = memo(forwardRef<MainCanvasRef, MainCanvasProps>(functi
       onPointerCancel={handleCanvasPointerUp}
       onDoubleClick={dragResizeHook.handleCanvasDoubleClick}
       onContextMenu={(e) => {
-        if (mode === 'edit' && navHook.isCanvasBackground(e as any)) {
+        // Prevent context menu during marquee selection or on canvas background in edit mode
+        if (mode === 'edit' && (navHook.isMarqueeSelecting || navHook.isCanvasBackground(e as any))) {
           e.preventDefault();
         }
       }}

@@ -126,13 +126,19 @@ export const WidgetWrapper = memo(function WidgetWrapper({
     e.preventDefault();
     e.stopPropagation();
     haptic('select');
-    onSelect(widget.id, e.shiftKey || e.ctrlKey || e.metaKey);
+
+    // Only change selection if widget not already selected or modifier keys held
+    // This preserves multi-selection when starting a drag
+    const hasModifier = e.shiftKey || e.ctrlKey || e.metaKey;
+    if (!isSelected || hasModifier) {
+      onSelect(widget.id, hasModifier);
+    }
 
     if (!widget.locked) {
       isDraggingRef.current = true;
       setIsDragging(true);
     }
-  }, [isEditMode, widget.id, widget.locked, onSelect]);
+  }, [isEditMode, widget.id, widget.locked, isSelected, onSelect]);
 
   const handlePointerDown = useCallback((e: React.PointerEvent) => {
     if (!isEditMode) return;
@@ -142,7 +148,15 @@ export const WidgetWrapper = memo(function WidgetWrapper({
     e.preventDefault();
     e.stopPropagation();
     haptic('select');
-    onSelect(widget.id, e.shiftKey || e.ctrlKey || e.metaKey);
+
+    // Only change selection if:
+    // 1. Widget is not already selected (need to select it)
+    // 2. Or modifier keys are held (adding/removing from selection)
+    // This preserves multi-selection when starting a drag on a selected widget
+    const hasModifier = e.shiftKey || e.ctrlKey || e.metaKey;
+    if (!isSelected || hasModifier) {
+      onSelect(widget.id, hasModifier);
+    }
 
     if (!widget.locked) {
       isDraggingRef.current = true;
@@ -150,7 +164,7 @@ export const WidgetWrapper = memo(function WidgetWrapper({
       onDragStart(widget.id, e);
       containerRef.current?.setPointerCapture(e.pointerId);
     }
-  }, [isEditMode, widget.id, widget.locked, onDragStart, onSelect]);
+  }, [isEditMode, widget.id, widget.locked, isSelected, onDragStart, onSelect]);
 
   const handlePointerMove = useCallback((e: React.PointerEvent) => {
     if (isDraggingRef.current || isResizingRef.current) {
