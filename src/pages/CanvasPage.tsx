@@ -1088,31 +1088,33 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
 
       {/* Expandable Toolbar - shown on all devices, horizontally scrollable on mobile */}
       {!isFullscreen && (
-        <ExpandableToolbar
-          isExpanded={isToolbarExpanded}
-          onToggle={() => setIsToolbarExpanded(!isToolbarExpanded)}
-          onOpenStickers={() => setShowStickerLibrary(true)}
-          onOpenDock={() => {
-            if (mainDockZone) {
-              updateDockZone(mainDockZone.id, { visible: !mainDockZone.visible });
-            }
-          }}
-          onOpenSettings={() => setShowSettingsDialog(true)}
-          onOpenProperties={() => setPropertiesPanelOpen(!isPropertiesPanelOpen)}
-          onOpenLayers={() => setShowLayerPanel(!showLayerPanel)}
-          onEnterFullscreen={enterFullscreen}
-          onOpenCanvasSize={() => setShowSizeDialog(true)}
-          onOpenGallery={() => setShowGalleryPanel(!showGalleryPanel)}
-          onOpenPerformance={handleOpenPerformance}
-          onOpenHierarchy={() => setShowHierarchyPanel(!showHierarchyPanel)}
-          onOpenDataSources={() => useDatabaseManagerStore.getState().open()}
-          isPropertiesOpen={isPropertiesPanelOpen}
-          isDockOpen={mainDockZone?.visible}
-          isGalleryOpen={showGalleryPanel}
-          isPerformanceOpen={isPerformanceOpen}
-          isHierarchyOpen={showHierarchyPanel}
-          isDataSourcesOpen={useDatabaseManagerStore.getState().isOpen}
-        />
+        <div className={styles.expandableToolbarWrapper}>
+          <ExpandableToolbar
+            isExpanded={isToolbarExpanded}
+            onToggle={() => setIsToolbarExpanded(!isToolbarExpanded)}
+            onOpenStickers={() => setShowStickerLibrary(true)}
+            onOpenDock={() => {
+              if (mainDockZone) {
+                updateDockZone(mainDockZone.id, { visible: !mainDockZone.visible });
+              }
+            }}
+            onOpenSettings={() => setShowSettingsDialog(true)}
+            onOpenProperties={() => setPropertiesPanelOpen(!isPropertiesPanelOpen)}
+            onOpenLayers={() => setShowLayerPanel(!showLayerPanel)}
+            onEnterFullscreen={enterFullscreen}
+            onOpenCanvasSize={() => setShowSizeDialog(true)}
+            onOpenGallery={() => setShowGalleryPanel(!showGalleryPanel)}
+            onOpenPerformance={handleOpenPerformance}
+            onOpenHierarchy={() => setShowHierarchyPanel(!showHierarchyPanel)}
+            onOpenDataSources={() => useDatabaseManagerStore.getState().open()}
+            isPropertiesOpen={isPropertiesPanelOpen}
+            isDockOpen={mainDockZone?.visible}
+            isGalleryOpen={showGalleryPanel}
+            isPerformanceOpen={isPerformanceOpen}
+            isHierarchyOpen={showHierarchyPanel}
+            isDataSourcesOpen={useDatabaseManagerStore.getState().isOpen}
+          />
+        </div>
       )}
 
       {/* Context Toolbar - Desktop only (hidden in fullscreen) */}
