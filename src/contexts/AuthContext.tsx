@@ -6,7 +6,7 @@
 
 import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from 'react';
 import { supabaseClient, isLocalDevMode } from '../services/supabaseClient';
-import { authApi, getAccessToken, clearAuthData, cacheUser, getCachedUser } from '../services/apiClient';
+import { authApi, getAccessToken, setAccessToken, clearAuthData, cacheUser, getCachedUser } from '../services/apiClient';
 import { IdentityManager } from '../runtime/IdentityManager';
 import type { User } from '@supabase/supabase-js';
 
@@ -163,6 +163,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 supabaseClient?.auth.signOut({ scope: 'local' });
                 return;
               }
+            }
+
+            // Set the access token for API client
+            if (session.access_token) {
+              setAccessToken(session.access_token);
             }
 
             // Check if we already have this user in state to avoid unnecessary updates
@@ -426,6 +431,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
               if (data?.session?.user && !error) {
                 console.log('[Auth] Session established via stored tokens!', data.session.user.email);
+                if (data.session.access_token) {
+                  setAccessToken(data.session.access_token);
+                }
                 const user = supabaseUserToProfile(data.session.user);
                 setState({
                   user,
@@ -447,6 +455,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const { data: sessionData } = await supabaseClient.auth.getSession();
           if (sessionData?.session?.user) {
             console.log('[Auth] Session found via getSession!', sessionData.session.user.email);
+            if (sessionData.session.access_token) {
+              setAccessToken(sessionData.session.access_token);
+            }
             const user = supabaseUserToProfile(sessionData.session.user);
             setState({
               user,
