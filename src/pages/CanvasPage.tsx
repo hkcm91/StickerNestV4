@@ -119,6 +119,9 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
   // DISABLED: Show same UI on all devices - no mobile-specific hiding
   const shouldShowMobileUI = false;
 
+  // DEBUG: Very visible mobile debug info
+  const [showMobileDebug] = useState(true);
+
   // Spatial mode (VR/AR/Desktop)
   const spatialMode = useActiveSpatialMode();
   const isDesktopMode = spatialMode === 'desktop';
@@ -861,9 +864,37 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
 
   return (
     <div className={`${styles.container} ${isFullscreen ? styles.fullscreen : ''}`}>
+      {/* DEBUG: Mobile visibility debug banner - REMOVE AFTER TESTING */}
+      {showMobileDebug && isMobile && (
+        <div style={{
+          position: 'fixed',
+          top: 60,
+          left: 10,
+          right: 10,
+          zIndex: 99999,
+          background: 'red',
+          color: 'white',
+          padding: '10px',
+          borderRadius: '8px',
+          fontSize: '12px',
+          fontFamily: 'monospace',
+        }}>
+          <strong>MOBILE DEBUG:</strong> isMobile={String(isMobile)}, isFullscreen={String(isFullscreen)}, showMobileUI={String(shouldShowMobileUI)}, viewport={width}x{height}
+        </div>
+      )}
+
       {/* Header Bar - hidden in fullscreen */}
       {!isFullscreen && (
-        <header className={`${styles.header} ${isMobile ? styles.headerMobile : ''}`}>
+        <header
+          className={`${styles.header} ${isMobile ? styles.headerMobile : ''}`}
+          style={{
+            // FORCE visibility on mobile with inline styles
+            display: 'flex',
+            visibility: 'visible',
+            opacity: 1,
+            minHeight: '50px',
+          }}
+        >
           {/* Mode selector */}
           <div className={styles.modeSelector}>
             {!isMobile && <strong className={styles.modeLabel}>Mode:</strong>}
