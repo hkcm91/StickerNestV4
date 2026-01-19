@@ -1088,7 +1088,17 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
 
       {/* Expandable Toolbar - shown on all devices, horizontally scrollable on mobile */}
       {!isFullscreen && (
-        <div className={styles.expandableToolbarWrapper}>
+        <div
+          className={styles.expandableToolbarWrapper}
+          style={{
+            flexShrink: 0,
+            minHeight: '44px',
+            backgroundColor: '#ff0000',
+            border: '3px solid yellow',
+            zIndex: 9999,
+            position: 'relative',
+          }}
+        >
           <ExpandableToolbar
             isExpanded={isToolbarExpanded}
             onToggle={() => setIsToolbarExpanded(!isToolbarExpanded)}
