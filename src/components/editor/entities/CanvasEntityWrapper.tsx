@@ -22,8 +22,8 @@ interface CanvasEntityWrapperProps {
   isSelected: boolean;
   isHovered: boolean;
   isEditing: boolean;
-  onMouseDown: (e: React.MouseEvent, entity: CanvasEntity) => void;
-  onResizeMouseDown: (e: React.MouseEvent, entity: CanvasEntity, handle: ResizeHandle) => void;
+  onPointerDown: (e: React.PointerEvent, entity: CanvasEntity) => void;
+  onResizePointerDown: (e: React.PointerEvent, entity: CanvasEntity, handle: ResizeHandle) => void;
   onDoubleClick?: (e: React.MouseEvent, entity: CanvasEntity) => void;
   onMouseEnter?: (entity: CanvasEntity) => void;
   onMouseLeave?: (entity: CanvasEntity) => void;
@@ -46,8 +46,8 @@ export function CanvasEntityWrapper({
   isSelected,
   isHovered,
   isEditing,
-  onMouseDown,
-  onResizeMouseDown,
+  onPointerDown,
+  onResizePointerDown,
   onDoubleClick,
   onMouseEnter,
   onMouseLeave,
@@ -145,14 +145,13 @@ export function CanvasEntityWrapper({
     };
   }, [entity, isSelected, isHovered, isEditing]);
 
-  // Handle click
-  const handleMouseDown = useCallback(
-    (e: React.MouseEvent) => {
+  // Handle pointer down (for drag initiation)
+  const handlePointerDown = useCallback(
+    (e: React.PointerEvent) => {
       if (entity.locked) return;
-      e.stopPropagation();
-      onMouseDown(e, entity);
+      onPointerDown(e, entity);
     },
-    [entity, onMouseDown]
+    [entity, onPointerDown]
   );
 
   // Handle double click (for text editing)
@@ -198,7 +197,7 @@ export function CanvasEntityWrapper({
   return (
     <div
       style={wrapperStyle}
-      onMouseDown={handleMouseDown}
+      onPointerDown={handlePointerDown}
       onDoubleClick={handleDoubleClick}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
@@ -224,9 +223,9 @@ export function CanvasEntityWrapper({
             <div
               key={handle}
               style={getHandleStyle(handle)}
-              onMouseDown={(e) => {
+              onPointerDown={(e) => {
                 e.stopPropagation();
-                onResizeMouseDown(e, entity, handle);
+                onResizePointerDown(e, entity, handle);
               }}
             />
           ))}
