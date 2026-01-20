@@ -274,15 +274,17 @@ export const SelectionBoundsOverlay: React.FC<SelectionBoundsOverlayProps> = ({
 
   const handles: ResizeHandle[] = ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'];
 
+  // Use transform for precise centering to avoid sub-pixel gaps
+  const half = HANDLE_SIZE / 2;
   const handlePositions: Record<ResizeHandle, React.CSSProperties> = {
-    n: { top: -HANDLE_SIZE / 2, left: '50%', transform: 'translateX(-50%)' },
-    ne: { top: -HANDLE_SIZE / 2, right: -HANDLE_SIZE / 2 },
-    e: { top: '50%', right: -HANDLE_SIZE / 2, transform: 'translateY(-50%)' },
-    se: { bottom: -HANDLE_SIZE / 2, right: -HANDLE_SIZE / 2 },
-    s: { bottom: -HANDLE_SIZE / 2, left: '50%', transform: 'translateX(-50%)' },
-    sw: { bottom: -HANDLE_SIZE / 2, left: -HANDLE_SIZE / 2 },
-    w: { top: '50%', left: -HANDLE_SIZE / 2, transform: 'translateY(-50%)' },
-    nw: { top: -HANDLE_SIZE / 2, left: -HANDLE_SIZE / 2 },
+    n: { top: 0, left: '50%', transform: `translate(-${half}px, -${half}px)` },
+    ne: { top: 0, right: 0, transform: `translate(${half}px, -${half}px)` },
+    e: { top: '50%', right: 0, transform: `translate(${half}px, -${half}px)` },
+    se: { bottom: 0, right: 0, transform: `translate(${half}px, ${half}px)` },
+    s: { bottom: 0, left: '50%', transform: `translate(-${half}px, ${half}px)` },
+    sw: { bottom: 0, left: 0, transform: `translate(-${half}px, ${half}px)` },
+    w: { top: '50%', left: 0, transform: `translate(-${half}px, -${half}px)` },
+    nw: { top: 0, left: 0, transform: `translate(-${half}px, -${half}px)` },
   };
 
   return (
