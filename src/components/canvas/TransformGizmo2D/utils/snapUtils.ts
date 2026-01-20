@@ -195,6 +195,8 @@ export function calculateAspectLockedSize(
  * @param deltaY - Y movement from start
  * @param initialWidth - Starting width
  * @param initialHeight - Starting height
+ * @param proportionalEdges - If true, edge handles also scale proportionally
+ * @param aspectRatio - Aspect ratio for proportional edge resize (width/height)
  * @returns New dimensions and position offsets
  */
 export function calculateResizeFromHandle(
@@ -202,7 +204,9 @@ export function calculateResizeFromHandle(
   deltaX: number,
   deltaY: number,
   initialWidth: number,
-  initialHeight: number
+  initialHeight: number,
+  proportionalEdges: boolean = false,
+  aspectRatio?: number
 ): {
   width: number;
   height: number;
@@ -213,6 +217,9 @@ export function calculateResizeFromHandle(
   let height = initialHeight;
   let offsetX = 0;
   let offsetY = 0;
+
+  const ratio = aspectRatio ?? (initialWidth / initialHeight);
+  const isEdge = handleType.startsWith('edge-');
 
   // Handle corner resizing
   switch (handleType) {
@@ -236,20 +243,52 @@ export function calculateResizeFromHandle(
       offsetX = deltaX;
       offsetY = deltaY;
       break;
-    // Handle edge resizing
+    // Handle edge resizing - with proportional mode support
     case 'edge-e':
       width = initialWidth + deltaX;
+      if (proportionalEdges) {
+        const newHeight = width / ratio;
+        // Center the height change
+        const heightDiff = newHeight - initialHeight;
+        height = newHeight;
+        offsetY = -heightDiff / 2;
+      }
       break;
     case 'edge-w':
       width = initialWidth - deltaX;
       offsetX = deltaX;
+      if (proportionalEdges) {
+        const newHeight = width / ratio;
+        // Center the height change
+        const heightDiff = newHeight - initialHeight;
+        height = newHeight;
+        offsetY = -heightDiff / 2;
+        // Recalculate offsetX to account for the proportional width
+        offsetX = initialWidth - width;
+      }
       break;
     case 'edge-s':
       height = initialHeight + deltaY;
+      if (proportionalEdges) {
+        const newWidth = height * ratio;
+        // Center the width change
+        const widthDiff = newWidth - initialWidth;
+        width = newWidth;
+        offsetX = -widthDiff / 2;
+      }
       break;
     case 'edge-n':
       height = initialHeight - deltaY;
       offsetY = deltaY;
+      if (proportionalEdges) {
+        const newWidth = height * ratio;
+        // Center the width change
+        const widthDiff = newWidth - initialWidth;
+        width = newWidth;
+        offsetX = -widthDiff / 2;
+        // Recalculate offsetY to account for the proportional height
+        offsetY = initialHeight - height;
+      }
       break;
   }
 
@@ -259,14 +298,24 @@ export function calculateResizeFromHandle(
   // Adjust offsets if clamping occurred
   if (clamped.width !== width) {
     const widthDiff = width - clamped.width;
-    if (handleType.includes('w')) {
-      offsetX -= widthDiff;
+    if (handleType.includes('w') || (proportionalEdges && isEdge)) {
+      // For proportional edge resize, adjust offset for centered scaling
+      if (proportionalEdges && (handleType === 'edge-n' || handleType === 'edge-s')) {
+        offsetX += widthDiff / 2;
+      } else if (handleType.includes('w')) {
+        offsetX -= widthDiff;
+      }
     }
   }
   if (clamped.height !== height) {
     const heightDiff = height - clamped.height;
-    if (handleType.includes('n')) {
-      offsetY -= heightDiff;
+    if (handleType.includes('n') || (proportionalEdges && isEdge)) {
+      // For proportional edge resize, adjust offset for centered scaling
+      if (proportionalEdges && (handleType === 'edge-e' || handleType === 'edge-w')) {
+        offsetY += heightDiff / 2;
+      } else if (handleType.includes('n')) {
+        offsetY -= heightDiff;
+      }
     }
   }
 

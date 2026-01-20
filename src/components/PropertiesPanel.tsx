@@ -15,7 +15,7 @@ import { SNIconButton } from '../shared-ui/SNIconButton';
 import { SNButton } from '../shared-ui/SNButton';
 import { PropertiesDockerSection } from './PropertiesPanel/PropertiesDockerSection';
 import { getCapabilityRegistry } from '../ai/CapabilityRegistry';
-import type { WidgetInstance, WidgetScaleMode } from '../types/domain';
+import type { WidgetInstance, WidgetScaleMode, WidgetResizeMode } from '../types/domain';
 import type { EntityType } from '../types/entities';
 import type { CanvasEntity, CanvasTextEntity, CanvasVectorEntity } from '../types/canvasEntity';
 import { useViewport, useTouchDevice, useSafeArea, useScrollLock } from '../hooks/useResponsive';
@@ -86,6 +86,7 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({ isOpen, onClos
         rotation: widget.rotation,
         zIndex: widget.zIndex,
         scaleMode: widget.scaleMode,
+        resizeMode: widget.resizeMode,
         contentSize: widget.contentSize,
       });
     }
@@ -146,6 +147,12 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({ isOpen, onClos
   const handleScaleModeChange = (mode: WidgetScaleMode) => {
     setLocalValues({ ...localValues, scaleMode: mode });
     applyChange({ scaleMode: mode });
+  };
+
+  // Handle resize mode change
+  const handleResizeModeChange = (mode: WidgetResizeMode) => {
+    setLocalValues({ ...localValues, resizeMode: mode });
+    applyChange({ resizeMode: mode });
   };
 
   // Detect entity type from the selected widget
@@ -679,6 +686,39 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({ isOpen, onClos
                   min={50}
                   onChange={(e) => handleNumberChange('height', e.target.value)}
                 />
+              </div>
+            </div>
+
+            {/* Resize Mode */}
+            <div style={styles.section}>
+              <span style={styles.sectionLabel}>
+                <SNIcon name="resize" size="xs" />
+                Resize Behavior
+              </span>
+              <div style={styles.scaleModeContainer}>
+                {(['proportional', 'crop'] as WidgetResizeMode[]).map((mode) => (
+                  <button
+                    key={mode}
+                    onClick={() => handleResizeModeChange(mode)}
+                    style={{
+                      ...styles.scaleModeButton,
+                      ...(localValues.resizeMode === mode || (!localValues.resizeMode && mode === 'proportional')
+                        ? styles.scaleModeButtonActive
+                        : {}),
+                    }}
+                    title={
+                      mode === 'proportional' ? 'Edge handles scale both dimensions' :
+                      'Edge handles only change one dimension'
+                    }
+                  >
+                    {mode === 'proportional' ? 'Proportional' : 'Crop'}
+                  </button>
+                ))}
+              </div>
+              <div style={styles.scaleModeHint}>
+                {localValues.resizeMode === 'crop'
+                  ? 'Edge handles change only one dimension (for cropping)'
+                  : 'Edge handles scale both dimensions proportionally'}
               </div>
             </div>
 

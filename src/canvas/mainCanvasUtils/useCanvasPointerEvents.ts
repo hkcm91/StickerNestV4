@@ -12,7 +12,8 @@ import type { EventBus } from '../../runtime/EventBus';
 import type { ViewportMode } from '../../state/useViewportModeStore';
 import type { CanvasMode } from './types';
 import { getWidgetLayout } from './helpers';
-import { useActiveTool } from '../../state/useToolStore';
+import { useActiveTool, useToolStore } from '../../state/useToolStore';
+import { useCanvasStore } from '../../state/useCanvasStore';
 
 interface Viewport {
   zoom: number;
@@ -97,6 +98,14 @@ export function useCanvasPointerEvents({
     activeTool.category === 'image' ||
     activeTool.category === 'button';
 
+  // Check if hand or zoom tool is active
+  const isHandTool = activeTool.category === 'hand' || activeTool.category === 'pan';
+  const isZoomTool = activeTool.category === 'zoom';
+  const zoomMode = activeTool.zoomMode ?? 'in';
+
+  // Get zoom function from canvas store
+  const zoom = useCanvasStore(state => state.zoom);
+
   // Canvas pointer handlers
   const handleCanvasPointerDown = useCallback((e: React.PointerEvent) => {
     if (!navHook.isCanvasBackground(e)) return;
@@ -124,7 +133,22 @@ export function useCanvasPointerEvents({
       return;
     }
 
-    // Left click = panning (only when not using creation tool)
+    // Zoom tool click - zoom in or out centered on click position
+    if (e.button === 0 && isZoomTool) {
+      const rect = containerRef.current?.getBoundingClientRect();
+      if (rect) {
+        const centerX = e.clientX - rect.left;
+        const centerY = e.clientY - rect.top;
+        // Alt key reverses zoom direction (industry standard)
+        const actualMode = e.altKey ? (zoomMode === 'in' ? 'out' : 'in') : zoomMode;
+        const factor = actualMode === 'in' ? 1.5 : 0.667;
+        zoom(factor, centerX, centerY);
+      }
+      e.preventDefault();
+      return;
+    }
+
+    // Hand tool or left click = panning (only when not using creation tool)
     if (e.button === 0) {
       navHook.setIsPanning(true);
       navHook.panStartRef.current = {
@@ -139,7 +163,7 @@ export function useCanvasPointerEvents({
       (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
       e.preventDefault();
     }
-  }, [navHook, mode, stickerHook, viewport, setSelectedIds, deselectEntities, isCreationTool]);
+  }, [navHook, mode, stickerHook, viewport, setSelectedIds, deselectEntities, isCreationTool, isZoomTool, zoomMode, zoom, containerRef]);
 
   const handleCanvasPointerMove = useCallback((e: React.PointerEvent) => {
     // If we started a tool click but user is dragging, convert to pan

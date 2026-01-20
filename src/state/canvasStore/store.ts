@@ -11,8 +11,8 @@ import type { WidgetInstance, Pipeline, WidgetGroup } from '../../types/domain';
 import type { CanvasMode } from '../../types/runtime';
 import type { Entity, EntityType } from '../../types/entities';
 import { commandStackOperations, type Command } from '../../canvas/history';
-import type { CanvasStore, CanvasSnapshot, SelectionState, ViewportState, GridSettings } from './types';
-import { initialState, initialSelectionState, initialViewportState } from './initial';
+import type { CanvasStore, CanvasSnapshot, SelectionState, ViewportState, GridSettings, CanvasLockSettings } from './types';
+import { initialState, initialSelectionState, initialViewportState, initialCanvasLockSettings } from './initial';
 import { mapStorage } from './serialization';
 import { getTransformService } from '../../services/TransformService';
 import type { Transform2D } from '../../types/transform';
@@ -405,6 +405,74 @@ export const useCanvasStore = create<CanvasStore>()(
         toggleSnapToGrid: () => {
           const grid = get().grid;
           set({ grid: { ...grid, snapToGrid: !grid.snapToGrid } });
+        },
+
+        // ==================
+        // Canvas Lock
+        // ==================
+
+        setCanvasLock: (settings: Partial<CanvasLockSettings>) => {
+          const currentLock = get().canvasLock;
+          const newLock = { ...currentLock, ...settings };
+          // If lockAll is being set to true, also set lockZoom and lockPan
+          if (settings.lockAll === true) {
+            newLock.lockZoom = true;
+            newLock.lockPan = true;
+          }
+          // If lockAll is being set to false, also clear lockZoom and lockPan
+          if (settings.lockAll === false) {
+            newLock.lockZoom = false;
+            newLock.lockPan = false;
+          }
+          set({ canvasLock: newLock });
+        },
+
+        toggleLockZoom: () => {
+          const lock = get().canvasLock;
+          const newLockZoom = !lock.lockZoom;
+          set({
+            canvasLock: {
+              ...lock,
+              lockZoom: newLockZoom,
+              // If both are now locked, set lockAll
+              lockAll: newLockZoom && lock.lockPan,
+            },
+          });
+        },
+
+        toggleLockPan: () => {
+          const lock = get().canvasLock;
+          const newLockPan = !lock.lockPan;
+          set({
+            canvasLock: {
+              ...lock,
+              lockPan: newLockPan,
+              // If both are now locked, set lockAll
+              lockAll: lock.lockZoom && newLockPan,
+            },
+          });
+        },
+
+        toggleLockAll: () => {
+          const lock = get().canvasLock;
+          const newLockAll = !lock.lockAll;
+          set({
+            canvasLock: {
+              lockZoom: newLockAll,
+              lockPan: newLockAll,
+              lockAll: newLockAll,
+            },
+          });
+        },
+
+        isZoomLocked: () => {
+          const lock = get().canvasLock;
+          return lock.lockZoom || lock.lockAll;
+        },
+
+        isPanLocked: () => {
+          const lock = get().canvasLock;
+          return lock.lockPan || lock.lockAll;
         },
 
         // ==================

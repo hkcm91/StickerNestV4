@@ -5,7 +5,7 @@
  */
 
 import { initialCommandStackState } from '../../canvas/history';
-import type { SelectionState, ViewportState, GridSettings, CanvasState } from './types';
+import type { SelectionState, ViewportState, GridSettings, CanvasLockSettings, CanvasState } from './types';
 
 // ==================
 // Initial States
@@ -35,6 +35,12 @@ export const initialGridSettings: GridSettings = {
   showCenterGuides: true,
 };
 
+export const initialCanvasLockSettings: CanvasLockSettings = {
+  lockZoom: false,
+  lockPan: false,
+  lockAll: false,
+};
+
 export const initialState: CanvasState = {
   canvasId: '',
   userId: '',
@@ -46,6 +52,7 @@ export const initialState: CanvasState = {
   selection: initialSelectionState,
   viewport: initialViewportState,
   grid: initialGridSettings,
+  canvasLock: initialCanvasLockSettings,
   isPropertiesPanelOpen: false,
   isAISidebarOpen: false,
   isFullscreen: false,

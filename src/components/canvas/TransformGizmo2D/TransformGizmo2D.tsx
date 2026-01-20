@@ -21,6 +21,7 @@ import type {
   ManipulationState,
   CornerConfig,
   EdgeConfig,
+  ResizeMode,
 } from './types';
 import { GIZMO_CONSTANTS, HANDLE_CURSORS } from './types';
 
@@ -54,6 +55,7 @@ export function TransformGizmo2D({
   snapAngles = true,
   snapAngleIncrement = 15,
   lockAspectRatio = false,
+  resizeMode = 'proportional',
   onResizeStart,
   onResize,
   onResizeEnd,
@@ -166,6 +168,12 @@ export function TransformGizmo2D({
     // Apply aspect ratio lock (from props or shift key)
     const shouldLockAspect = lockAspectRatio || state.shiftHeld;
     const isCorner = handleType.startsWith('corner');
+    const isEdge = handleType.startsWith('edge-');
+
+    // Determine if edge handles should resize proportionally
+    // In 'proportional' mode (default), edge handles scale both dimensions
+    // In 'crop' mode, edge handles only change one dimension
+    const proportionalEdges = resizeMode === 'proportional';
 
     let result: {
       width: number;
@@ -192,7 +200,9 @@ export function TransformGizmo2D({
         deltaX,
         deltaY,
         initialBounds.width,
-        initialBounds.height
+        initialBounds.height,
+        proportionalEdges && isEdge,
+        aspectRatio
       );
     }
 
@@ -212,7 +222,7 @@ export function TransformGizmo2D({
 
     // Emit resize event
     onResize?.(result.width, result.height, result.offsetX, result.offsetY, handleType);
-  }, [snapToGrid, gridSize, lockAspectRatio, state.shiftHeld, onResize]);
+  }, [snapToGrid, gridSize, lockAspectRatio, resizeMode, state.shiftHeld, onResize]);
 
   const handleResizeDragEnd = useCallback(() => {
     setState(s => ({ ...s, activeHandle: null, isSnapped: false }));

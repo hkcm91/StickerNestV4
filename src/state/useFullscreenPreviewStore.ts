@@ -14,9 +14,14 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 
 export type PreviewBackground = 'black' | 'canvas';
 
+/** Scroll behavior for preview/shared canvas views */
+export type PreviewScrollBehavior = 'fixed' | 'scroll';
+
 export interface FullscreenPreviewState {
   /** Background style for fullscreen preview */
   background: PreviewBackground;
+  /** Whether canvas can scroll in preview mode or stays fixed */
+  scrollBehavior: PreviewScrollBehavior;
 }
 
 export interface FullscreenPreviewActions {
@@ -24,6 +29,10 @@ export interface FullscreenPreviewActions {
   setBackground: (bg: PreviewBackground) => void;
   /** Toggle between black and theme background */
   toggleBackground: () => void;
+  /** Set scroll behavior for preview mode */
+  setScrollBehavior: (behavior: PreviewScrollBehavior) => void;
+  /** Toggle between fixed and scrollable canvas */
+  toggleScrollBehavior: () => void;
 }
 
 // ============================================================================
@@ -32,6 +41,7 @@ export interface FullscreenPreviewActions {
 
 const DEFAULT_STATE: FullscreenPreviewState = {
   background: 'canvas',
+  scrollBehavior: 'fixed',
 };
 
 // ============================================================================
@@ -52,6 +62,14 @@ export const useFullscreenPreviewStore = create<FullscreenPreviewStore>()(
       toggleBackground: () =>
         set((state) => ({
           background: state.background === 'black' ? 'theme' : 'black',
+        })),
+
+      setScrollBehavior: (scrollBehavior: PreviewScrollBehavior) =>
+        set({ scrollBehavior }),
+
+      toggleScrollBehavior: () =>
+        set((state) => ({
+          scrollBehavior: state.scrollBehavior === 'fixed' ? 'scroll' : 'fixed',
         })),
     }),
     {
@@ -77,6 +95,20 @@ export function usePreviewBackground(): PreviewBackground {
  */
 export function useIsCanvasBackground(): boolean {
   return useFullscreenPreviewStore((state) => state.background === 'canvas');
+}
+
+/**
+ * Get the current scroll behavior preference
+ */
+export function usePreviewScrollBehavior(): PreviewScrollBehavior {
+  return useFullscreenPreviewStore((state) => state.scrollBehavior);
+}
+
+/**
+ * Check if preview is in fixed (non-scrollable) mode
+ */
+export function useIsPreviewFixed(): boolean {
+  return useFullscreenPreviewStore((state) => state.scrollBehavior === 'fixed');
 }
 
 export default useFullscreenPreviewStore;
