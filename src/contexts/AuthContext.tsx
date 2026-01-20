@@ -1,12 +1,12 @@
 /**
  * StickerNest v2 - Auth Context
  * Provides authentication state and methods throughout the app
- * Uses backend JWT auth for API calls, with Supabase for OAuth
+ * Uses Supabase Auth directly (no backend API required)
  */
 
 import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from 'react';
 import { supabaseClient, isLocalDevMode } from '../services/supabaseClient';
-import { authApi, getAccessToken, setAccessToken, clearAuthData, cacheUser, getCachedUser } from '../services/apiClient';
+import { getAccessToken, setAccessToken, clearAuthData, cacheUser, getCachedUser } from '../services/apiClient';
 import { IdentityManager } from '../runtime/IdentityManager';
 import type { User } from '@supabase/supabase-js';
 
@@ -86,46 +86,60 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     console.log('[Auth] Initializing, isLocalDevMode:', isLocalDevMode);
 
-    // Check for existing JWT token first (backend auth)
+    // Use Supabase session directly (no backend API needed)
     const initAuth = async () => {
       try {
-        const token = getAccessToken();
+        // Check if user explicitly signed out
+        const wasSignedOut = localStorage.getItem('stickernest:signed_out') === 'true';
 
-        if (token) {
-          // We have a token, verify it by calling /auth/me
-          const response = await authApi.getCurrentUser();
-
-          if (response.success && response.data?.user) {
-            const user: UserProfile = {
-              id: response.data.user.id,
-              email: response.data.user.email,
-              username: response.data.user.username,
-              role: response.data.user.role as 'user' | 'admin',
-              createdAt: response.data.user.createdAt,
-              avatarUrl: response.data.user.avatarUrl,
-            };
-            setState({
-              user,
-              isLoading: false,
-              isAuthenticated: true,
-            });
-            syncIdentity(user);
-            return;
-          } else {
-            // Token invalid, clear it
-            clearAuthData();
-          }
+        if (!supabaseClient) {
+          console.log('[Auth] No Supabase client, using local dev mode');
+          setState({
+            user: null,
+            isLoading: false,
+            isAuthenticated: false,
+          });
+          syncIdentity(null);
+          return;
         }
 
-        // No valid JWT token - check for cached user (may have Supabase session)
-        const cachedUser = getCachedUser();
-        if (cachedUser) {
-          // Try to refresh using cached credentials
-          // For now, just clear and require re-login
+        // Get current Supabase session
+        const { data: { session }, error } = await supabaseClient.auth.getSession();
+
+        if (error) {
+          console.error('[Auth] Error getting session:', error);
           clearAuthData();
+          setState({
+            user: null,
+            isLoading: false,
+            isAuthenticated: false,
+          });
+          syncIdentity(null);
+          return;
         }
 
-        // Not authenticated
+        if (session?.user && !wasSignedOut) {
+          console.log('[Auth] Found existing Supabase session:', session.user.email);
+          if (session.access_token) {
+            setAccessToken(session.access_token);
+          }
+          const user = supabaseUserToProfile(session.user);
+          setState({
+            user,
+            isLoading: false,
+            isAuthenticated: true,
+          });
+          syncIdentity(user);
+          return;
+        }
+
+        // No valid session or user signed out
+        if (wasSignedOut && session) {
+          // User wants to stay signed out, clear Supabase session
+          await supabaseClient.auth.signOut({ scope: 'local' });
+        }
+
+        clearAuthData();
         setState({
           user: null,
           isLoading: false,
@@ -206,27 +220,34 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [syncIdentity]);
 
-  // Sign in with email/password using backend API
+  // Sign in with email/password using Supabase
   const signIn = useCallback(async (email: string, password: string) => {
     // Clear signed out flag
     localStorage.removeItem('stickernest:signed_out');
 
-    try {
-      const response = await authApi.login(email, password);
+    if (!supabaseClient) {
+      return { error: { message: 'Authentication not available - Supabase not configured' } };
+    }
 
-      if (!response.success || !response.data) {
-        return { error: { message: response.error?.message || 'Login failed' } };
+    try {
+      const { data, error } = await supabaseClient.auth.signInWithPassword({
+        email,
+        password,
+      });
+
+      if (error) {
+        return { error: { message: error.message } };
       }
 
-      const user: UserProfile = {
-        id: response.data.user.id,
-        email: response.data.user.email,
-        username: response.data.user.username,
-        role: response.data.user.role as 'user' | 'admin',
-        createdAt: response.data.user.createdAt,
-        avatarUrl: response.data.user.avatarUrl,
-      };
+      if (!data.user) {
+        return { error: { message: 'Login failed - no user returned' } };
+      }
 
+      if (data.session?.access_token) {
+        setAccessToken(data.session.access_token);
+      }
+
+      const user = supabaseUserToProfile(data.user);
       setState({
         user,
         isLoading: false,
@@ -240,43 +261,53 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [syncIdentity]);
 
-  // Sign up with email/password using backend API
+  // Sign up with email/password using Supabase
   const signUp = useCallback(async (
     email: string,
     password: string,
     username?: string,
-    inviteCode?: string
+    _inviteCode?: string // Not used with Supabase-only auth
   ) => {
     // Clear signed out flag
     localStorage.removeItem('stickernest:signed_out');
 
+    if (!supabaseClient) {
+      return { error: { message: 'Authentication not available - Supabase not configured' } };
+    }
+
     try {
-      const response = await authApi.register({
+      const { data, error } = await supabaseClient.auth.signUp({
         email,
         password,
-        username: username || email.split('@')[0],
-        inviteCode,
+        options: {
+          data: {
+            username: username || email.split('@')[0],
+          },
+        },
       });
 
-      if (!response.success || !response.data) {
-        return { error: { message: response.error?.message || 'Registration failed' } };
+      if (error) {
+        return { error: { message: error.message } };
       }
 
-      const user: UserProfile = {
-        id: response.data.user.id,
-        email: response.data.user.email,
-        username: response.data.user.username,
-        role: response.data.user.role as 'user' | 'admin',
-        createdAt: response.data.user.createdAt,
-        avatarUrl: response.data.user.avatarUrl,
-      };
+      if (!data.user) {
+        return { error: { message: 'Registration failed - no user returned' } };
+      }
 
-      setState({
-        user,
-        isLoading: false,
-        isAuthenticated: true,
-      });
-      syncIdentity(user);
+      // Note: Supabase may require email confirmation before session is created
+      if (data.session?.access_token) {
+        setAccessToken(data.session.access_token);
+        const user = supabaseUserToProfile(data.user);
+        setState({
+          user,
+          isLoading: false,
+          isAuthenticated: true,
+        });
+        syncIdentity(user);
+      } else {
+        // Email confirmation required - user is created but not authenticated yet
+        console.log('[Auth] Sign up successful, email confirmation may be required');
+      }
 
       return { error: null };
     } catch (err) {
@@ -476,9 +507,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return { error: null };
   }, [syncIdentity]);
 
-  // Sign out using backend API
+  // Sign out using Supabase
   const signOut = useCallback(async () => {
     console.log('[Auth] Starting sign out...');
+
+    // Set signed out flag to prevent auto-login on INITIAL_SESSION
+    localStorage.setItem('stickernest:signed_out', 'true');
 
     // Clear auth data FIRST to prevent any race conditions
     clearAuthData();
@@ -491,7 +525,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       isAuthenticated: false,
     });
 
-    // Sign out of Supabase first (for OAuth sessions)
+    // Sign out of Supabase
     if (supabaseClient) {
       try {
         await supabaseClient.auth.signOut({ scope: 'local' });
@@ -501,33 +535,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     }
 
-    // Then call backend logout to clear refresh token cookie
-    try {
-      await authApi.logout();
-      console.log('[Auth] Backend logout complete');
-    } catch (err) {
-      console.error('[Auth] Backend logout error:', err);
-    }
-
     // Clear auth data again to be safe
     clearAuthData();
     console.log('[Auth] Sign out complete');
   }, [syncIdentity]);
 
-  // Refresh user data from backend
+  // Refresh user data from Supabase session
   const refreshUser = useCallback(async () => {
-    try {
-      const response = await authApi.getCurrentUser();
+    if (!supabaseClient) return;
 
-      if (response.success && response.data?.user) {
-        const user: UserProfile = {
-          id: response.data.user.id,
-          email: response.data.user.email,
-          username: response.data.user.username,
-          role: response.data.user.role as 'user' | 'admin',
-          createdAt: response.data.user.createdAt,
-          avatarUrl: response.data.user.avatarUrl,
-        };
+    try {
+      const { data: { session }, error } = await supabaseClient.auth.getSession();
+
+      if (error) {
+        console.error('[Auth] Refresh user error:', error);
+        return;
+      }
+
+      if (session?.user) {
+        if (session.access_token) {
+          setAccessToken(session.access_token);
+        }
+        const user = supabaseUserToProfile(session.user);
         setState(prev => ({
           ...prev,
           user,
