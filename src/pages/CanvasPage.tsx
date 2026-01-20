@@ -41,6 +41,7 @@ import { SaveStatusIndicator } from '../components/canvas/SaveStatusIndicator';
 import { GalleryPanel } from '../components/canvas/GalleryPanel';
 import { useAutosave } from '../hooks/useAutosave';
 import { SocialSidebar } from '../components/SocialSidebar/SocialSidebar';
+import { ContentVaultBrowser } from '../components/ContentVault';
 import { DEFAULT_CANVAS_SETTINGS, CanvasSettings } from '../types/domain';
 import { useStickerStore } from '../state/useStickerStore';
 import { useViewport, useTouchDevice } from '../hooks/useResponsive';
@@ -214,6 +215,7 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
   const [showHierarchyPanel, setShowHierarchyPanel] = useState(false);
   const [showSocialSidebar, setShowSocialSidebar] = useState(false);
   const [showGalleryPanel, setShowGalleryPanel] = useState(false);
+  const [showContentVault, setShowContentVault] = useState(false);
 
   // Tabs state (for performance tools panel)
   const tabs = useTabsStore((s) => s.tabs);
@@ -1066,6 +1068,17 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
             </div>
           )}
 
+          {/* Content Vault toggle - Desktop only */}
+          {!shouldShowMobileUI && (
+            <button
+              onClick={() => setShowContentVault(!showContentVault)}
+              className={`sn-touch-target ${styles.secondaryButton} ${showContentVault ? styles.active : ''}`}
+              title="Content Vault - your docs, notes, and more"
+            >
+              📦 Vault
+            </button>
+          )}
+
           {/* Social toggle - Desktop only */}
           {!shouldShowMobileUI && (
             <button
@@ -1503,6 +1516,26 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
           currentCanvasId={activeCanvasId}
           onCreateCanvas={handleCreateCanvas}
         />
+      )}
+
+      {/* Content Vault Sidebar - Desktop only */}
+      {!shouldShowMobileUI && showContentVault && (
+        <div
+          style={{
+            position: 'fixed',
+            top: 60,
+            right: 0,
+            width: 380,
+            height: 'calc(100vh - 60px)',
+            zIndex: 100,
+            padding: 12,
+          }}
+        >
+          <ContentVaultBrowser
+            isOpen={showContentVault}
+            onClose={() => setShowContentVault(false)}
+          />
+        </div>
       )}
     </div>
   );

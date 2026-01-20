@@ -39,6 +39,20 @@ export interface WidgetManifest {
   };
   /** Default size configuration */
   size?: WidgetSizeConfig;
+  /** Content types this widget can handle from the Content Vault */
+  contentTypes?: WidgetContentTypeDeclaration[];
+}
+
+/** Declaration of content types a widget can handle */
+export interface WidgetContentTypeDeclaration {
+  /** Content type slug: 'doc', 'recipe', 'character', etc. */
+  type: string;
+  /** What the widget can do with this content */
+  capabilities: ('view' | 'edit' | 'create')[];
+  /** Optional display name override for this widget's context */
+  displayName?: string;
+  /** Optional schema ID for custom content structures */
+  schemaId?: string;
 }
 
 /** Widget size configuration in manifest */
