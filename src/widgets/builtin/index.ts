@@ -55,6 +55,7 @@ import { EffectsWidget } from './EffectsWidget';
 import { TransformWidget } from './TransformWidget';
 import { TypographyWidget } from './TypographyWidget';
 import { TextToolWidget } from './TextToolWidget';
+import { LiveTextEditorWidget } from './LiveTextEditorWidget';
 
 // V2 Enhanced Design Tools (Upgraded X5)
 import { TextToolWidgetV2 } from './TextToolWidgetV2';
@@ -279,6 +280,7 @@ export const BUILTIN_WIDGETS: Record<string, BuiltinWidget> = {
   'stickernest.transform': TransformWidget,
   'stickernest.typography': TypographyWidget,
   'stickernest.text-tool': TextToolWidget,
+  'stickernest.live-text-editor': LiveTextEditorWidget,
 
   // V2 Enhanced Design Tools (Upgraded X5)
   'stickernest.text-tool-v2': TextToolWidgetV2,
@@ -461,6 +463,7 @@ export {
   TransformWidget,
   TypographyWidget,
   TextToolWidget,
+  LiveTextEditorWidget,
   // V2 Enhanced Design Tools (Upgraded X5)
   TextToolWidgetV2,
   ShapeToolWidgetV2,
