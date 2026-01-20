@@ -59,6 +59,7 @@ import { LiveTextEditorWidget } from './LiveTextEditorWidget';
 
 // V2 Enhanced Design Tools (Upgraded X5)
 import { TextToolWidgetV2 } from './TextToolWidgetV2';
+import { AdvancedTextWidget } from './AdvancedTextWidget';
 import { ShapeToolWidgetV2 } from './ShapeToolWidgetV2';
 import { ImageToolWidgetV2 } from './ImageToolWidgetV2';
 import { ColorPickerWidgetV2 } from './ColorPickerWidgetV2';
@@ -284,6 +285,7 @@ export const BUILTIN_WIDGETS: Record<string, BuiltinWidget> = {
 
   // V2 Enhanced Design Tools (Upgraded X5)
   'stickernest.text-tool-v2': TextToolWidgetV2,
+  'stickernest.advanced-text': AdvancedTextWidget,
   'stickernest.shape-tool-v2': ShapeToolWidgetV2,
   'stickernest.image-tool-v2': ImageToolWidgetV2,
   'stickernest.color-picker-v2': ColorPickerWidgetV2,
@@ -466,6 +468,7 @@ export {
   LiveTextEditorWidget,
   // V2 Enhanced Design Tools (Upgraded X5)
   TextToolWidgetV2,
+  AdvancedTextWidget,
   ShapeToolWidgetV2,
   ImageToolWidgetV2,
   ColorPickerWidgetV2,
