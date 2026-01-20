@@ -148,6 +148,13 @@ export interface ResponsiveLayout {
 /** Scale mode for widget content within the frame */
 export type WidgetScaleMode = 'crop' | 'scale' | 'stretch' | 'contain';
 
+/**
+ * Resize mode for edge handles:
+ * - proportional: Edge handles scale both dimensions proportionally (default)
+ * - crop: Edge handles only change the dimension they represent
+ */
+export type WidgetResizeMode = 'proportional' | 'crop';
+
 export interface WidgetInstance {
   id: string;
   canvasId: string;
@@ -203,6 +210,12 @@ export interface WidgetInstance {
    * If not set, widget's initial width/height are used.
    */
   contentSize?: { width: number; height: number };
+  /**
+   * Resize mode for edge handles:
+   * - proportional: Edge handles scale both dimensions proportionally (default)
+   * - crop: Edge handles only change the dimension they represent
+   */
+  resizeMode?: WidgetResizeMode;
   /**
    * Crop state for widget content - defines visible area of content
    * Values are percentages (0-100) from each edge

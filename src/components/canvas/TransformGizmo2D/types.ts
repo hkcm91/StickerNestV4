@@ -6,6 +6,17 @@
  */
 
 // ============================================================================
+// RESIZE MODE
+// ============================================================================
+
+/**
+ * Resize mode determines how edge handles behave:
+ * - 'proportional': Edge handles scale both dimensions proportionally (like corners)
+ * - 'crop': Edge handles only change the dimension they represent (default legacy behavior)
+ */
+export type ResizeMode = 'proportional' | 'crop';
+
+// ============================================================================
 // HANDLE TYPES
 // ============================================================================
 
@@ -104,6 +115,12 @@ export interface TransformGizmo2DProps {
   snapAngleIncrement?: number;
   /** Lock aspect ratio during resize */
   lockAspectRatio?: boolean;
+  /**
+   * Resize mode for edge handles:
+   * - 'proportional': Scales both dimensions (default)
+   * - 'crop': Only changes the edge dimension
+   */
+  resizeMode?: ResizeMode;
 
   // Callbacks
   /** Called when resize starts */

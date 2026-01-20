@@ -9,6 +9,9 @@
 import React, { useCallback, useState, useRef, useEffect } from 'react';
 import {
   MousePointer2,
+  Hand,
+  ZoomIn,
+  ZoomOut,
   Square,
   Circle,
   Triangle,
@@ -378,8 +381,11 @@ export const CanvasToolbar: React.FC = () => {
   const shapeSubmenuOpen = useShapeSubmenuOpen();
   const setActiveTool = useToolStore((s) => s.setActiveTool);
   const selectShapeTool = useToolStore((s) => s.selectShapeTool);
+  const selectHandTool = useToolStore((s) => s.selectHandTool);
+  const selectZoomTool = useToolStore((s) => s.selectZoomTool);
   const toggleShapeSubmenu = useToolStore((s) => s.toggleShapeSubmenu);
   const closeAllSubmenus = useToolStore((s) => s.closeAllSubmenus);
+  const isTemporaryTool = useToolStore((s) => s.isTemporaryTool);
 
   // Entity store state and actions (for canvas shapes/text/images)
   const hasEntitySelection = useHasSelection();
@@ -492,7 +498,21 @@ export const CanvasToolbar: React.FC = () => {
   const handleSelectTool = useCallback(() => {
     setActiveTool({ category: 'select' });
     closeAllSubmenus();
+    setShowShapeDropdown(false);
   }, [setActiveTool, closeAllSubmenus]);
+
+  const handleHandTool = useCallback(() => {
+    selectHandTool();
+    closeAllSubmenus();
+    setShowShapeDropdown(false);
+  }, [selectHandTool, closeAllSubmenus]);
+
+  const handleZoomTool = useCallback(() => {
+    // Default to zoom in, Alt+click will zoom out
+    selectZoomTool('in');
+    closeAllSubmenus();
+    setShowShapeDropdown(false);
+  }, [selectZoomTool, closeAllSubmenus]);
 
   const handleShapeToolClick = useCallback(() => {
     if (activeTool.category === 'shape') {
@@ -737,6 +757,20 @@ export const CanvasToolbar: React.FC = () => {
           label="Select (V)"
           active={activeTool.category === 'select'}
           onClick={handleSelectTool}
+        />
+
+        <ToolButton
+          icon={Hand}
+          label={isTemporaryTool && activeTool.category === 'hand' ? 'Hand (Space held)' : 'Hand (H)'}
+          active={activeTool.category === 'hand' || activeTool.category === 'pan'}
+          onClick={handleHandTool}
+        />
+
+        <ToolButton
+          icon={activeTool.category === 'zoom' && activeTool.zoomMode === 'out' ? ZoomOut : ZoomIn}
+          label="Zoom (Z) - Alt+Click for Zoom Out"
+          active={activeTool.category === 'zoom'}
+          onClick={handleZoomTool}
         />
 
         <div className={styles.dropdownContainer}>

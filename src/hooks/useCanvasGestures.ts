@@ -8,6 +8,7 @@ import { useRef, useCallback, useEffect, useState } from 'react';
 import { useCanvasStore } from '../state/useCanvasStore';
 import { useMomentum } from './useMomentum';
 import { haptic } from '../utils/haptics';
+import { useToolStore } from '../state/useToolStore';
 import type { CanvasSettings } from '../types/domain';
 
 // Zoom levels for snapping
@@ -35,6 +36,12 @@ interface GestureState {
   isSpaceHeld: boolean;
   lastClickTime: number;
   lastClickPosition: { x: number; y: number } | null;
+  /**
+   * Whether touch started on a widget/entity.
+   * When true, canvas pan is blocked to allow widget drag.
+   * This fixes the mobile gesture disambiguation issue.
+   */
+  touchStartedOnWidget: boolean;
 }
 
 // Utility functions
@@ -88,6 +95,16 @@ export function useCanvasGestures(
   const momentum = useMomentum({ friction: 0.92, minVelocity: 0.5 });
   const [isSpaceHeld, setIsSpaceHeld] = useState(false);
 
+  // Get canvas lock settings
+  const canvasLock = useCanvasStore(state => state.canvasLock);
+  const isZoomLocked = canvasLock?.lockZoom || canvasLock?.lockAll;
+  const isPanLocked = canvasLock?.lockPan || canvasLock?.lockAll;
+
+  // Get tool store actions for temporary tool activation
+  const activateTemporaryTool = useToolStore(state => state.activateTemporaryTool);
+  const deactivateTemporaryTool = useToolStore(state => state.deactivateTemporaryTool);
+  const isTemporaryTool = useToolStore(state => state.isTemporaryTool);
+
   const gestureStateRef = useRef<GestureState>({
     isGesturing: false,
     gestureType: 'none',
@@ -101,6 +118,7 @@ export function useCanvasGestures(
     isSpaceHeld: false,
     lastClickTime: 0,
     lastClickPosition: null,
+    touchStartedOnWidget: false,
   });
 
   const lastPanRef = useRef<{ x: number; y: number } | null>(null);
@@ -111,19 +129,19 @@ export function useCanvasGestures(
     e.preventDefault();
 
     // Horizontal scroll (side scroll wheel) → pan left/right
-    if (e.deltaX !== 0) {
+    if (e.deltaX !== 0 && !isPanLocked) {
       pan(-e.deltaX, 0);
       return;
     }
 
     const isPanModifier = e.ctrlKey || e.metaKey || e.shiftKey;
 
-    if (isPanModifier) {
+    if (isPanModifier && !isPanLocked) {
       // Ctrl/Cmd/Shift + scroll = pan
       const deltaX = e.deltaX !== 0 ? e.deltaX : (e.shiftKey ? e.deltaY : 0);
       const deltaY = e.shiftKey ? 0 : e.deltaY;
       pan(-deltaX, -deltaY);
-    } else if (settings.zoom.enabled && settings.zoom.wheelZoom) {
+    } else if (settings.zoom.enabled && settings.zoom.wheelZoom && !isZoomLocked) {
       // Vertical scroll (main mouse wheel) → zoom in/out
       if (e.deltaY !== 0) {
         const delta = -e.deltaY;
@@ -136,7 +154,7 @@ export function useCanvasGestures(
         }
       }
     }
-  }, [enabled, settings.zoom, pan, zoom, containerRef]);
+  }, [enabled, settings.zoom, pan, zoom, containerRef, isPanLocked, isZoomLocked]);
 
   // Touch start handler
   const handleTouchStart = useCallback((e: TouchEvent) => {
@@ -168,16 +186,29 @@ export function useCanvasGestures(
       state.touchStart = { x: touch.clientX, y: touch.clientY, time: Date.now() };
 
       const target = e.target as HTMLElement;
-      const isOnCanvas = !target.closest('[data-widget-id]');
-      const canPan = (mode === 'view' && settings.touch.singleFingerPan) ||
-                     (isOnCanvas && settings.touch.panEnabled);
+      const isOnWidget = Boolean(
+        target.closest('[data-widget-id]') ||
+        target.closest('[data-sticker-id]') ||
+        target.closest('[data-entity-id]')
+      );
+
+      // Track if touch started on widget - this blocks canvas pan for widget drag
+      state.touchStartedOnWidget = isOnWidget;
+
+      const isOnCanvas = !isOnWidget;
+      const canPan = !isPanLocked && (
+        (mode === 'view' && settings.touch.singleFingerPan) ||
+        (isOnCanvas && settings.touch.panEnabled)
+      );
 
       if (canPan) {
         lastPanRef.current = { x: touch.clientX, y: touch.clientY };
         momentum.trackVelocity(touch.clientX, touch.clientY);
       }
 
-      if (settings.touch.longPressSelect && mode === 'edit') {
+      // Only start long-press timer if NOT on widget in edit mode
+      // (widget handles its own selection via WidgetWrapper)
+      if (settings.touch.longPressSelect && mode === 'edit' && isOnCanvas) {
         state.longPressTimer = setTimeout(() => {
           if (state.touchStart) {
             state.gestureType = 'long-press';
@@ -188,7 +219,7 @@ export function useCanvasGestures(
         }, settings.touch.longPressDuration);
       }
     }
-  }, [enabled, settings, mode, viewport.zoom, onGestureStart, momentum]);
+  }, [enabled, settings, mode, viewport.zoom, onGestureStart, momentum, isPanLocked]);
 
   // Touch move handler
   const handleTouchMove = useCallback((e: TouchEvent) => {
@@ -208,7 +239,9 @@ export function useCanvasGestures(
         clearTimeout(state.longPressTimer);
         state.longPressTimer = null;
 
-        if (lastPanRef.current && !state.isGesturing) {
+        // Only start panning if touch did NOT start on a widget
+        // This fixes the mobile gesture disambiguation issue
+        if (lastPanRef.current && !state.isGesturing && !state.touchStartedOnWidget && !isPanLocked) {
           state.isGesturing = true;
           state.gestureType = 'pan';
           onGestureStart?.();
@@ -217,6 +250,7 @@ export function useCanvasGestures(
     }
 
     // Start single finger pan in view mode (no long press timer)
+    // Also check that touch did NOT start on a widget
     if (
       touches.length === 1 &&
       !state.isGesturing &&
@@ -224,7 +258,9 @@ export function useCanvasGestures(
       state.touchStart &&
       lastPanRef.current &&
       mode === 'view' &&
-      settings.touch.singleFingerPan
+      settings.touch.singleFingerPan &&
+      !state.touchStartedOnWidget &&
+      !isPanLocked
     ) {
       const touch = touches[0];
       const moved = Math.sqrt(
@@ -246,7 +282,7 @@ export function useCanvasGestures(
       const currentDistance = getTouchDistance(touches);
       const currentCenter = getTouchCenter(touches);
 
-      if (settings.zoom.pinchZoom && state.initialPinchDistance > 0) {
+      if (settings.zoom.pinchZoom && state.initialPinchDistance > 0 && !isZoomLocked) {
         const scale = currentDistance / state.initialPinchDistance;
         const newZoom = Math.max(settings.zoom.min, Math.min(settings.zoom.max, state.initialZoom * scale));
 
@@ -257,21 +293,21 @@ export function useCanvasGestures(
         }
       }
 
-      if (lastPanRef.current) {
+      if (lastPanRef.current && !isPanLocked) {
         pan(currentCenter.x - lastPanRef.current.x, currentCenter.y - lastPanRef.current.y);
       }
       lastPanRef.current = currentCenter;
     }
 
-    // Single finger pan
-    if (touches.length === 1 && state.gestureType === 'pan' && lastPanRef.current) {
+    // Single finger pan (only if not on widget and not locked)
+    if (touches.length === 1 && state.gestureType === 'pan' && lastPanRef.current && !isPanLocked) {
       e.preventDefault();
       const touch = touches[0];
       pan(touch.clientX - lastPanRef.current.x, touch.clientY - lastPanRef.current.y);
       lastPanRef.current = { x: touch.clientX, y: touch.clientY };
       momentum.trackVelocity(touch.clientX, touch.clientY);
     }
-  }, [enabled, settings, viewport.zoom, pan, zoom, containerRef, onGestureStart, momentum]);
+  }, [enabled, settings, viewport.zoom, pan, zoom, containerRef, onGestureStart, momentum, isPanLocked, isZoomLocked]);
 
   // Touch end handler
   const handleTouchEnd = useCallback((e: TouchEvent) => {
@@ -344,9 +380,10 @@ export function useCanvasGestures(
     state.isGesturing = false;
     state.gestureType = 'none';
     state.touchStart = null;
+    state.touchStartedOnWidget = false;  // Reset widget flag
     lastPanRef.current = null;
     onGestureEnd?.();
-  }, [mode, settings, viewport.zoom, pan, zoom, containerRef, onGestureEnd, momentum]);
+  }, [mode, settings, viewport.zoom, pan, zoom, containerRef, onGestureEnd, momentum, isZoomLocked]);
 
   // Pointer down (mouse pan)
   const handlePointerDown = useCallback((e: PointerEvent) => {
@@ -357,8 +394,8 @@ export function useCanvasGestures(
     const target = e.target as HTMLElement;
     const isOnCanvas = !target.closest('[data-widget-id]');
 
-    // Double-click zoom detection
-    if (e.button === 0 && isOnCanvas && settings.zoom.enabled) {
+    // Double-click zoom detection (only if not locked)
+    if (e.button === 0 && isOnCanvas && settings.zoom.enabled && !isZoomLocked) {
       const now = Date.now();
       if (state.lastClickPosition && (now - state.lastClickTime) < 300) {
         const dist = Math.sqrt(
@@ -383,12 +420,12 @@ export function useCanvasGestures(
       state.lastClickPosition = { x: e.clientX, y: e.clientY };
     }
 
-    // Pan with middle button, space+left, or in pan mode
+    // Pan with middle button, space+left, or in pan mode (respecting lock)
     const isMiddle = e.button === 1;
     const isSpaceDrag = e.button === 0 && state.isSpaceHeld;
     const isPanMode = e.button === 0 && settings.scrollMode === 'pan' && isOnCanvas;
 
-    if (isMiddle || isSpaceDrag || isPanMode) {
+    if ((isMiddle || isSpaceDrag || isPanMode) && !isPanLocked) {
       e.preventDefault();
       state.isGesturing = true;
       state.gestureType = 'pan';
@@ -401,17 +438,17 @@ export function useCanvasGestures(
       onGestureStart?.();
       (e.target as HTMLElement).setPointerCapture(e.pointerId);
     }
-  }, [enabled, settings, viewport.zoom, zoom, containerRef, onGestureStart, momentum]);
+  }, [enabled, settings, viewport.zoom, zoom, containerRef, onGestureStart, momentum, isZoomLocked, isPanLocked]);
 
   // Pointer move
   const handlePointerMove = useCallback((e: PointerEvent) => {
     const state = gestureStateRef.current;
-    if (!state.isGesturing || state.gestureType !== 'pan' || !lastPanRef.current) return;
+    if (!state.isGesturing || state.gestureType !== 'pan' || !lastPanRef.current || isPanLocked) return;
 
     pan(e.clientX - lastPanRef.current.x, e.clientY - lastPanRef.current.y);
     lastPanRef.current = { x: e.clientX, y: e.clientY };
     momentum.trackVelocity(e.clientX, e.clientY);
-  }, [pan, momentum]);
+  }, [pan, momentum, isPanLocked]);
 
   // Pointer up
   const handlePointerUp = useCallback((e: PointerEvent) => {
@@ -435,10 +472,10 @@ export function useCanvasGestures(
     (e.target as HTMLElement).releasePointerCapture(e.pointerId);
   }, [pan, containerRef, onGestureEnd, momentum]);
 
-  // Keyboard handlers for space+drag
+  // Keyboard handlers for space+drag (industry standard temporary pan)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.code === 'Space' && !e.repeat) {
+      if (e.code === 'Space' && !e.repeat && !isPanLocked) {
         const target = e.target as HTMLElement;
         if (['INPUT', 'TEXTAREA'].includes(target.tagName) || target.isContentEditable) return;
 
@@ -446,6 +483,33 @@ export function useCanvasGestures(
         gestureStateRef.current.isSpaceHeld = true;
         setIsSpaceHeld(true);
         if (containerRef.current) containerRef.current.style.cursor = 'grab';
+
+        // Activate temporary hand tool (industry standard: Space for pan)
+        activateTemporaryTool({ category: 'hand' });
+      }
+
+      // H key for permanent hand tool
+      if (e.code === 'KeyH' && !e.repeat) {
+        const target = e.target as HTMLElement;
+        if (['INPUT', 'TEXTAREA'].includes(target.tagName) || target.isContentEditable) return;
+
+        useToolStore.getState().selectHandTool();
+      }
+
+      // Z key for zoom tool
+      if (e.code === 'KeyZ' && !e.repeat && !e.ctrlKey && !e.metaKey) {
+        const target = e.target as HTMLElement;
+        if (['INPUT', 'TEXTAREA'].includes(target.tagName) || target.isContentEditable) return;
+
+        useToolStore.getState().selectZoomTool(e.altKey ? 'out' : 'in');
+      }
+
+      // V key for select tool
+      if (e.code === 'KeyV' && !e.repeat) {
+        const target = e.target as HTMLElement;
+        if (['INPUT', 'TEXTAREA'].includes(target.tagName) || target.isContentEditable) return;
+
+        useToolStore.getState().resetToSelect();
       }
     };
 
@@ -456,6 +520,11 @@ export function useCanvasGestures(
         if (containerRef.current && !gestureStateRef.current.isGesturing) {
           containerRef.current.style.cursor = '';
         }
+
+        // Deactivate temporary tool (return to previous tool)
+        if (isTemporaryTool) {
+          deactivateTemporaryTool();
+        }
       }
     };
 
@@ -465,7 +534,7 @@ export function useCanvasGestures(
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
     };
-  }, [containerRef]);
+  }, [containerRef, activateTemporaryTool, deactivateTemporaryTool, isTemporaryTool, isPanLocked]);
 
   // Attach event listeners
   useEffect(() => {

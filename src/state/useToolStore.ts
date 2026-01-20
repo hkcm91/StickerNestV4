@@ -12,7 +12,10 @@ import type { ButtonShadow } from '../types/canvasEntity';
 // ==================
 
 /** Tool categories */
-export type ToolCategory = 'select' | 'pan' | 'shape' | 'line' | 'text' | 'image' | 'button' | 'object3d' | 'more' | 'container';
+export type ToolCategory = 'select' | 'hand' | 'zoom' | 'pan' | 'shape' | 'line' | 'text' | 'image' | 'button' | 'object3d' | 'more' | 'container';
+
+/** Zoom tool mode */
+export type ZoomToolMode = 'in' | 'out';
 
 /** Active tool configuration */
 export interface ActiveTool {
@@ -21,6 +24,8 @@ export interface ActiveTool {
   shapeType?: VectorShapeType;
   /** 3D primitive type when category is 'object3d' */
   object3dType?: Object3DPrimitiveType;
+  /** Zoom mode when category is 'zoom' */
+  zoomMode?: ZoomToolMode;
 }
 
 /** Tool defaults for new shapes */
@@ -91,6 +96,16 @@ export interface Object3DDefaults {
 export interface ToolState {
   /** Currently active tool */
   activeTool: ActiveTool;
+  /**
+   * Previous tool before temporary tool activation (e.g., Space for pan).
+   * Used to restore tool when temporary activation ends.
+   */
+  previousTool: ActiveTool | null;
+  /**
+   * Whether current tool is a temporary override (e.g., Space bar held).
+   * When true, releasing the modifier returns to previousTool.
+   */
+  isTemporaryTool: boolean;
   /** Whether the shape submenu is expanded */
   shapeSubmenuOpen: boolean;
   /** Whether the 3D object submenu is expanded */
@@ -136,6 +151,24 @@ export interface ToolActions {
   openPropertiesPanel: (type: 'text' | 'shape' | 'image' | 'button') => void;
   /** Close properties panel */
   closePropertiesPanel: () => void;
+  /** Select hand tool (pan canvas, grab widgets) */
+  selectHandTool: () => void;
+  /** Select zoom tool */
+  selectZoomTool: (mode?: ZoomToolMode) => void;
+  /**
+   * Activate a temporary tool (e.g., Space for pan).
+   * Saves current tool and sets isTemporaryTool flag.
+   */
+  activateTemporaryTool: (tool: ActiveTool) => void;
+  /**
+   * Deactivate temporary tool, restoring previous tool.
+   * Only works if isTemporaryTool is true.
+   */
+  deactivateTemporaryTool: () => void;
+  /** Check if hand tool is active (either permanently or temporarily) */
+  isHandToolActive: () => boolean;
+  /** Check if zoom tool is active */
+  isZoomToolActive: () => boolean;
 }
 
 // ==================
@@ -193,6 +226,8 @@ const initialObject3DDefaults: Object3DDefaults = {
 
 const initialState: ToolState = {
   activeTool: { category: 'select' },
+  previousTool: null,
+  isTemporaryTool: false,
   shapeSubmenuOpen: false,
   object3dSubmenuOpen: false,
   propertiesPanelOpen: false,
@@ -213,6 +248,8 @@ export const useToolStore = create<ToolState & ToolActions>()((set, get) => ({
   setActiveTool: (tool: ActiveTool) => {
     set({
       activeTool: tool,
+      previousTool: null,
+      isTemporaryTool: false,
       shapeSubmenuOpen: false,
       object3dSubmenuOpen: false,
     });
@@ -292,6 +329,57 @@ export const useToolStore = create<ToolState & ToolActions>()((set, get) => ({
       propertiesPanelType: null,
     });
   },
+
+  selectHandTool: () => {
+    set({
+      activeTool: { category: 'hand' },
+      previousTool: null,
+      isTemporaryTool: false,
+      shapeSubmenuOpen: false,
+      object3dSubmenuOpen: false,
+    });
+  },
+
+  selectZoomTool: (mode: ZoomToolMode = 'in') => {
+    set({
+      activeTool: { category: 'zoom', zoomMode: mode },
+      previousTool: null,
+      isTemporaryTool: false,
+      shapeSubmenuOpen: false,
+      object3dSubmenuOpen: false,
+    });
+  },
+
+  activateTemporaryTool: (tool: ActiveTool) => {
+    const currentTool = get().activeTool;
+    // Don't re-activate if already in temporary mode with same tool
+    if (get().isTemporaryTool && currentTool.category === tool.category) {
+      return;
+    }
+    set({
+      previousTool: currentTool,
+      activeTool: tool,
+      isTemporaryTool: true,
+    });
+  },
+
+  deactivateTemporaryTool: () => {
+    const { previousTool, isTemporaryTool } = get();
+    if (!isTemporaryTool || !previousTool) return;
+    set({
+      activeTool: previousTool,
+      previousTool: null,
+      isTemporaryTool: false,
+    });
+  },
+
+  isHandToolActive: () => {
+    return get().activeTool.category === 'hand' || get().activeTool.category === 'pan';
+  },
+
+  isZoomToolActive: () => {
+    return get().activeTool.category === 'zoom';
+  },
 }));
 
 // ==================
@@ -300,6 +388,7 @@ export const useToolStore = create<ToolState & ToolActions>()((set, get) => ({
 
 export const useActiveTool = () => useToolStore(state => state.activeTool);
 export const useActiveToolCategory = () => useToolStore(state => state.activeTool.category);
+export const useIsTemporaryTool = () => useToolStore(state => state.isTemporaryTool);
 export const useShapeSubmenuOpen = () => useToolStore(state => state.shapeSubmenuOpen);
 export const useObject3DSubmenuOpen = () => useToolStore(state => state.object3dSubmenuOpen);
 export const usePropertiesPanelOpen = () => useToolStore(state => state.propertiesPanelOpen);
@@ -308,3 +397,8 @@ export const useShapeDefaults = () => useToolStore(state => state.shapeDefaults)
 export const useTextDefaults = () => useToolStore(state => state.textDefaults);
 export const useButtonDefaults = () => useToolStore(state => state.buttonDefaults);
 export const useObject3DDefaults = () => useToolStore(state => state.object3dDefaults);
+export const useIsHandToolActive = () => useToolStore(state =>
+  state.activeTool.category === 'hand' || state.activeTool.category === 'pan'
+);
+export const useIsZoomToolActive = () => useToolStore(state => state.activeTool.category === 'zoom');
+export const useZoomToolMode = () => useToolStore(state => state.activeTool.zoomMode ?? 'in');

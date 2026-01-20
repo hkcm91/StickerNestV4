@@ -69,6 +69,20 @@ export interface GridSettings {
 }
 
 // ==================
+// Canvas Lock Types
+// ==================
+
+/** Canvas lock settings for controlling navigation */
+export interface CanvasLockSettings {
+  /** Prevent zoom changes */
+  lockZoom: boolean;
+  /** Prevent pan/viewport movement */
+  lockPan: boolean;
+  /** Full canvas lock (no pan, no zoom) - convenience for both */
+  lockAll: boolean;
+}
+
+// ==================
 // Canvas State
 // ==================
 
@@ -109,6 +123,9 @@ export interface CanvasState {
 
   // Grid settings
   grid: GridSettings;
+
+  // Canvas lock settings
+  canvasLock: CanvasLockSettings;
 
   // UI state
   isPropertiesPanelOpen: boolean;
@@ -182,6 +199,16 @@ export interface CanvasActions {
   setGridSettings: (settings: Partial<GridSettings>) => void;
   toggleGrid: () => void;
   toggleSnapToGrid: () => void;
+
+  // Canvas Lock
+  setCanvasLock: (settings: Partial<CanvasLockSettings>) => void;
+  toggleLockZoom: () => void;
+  toggleLockPan: () => void;
+  toggleLockAll: () => void;
+  /** Check if zoom is currently locked (either directly or via lockAll) */
+  isZoomLocked: () => boolean;
+  /** Check if pan is currently locked (either directly or via lockAll) */
+  isPanLocked: () => boolean;
 
   // UI
   setPropertiesPanelOpen: (open: boolean) => void;

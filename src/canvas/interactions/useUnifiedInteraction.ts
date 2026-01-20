@@ -40,6 +40,13 @@ export interface ViewportState {
 export type InteractionType = 'idle' | 'drag' | 'resize' | 'rotate';
 export type ResizeHandle = 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'nw';
 
+/**
+ * Resize mode determines how edge handles behave:
+ * - 'proportional': Edge handles scale both dimensions proportionally (default)
+ * - 'crop': Edge handles only change the dimension they represent
+ */
+export type ResizeMode = 'proportional' | 'crop';
+
 export interface UnifiedInteractionOptions {
   /** Current position */
   position: Position;
@@ -59,6 +66,12 @@ export interface UnifiedInteractionOptions {
   minSize?: Size;
   /** Lock aspect ratio during resize */
   aspectLocked?: boolean;
+  /**
+   * Resize mode for edge handles:
+   * - 'proportional': Scales both dimensions (default)
+   * - 'crop': Only changes the edge dimension
+   */
+  resizeMode?: ResizeMode;
   /** Whether interaction is enabled */
   enabled?: boolean;
   /** Callback when position changes */
@@ -125,6 +138,7 @@ export function useUnifiedInteraction(options: UnifiedInteractionOptions): Unifi
     canvasBounds,
     minSize = DEFAULT_MIN_SIZE,
     aspectLocked = false,
+    resizeMode = 'proportional',
     enabled = true,
     onPositionChange,
     onSizeChange,
@@ -272,9 +286,35 @@ export function useUnifiedInteraction(options: UnifiedInteractionOptions): Unifi
 
     const maintainAspect = e.shiftKey || aspectLocked;
     const isCorner = ['ne', 'nw', 'se', 'sw'].includes(handle);
+    const isEdge = ['n', 'e', 's', 'w'].includes(handle);
+
+    // Check if we should use proportional resize for edge handles
+    const proportionalEdges = resizeMode === 'proportional' && isEdge;
 
     // Apply delta based on handle
-    if (handle.includes('e')) {
+    if (handle.includes('e') && !handle.includes('n') && !handle.includes('s')) {
+      // Pure east edge
+      newWidth = Math.max(minSize.width, startBounds.width + dx);
+      if (proportionalEdges) {
+        const adjustedHeight = newWidth / aspectRatio;
+        const heightDiff = adjustedHeight - startBounds.height;
+        newHeight = Math.max(minSize.height, adjustedHeight);
+        // Center the height change
+        newY = startBounds.y - heightDiff / 2;
+      }
+    } else if (handle.includes('w') && !handle.includes('n') && !handle.includes('s')) {
+      // Pure west edge
+      const widthChange = Math.min(dx, startBounds.width - minSize.width);
+      newWidth = startBounds.width - widthChange;
+      newX = startBounds.x + widthChange;
+      if (proportionalEdges) {
+        const adjustedHeight = newWidth / aspectRatio;
+        const heightDiff = adjustedHeight - startBounds.height;
+        newHeight = Math.max(minSize.height, adjustedHeight);
+        // Center the height change
+        newY = startBounds.y - heightDiff / 2;
+      }
+    } else if (handle.includes('e')) {
       newWidth = Math.max(minSize.width, startBounds.width + dx);
     } else if (handle.includes('w')) {
       const widthChange = Math.min(dx, startBounds.width - minSize.width);
@@ -282,7 +322,29 @@ export function useUnifiedInteraction(options: UnifiedInteractionOptions): Unifi
       newX = startBounds.x + widthChange;
     }
 
-    if (handle.includes('s')) {
+    if (handle === 's') {
+      // Pure south edge
+      newHeight = Math.max(minSize.height, startBounds.height + dy);
+      if (proportionalEdges) {
+        const adjustedWidth = newHeight * aspectRatio;
+        const widthDiff = adjustedWidth - startBounds.width;
+        newWidth = Math.max(minSize.width, adjustedWidth);
+        // Center the width change
+        newX = startBounds.x - widthDiff / 2;
+      }
+    } else if (handle === 'n') {
+      // Pure north edge
+      const heightChange = Math.min(dy, startBounds.height - minSize.height);
+      newHeight = startBounds.height - heightChange;
+      newY = startBounds.y + heightChange;
+      if (proportionalEdges) {
+        const adjustedWidth = newHeight * aspectRatio;
+        const widthDiff = adjustedWidth - startBounds.width;
+        newWidth = Math.max(minSize.width, adjustedWidth);
+        // Center the width change
+        newX = startBounds.x - widthDiff / 2;
+      }
+    } else if (handle.includes('s')) {
       newHeight = Math.max(minSize.height, startBounds.height + dy);
     } else if (handle.includes('n')) {
       const heightChange = Math.min(dy, startBounds.height - minSize.height);
@@ -290,7 +352,7 @@ export function useUnifiedInteraction(options: UnifiedInteractionOptions): Unifi
       newY = startBounds.y + heightChange;
     }
 
-    // Maintain aspect ratio if Shift held or aspectLocked
+    // Maintain aspect ratio if Shift held or aspectLocked (for corners)
     if (maintainAspect && isCorner) {
       const widthRatio = newWidth / startBounds.width;
       const heightRatio = newHeight / startBounds.height;
@@ -322,7 +384,7 @@ export function useUnifiedInteraction(options: UnifiedInteractionOptions): Unifi
       { width: newWidth, height: newHeight },
       { x: newX, y: newY }
     );
-  }, [screenToCanvasDelta, aspectLocked, minSize, snap, onSizeChange]);
+  }, [screenToCanvasDelta, aspectLocked, resizeMode, minSize, snap, onSizeChange]);
 
   const handleResizeEnd = useCallback((e: React.PointerEvent) => {
     if (!resizeRef.current) return;

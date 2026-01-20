@@ -4,7 +4,7 @@
  */
 
 import { useRef, useState, useCallback } from 'react';
-import type { WidgetInstance, WidgetScaleMode, ResponsiveLayout } from '../../types/domain';
+import type { WidgetInstance, WidgetScaleMode, WidgetResizeMode, ResponsiveLayout } from '../../types/domain';
 import type { CanvasMode } from '../MainCanvas';
 import type { ViewportMode } from '../../state/useViewportModeStore';
 
@@ -148,6 +148,7 @@ export function useMainCanvasDragResize(options: UseMainCanvasDragResizeOptions)
     startBounds: { x: number; y: number; width: number; height: number };
     startMouse: { x: number; y: number };
     scaleMode?: WidgetScaleMode;
+    resizeMode?: WidgetResizeMode;
     aspectRatio?: number;
   } | null>(null);
 
@@ -203,32 +204,75 @@ export function useMainCanvasDragResize(options: UseMainCanvasDragResizeOptions)
         return updateWidgetPosition(w, { x: newX, y: newY }, viewportMode);
       }));
     } else if (resizeStateRef.current) {
-      const { widgetId, handle, startBounds, startMouse, aspectRatio } = resizeStateRef.current;
+      const { widgetId, handle, startBounds, startMouse, aspectRatio, resizeMode } = resizeStateRef.current;
       const dx = (e.clientX - startMouse.x) / viewport.zoom;
       const dy = (e.clientY - startMouse.y) / viewport.zoom;
       const isCorner = ['ne', 'nw', 'se', 'sw'].includes(handle);
-      const maintainAspect = isCorner && !e.shiftKey;
+      const isEdge = ['n', 'e', 's', 'w'].includes(handle);
+
+      // Corners maintain aspect ratio with Shift (industry standard)
+      // Edge handles: proportional mode scales both dimensions, crop mode scales one
+      const maintainAspectCorner = isCorner && e.shiftKey;
+      const proportionalEdge = isEdge && (resizeMode === 'proportional' || resizeMode === undefined);
 
       setWidgets(prev => prev.map(w => {
         if (w.id !== widgetId) return w;
 
         let { x, y, width: nw, height: nh } = startBounds;
 
-        if (handle.includes('e')) nw = Math.max(50, startBounds.width + dx);
-        if (handle.includes('w')) {
-          const c = Math.min(dx, startBounds.width - 50);
-          nw = startBounds.width - c;
-          x = startBounds.x + c;
-        }
-        if (handle.includes('s')) nh = Math.max(50, startBounds.height + dy);
-        if (handle.includes('n')) {
-          const c = Math.min(dy, startBounds.height - 50);
-          nh = startBounds.height - c;
-          y = startBounds.y + c;
+        // Handle edge resize with proportional mode
+        if (proportionalEdge && aspectRatio) {
+          if (handle === 'e') {
+            nw = Math.max(50, startBounds.width + dx);
+            const adjustedHeight = nw / aspectRatio;
+            const heightDiff = adjustedHeight - startBounds.height;
+            nh = Math.max(50, adjustedHeight);
+            // Center the height change
+            y = startBounds.y - heightDiff / 2;
+          } else if (handle === 'w') {
+            const widthChange = Math.min(dx, startBounds.width - 50);
+            nw = startBounds.width - widthChange;
+            const adjustedHeight = nw / aspectRatio;
+            const heightDiff = adjustedHeight - startBounds.height;
+            nh = Math.max(50, adjustedHeight);
+            x = startBounds.x + widthChange;
+            // Center the height change
+            y = startBounds.y - heightDiff / 2;
+          } else if (handle === 's') {
+            nh = Math.max(50, startBounds.height + dy);
+            const adjustedWidth = nh * aspectRatio;
+            const widthDiff = adjustedWidth - startBounds.width;
+            nw = Math.max(50, adjustedWidth);
+            // Center the width change
+            x = startBounds.x - widthDiff / 2;
+          } else if (handle === 'n') {
+            const heightChange = Math.min(dy, startBounds.height - 50);
+            nh = startBounds.height - heightChange;
+            const adjustedWidth = nh * aspectRatio;
+            const widthDiff = adjustedWidth - startBounds.width;
+            nw = Math.max(50, adjustedWidth);
+            y = startBounds.y + heightChange;
+            // Center the width change
+            x = startBounds.x - widthDiff / 2;
+          }
+        } else {
+          // Standard resize behavior (crop mode for edges, normal for corners)
+          if (handle.includes('e')) nw = Math.max(50, startBounds.width + dx);
+          if (handle.includes('w')) {
+            const c = Math.min(dx, startBounds.width - 50);
+            nw = startBounds.width - c;
+            x = startBounds.x + c;
+          }
+          if (handle.includes('s')) nh = Math.max(50, startBounds.height + dy);
+          if (handle.includes('n')) {
+            const c = Math.min(dy, startBounds.height - 50);
+            nh = startBounds.height - c;
+            y = startBounds.y + c;
+          }
         }
 
-        // Maintain aspect ratio for proportional scaling
-        if (maintainAspect && aspectRatio) {
+        // Maintain aspect ratio for corners when Shift is held (industry standard)
+        if (maintainAspectCorner && aspectRatio) {
           const widthRatio = nw / startBounds.width;
           const heightRatio = nh / startBounds.height;
 
@@ -277,6 +321,7 @@ export function useMainCanvasDragResize(options: UseMainCanvasDragResizeOptions)
       startBounds: { ...effectivePos, width: effectiveWidth, height: effectiveHeight },
       startMouse: { x: e.clientX, y: e.clientY },
       scaleMode: scaleMode || widget.scaleMode || 'scale',
+      resizeMode: widget.resizeMode || 'proportional',
       aspectRatio: effectiveWidth / effectiveHeight,
     };
   }, [widgets, viewportMode]);

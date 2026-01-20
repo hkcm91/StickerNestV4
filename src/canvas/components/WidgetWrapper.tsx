@@ -9,6 +9,7 @@ import { WidgetToolbar } from './WidgetToolbar';
 import { CropOverlay, type CropValues } from './CropOverlay';
 import { haptic } from '../../utils/haptics';
 import { useTouchDevice } from '../../hooks/useResponsive';
+import { useSelectionStore } from '../../state/useSelectionStore';
 import type { WidgetInstance } from '../../types/domain';
 
 export interface WidgetWrapperProps {
@@ -53,9 +54,16 @@ export const WidgetWrapper = memo(function WidgetWrapper({
   // VR controller detection for enhanced interaction
   const { hasVRController } = useTouchDevice();
 
+  // Active editing state from selection store (double-click enters edit mode)
+  const activeEditId = useSelectionStore(state => state.activeEditId);
+  const startEditing = useSelectionStore(state => state.startEditing);
+  const stopEditing = useSelectionStore(state => state.stopEditing);
+  const isActivelyEditing = activeEditId === widget.id;
+
   // Refs for drag state
   const isDraggingRef = useRef(false);
   const isResizingRef = useRef(false);
+  const lastClickTimeRef = useRef(0);
 
   // Crop values (percentages 0-100 from each edge)
   const crop: CropValues = widget.crop || { top: 0, right: 0, bottom: 0, left: 0 };
@@ -117,11 +125,28 @@ export const WidgetWrapper = memo(function WidgetWrapper({
     onDelete(widget.id);
   }, [widget.id, onDelete]);
 
+  // Double-click handler for entering widget edit mode (Figma pattern)
+  const handleDoubleClick = useCallback((e: React.MouseEvent) => {
+    if (!isEditMode || widget.locked) return;
+    const target = e.target as HTMLElement;
+    if (target.dataset.resizeHandle || target.dataset.cropHandle || target.tagName === 'BUTTON') return;
+
+    e.preventDefault();
+    e.stopPropagation();
+    haptic('select');
+
+    // Enter active editing mode - widget content becomes interactive
+    startEditing(widget.id);
+  }, [isEditMode, widget.id, widget.locked, startEditing]);
+
   // Mouse/pointer handlers
   const handleMouseDown = useCallback((e: React.MouseEvent) => {
     if (!isEditMode) return;
     const target = e.target as HTMLElement;
     if (target.dataset.resizeHandle || target.dataset.cropHandle || target.tagName === 'BUTTON') return;
+
+    // If actively editing, don't block pointer events - let content handle them
+    if (isActivelyEditing) return;
 
     e.preventDefault();
     e.stopPropagation();
@@ -138,16 +163,27 @@ export const WidgetWrapper = memo(function WidgetWrapper({
       isDraggingRef.current = true;
       setIsDragging(true);
     }
-  }, [isEditMode, widget.id, widget.locked, isSelected, onSelect]);
+  }, [isEditMode, widget.id, widget.locked, isSelected, onSelect, isActivelyEditing]);
 
   const handlePointerDown = useCallback((e: React.PointerEvent) => {
     if (!isEditMode) return;
     const target = e.target as HTMLElement;
     if (target.dataset.resizeHandle || target.dataset.cropHandle || target.tagName === 'BUTTON') return;
 
+    // If actively editing, allow content to handle the pointer event
+    if (isActivelyEditing) {
+      // Don't prevent default or stop propagation - let content receive the event
+      return;
+    }
+
     e.preventDefault();
     e.stopPropagation();
     haptic('select');
+
+    // Double-click detection for entering edit mode
+    const now = Date.now();
+    const timeSinceLastClick = now - lastClickTimeRef.current;
+    lastClickTimeRef.current = now;
 
     // Only change selection if:
     // 1. Widget is not already selected (need to select it)
@@ -164,7 +200,7 @@ export const WidgetWrapper = memo(function WidgetWrapper({
       onDragStart(widget.id, e);
       containerRef.current?.setPointerCapture(e.pointerId);
     }
-  }, [isEditMode, widget.id, widget.locked, isSelected, onDragStart, onSelect]);
+  }, [isEditMode, widget.id, widget.locked, isSelected, onDragStart, onSelect, isActivelyEditing]);
 
   const handlePointerMove = useCallback((e: React.PointerEvent) => {
     if (isDraggingRef.current || isResizingRef.current) {
@@ -270,6 +306,38 @@ export const WidgetWrapper = memo(function WidgetWrapper({
     setIsHovered(false);
   }, []);
 
+  // Escape key exits active editing mode
+  useEffect(() => {
+    if (!isActivelyEditing) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.code === 'Escape') {
+        e.preventDefault();
+        stopEditing();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isActivelyEditing, stopEditing]);
+
+  // Click outside exits active editing mode
+  useEffect(() => {
+    if (!isActivelyEditing) return;
+
+    const handleClickOutside = (e: MouseEvent) => {
+      const target = e.target as HTMLElement;
+      // Check if click is outside this widget
+      if (!containerRef.current?.contains(target)) {
+        stopEditing();
+      }
+    };
+
+    // Use capture phase to catch clicks before they propagate
+    document.addEventListener('mousedown', handleClickOutside, true);
+    return () => document.removeEventListener('mousedown', handleClickOutside, true);
+  }, [isActivelyEditing, stopEditing]);
+
   // Don't render if hidden
   if (widget.visible === false) return null;
 
@@ -328,9 +396,10 @@ export const WidgetWrapper = memo(function WidgetWrapper({
       onMouseLeave={handleHoverLeave}
       onPointerEnter={handleHoverEnter}
       onPointerLeave={handleHoverLeave}
+      onDoubleClick={handleDoubleClick}
     >
-      {/* Edit mode overlay for drag handling */}
-      {isEditMode && !widget.locked && !isCropMode && (
+      {/* Edit mode overlay for drag handling (hidden when actively editing) */}
+      {isEditMode && !widget.locked && !isCropMode && !isActivelyEditing && (
         <div
           data-edit-overlay="true"
           style={{
@@ -344,6 +413,20 @@ export const WidgetWrapper = memo(function WidgetWrapper({
         />
       )}
 
+      {/* Active editing indicator - blue glow when content is interactive */}
+      {isActivelyEditing && (
+        <div
+          style={{
+            position: 'absolute',
+            inset: -4,
+            border: `2px dashed ${accentColor}`,
+            borderRadius: 10,
+            pointerEvents: 'none',
+            animation: 'pulse 2s infinite',
+          }}
+        />
+      )}
+
       {/* Widget content with crop applied */}
       <div
         style={{
@@ -351,7 +434,10 @@ export const WidgetWrapper = memo(function WidgetWrapper({
           inset: 0,
           overflow: 'hidden',
           borderRadius: 6,
-          pointerEvents: isEditMode ? 'none' : 'auto',
+          // Content is interactive when:
+          // 1. Not in edit mode (view mode)
+          // 2. Actively editing (double-clicked to enter edit mode)
+          pointerEvents: (!isEditMode || isActivelyEditing) ? 'auto' : 'none',
           clipPath: `inset(${crop.top}% ${crop.right}% ${crop.bottom}% ${crop.left}%)`,
           WebkitClipPath: `inset(${crop.top}% ${crop.right}% ${crop.bottom}% ${crop.left}%)`,
         }}
