@@ -14,7 +14,7 @@ import { SNTooltip } from '../../shared-ui/SNTooltip';
 import { ContentTagInput } from './ContentTagChip';
 import { useContentVaultStore } from '../../state/useContentVaultStore';
 import { getContentTagService } from '../../services/ContentTagService';
-import { useAuthContext } from '../../context/AuthContext';
+import { useAuth } from '../../contexts/AuthContext';
 import type { ContentItem, ContentTag, UpdateContentInput, EncryptionMode } from '../../types/content-vault';
 
 // ============================================
@@ -219,7 +219,7 @@ export const ContentEditor: React.FC<ContentEditorProps> = ({
   onClose,
   availableTags = [],
 }) => {
-  const { user } = useAuthContext();
+  const { user } = useAuth();
 
   // Store actions
   const updateItem = useContentVaultStore((s) => s.updateItem);

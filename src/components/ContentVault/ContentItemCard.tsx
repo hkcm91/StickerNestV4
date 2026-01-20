@@ -19,6 +19,9 @@ export interface ContentItemCardProps {
   isSelected?: boolean;
   onClick?: () => void;
   onDoubleClick?: () => void;
+  onDelete?: () => void;
+  onShare?: () => void;
+  onVersionHistory?: () => void;
   compact?: boolean;
 }
 
@@ -136,6 +139,29 @@ const baseStyles: Record<string, React.CSSProperties> = {
     borderRadius: 4,
     background: 'rgba(255, 255, 255, 0.1)',
   },
+  // Action buttons
+  actionButtons: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 2,
+    marginLeft: 8,
+    opacity: 0,
+    transition: 'opacity 0.15s ease',
+  },
+  actionButton: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 24,
+    height: 24,
+    padding: 0,
+    background: 'rgba(255, 255, 255, 0.05)',
+    border: 'none',
+    borderRadius: 4,
+    cursor: 'pointer',
+    color: 'rgba(255, 255, 255, 0.5)',
+    transition: 'all 0.15s ease',
+  },
   // Grid-specific
   gridCard: {
     flexDirection: 'column',
@@ -168,6 +194,9 @@ export const ContentItemCard: React.FC<ContentItemCardProps> = ({
   isSelected = false,
   onClick,
   onDoubleClick,
+  onDelete,
+  onShare,
+  onVersionHistory,
   compact = false,
 }) => {
   const [isHovered, setIsHovered] = React.useState(false);
@@ -344,6 +373,48 @@ export const ContentItemCard: React.FC<ContentItemCardProps> = ({
           </SNTooltip>
         )}
       </div>
+
+      {/* Action buttons (shown on hover) */}
+      {(onShare || onVersionHistory || onDelete) && (
+        <div style={{ ...baseStyles.actionButtons, opacity: isHovered ? 1 : 0 }}>
+          {onVersionHistory && (
+            <SNTooltip content="Version history">
+              <button
+                style={baseStyles.actionButton}
+                onClick={(e) => { e.stopPropagation(); onVersionHistory(); }}
+                onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(139, 92, 246, 0.2)'; e.currentTarget.style.color = '#a78bfa'; }}
+                onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(255, 255, 255, 0.05)'; e.currentTarget.style.color = 'rgba(255, 255, 255, 0.5)'; }}
+              >
+                <SNIcon name="history" size="xs" />
+              </button>
+            </SNTooltip>
+          )}
+          {onShare && (
+            <SNTooltip content="Share">
+              <button
+                style={baseStyles.actionButton}
+                onClick={(e) => { e.stopPropagation(); onShare(); }}
+                onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(59, 130, 246, 0.2)'; e.currentTarget.style.color = '#60a5fa'; }}
+                onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(255, 255, 255, 0.05)'; e.currentTarget.style.color = 'rgba(255, 255, 255, 0.5)'; }}
+              >
+                <SNIcon name="share-2" size="xs" />
+              </button>
+            </SNTooltip>
+          )}
+          {onDelete && (
+            <SNTooltip content="Delete">
+              <button
+                style={baseStyles.actionButton}
+                onClick={(e) => { e.stopPropagation(); onDelete(); }}
+                onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(239, 68, 68, 0.2)'; e.currentTarget.style.color = '#f87171'; }}
+                onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(255, 255, 255, 0.05)'; e.currentTarget.style.color = 'rgba(255, 255, 255, 0.5)'; }}
+              >
+                <SNIcon name="trash-2" size="xs" />
+              </button>
+            </SNTooltip>
+          )}
+        </div>
+      )}
     </div>
   );
 };

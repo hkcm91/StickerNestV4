@@ -21,7 +21,7 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 // Types
 // ==================
 
-export type DatabaseManagerTab = 'sources' | 'integrations' | 'widgets' | 'browser';
+export type DatabaseManagerTab = 'sources' | 'integrations' | 'widgets' | 'browser' | 'vault';
 export type DataSourceType = 'schema' | 'core' | 'bridge';
 export type SourceStatus = 'active' | 'syncing' | 'error' | 'disconnected';
 

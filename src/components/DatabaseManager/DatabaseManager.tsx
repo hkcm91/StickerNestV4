@@ -17,7 +17,7 @@
  */
 
 import React, { useCallback, useEffect } from 'react';
-import { Database, Plug, Puzzle, Table2 } from 'lucide-react';
+import { Database, Plug, Puzzle, Table2, Archive } from 'lucide-react';
 import { useDatabaseManagerStore, type DatabaseManagerTab } from '../../state/useDatabaseManagerStore';
 import { useSchemaRegistryStore } from '../../state/useSchemaRegistryStore';
 import { useAuth } from '../../contexts/AuthContext';
@@ -25,6 +25,7 @@ import { DataSourcesTab } from './DataSourcesTab';
 import { IntegrationsTab } from './IntegrationsTab';
 import { WidgetAccessTab } from './WidgetAccessTab';
 import { DataBrowserTab } from './DataBrowserTab';
+import { VaultTab } from './VaultTab';
 import { CreateSchemaDialog } from './CreateSchemaDialog';
 import './DatabaseManager.css';
 
@@ -47,6 +48,7 @@ const TABS: TabConfig[] = [
   { id: 'integrations', label: 'Integrations', icon: <Plug size={14} /> },
   { id: 'widgets', label: 'Widgets', icon: <Puzzle size={14} /> },
   { id: 'browser', label: 'Browser', icon: <Table2 size={14} /> },
+  { id: 'vault', label: 'Vault', icon: <Archive size={14} /> },
 ];
 
 // ============================================
@@ -172,6 +174,8 @@ export const DatabaseManager: React.FC = () => {
         return <WidgetAccessTab />;
       case 'browser':
         return <DataBrowserTab />;
+      case 'vault':
+        return <VaultTab />;
       default:
         return null;
     }
