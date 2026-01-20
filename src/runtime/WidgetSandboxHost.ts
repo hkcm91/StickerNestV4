@@ -15,6 +15,7 @@ import {
   StorageCapability,
   type ApiHandlerContext
 } from './SandboxApiHandlers';
+import { DataAPIService, getDataAPIService } from '../services/DataAPIService';
 
 import { getWidgetIOBridge } from './WidgetIOBridge';
 import { WIDGET_API_VERSION } from './WidgetAPI';
@@ -831,7 +832,9 @@ export class WidgetSandboxHost {
       let result: any = null;
 
       // Route based on action prefix
-      if (action.startsWith('social:')) {
+      if (action === 'data:query') {
+        result = await this.handleDataQueryRequest(data);
+      } else if (action.startsWith('social:')) {
         result = await this.handleSocialApiRequest(action, data);
       } else if (action.startsWith('storage:')) {
         result = this.handleStorageCapability(action.replace('storage:', ''), data);
@@ -884,6 +887,21 @@ export class WidgetSandboxHost {
    */
   private async handleDocumentApiRequest(action: string, data: any): Promise<any> {
     return handleDocumentApiRequest(action, data, this.getApiHandlerContext());
+  }
+
+  /**
+   * Handle data query requests from widgets
+   */
+  private async handleDataQueryRequest(data: any): Promise<any> {
+    const source = data?.source;
+    if (!source || typeof source !== 'string') {
+      throw new Error('data:query requires a source string');
+    }
+
+    const options = data?.options ?? {};
+    const service = this.creatorId ? getDataAPIService(this.creatorId) : new DataAPIService('anonymous');
+
+    return service.query({ schema: source }, options);
   }
 
   /**

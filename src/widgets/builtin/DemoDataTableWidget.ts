@@ -588,8 +588,12 @@ export const DemoDataTableWidgetHTML = `
             }, 5000);
           }).catch(async () => {
             // Fallback: fetch directly through parent window
-            if (window.parent && window.parent.__demoDataQuery) {
-              return window.parent.__demoDataQuery(dataset, options);
+            try {
+              if (window.parent && window.parent.__demoDataQuery) {
+                return window.parent.__demoDataQuery(dataset, options);
+              }
+            } catch {
+              // Ignore cross-origin access failures
             }
             // Last resort: return empty
             return { data: [], count: 0, hasMore: false };
