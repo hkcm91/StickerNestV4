@@ -508,6 +508,70 @@ export function generateWidgetSDKScript(instanceId: string, assetBaseUrl: string
           data: data || {}
         });
       });
+    },
+
+    // ==================
+    // History API
+    // ==================
+
+    /**
+     * Record a state change as an undoable action
+     * @param description - Human-readable description of the change
+     * @param beforeState - State before the change
+     * @param afterState - State after the change
+     */
+    recordStateChange: function(description, beforeState, afterState) {
+      postToParent('HISTORY_RECORD', {
+        description: description,
+        beforeState: beforeState,
+        afterState: afterState
+      });
+    },
+
+    /**
+     * Start a history group (batch operation)
+     * All state changes until endHistoryGroup() will be grouped as one undoable action
+     * @param name - Name for the grouped operation
+     */
+    beginHistoryGroup: function(name) {
+      postToParent('HISTORY_GROUP_START', { name: name });
+    },
+
+    /**
+     * End the current history group
+     */
+    endHistoryGroup: function() {
+      postToParent('HISTORY_GROUP_END', {});
+    },
+
+    /**
+     * Check if undo is available (async)
+     */
+    canUndo: function() {
+      return new Promise(function(resolve) {
+        const reqId = ++apiRequestId;
+        pendingApiRequests.set(reqId, {
+          resolve: resolve,
+          reject: function() { resolve(false); },
+          timeoutId: setTimeout(function() { resolve(false); }, 1000)
+        });
+        postToParent('HISTORY_QUERY', { query: 'canUndo', requestId: reqId });
+      });
+    },
+
+    /**
+     * Check if redo is available (async)
+     */
+    canRedo: function() {
+      return new Promise(function(resolve) {
+        const reqId = ++apiRequestId;
+        pendingApiRequests.set(reqId, {
+          resolve: resolve,
+          reject: function() { resolve(false); },
+          timeoutId: setTimeout(function() { resolve(false); }, 1000)
+        });
+        postToParent('HISTORY_QUERY', { query: 'canRedo', requestId: reqId });
+      });
     }
   };
 
