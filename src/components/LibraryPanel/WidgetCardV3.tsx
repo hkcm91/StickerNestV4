@@ -12,7 +12,7 @@
  */
 
 import React, { memo, useCallback, useState } from 'react';
-import { Plus, Star, Info, Check, Shield, Puzzle } from 'lucide-react';
+import { Plus, Star, Info, Check, Shield, Puzzle, AlertTriangle, Edit } from 'lucide-react';
 import type { WidgetManifest } from '../../types/manifest';
 import type { WidgetType } from '../../types/library';
 import styles from './WidgetCardV3.module.css';
@@ -42,6 +42,7 @@ export interface WidgetCardV3Props {
   iconEmoji?: string;
   /** Thumbnail URL */
   thumbnailUrl?: string;
+
   /** Handler when widget is added to canvas */
   onAdd?: (widgetId: string) => void;
   /** Handler when widget details are requested */
@@ -52,6 +53,13 @@ export interface WidgetCardV3Props {
   onInstall?: (widgetId: string) => void;
   /** Install progress (0-100) */
   installProgress?: number;
+
+  /** Handler when edit is requested */
+  onEdit?: (widgetId: string) => void;
+  /** Whether widget is marked as deprecated */
+  isDeprecated?: boolean;
+  /** Whether widget has notes */
+  hasNotes?: boolean;
 }
 
 // ============================================
@@ -137,12 +145,15 @@ export const WidgetCardV3: React.FC<WidgetCardV3Props> = memo(({
   isInstalled = false,
   isOfficial = false,
   isNew = false,
+  isDeprecated = false,
+  hasNotes = false,
   iconEmoji,
   thumbnailUrl,
   onAdd,
   onShowDetails,
   onFavoriteToggle,
   onInstall,
+  onEdit,
   installProgress,
 }) => {
   const [isDragging, setIsDragging] = useState(false);
@@ -167,6 +178,12 @@ export const WidgetCardV3: React.FC<WidgetCardV3Props> = memo(({
     e.stopPropagation();
     onShowDetails?.(widgetId);
   }, [widgetId, onShowDetails]);
+
+  // Handle edit
+  const handleEdit = useCallback((e: React.MouseEvent) => {
+    e.stopPropagation();
+    onEdit?.(widgetId);
+  }, [widgetId, onEdit]);
 
   // Handle favorite toggle
   const handleFavorite = useCallback((e: React.MouseEvent) => {
@@ -201,16 +218,23 @@ export const WidgetCardV3: React.FC<WidgetCardV3Props> = memo(({
     isInstalled && styles.cardInstalled,
   ].filter(Boolean).join(' ');
 
+  // Deprecated style overlay
+  const deprecatedStyle: React.CSSProperties = isDeprecated ? {
+    opacity: 0.6,
+    filter: 'grayscale(1)',
+  } : {};
+
   return (
     <div
       className={cardClasses}
+      style={deprecatedStyle}
       onClick={handleClick}
       draggable={source !== 'marketplace' || isInstalled}
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}
       role="button"
       tabIndex={0}
-      title={`${manifest.name}\n${manifest.description || ''}\nClick to add or drag to canvas`}
+      title={`${manifest.name}\n${manifest.description || ''}\n${isDeprecated ? '[DEPRECATED] ' : ''}${hasNotes ? '[HAS NOTES] ' : ''}Click to add or drag to canvas`}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
@@ -237,50 +261,76 @@ export const WidgetCardV3: React.FC<WidgetCardV3Props> = memo(({
       </div>
 
       {/* Text Content */}
-      <div className={styles.content}>
-        <span className={styles.title}>{manifest.name}</span>
-        {manifest.version && (
-          <span className={styles.subtitle}>v{manifest.version}</span>
-        )}
-      </div>
+      < div className={styles.content} >
+        <span className={styles.title} style={isDeprecated ? { textDecoration: 'line-through', color: '#ef4444' } : {}}>
+          {manifest.name}
+        </span>
+        {
+          manifest.version && (
+            <span className={styles.subtitle}>v{manifest.version}</span>
+          )
+        }
+      </div >
 
       {/* Type Badge */}
-      {resolvedType && (
-        <span className={`${styles.typeBadge} ${TYPE_CLASS_MAP[resolvedType]}`}>
-          {TYPE_LABELS[resolvedType]}
-        </span>
-      )}
+      {
+        resolvedType && (
+          <span className={`${styles.typeBadge} ${TYPE_CLASS_MAP[resolvedType]}`}>
+            {TYPE_LABELS[resolvedType]}
+          </span>
+        )
+      }
 
       {/* Status Indicators */}
-      {isFavorite && (
-        <Star size={10} fill="#fbbf24" className={styles.favoriteIcon} />
-      )}
+      {
+        isFavorite && (
+          <Star size={10} fill="#fbbf24" className={styles.favoriteIcon} />
+        )
+      }
 
-      {isNew && !isFavorite && (
-        <span className={styles.newBadge}>NEW</span>
-      )}
+      {
+        isNew && !isFavorite && (
+          <span className={styles.newBadge}>NEW</span>
+        )
+      }
 
-      {isOfficial && (
-        <span className={styles.officialBadge} title="Official Widget">
-          <Shield size={8} />
-        </span>
-      )}
+      {
+        isOfficial && (
+          <span className={styles.officialBadge} title="Official Widget">
+            <Shield size={8} />
+          </span>
+        )
+      }
 
-      {isInstalled && source === 'marketplace' && (
-        <span className={styles.installedBadge} title="Installed">
-          <Check size={8} />
-        </span>
-      )}
+      {/* Notes/Deprecated Indicators - Top Right */}
+      {
+        (hasNotes || isDeprecated) && (
+          <div style={{ position: 'absolute', top: 4, right: 4, display: 'flex', gap: 2 }}>
+            {isDeprecated && <AlertTriangle size={10} color="#ef4444" fill="#ef4444" style={{ opacity: 0.8 }} />}
+            {hasNotes && !isDeprecated && <div style={{ width: 6, height: 6, borderRadius: '50%', background: '#3b82f6' }} />}
+          </div>
+        )
+      }
+
+      {
+        isInstalled && source === 'marketplace' && (
+          <span className={styles.installedBadge} title="Installed">
+            <Check size={8} />
+          </span>
+        )
+      }
 
       {/* Install Progress */}
-      {installProgress !== undefined && installProgress > 0 && installProgress < 100 && (
-        <div className={styles.installProgress}>
-          <div
-            className={styles.installProgressBar}
-            style={{ width: `${installProgress}%` }}
-          />
-        </div>
-      )}
+      {
+        installProgress !== undefined && installProgress > 0 && installProgress < 100 && (
+          <div className={styles.installProgress}>
+            <div
+              className={styles.installProgressBar}
+              style={{ width: `${installProgress}%` }}
+            />
+          </div>
+        )
+      }
 
       {/* Hover Action Overlay */}
       <div className={styles.actionOverlay}>
@@ -302,6 +352,16 @@ export const WidgetCardV3: React.FC<WidgetCardV3Props> = memo(({
           </button>
         )}
 
+        {onEdit && (
+          <button
+            className={styles.actionButton}
+            onClick={handleEdit}
+            title="Edit Settings"
+          >
+            <Edit size={12} />
+          </button>
+        )}
+
         {onFavoriteToggle && source !== 'marketplace' && (
           <button
             className={styles.actionButton}
@@ -312,7 +372,7 @@ export const WidgetCardV3: React.FC<WidgetCardV3Props> = memo(({
           </button>
         )}
       </div>
-    </div>
+    </div >
   );
 });
 

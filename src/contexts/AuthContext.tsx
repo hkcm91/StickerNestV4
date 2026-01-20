@@ -594,6 +594,9 @@ export const useAuth = (): AuthContextValue => {
   return context;
 };
 
+// Alias for useAuth - used by ContentVault components
+export const useAuthContext = useAuth;
+
 // Legacy compatibility - getCurrentUser function for existing code
 export const getCurrentUser = (): UserProfile | null => {
   // Try to get from localStorage cache
