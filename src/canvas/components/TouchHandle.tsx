@@ -31,9 +31,9 @@ const HANDLE_CURSORS: Record<HandlePosition, string> = {
 };
 
 // Position styles for each handle
+// Uses transform for precise centering instead of margins to avoid sub-pixel gaps
 function getPositionStyle(position: HandlePosition, hitArea: number): React.CSSProperties {
   const half = hitArea / 2;
-  const offset = -half;
 
   const base: React.CSSProperties = {
     position: 'absolute',
@@ -43,21 +43,21 @@ function getPositionStyle(position: HandlePosition, hitArea: number): React.CSSP
 
   switch (position) {
     case 'nw':
-      return { ...base, top: offset, left: offset };
+      return { ...base, top: 0, left: 0, transform: `translate(-${half}px, -${half}px)` };
     case 'n':
-      return { ...base, top: offset, left: '50%', marginLeft: offset };
+      return { ...base, top: 0, left: '50%', transform: `translate(-${half}px, -${half}px)` };
     case 'ne':
-      return { ...base, top: offset, right: offset };
+      return { ...base, top: 0, right: 0, transform: `translate(${half}px, -${half}px)` };
     case 'e':
-      return { ...base, top: '50%', right: offset, marginTop: offset };
+      return { ...base, top: '50%', right: 0, transform: `translate(${half}px, -${half}px)` };
     case 'se':
-      return { ...base, bottom: offset, right: offset };
+      return { ...base, bottom: 0, right: 0, transform: `translate(${half}px, ${half}px)` };
     case 's':
-      return { ...base, bottom: offset, left: '50%', marginLeft: offset };
+      return { ...base, bottom: 0, left: '50%', transform: `translate(-${half}px, ${half}px)` };
     case 'sw':
-      return { ...base, bottom: offset, left: offset };
+      return { ...base, bottom: 0, left: 0, transform: `translate(-${half}px, ${half}px)` };
     case 'w':
-      return { ...base, top: '50%', left: offset, marginTop: offset };
+      return { ...base, top: '50%', left: 0, transform: `translate(-${half}px, -${half}px)` };
     default:
       return base;
   }

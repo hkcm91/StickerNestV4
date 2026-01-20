@@ -74,10 +74,14 @@ export function CanvasEntityWrapper({
       case 'image':
         openPropertiesPanel('image');
         break;
+      case 'button':
+        openPropertiesPanel('button');
+        break;
     }
   }, [entity.type, openPropertiesPanel]);
 
   // Handle styles for each resize handle position
+  // Uses transform for precise centering to avoid sub-pixel gaps
   const getHandleStyle = useCallback((handle: ResizeHandle): React.CSSProperties => {
     const base: React.CSSProperties = {
       position: 'absolute',
@@ -94,26 +98,31 @@ export function CanvasEntityWrapper({
 
     switch (handle) {
       case 'n':
-        return { ...base, top: -half, left: '50%', marginLeft: -half, cursor: 'ns-resize' };
+        return { ...base, top: 0, left: '50%', transform: `translate(-${half}px, -${half}px)`, cursor: 'ns-resize' };
       case 's':
-        return { ...base, bottom: -half, left: '50%', marginLeft: -half, cursor: 'ns-resize' };
+        return { ...base, bottom: 0, left: '50%', transform: `translate(-${half}px, ${half}px)`, cursor: 'ns-resize' };
       case 'e':
-        return { ...base, right: -half, top: '50%', marginTop: -half, cursor: 'ew-resize' };
+        return { ...base, right: 0, top: '50%', transform: `translate(${half}px, -${half}px)`, cursor: 'ew-resize' };
       case 'w':
-        return { ...base, left: -half, top: '50%', marginTop: -half, cursor: 'ew-resize' };
+        return { ...base, left: 0, top: '50%', transform: `translate(-${half}px, -${half}px)`, cursor: 'ew-resize' };
       case 'ne':
-        return { ...base, top: -half, right: -half, cursor: 'nesw-resize' };
+        return { ...base, top: 0, right: 0, transform: `translate(${half}px, -${half}px)`, cursor: 'nesw-resize' };
       case 'nw':
-        return { ...base, top: -half, left: -half, cursor: 'nwse-resize' };
+        return { ...base, top: 0, left: 0, transform: `translate(-${half}px, -${half}px)`, cursor: 'nwse-resize' };
       case 'se':
-        return { ...base, bottom: -half, right: -half, cursor: 'nwse-resize' };
+        return { ...base, bottom: 0, right: 0, transform: `translate(${half}px, ${half}px)`, cursor: 'nwse-resize' };
       case 'sw':
-        return { ...base, bottom: -half, left: -half, cursor: 'nesw-resize' };
+        return { ...base, bottom: 0, left: 0, transform: `translate(-${half}px, ${half}px)`, cursor: 'nesw-resize' };
     }
   }, []);
 
   // Compute wrapper style
   const wrapperStyle = useMemo((): React.CSSProperties => {
+    const hasLink = entity.type === 'button' && Boolean(entity.href && entity.href.trim());
+    const cursor = isEditing
+      ? (entity.locked ? 'not-allowed' : 'move')
+      : (hasLink ? 'pointer' : 'default');
+
     return {
       position: 'absolute',
       left: entity.x,
@@ -132,9 +141,9 @@ export function CanvasEntityWrapper({
         : isHovered
           ? '0 0 0 1px var(--sn-accent-primary-50)'
           : 'none',
-      cursor: entity.locked ? 'not-allowed' : 'move',
+      cursor,
     };
-  }, [entity, isSelected, isHovered]);
+  }, [entity, isSelected, isHovered, isEditing]);
 
   // Handle click
   const handleMouseDown = useCallback(
@@ -202,7 +211,7 @@ export function CanvasEntityWrapper({
           width: '100%',
           height: '100%',
           overflow: 'visible',
-          pointerEvents: isEditing ? 'auto' : 'none',
+          pointerEvents: isEditing || entity.type === 'button' ? 'auto' : 'none',
         }}
       >
         {children}
@@ -228,7 +237,7 @@ export function CanvasEntityWrapper({
               position: 'absolute',
               top: -ROTATION_HANDLE_OFFSET,
               left: '50%',
-              marginLeft: -4,
+              transform: 'translateX(-50%)',
               width: 8,
               height: 8,
               backgroundColor: 'var(--sn-accent-primary)',
@@ -245,6 +254,7 @@ export function CanvasEntityWrapper({
               position: 'absolute',
               top: -ROTATION_HANDLE_OFFSET + 8,
               left: '50%',
+              transform: 'translateX(-50%)',
               width: 1,
               height: ROTATION_HANDLE_OFFSET - 8,
               backgroundColor: 'var(--sn-accent-primary)',
