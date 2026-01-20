@@ -247,7 +247,8 @@ export const CreateContentDialog: React.FC<CreateContentDialogProps> = ({
     if (isOpen && contentTypes.length === 0) {
       fetchContentTypes();
     }
-  }, [isOpen, contentTypes.length, fetchContentTypes]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, contentTypes.length]);
 
   // Reset form when dialog opens
   useEffect(() => {
