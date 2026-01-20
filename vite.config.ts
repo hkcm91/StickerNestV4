@@ -482,8 +482,12 @@ function apiMiddleware(): Plugin {
 
 
                 // Helper to redirect with error
+                const protocol = req.headers['x-forwarded-proto'] || 'http';
+                const host = req.headers.host || 'localhost:3000';
+                const baseUrl = `${protocol}://${host}`;
+
                 const redirectError = (error: string, desc: string) => {
-                    const url = new URL('/settings/integrations', 'http://localhost:3000');
+                    const url = new URL('/settings/integrations', baseUrl);
                     url.searchParams.set('notion_error', error);
                     url.searchParams.set('notion_error_description', desc);
                     res.statusCode = 302;
@@ -499,9 +503,7 @@ function apiMiddleware(): Plugin {
                 // Parse query
                 // Note: req.url is just the path+query, e.g. /api/auth/notion/callback?code=...
                 // We construct a full URL to parse it easily
-                const protocol = req.headers['x-forwarded-proto'] || 'http';
-                const host = req.headers.host || 'localhost:3000';
-                const fullUrl = new URL(req.url, `${protocol}://${host}`);
+                const fullUrl = new URL(req.url, baseUrl);
                 const code = fullUrl.searchParams.get('code');
                 const state = fullUrl.searchParams.get('state');
                 const error = fullUrl.searchParams.get('error');
@@ -549,7 +551,7 @@ function apiMiddleware(): Plugin {
 
                 try {
                     // Exchange code
-                    const redirectUri = `${protocol}://${host}/api/auth/notion/callback`;
+                    const redirectUri = `${baseUrl}/api/auth/notion/callback`;
                     const tokenResp = await fetch('https://api.notion.com/v1/oauth/token', {
                         method: 'POST',
                         headers: {
@@ -599,7 +601,7 @@ function apiMiddleware(): Plugin {
                     }
 
                     // Success redirect
-                    const successUrl = new URL('/settings/integrations', 'http://localhost:3000');
+                    const successUrl = new URL('/settings/integrations', baseUrl);
                     successUrl.searchParams.set('notion_connected', 'true');
                     successUrl.searchParams.set('workspace_name', metadata.workspaceName);
 
