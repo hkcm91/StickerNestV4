@@ -80,6 +80,7 @@ function createApp(): Express {
 
   // CORS
   app.use(corsMiddleware);
+  app.options('*', corsMiddleware); // Enable pre-flight for all routes
 
   // Body parsing
   // Stripe webhook needs raw body for signature verification
@@ -407,8 +408,6 @@ async function startServer(): Promise<void> {
 }
 
 // Only start server if run directly
-import { fileURLToPath } from 'url';
-
 if (import.meta.url.startsWith('file:')) {
   const modulePath = fileURLToPath(import.meta.url);
   if (process.argv[1] === modulePath) {

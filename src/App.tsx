@@ -83,7 +83,7 @@ const App: React.FC = () => {
   // Recreate runtime ONLY when canvas/user actually changes (not on initial mount)
   useEffect(() => {
     const configChanged = runtimeConfigRef.current.canvasId !== activeCanvasId ||
-                          runtimeConfigRef.current.userId !== userId;
+      runtimeConfigRef.current.userId !== userId;
 
     if (!configChanged) {
       return; // Skip if nothing changed (prevents StrictMode double-creation)
@@ -228,126 +228,145 @@ const App: React.FC = () => {
     toggleDebugPanel: () => setActiveTab(prev => prev === 'debug' ? 'canvas' : 'debug'),
   });
 
+  // Initialize audio on first user interaction to comply with browser autoplay policy
+  useEffect(() => {
+    const handleInteraction = () => {
+      import('./utils/gameAudio').then(({ initGameAudio }) => {
+        initGameAudio();
+      });
+      window.removeEventListener('click', handleInteraction);
+      window.removeEventListener('keydown', handleInteraction);
+    };
+
+    window.addEventListener('click', handleInteraction);
+    window.addEventListener('keydown', handleInteraction);
+
+    return () => {
+      window.removeEventListener('click', handleInteraction);
+      window.removeEventListener('keydown', handleInteraction);
+    };
+  }, []);
+
   return (
     <>
       <DefaultLayout activeTab={activeTab} onTabChange={setActiveTab}>
-      {/* Canvas Tab */}
-      <div style={{ height: '100%', display: activeTab === 'canvas' ? 'flex' : 'none', flexDirection: 'column' }}>
-        <CanvasPage
-          runtime={runtime}
-          canvasRuntime={canvasRuntime}
-        />
-      </div>
-
-      {/* Widget Lab Tab */}
-      {activeTab === 'lab' && (
-        <WidgetLab runtime={runtime} />
-      )}
-
-      {/* Debug Tab */}
-      <div style={{
-        height: '100%',
-        padding: isMobile ? 8 : 20,
-        background: 'var(--sn-bg-primary, #0f0f19)',
-        display: activeTab === 'debug' ? 'block' : 'none'
-      }}>
-        <div style={{
-          height: '100%',
-          background: 'var(--sn-bg-secondary, #1a1a2e)',
-          borderRadius: 8,
-          border: '1px solid var(--sn-border-primary, rgba(139, 92, 246, 0.2))',
-          overflow: 'hidden'
-        }}>
-          <DebugPanel eventBus={runtime.eventBus} isOpen={true} />
-        </div>
-      </div>
-
-      {/* Library Tab */}
-      {activeTab === 'library' && (
-        <div style={{
-          height: '100%',
-          background: 'var(--sn-bg-primary, #0f0f19)',
-          overflow: 'auto',
-        }}>
-          <WidgetLibrary runtime={runtime} />
-        </div>
-      )}
-
-      {/* Self-Improving AI Dashboard Panel */}
-      {showAIDashboard && (
-        <>
-          {/* Backdrop */}
-          <div
-            onClick={() => setShowAIDashboard(false)}
-            style={{
-              position: 'fixed',
-              inset: 0,
-              background: 'rgba(0, 0, 0, 0.4)',
-              backdropFilter: 'blur(4px)',
-              zIndex: 999,
-            }}
+        {/* Canvas Tab */}
+        <div style={{ height: '100%', display: activeTab === 'canvas' ? 'flex' : 'none', flexDirection: 'column' }}>
+          <CanvasPage
+            runtime={runtime}
+            canvasRuntime={canvasRuntime}
           />
-          {/* Panel */}
-          <div
-            style={{
-              position: 'fixed',
-              top: 0,
-              right: 0,
-              bottom: 0,
-              width: isMobile ? '100%' : '480px',
-              maxWidth: '100vw',
-              background: 'var(--sn-bg-primary, #0f0f19)',
-              borderLeft: '1px solid var(--sn-border-primary, rgba(139, 92, 246, 0.2))',
-              boxShadow: '-8px 0 32px rgba(0, 0, 0, 0.4)',
-              zIndex: 1000,
-              display: 'flex',
-              flexDirection: 'column',
-              animation: 'slideInRight 0.3s ease',
-            }}
-          >
-            {/* Panel Header */}
+        </div>
+
+        {/* Widget Lab Tab */}
+        {activeTab === 'lab' && (
+          <WidgetLab runtime={runtime} />
+        )}
+
+        {/* Debug Tab */}
+        <div style={{
+          height: '100%',
+          padding: isMobile ? 8 : 20,
+          background: 'var(--sn-bg-primary, #0f0f19)',
+          display: activeTab === 'debug' ? 'block' : 'none'
+        }}>
+          <div style={{
+            height: '100%',
+            background: 'var(--sn-bg-secondary, #1a1a2e)',
+            borderRadius: 8,
+            border: '1px solid var(--sn-border-primary, rgba(139, 92, 246, 0.2))',
+            overflow: 'hidden'
+          }}>
+            <DebugPanel eventBus={runtime.eventBus} isOpen={true} />
+          </div>
+        </div>
+
+        {/* Library Tab */}
+        {activeTab === 'library' && (
+          <div style={{
+            height: '100%',
+            background: 'var(--sn-bg-primary, #0f0f19)',
+            overflow: 'auto',
+          }}>
+            <WidgetLibrary runtime={runtime} />
+          </div>
+        )}
+
+        {/* Self-Improving AI Dashboard Panel */}
+        {showAIDashboard && (
+          <>
+            {/* Backdrop */}
+            <div
+              onClick={() => setShowAIDashboard(false)}
+              style={{
+                position: 'fixed',
+                inset: 0,
+                background: 'rgba(0, 0, 0, 0.4)',
+                backdropFilter: 'blur(4px)',
+                zIndex: 999,
+              }}
+            />
+            {/* Panel */}
             <div
               style={{
-                padding: '16px 20px',
-                borderBottom: '1px solid var(--sn-border-primary, rgba(139, 92, 246, 0.2))',
+                position: 'fixed',
+                top: 0,
+                right: 0,
+                bottom: 0,
+                width: isMobile ? '100%' : '480px',
+                maxWidth: '100vw',
+                background: 'var(--sn-bg-primary, #0f0f19)',
+                borderLeft: '1px solid var(--sn-border-primary, rgba(139, 92, 246, 0.2))',
+                boxShadow: '-8px 0 32px rgba(0, 0, 0, 0.4)',
+                zIndex: 1000,
                 display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
+                flexDirection: 'column',
+                animation: 'slideInRight 0.3s ease',
               }}
             >
-              <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600, color: 'var(--sn-text-primary, #e2e8f0)' }}>
-                Self-Improving AI
-              </h2>
-              <button
-                onClick={() => setShowAIDashboard(false)}
+              {/* Panel Header */}
+              <div
                 style={{
-                  background: 'none',
-                  border: 'none',
-                  color: 'var(--sn-text-secondary, #94a3b8)',
-                  cursor: 'pointer',
-                  padding: 8,
-                  borderRadius: 6,
+                  padding: '16px 20px',
+                  borderBottom: '1px solid var(--sn-border-primary, rgba(139, 92, 246, 0.2))',
                   display: 'flex',
                   alignItems: 'center',
-                  justifyContent: 'center',
+                  justifyContent: 'space-between',
                 }}
               >
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M18 6L6 18M6 6l12 12" />
-                </svg>
-              </button>
+                <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600, color: 'var(--sn-text-primary, #e2e8f0)' }}>
+                  Self-Improving AI
+                </h2>
+                <button
+                  onClick={() => setShowAIDashboard(false)}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: 'var(--sn-text-secondary, #94a3b8)',
+                    cursor: 'pointer',
+                    padding: 8,
+                    borderRadius: 6,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d="M18 6L6 18M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+              {/* Panel Content */}
+              <div style={{ flex: 1, overflow: 'auto' }}>
+                <ReflectionDashboard embedded />
+              </div>
             </div>
-            {/* Panel Content */}
-            <div style={{ flex: 1, overflow: 'auto' }}>
-              <ReflectionDashboard embedded />
-            </div>
-          </div>
-        </>
-      )}
+          </>
+        )}
 
-      {/* Database Manager Slideout - Global */}
-      <DatabaseManagerSlideout />
-    </DefaultLayout>
+        {/* Database Manager Slideout - Global */}
+        <DatabaseManagerSlideout />
+      </DefaultLayout>
     </>
   );
 };

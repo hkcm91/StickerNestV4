@@ -20,10 +20,8 @@ function getAudioContext(): AudioContext | null {
     }
   }
 
-  // Resume if suspended (browser autoplay policy)
-  if (audioContext.state === 'suspended') {
-    audioContext.resume().catch(() => {});
-  }
+  // Note: We do not auto-resume here to avoid "AudioContext was not allowed to start" warnings.
+  // The context needs to be resumed on a user gesture via initGameAudio().
 
   return audioContext;
 }
@@ -558,7 +556,7 @@ export function initGameAudio(): void {
   // Pre-warm the audio context
   const ctx = getAudioContext();
   if (ctx && ctx.state === 'suspended') {
-    ctx.resume().catch(() => {});
+    ctx.resume().catch(() => { });
   }
 }
 
