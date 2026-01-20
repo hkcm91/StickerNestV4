@@ -292,27 +292,22 @@ export function useUnifiedInteraction(options: UnifiedInteractionOptions): Unifi
     const proportionalEdges = resizeMode === 'proportional' && isEdge;
 
     // Apply delta based on handle
+    // Key: anchor to opposite edge, don't center the change
     if (handle.includes('e') && !handle.includes('n') && !handle.includes('s')) {
-      // Pure east edge
+      // Pure east edge: width grows right, anchored to left and top
       newWidth = Math.max(minSize.width, startBounds.width + dx);
       if (proportionalEdges) {
-        const adjustedHeight = newWidth / aspectRatio;
-        const heightDiff = adjustedHeight - startBounds.height;
-        newHeight = Math.max(minSize.height, adjustedHeight);
-        // Center the height change
-        newY = startBounds.y - heightDiff / 2;
+        newHeight = Math.max(minSize.height, newWidth / aspectRatio);
+        // y stays the same - anchored to top
       }
     } else if (handle.includes('w') && !handle.includes('n') && !handle.includes('s')) {
-      // Pure west edge
-      const widthChange = Math.min(dx, startBounds.width - minSize.width);
-      newWidth = startBounds.width - widthChange;
-      newX = startBounds.x + widthChange;
+      // Pure west edge: width grows left, anchored to right and top
+      const targetWidth = Math.max(minSize.width, startBounds.width - dx);
+      newX = startBounds.x + (startBounds.width - targetWidth);
+      newWidth = targetWidth;
       if (proportionalEdges) {
-        const adjustedHeight = newWidth / aspectRatio;
-        const heightDiff = adjustedHeight - startBounds.height;
-        newHeight = Math.max(minSize.height, adjustedHeight);
-        // Center the height change
-        newY = startBounds.y - heightDiff / 2;
+        newHeight = Math.max(minSize.height, newWidth / aspectRatio);
+        // y stays the same - anchored to top
       }
     } else if (handle.includes('e')) {
       newWidth = Math.max(minSize.width, startBounds.width + dx);
@@ -323,26 +318,20 @@ export function useUnifiedInteraction(options: UnifiedInteractionOptions): Unifi
     }
 
     if (handle === 's') {
-      // Pure south edge
+      // Pure south edge: height grows down, anchored to top and left
       newHeight = Math.max(minSize.height, startBounds.height + dy);
       if (proportionalEdges) {
-        const adjustedWidth = newHeight * aspectRatio;
-        const widthDiff = adjustedWidth - startBounds.width;
-        newWidth = Math.max(minSize.width, adjustedWidth);
-        // Center the width change
-        newX = startBounds.x - widthDiff / 2;
+        newWidth = Math.max(minSize.width, newHeight * aspectRatio);
+        // x stays the same - anchored to left
       }
     } else if (handle === 'n') {
-      // Pure north edge
-      const heightChange = Math.min(dy, startBounds.height - minSize.height);
-      newHeight = startBounds.height - heightChange;
-      newY = startBounds.y + heightChange;
+      // Pure north edge: height grows up, anchored to bottom and left
+      const targetHeight = Math.max(minSize.height, startBounds.height - dy);
+      newY = startBounds.y + (startBounds.height - targetHeight);
+      newHeight = targetHeight;
       if (proportionalEdges) {
-        const adjustedWidth = newHeight * aspectRatio;
-        const widthDiff = adjustedWidth - startBounds.width;
-        newWidth = Math.max(minSize.width, adjustedWidth);
-        // Center the width change
-        newX = startBounds.x - widthDiff / 2;
+        newWidth = Math.max(minSize.width, newHeight * aspectRatio);
+        // x stays the same - anchored to left
       }
     } else if (handle.includes('s')) {
       newHeight = Math.max(minSize.height, startBounds.height + dy);

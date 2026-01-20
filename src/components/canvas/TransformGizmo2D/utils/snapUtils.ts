@@ -244,25 +244,20 @@ export function calculateResizeFromHandle(
       offsetY = deltaY;
       break;
     // Handle edge resizing - with proportional mode support
+    // Key: anchor to opposite edge, don't center the change
     case 'edge-e':
       width = initialWidth + deltaX;
       if (proportionalEdges) {
-        const newHeight = width / ratio;
-        // Center the height change
-        const heightDiff = newHeight - initialHeight;
-        height = newHeight;
-        offsetY = -heightDiff / 2;
+        // East edge: width grows right, height scales anchored to top (no y offset)
+        height = width / ratio;
       }
       break;
     case 'edge-w':
       width = initialWidth - deltaX;
       offsetX = deltaX;
       if (proportionalEdges) {
-        const newHeight = width / ratio;
-        // Center the height change
-        const heightDiff = newHeight - initialHeight;
-        height = newHeight;
-        offsetY = -heightDiff / 2;
+        // West edge: width grows left, height scales anchored to top
+        height = width / ratio;
         // Recalculate offsetX to account for the proportional width
         offsetX = initialWidth - width;
       }
@@ -270,22 +265,16 @@ export function calculateResizeFromHandle(
     case 'edge-s':
       height = initialHeight + deltaY;
       if (proportionalEdges) {
-        const newWidth = height * ratio;
-        // Center the width change
-        const widthDiff = newWidth - initialWidth;
-        width = newWidth;
-        offsetX = -widthDiff / 2;
+        // South edge: height grows down, width scales anchored to left (no x offset)
+        width = height * ratio;
       }
       break;
     case 'edge-n':
       height = initialHeight - deltaY;
       offsetY = deltaY;
       if (proportionalEdges) {
-        const newWidth = height * ratio;
-        // Center the width change
-        const widthDiff = newWidth - initialWidth;
-        width = newWidth;
-        offsetX = -widthDiff / 2;
+        // North edge: height grows up, width scales anchored to left
+        width = height * ratio;
         // Recalculate offsetY to account for the proportional height
         offsetY = initialHeight - height;
       }
@@ -296,27 +285,22 @@ export function calculateResizeFromHandle(
   const clamped = clampDimensions(width, height);
 
   // Adjust offsets if clamping occurred
+  // For anchor-based resize, only adjust offset for handles that move position
   if (clamped.width !== width) {
     const widthDiff = width - clamped.width;
-    if (handleType.includes('w') || (proportionalEdges && isEdge)) {
-      // For proportional edge resize, adjust offset for centered scaling
-      if (proportionalEdges && (handleType === 'edge-n' || handleType === 'edge-s')) {
-        offsetX += widthDiff / 2;
-      } else if (handleType.includes('w')) {
-        offsetX -= widthDiff;
-      }
+    if (handleType.includes('w')) {
+      // West handle moves x position, so adjust offset
+      offsetX -= widthDiff;
     }
+    // East and proportional edges don't need x adjustment (anchored to left)
   }
   if (clamped.height !== height) {
     const heightDiff = height - clamped.height;
-    if (handleType.includes('n') || (proportionalEdges && isEdge)) {
-      // For proportional edge resize, adjust offset for centered scaling
-      if (proportionalEdges && (handleType === 'edge-e' || handleType === 'edge-w')) {
-        offsetY += heightDiff / 2;
-      } else if (handleType.includes('n')) {
-        offsetY -= heightDiff;
-      }
+    if (handleType.includes('n')) {
+      // North handle moves y position, so adjust offset
+      offsetY -= heightDiff;
     }
+    // South and proportional edges don't need y adjustment (anchored to top)
   }
 
   return {
