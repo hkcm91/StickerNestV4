@@ -452,6 +452,10 @@ export function useCanvasKeyboardShortcuts(
           if (selection.selectedIds.size >= 2) {
             groupSelectedWidgets();
           }
+          const entitySelection = getEntitySelection();
+          if (entitySelection.size >= 2) {
+            useCanvasEntityStore.getState().groupSelected();
+          }
         },
       },
       {
@@ -460,7 +464,16 @@ export function useCanvasKeyboardShortcuts(
         shift: true,
         description: 'Ungroup selection',
         category: 'selection',
-        action: ungroupSelectedWidgets,
+        action: () => {
+          const selection = getSelection();
+          if (selection.selectedIds.size > 0) {
+            ungroupSelectedWidgets();
+          }
+          const entitySelection = getEntitySelection();
+          if (entitySelection.size > 0) {
+            useCanvasEntityStore.getState().ungroupSelected();
+          }
+        },
       },
       {
         key: 'l',

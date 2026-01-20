@@ -11,6 +11,7 @@
 
 import React from 'react';
 import type { CanvasMode, CanvasProperties } from '../MainCanvas';
+import { useCanvasAppearanceStore } from '../../state/useCanvasAppearanceStore';
 
 export interface Viewport {
   panX: number;
@@ -66,14 +67,17 @@ export const CanvasBackground: React.FC<CanvasBackgroundProps> = ({
   isPanning,
   isCanvasResizeMode,
 }) => {
-  // Extract grid settings from backgroundStyle or fall back to properties
+  // Get grid settings from appearance store (primary source for toolbar buttons)
+  const appearanceGrid = useCanvasAppearanceStore((s) => s.grid);
+
+  // Extract grid settings from backgroundStyle or fall back to appearance store, then properties
   const gridSettings = backgroundStyle?.gridSettings;
-  const showGrid = gridSettings?.showGrid ?? properties.showGrid;
-  const gridSize = gridSettings?.gridSize ?? properties.gridSize;
-  const gridType = gridSettings?.gridType ?? 'regular';
-  const gridColor = gridSettings?.gridColor ?? 'rgba(139, 92, 246, 0.15)';
-  const gridOpacity = gridSettings?.gridOpacity ?? 50;
-  const showCenterGuides = gridSettings?.showCenterGuides ?? false;
+  const showGrid = gridSettings?.showGrid ?? appearanceGrid.showGrid ?? properties.showGrid;
+  const gridSize = gridSettings?.gridSize ?? appearanceGrid.gridSize ?? properties.gridSize;
+  const gridType = gridSettings?.gridType ?? appearanceGrid.gridType ?? 'regular';
+  const gridColor = gridSettings?.gridColor ?? appearanceGrid.gridColor ?? 'rgba(139, 92, 246, 0.15)';
+  const gridOpacity = gridSettings?.gridOpacity ?? appearanceGrid.gridOpacity ?? 50;
+  const showCenterGuides = gridSettings?.showCenterGuides ?? appearanceGrid.showCenterGuides ?? false;
 
   // Extract image settings
   const imageSettings = backgroundStyle?.imageSettings;

@@ -127,6 +127,8 @@ const getEntityHierarchyType = (entity: CanvasEntity): HierarchyItemType => {
       return 'text';
     case 'image':
       return 'image';
+    case 'button':
+      return 'button';
     case 'object3d':
       return 'object3d';
     default:

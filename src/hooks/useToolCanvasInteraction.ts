@@ -210,6 +210,7 @@ export function useToolCanvasInteraction({
   const activeTool = useActiveTool();
   const shapeDefaults = useToolStore(s => s.shapeDefaults);
   const textDefaults = useToolStore(s => s.textDefaults);
+  const buttonDefaults = useToolStore(s => s.buttonDefaults);
   const resetToSelect = useToolStore(s => s.resetToSelect);
 
   // Track if we're in the middle of creating something
@@ -249,6 +250,50 @@ export function useToolCanvasInteraction({
 
     resetToSelect();
   }, [enabled, eventBus, textDefaults, resetToSelect]);
+
+  // Create button entity at position
+  const createButtonAtPosition = useCallback((x: number, y: number) => {
+    if (!enabled) return;
+
+    eventBus.emit({
+      type: 'canvas:add-button',
+      scope: 'canvas',
+      payload: {
+        label: buttonDefaults.label || 'Button',
+        href: buttonDefaults.href,
+        openInNewTab: buttonDefaults.openInNewTab,
+        rel: buttonDefaults.rel,
+        ariaLabel: buttonDefaults.ariaLabel,
+        disabled: buttonDefaults.disabled,
+        backgroundColor: buttonDefaults.backgroundColor,
+        textColor: buttonDefaults.textColor,
+        borderColor: buttonDefaults.borderColor,
+        borderWidth: buttonDefaults.borderWidth,
+        borderRadius: buttonDefaults.borderRadius,
+        fontFamily: buttonDefaults.fontFamily,
+        fontSize: buttonDefaults.fontSize,
+        fontWeight: buttonDefaults.fontWeight,
+        textAlign: buttonDefaults.textAlign,
+        letterSpacing: buttonDefaults.letterSpacing,
+        textTransform: buttonDefaults.textTransform,
+        textDecoration: buttonDefaults.textDecoration,
+        paddingX: buttonDefaults.paddingX,
+        paddingY: buttonDefaults.paddingY,
+        imageSrc: buttonDefaults.imageSrc,
+        imageFit: buttonDefaults.imageFit,
+        hoverBackgroundColor: buttonDefaults.hoverBackgroundColor,
+        hoverTextColor: buttonDefaults.hoverTextColor,
+        hoverBorderColor: buttonDefaults.hoverBorderColor,
+        activeBackgroundColor: buttonDefaults.activeBackgroundColor,
+        activeTextColor: buttonDefaults.activeTextColor,
+        activeBorderColor: buttonDefaults.activeBorderColor,
+        shadow: buttonDefaults.shadow,
+        position: { x, y },
+      },
+    });
+
+    resetToSelect();
+  }, [enabled, eventBus, buttonDefaults, resetToSelect]);
 
   // Create shape entity at position
   const createShapeAtPosition = useCallback((x: number, y: number, shapeType: VectorShapeType) => {
@@ -443,6 +488,13 @@ export function useToolCanvasInteraction({
         isCreatingRef.current = false;
         return true;
 
+      case 'button':
+        console.log('[ToolCanvasInteraction] Creating button at:', { x, y });
+        isCreatingRef.current = true;
+        createButtonAtPosition(x, y);
+        isCreatingRef.current = false;
+        return true;
+
       case 'object3d':
         // TODO: Implement 3D object creation
         console.log('[ToolCanvasInteraction] 3D object creation not yet implemented');
@@ -470,7 +522,7 @@ export function useToolCanvasInteraction({
       default:
         return false;
     }
-  }, [enabled, activeTool, createTextAtPosition, createShapeAtPosition, openImagePicker]);
+  }, [enabled, activeTool, createTextAtPosition, createShapeAtPosition, createButtonAtPosition, openImagePicker]);
 
   // Check if current tool creates on click
   const shouldCreateOnClick = useCallback(() => {
@@ -486,6 +538,7 @@ export function useToolCanvasInteraction({
         return 'text';
       case 'shape':
       case 'image':
+      case 'button':
       case 'object3d':
       case 'container':
         return 'crosshair';
@@ -500,6 +553,7 @@ export function useToolCanvasInteraction({
     getToolCursor,
     createTextAtPosition,
     createShapeAtPosition,
+    createButtonAtPosition,
     createImageFromFile,
     createImageFromUrl,
     openImagePicker,

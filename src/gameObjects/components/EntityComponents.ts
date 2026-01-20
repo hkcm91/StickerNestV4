@@ -21,6 +21,7 @@ import type {
   CanvasImageEntity,
   Canvas3DEntity,
   CanvasEntityType,
+  ButtonShadow,
 } from '../../types/canvasEntity';
 
 // ============================================================================
@@ -1164,6 +1165,60 @@ export interface ButtonComponentConfig extends EntityComponentConfig {
   disabled?: boolean;
   /** Icon name (optional) */
   icon?: string;
+  /** Link URL (optional) */
+  href?: string;
+  /** Open link in new tab */
+  openInNewTab?: boolean;
+  /** Rel attribute for links */
+  rel?: string;
+  /** Accessible label */
+  ariaLabel?: string;
+  /** Background color */
+  backgroundColor?: string;
+  /** Text color */
+  textColor?: string;
+  /** Border color */
+  borderColor?: string;
+  /** Border width */
+  borderWidth?: number;
+  /** Border radius */
+  borderRadius?: number;
+  /** Font family */
+  fontFamily?: string;
+  /** Font size */
+  fontSize?: number;
+  /** Font weight */
+  fontWeight?: number | 'normal' | 'bold';
+  /** Text alignment */
+  textAlign?: 'left' | 'center' | 'right';
+  /** Letter spacing */
+  letterSpacing?: number;
+  /** Text transform */
+  textTransform?: 'none' | 'uppercase' | 'lowercase' | 'capitalize';
+  /** Text decoration */
+  textDecoration?: 'none' | 'underline' | 'line-through' | string;
+  /** Horizontal padding */
+  paddingX?: number;
+  /** Vertical padding */
+  paddingY?: number;
+  /** Optional image source */
+  imageSrc?: string;
+  /** Image fit */
+  imageFit?: 'cover' | 'contain' | 'none';
+  /** Hover background color */
+  hoverBackgroundColor?: string;
+  /** Hover text color */
+  hoverTextColor?: string;
+  /** Hover border color */
+  hoverBorderColor?: string;
+  /** Active background color */
+  activeBackgroundColor?: string;
+  /** Active text color */
+  activeTextColor?: string;
+  /** Active border color */
+  activeBorderColor?: string;
+  /** Button shadow */
+  shadow?: ButtonShadow;
 }
 
 /**
@@ -1177,13 +1232,40 @@ export interface ButtonComponentConfig extends EntityComponentConfig {
 })
 export class ButtonComponent extends EntityComponent {
   static override readonly TYPE = 'button';
-  readonly entityType: CanvasEntityType = 'text'; // Rendered using text rendering
+  readonly entityType: CanvasEntityType = 'button';
 
   public label: string;
   public variant: 'primary' | 'secondary' | 'outline' | 'ghost';
   public onClickEvent?: string;
   public disabled: boolean;
   public icon?: string;
+  public href?: string;
+  public openInNewTab: boolean;
+  public rel?: string;
+  public ariaLabel?: string;
+  public backgroundColor: string;
+  public textColor: string;
+  public borderColor: string;
+  public borderWidth: number;
+  public borderRadius: number;
+  public fontFamily: string;
+  public fontSize: number;
+  public fontWeight: number | 'normal' | 'bold';
+  public textAlign: 'left' | 'center' | 'right';
+  public letterSpacing: number;
+  public textTransform: 'none' | 'uppercase' | 'lowercase' | 'capitalize';
+  public textDecoration: 'none' | 'underline' | 'line-through' | string;
+  public paddingX: number;
+  public paddingY: number;
+  public imageSrc?: string;
+  public imageFit: 'cover' | 'contain' | 'none';
+  public hoverBackgroundColor?: string;
+  public hoverTextColor?: string;
+  public hoverBorderColor?: string;
+  public activeBackgroundColor?: string;
+  public activeTextColor?: string;
+  public activeBorderColor?: string;
+  public shadow?: ButtonShadow;
 
   constructor(config: ButtonComponentConfig = {}) {
     super(`Button:${config.label ?? 'Button'}`, config);
@@ -1193,6 +1275,33 @@ export class ButtonComponent extends EntityComponent {
     this.onClickEvent = config.onClickEvent;
     this.disabled = config.disabled ?? false;
     this.icon = config.icon;
+    this.href = config.href;
+    this.openInNewTab = config.openInNewTab ?? true;
+    this.rel = config.rel ?? 'noopener noreferrer';
+    this.ariaLabel = config.ariaLabel;
+    this.backgroundColor = config.backgroundColor ?? '#8b5cf6';
+    this.textColor = config.textColor ?? '#ffffff';
+    this.borderColor = config.borderColor ?? '#8b5cf6';
+    this.borderWidth = config.borderWidth ?? 0;
+    this.borderRadius = config.borderRadius ?? 10;
+    this.fontFamily = config.fontFamily ?? 'Inter, system-ui, sans-serif';
+    this.fontSize = config.fontSize ?? 16;
+    this.fontWeight = config.fontWeight ?? 600;
+    this.textAlign = config.textAlign ?? 'center';
+    this.letterSpacing = config.letterSpacing ?? 0;
+    this.textTransform = config.textTransform ?? 'none';
+    this.textDecoration = config.textDecoration ?? 'none';
+    this.paddingX = config.paddingX ?? 16;
+    this.paddingY = config.paddingY ?? 10;
+    this.imageSrc = config.imageSrc;
+    this.imageFit = config.imageFit ?? 'cover';
+    this.hoverBackgroundColor = config.hoverBackgroundColor;
+    this.hoverTextColor = config.hoverTextColor;
+    this.hoverBorderColor = config.hoverBorderColor;
+    this.activeBackgroundColor = config.activeBackgroundColor;
+    this.activeTextColor = config.activeTextColor;
+    this.activeBorderColor = config.activeBorderColor;
+    this.shadow = config.shadow;
     this.width = config.width ?? 120;
     this.height = config.height ?? 40;
   }
@@ -1238,6 +1347,33 @@ export class ButtonComponent extends EntityComponent {
       variant: this.variant,
       disabled: this.disabled,
       icon: this.icon,
+      href: this.href,
+      openInNewTab: this.openInNewTab,
+      rel: this.rel,
+      ariaLabel: this.ariaLabel,
+      backgroundColor: this.backgroundColor,
+      textColor: this.textColor,
+      borderColor: this.borderColor,
+      borderWidth: this.borderWidth,
+      borderRadius: this.borderRadius,
+      fontFamily: this.fontFamily,
+      fontSize: this.fontSize,
+      fontWeight: this.fontWeight,
+      textAlign: this.textAlign,
+      letterSpacing: this.letterSpacing,
+      textTransform: this.textTransform,
+      textDecoration: this.textDecoration,
+      paddingX: this.paddingX,
+      paddingY: this.paddingY,
+      imageSrc: this.imageSrc,
+      imageFit: this.imageFit,
+      hoverBackgroundColor: this.hoverBackgroundColor,
+      hoverTextColor: this.hoverTextColor,
+      hoverBorderColor: this.hoverBorderColor,
+      activeBackgroundColor: this.activeBackgroundColor,
+      activeTextColor: this.activeTextColor,
+      activeBorderColor: this.activeBorderColor,
+      shadow: this.shadow,
       width: this.width,
       height: this.height,
       zIndex: this.zIndex,

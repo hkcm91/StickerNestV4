@@ -16,6 +16,7 @@ import {
   Star,
   Minus,
   Type,
+  SquareMousePointer,
   Box,
   Trash2,
   Copy,
@@ -430,6 +431,7 @@ export const CanvasToolbar: React.FC = () => {
   const groupSelectedWidgets = useCanvasStore((s) => s.groupSelectedWidgets);
   const ungroupSelectedWidgets = useCanvasStore((s) => s.ungroupSelectedWidgets);
   const widgets = useCanvasStore((s) => s.widgets);
+  const groups = useCanvasStore((s) => s.groups);
 
   // Sticker store for sticker operations
   const addSticker = useStickerStore((s) => s.addSticker);
@@ -457,12 +459,13 @@ export const CanvasToolbar: React.FC = () => {
 
   // Check if any selected widget is part of a group (for ungroup button)
   const hasGroupedWidgets = React.useMemo(() => {
-    if (!widgets || widgetSelection.selectedIds.size === 0) return false;
+    if (!widgets || !groups || widgetSelection.selectedIds.size === 0) return false;
     return Array.from(widgetSelection.selectedIds).some(id => {
       const widget = widgets.get(id);
-      return widget?.groupId != null;
+      if (widget?.groupId != null) return true;
+      return groups.has(id);
     });
-  }, [widgets, widgetSelection.selectedIds]);
+  }, [widgets, groups, widgetSelection.selectedIds]);
 
   // Can group: 2+ items selected (widgets OR entities)
   const canGroupWidgets = widgetSelection.selectedIds.size >= 2;
@@ -512,6 +515,12 @@ export const CanvasToolbar: React.FC = () => {
 
   const handleTextTool = useCallback(() => {
     setActiveTool({ category: 'text' });
+    closeAllSubmenus();
+    setShowShapeDropdown(false);
+  }, [setActiveTool, closeAllSubmenus]);
+
+  const handleButtonTool = useCallback(() => {
+    setActiveTool({ category: 'button' });
     closeAllSubmenus();
     setShowShapeDropdown(false);
   }, [setActiveTool, closeAllSubmenus]);
@@ -753,6 +762,14 @@ export const CanvasToolbar: React.FC = () => {
           label="Text (T)"
           active={activeTool.category === 'text'}
           onClick={handleTextTool}
+          disabled={!isEditMode}
+        />
+
+        <ToolButton
+          icon={SquareMousePointer}
+          label="Button (B)"
+          active={activeTool.category === 'button'}
+          onClick={handleButtonTool}
           disabled={!isEditMode}
         />
       </div>

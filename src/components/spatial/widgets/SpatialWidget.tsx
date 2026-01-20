@@ -719,7 +719,8 @@ function WidgetInnerContent({
     }
 
     // Other HTML widgets: use iframe
-    const mockAPI = createWidgetAPIScript(widget);
+    const widgetState = widget.state as any || {};
+    const mockAPI = createWidgetAPIScript(widget, widgetState, source);
     let html = htmlContent;
     const baseTag = source === 'local' ? `<base href="/test-widgets/${widget.widgetDefId}/">` : '';
 
@@ -770,6 +771,37 @@ function WidgetInnerContent({
       </div>
     </div>
   );
+}
+
+// ============================================================================
+// Widget API Script Generator
+// ============================================================================
+
+function createWidgetAPIScript(widget: WidgetInstance, state: any, source: string | undefined): string {
+  return `<script>
+    window.WidgetAPI = {
+      widgetId: '${widget.id}',
+      widgetDefId: '${widget.widgetDefId}',
+      emit: function(type, data) { console.log('[VR Widget] emit:', type, data); },
+      emitEvent: function(e) { console.log('[VR Widget] emitEvent:', e); },
+      emitOutput: function(port, data) { console.log('[VR Widget] emitOutput:', port, data); },
+      onEvent: function(type, handler) { return function() {}; },
+      onInput: function(port, handler) { return function() {}; },
+      getState: function() { return ${JSON.stringify(state || {})}; },
+      setState: function(patch) { Object.assign(window.WidgetAPI._state, patch); },
+      _state: ${JSON.stringify(state || {})},
+      _source: '${source || ''}',
+      getAssetUrl: function(path) {
+        if (this._source === 'local') {
+          if (path.startsWith('/') || path.startsWith('http')) return path;
+          return '/test-widgets/${widget.widgetDefId}/' + path;
+        }
+        return path;
+      },
+      log: function() { console.log.apply(console, ['[${widget.widgetDefId}]'].concat(Array.from(arguments))); },
+      onMount: function(callback) { setTimeout(function() { callback({ state: ${JSON.stringify(state || {})} }); }, 0); },
+    };
+  </script>`;
 }
 
 // ============================================================================

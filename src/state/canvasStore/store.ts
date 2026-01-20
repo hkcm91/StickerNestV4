@@ -60,6 +60,34 @@ function unregisterWidgetFromTransformService(widgetId: string, cascade: boolean
   }
 }
 
+function resolveSelectionTargets(
+  selectionIds: Iterable<string>,
+  widgets: Map<string, WidgetInstance>,
+  groups: Map<string, WidgetGroup>
+): { widgetIds: string[]; groupIds: Set<string> } {
+  const widgetIds = new Set<string>();
+  const groupIds = new Set<string>();
+
+  for (const id of selectionIds) {
+    const widget = widgets.get(id);
+    if (widget) {
+      widgetIds.add(id);
+      if (widget.groupId) {
+        groupIds.add(widget.groupId);
+      }
+      continue;
+    }
+
+    const group = groups.get(id);
+    if (group) {
+      groupIds.add(group.id);
+      group.widgetIds.forEach(wId => widgetIds.add(wId));
+    }
+  }
+
+  return { widgetIds: Array.from(widgetIds), groupIds };
+}
+
 // ==================
 // Store Creation
 // ==================
@@ -662,9 +690,34 @@ export const useCanvasStore = create<CanvasStore>()(
           const groups = new Map(get().groups);
           const widgets = new Map(get().widgets);
           const canvasId = get().canvasId;
-          const groupId = `group-${Date.now().toString(36)}-${Math.random().toString(36).substr(2, 6)}`;
-          const groupWidgets = widgetIds.map(id => widgets.get(id)).filter(Boolean) as WidgetInstance[];
+          const uniqueWidgetIds = Array.from(new Set(widgetIds)).filter(id => widgets.has(id));
+          if (uniqueWidgetIds.length < 2) return '';
+
+          const groupWidgets = uniqueWidgetIds.map(id => widgets.get(id)).filter(Boolean) as WidgetInstance[];
           if (groupWidgets.length < 2) return '';
+
+          // Remove selected widgets from existing groups to avoid stale membership.
+          const selectedSet = new Set(uniqueWidgetIds);
+          const groupsToDelete = new Set<string>();
+          groups.forEach((group, existingGroupId) => {
+            const remainingIds = group.widgetIds.filter(id => !selectedSet.has(id));
+            if (remainingIds.length === group.widgetIds.length) return;
+
+            if (remainingIds.length < 2) {
+              groupsToDelete.add(existingGroupId);
+              remainingIds.forEach(id => {
+                const widget = widgets.get(id);
+                if (widget && widget.groupId === existingGroupId) {
+                  widgets.set(id, { ...widget, groupId: undefined });
+                }
+              });
+            } else {
+              groups.set(existingGroupId, { ...group, widgetIds: remainingIds });
+            }
+          });
+          groupsToDelete.forEach(id => groups.delete(id));
+
+          const groupId = `group-${Date.now().toString(36)}-${Math.random().toString(36).substr(2, 6)}`;
           const bounds = {
             x: Math.min(...groupWidgets.map(w => w.position.x)),
             y: Math.min(...groupWidgets.map(w => w.position.y)),
@@ -674,9 +727,9 @@ export const useCanvasStore = create<CanvasStore>()(
           const maxZIndex = Math.max(...groupWidgets.map(w => w.zIndex));
           const group: WidgetGroup = {
             id: groupId, canvasId, name: name || `Group ${groups.size + 1}`,
-            widgetIds, zIndex: maxZIndex, bounds, locked: false, visible: true,
+            widgetIds: uniqueWidgetIds, zIndex: maxZIndex, bounds, locked: false, visible: true,
           };
-          widgetIds.forEach(id => {
+          uniqueWidgetIds.forEach(id => {
             const widget = widgets.get(id);
             if (widget) widgets.set(id, { ...widget, groupId });
           });
@@ -706,11 +759,12 @@ export const useCanvasStore = create<CanvasStore>()(
         groupSelectedWidgets: () => {
           const selection = get().selection;
           const widgets = get().widgets;
+          const groups = get().groups;
           // Defensive check for store hydration
-          if (!selection?.selectedIds || !widgets) return null;
-          const selectedIds = Array.from(selection.selectedIds);
-          if (selectedIds.length < 2) return null;
-          const unlocked = selectedIds.filter(id => {
+          if (!selection?.selectedIds || !widgets || !groups) return null;
+          const { widgetIds } = resolveSelectionTargets(selection.selectedIds, widgets, groups);
+          if (widgetIds.length < 2) return null;
+          const unlocked = widgetIds.filter(id => {
             const w = widgets.get(id);
             return w && !w.locked;
           });
@@ -721,14 +775,11 @@ export const useCanvasStore = create<CanvasStore>()(
         ungroupSelectedWidgets: () => {
           const selection = get().selection;
           const widgets = get().widgets;
+          const groups = get().groups;
           // Defensive check for store hydration
-          if (!selection?.selectedIds || !widgets) return;
-          const selectedIds = Array.from(selection.selectedIds);
-          const groupIds = new Set<string>();
-          selectedIds.forEach(id => {
-            const widget = widgets.get(id);
-            if (widget?.groupId) groupIds.add(widget.groupId);
-          });
+          if (!selection?.selectedIds || !widgets || !groups) return;
+          const { groupIds } = resolveSelectionTargets(selection.selectedIds, widgets, groups);
+          if (groupIds.size === 0) return;
           groupIds.forEach(groupId => get().ungroup(groupId));
         },
 

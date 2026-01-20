@@ -14,6 +14,8 @@ describe('useToolStore', () => {
     activeTool: { category: 'select' },
     shapeSubmenuOpen: false,
     object3dSubmenuOpen: false,
+    propertiesPanelOpen: false,
+    propertiesPanelType: null,
     shapeDefaults: {
       fill: '#8b5cf6',
       fillOpacity: 1,
@@ -28,6 +30,29 @@ describe('useToolStore', () => {
       fontWeight: 'normal',
       color: '#e2e8f0',
       textAlign: 'left',
+    },
+    buttonDefaults: {
+      label: 'Button',
+      href: '',
+      openInNewTab: true,
+      rel: 'noopener noreferrer',
+      ariaLabel: '',
+      disabled: false,
+      backgroundColor: '#8b5cf6',
+      textColor: '#ffffff',
+      borderColor: '#8b5cf6',
+      borderWidth: 0,
+      borderRadius: 10,
+      fontFamily: 'Inter, system-ui, sans-serif',
+      fontSize: 16,
+      fontWeight: 600,
+      textAlign: 'center',
+      letterSpacing: 0,
+      textTransform: 'none',
+      textDecoration: 'none',
+      paddingX: 16,
+      paddingY: 10,
+      imageFit: 'cover',
     },
     object3dDefaults: {
       color: '#8b5cf6',
@@ -96,6 +121,14 @@ describe('useToolStore', () => {
 
       const state = useToolStore.getState();
       expect(state.activeTool.category).toBe('image');
+    });
+
+    it('should set active tool to button', () => {
+      const { setActiveTool } = useToolStore.getState();
+      setActiveTool({ category: 'button' });
+
+      const state = useToolStore.getState();
+      expect(state.activeTool.category).toBe('button');
     });
 
     it('should set active tool to line', () => {
@@ -499,6 +532,7 @@ describe('useToolStore', () => {
         { category: 'text' },
         { category: 'object3d', object3dType: 'cube' },
         { category: 'image' },
+        { category: 'button' },
         { category: 'line' },
         { category: 'container' },
         { category: 'more' },

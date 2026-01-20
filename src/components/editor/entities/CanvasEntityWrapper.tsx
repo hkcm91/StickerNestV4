@@ -118,10 +118,10 @@ export function CanvasEntityWrapper({
 
   // Compute wrapper style
   const wrapperStyle = useMemo((): React.CSSProperties => {
-    const hasLink = entity.type === 'button' && Boolean(entity.href && entity.href.trim());
-    const cursor = isEditing
-      ? (entity.locked ? 'not-allowed' : 'move')
-      : (hasLink ? 'pointer' : 'default');
+    const buttonHasLink = entity.type === 'button' && Boolean(entity.href && entity.href.trim());
+    const buttonDisabled = entity.type === 'button' && Boolean(entity.disabled);
+    const showLinkCursor = !isEditing && buttonHasLink && !buttonDisabled && !entity.locked;
+    const cursor = entity.locked ? 'not-allowed' : showLinkCursor ? 'pointer' : isEditing ? 'move' : 'default';
 
     return {
       position: 'absolute',

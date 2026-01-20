@@ -15,6 +15,7 @@ import {
   Star,
   Minus,
   Type,
+  SquareMousePointer,
   Image,
   Box,
   MoreHorizontal,
@@ -390,6 +391,11 @@ export const CreativeToolbar: React.FC = () => {
     setActiveTool({ category: 'image' });
   }, [setActiveTool]);
 
+  const handleButtonTool = useCallback(() => {
+    console.log('[CreativeToolbar] Button tool clicked - setting category to button');
+    setActiveTool({ category: 'button' });
+  }, [setActiveTool]);
+
   const handleMoreTool = useCallback(() => {
     setMoreToolsOpen(true);
   }, []);
@@ -594,6 +600,14 @@ export const CreativeToolbar: React.FC = () => {
         tooltip="Text (T)"
         active={activeTool.category === 'text'}
         onClick={handleTextTool}
+      />
+
+      {/* Button Tool */}
+      <ToolButton
+        icon={SquareMousePointer}
+        tooltip="Button (B)"
+        active={activeTool.category === 'button'}
+        onClick={handleButtonTool}
       />
 
       {/* Image Tool */}

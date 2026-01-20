@@ -183,7 +183,7 @@ export const MainCanvas = memo(forwardRef<MainCanvasRef, MainCanvasProps>(functi
   useEffect(() => {
     if (!eventBus || mode !== 'edit') return;
 
-    const { activeTool, createTextAtPosition, createShapeAtPosition, openImagePicker } = toolInteraction;
+    const { activeTool, createTextAtPosition, createShapeAtPosition, createButtonAtPosition, openImagePicker } = toolInteraction;
 
     const handleCanvasClick = (event: any) => {
       if (event.type !== 'canvas.click') return;
@@ -200,6 +200,9 @@ export const MainCanvas = memo(forwardRef<MainCanvasRef, MainCanvasProps>(functi
           break;
         case 'image':
           openImagePicker(canvasX, canvasY);
+          break;
+        case 'button':
+          createButtonAtPosition(canvasX, canvasY);
           break;
         // 'select' and other categories don't create anything
       }

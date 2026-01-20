@@ -15,6 +15,9 @@ interface UseCanvasKeyboardShortcutsOptions {
     selectedIds: Set<string>;
     selectionBox: { startX: number; startY: number; endX: number; endY: number } | null;
   };
+  entitySelection: {
+    selectedIds: Set<string>;
+  };
   widgets: WidgetInstance[];
   effectiveGridSize: number;
   isCanvasLocked: boolean;
@@ -60,6 +63,8 @@ interface UseCanvasKeyboardShortcutsOptions {
   // Group/layer operations
   groupSelectedWidgets: () => void;
   ungroupSelectedWidgets: () => void;
+  groupSelectedEntities: () => void;
+  ungroupSelectedEntities: () => void;
   lockSelectedWidgets: () => void;
   unlockSelectedWidgets: () => void;
   hideSelectedWidgets: () => void;
@@ -80,6 +85,7 @@ export function useCanvasKeyboardShortcuts(options: UseCanvasKeyboardShortcutsOp
   const {
     mode,
     selection,
+    entitySelection,
     widgets,
     effectiveGridSize,
     isCanvasLocked,
@@ -109,6 +115,8 @@ export function useCanvasKeyboardShortcuts(options: UseCanvasKeyboardShortcutsOp
     getSelectedWidgets,
     groupSelectedWidgets,
     ungroupSelectedWidgets,
+    groupSelectedEntities,
+    ungroupSelectedEntities,
     lockSelectedWidgets,
     unlockSelectedWidgets,
     hideSelectedWidgets,
@@ -316,6 +324,9 @@ export function useCanvasKeyboardShortcuts(options: UseCanvasKeyboardShortcutsOp
           if (selection.selectedIds.size >= 2) {
             groupSelectedWidgets();
           }
+          if (entitySelection.selectedIds.size >= 2) {
+            groupSelectedEntities();
+          }
           return;
         }
 
@@ -323,6 +334,9 @@ export function useCanvasKeyboardShortcuts(options: UseCanvasKeyboardShortcutsOp
         if (ctrlOrMeta && (e.key === 'g' || e.key === 'G') && e.shiftKey) {
           e.preventDefault();
           ungroupSelectedWidgets();
+          if (entitySelection.selectedIds.size > 0) {
+            ungroupSelectedEntities();
+          }
           return;
         }
 
@@ -532,12 +546,13 @@ export function useCanvasKeyboardShortcuts(options: UseCanvasKeyboardShortcutsOp
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
-    mode, selection.selectedIds, widgets, effectiveGridSize, handleDrag, eventBus,
+    mode, selection.selectedIds, entitySelection.selectedIds, widgets, effectiveGridSize, handleDrag, eventBus,
     deselectAll, selectMultiple, select, moveSelectedWidgets, settings.zoom, zoomTo, zoomIn, zoomOut,
     viewport.zoom, resetViewport, fitToViewport, showShortcutsHelp, onModeChange,
     duplicateSelectedWidgets, bringToFront, sendToBack, alignSelectedWidgets, undo, redo,
     grid.snapToGrid, setGrid, addWidget, getSelectedWidgets, storeUpdateWidget,
-    groupSelectedWidgets, ungroupSelectedWidgets, lockSelectedWidgets, unlockSelectedWidgets,
+    groupSelectedWidgets, ungroupSelectedWidgets, groupSelectedEntities, ungroupSelectedEntities,
+    lockSelectedWidgets, unlockSelectedWidgets,
     hideSelectedWidgets, setShowShortcutsHelp, setShowLayerPanel, toggleCanvasLock, isCanvasLocked,
   ]);
 

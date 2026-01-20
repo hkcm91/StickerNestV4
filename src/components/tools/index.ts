@@ -6,6 +6,7 @@
  */
 
 export { ToolPanelContainer } from './ToolPanelContainer';
+export { ButtonToolPanel } from './ButtonToolPanel';
 export { TextToolPanel } from './TextToolPanel';
 export { ShapeToolPanel } from './ShapeToolPanel';
 export { ImageToolPanel } from './ImageToolPanel';

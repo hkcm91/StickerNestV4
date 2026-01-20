@@ -5,13 +5,14 @@
 
 import { create } from 'zustand';
 import type { VectorShapeType, Object3DPrimitiveType } from '../types/entities';
+import type { ButtonShadow } from '../types/canvasEntity';
 
 // ==================
 // Tool Types
 // ==================
 
 /** Tool categories */
-export type ToolCategory = 'select' | 'pan' | 'shape' | 'line' | 'text' | 'image' | 'object3d' | 'more' | 'container';
+export type ToolCategory = 'select' | 'pan' | 'shape' | 'line' | 'text' | 'image' | 'button' | 'object3d' | 'more' | 'container';
 
 /** Active tool configuration */
 export interface ActiveTool {
@@ -41,6 +42,39 @@ export interface TextDefaults {
   textAlign: 'left' | 'center' | 'right' | 'justify';
 }
 
+/** Tool defaults for new buttons */
+export interface ButtonDefaults {
+  label: string;
+  href?: string;
+  openInNewTab?: boolean;
+  rel?: string;
+  ariaLabel?: string;
+  disabled?: boolean;
+  backgroundColor: string;
+  textColor: string;
+  borderColor: string;
+  borderWidth: number;
+  borderRadius: number;
+  fontFamily: string;
+  fontSize: number;
+  fontWeight: number | 'normal' | 'bold';
+  textAlign: 'left' | 'center' | 'right';
+  letterSpacing?: number;
+  textTransform?: 'none' | 'uppercase' | 'lowercase' | 'capitalize';
+  textDecoration?: 'none' | 'underline' | 'line-through' | string;
+  paddingX: number;
+  paddingY: number;
+  imageSrc?: string;
+  imageFit?: 'cover' | 'contain' | 'none';
+  hoverBackgroundColor?: string;
+  hoverTextColor?: string;
+  hoverBorderColor?: string;
+  activeBackgroundColor?: string;
+  activeTextColor?: string;
+  activeBorderColor?: string;
+  shadow?: ButtonShadow;
+}
+
 /** Tool defaults for new 3D objects */
 export interface Object3DDefaults {
   color: string;
@@ -64,11 +98,13 @@ export interface ToolState {
   /** Whether the properties panel is explicitly open */
   propertiesPanelOpen: boolean;
   /** Type of properties panel to show when explicitly opened */
-  propertiesPanelType: 'text' | 'shape' | 'image' | null;
+  propertiesPanelType: 'text' | 'shape' | 'image' | 'button' | null;
   /** Default settings for shapes */
   shapeDefaults: ShapeDefaults;
   /** Default settings for text */
   textDefaults: TextDefaults;
+  /** Default settings for buttons */
+  buttonDefaults: ButtonDefaults;
   /** Default settings for 3D objects */
   object3dDefaults: Object3DDefaults;
 }
@@ -90,12 +126,14 @@ export interface ToolActions {
   setShapeDefaults: (defaults: Partial<ShapeDefaults>) => void;
   /** Update text defaults */
   setTextDefaults: (defaults: Partial<TextDefaults>) => void;
+  /** Update button defaults */
+  setButtonDefaults: (defaults: Partial<ButtonDefaults>) => void;
   /** Update 3D object defaults */
   setObject3DDefaults: (defaults: Partial<Object3DDefaults>) => void;
   /** Reset to select tool */
   resetToSelect: () => void;
   /** Open properties panel for a specific type */
-  openPropertiesPanel: (type: 'text' | 'shape' | 'image') => void;
+  openPropertiesPanel: (type: 'text' | 'shape' | 'image' | 'button') => void;
   /** Close properties panel */
   closePropertiesPanel: () => void;
 }
@@ -121,6 +159,30 @@ const initialTextDefaults: TextDefaults = {
   textAlign: 'left',
 };
 
+const initialButtonDefaults: ButtonDefaults = {
+  label: 'Button',
+  href: '',
+  openInNewTab: true,
+  rel: 'noopener noreferrer',
+  ariaLabel: '',
+  disabled: false,
+  backgroundColor: '#8b5cf6',
+  textColor: '#ffffff',
+  borderColor: '#8b5cf6',
+  borderWidth: 0,
+  borderRadius: 10,
+  fontFamily: 'Inter, system-ui, sans-serif',
+  fontSize: 16,
+  fontWeight: 600,
+  textAlign: 'center',
+  letterSpacing: 0,
+  textTransform: 'none',
+  textDecoration: 'none',
+  paddingX: 16,
+  paddingY: 10,
+  imageFit: 'cover',
+};
+
 const initialObject3DDefaults: Object3DDefaults = {
   color: '#8b5cf6',
   materialType: 'standard',
@@ -137,6 +199,7 @@ const initialState: ToolState = {
   propertiesPanelType: null,
   shapeDefaults: initialShapeDefaults,
   textDefaults: initialTextDefaults,
+  buttonDefaults: initialButtonDefaults,
   object3dDefaults: initialObject3DDefaults,
 };
 
@@ -200,6 +263,10 @@ export const useToolStore = create<ToolState & ToolActions>()((set, get) => ({
     set({ textDefaults: { ...get().textDefaults, ...defaults } });
   },
 
+  setButtonDefaults: (defaults: Partial<ButtonDefaults>) => {
+    set({ buttonDefaults: { ...get().buttonDefaults, ...defaults } });
+  },
+
   setObject3DDefaults: (defaults: Partial<Object3DDefaults>) => {
     set({ object3dDefaults: { ...get().object3dDefaults, ...defaults } });
   },
@@ -212,7 +279,7 @@ export const useToolStore = create<ToolState & ToolActions>()((set, get) => ({
     });
   },
 
-  openPropertiesPanel: (type: 'text' | 'shape' | 'image') => {
+  openPropertiesPanel: (type: 'text' | 'shape' | 'image' | 'button') => {
     set({
       propertiesPanelOpen: true,
       propertiesPanelType: type,
@@ -239,4 +306,5 @@ export const usePropertiesPanelOpen = () => useToolStore(state => state.properti
 export const usePropertiesPanelType = () => useToolStore(state => state.propertiesPanelType);
 export const useShapeDefaults = () => useToolStore(state => state.shapeDefaults);
 export const useTextDefaults = () => useToolStore(state => state.textDefaults);
+export const useButtonDefaults = () => useToolStore(state => state.buttonDefaults);
 export const useObject3DDefaults = () => useToolStore(state => state.object3dDefaults);
