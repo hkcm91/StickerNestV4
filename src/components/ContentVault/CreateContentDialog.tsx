@@ -12,7 +12,7 @@ import { SNIconButton } from '../../shared-ui/SNIconButton';
 import { SNInput } from '../../shared-ui/SNInput';
 import { ContentTagInput } from './ContentTagChip';
 import { useContentVaultStore } from '../../state/useContentVaultStore';
-import { useAuthContext } from '../../context/AuthContext';
+import { useAuthContext } from '../../contexts/AuthContext';
 import type { ContentType, ContentTag, EncryptionMode, CreateContentInput } from '../../types/content-vault';
 
 // ============================================

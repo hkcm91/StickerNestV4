@@ -10,7 +10,7 @@ import { SNButton } from '../../shared-ui/SNButton';
 import { SNIcon } from '../../shared-ui/SNIcon';
 import { SNIconButton } from '../../shared-ui/SNIconButton';
 import { SNInput } from '../../shared-ui/SNInput';
-import { useAuthContext } from '../../context/AuthContext';
+import { useAuthContext } from '../../contexts/AuthContext';
 import { getUserKeyManager } from '../../services/UserKeyManager';
 
 // ============================================

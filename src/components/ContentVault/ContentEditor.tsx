@@ -14,7 +14,7 @@ import { SNTooltip } from '../../shared-ui/SNTooltip';
 import { ContentTagInput } from './ContentTagChip';
 import { useContentVaultStore } from '../../state/useContentVaultStore';
 import { getContentTagService } from '../../services/ContentTagService';
-import { useAuthContext } from '../../context/AuthContext';
+import { useAuthContext } from '../../contexts/AuthContext';
 import type { ContentItem, ContentTag, UpdateContentInput, EncryptionMode } from '../../types/content-vault';
 
 // ============================================
