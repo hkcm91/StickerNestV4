@@ -539,6 +539,14 @@ export const LibraryWidgetGrid: React.FC<LibraryWidgetGridProps> = ({
           })
         )}
       </div>
+
+      {/* Edit Modal */}
+      <WidgetEditModal
+        isOpen={editModalOpen}
+        onClose={handleCloseEdit}
+        widgetId={editingWidgetId}
+        widgetName={editingWidgetId ? widgets.get(editingWidgetId)?.name : undefined}
+      />
     </div>
   );
 };
