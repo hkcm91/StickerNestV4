@@ -12,7 +12,7 @@ import { SNIconButton } from '../../shared-ui/SNIconButton';
 import { SNInput } from '../../shared-ui/SNInput';
 import { ContentTagInput } from './ContentTagChip';
 import { useContentVaultStore } from '../../state/useContentVaultStore';
-import { useAuthContext } from '../../contexts/AuthContext';
+import { useAuth } from '../../contexts/AuthContext';
 import type { ContentType, ContentTag, EncryptionMode, CreateContentInput } from '../../types/content-vault';
 
 // ============================================
@@ -227,7 +227,7 @@ export const CreateContentDialog: React.FC<CreateContentDialogProps> = ({
   defaultContentType,
   availableTags = [],
 }) => {
-  const { user } = useAuthContext();
+  const { user } = useAuth();
 
   // Store
   const contentTypes = useContentVaultStore((s) => s.contentTypes);

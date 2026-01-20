@@ -10,7 +10,7 @@ import { SNButton } from '../../shared-ui/SNButton';
 import { SNIcon } from '../../shared-ui/SNIcon';
 import { SNIconButton } from '../../shared-ui/SNIconButton';
 import { SNInput } from '../../shared-ui/SNInput';
-import { useAuthContext } from '../../contexts/AuthContext';
+import { useAuth } from '../../contexts/AuthContext';
 import { getUserKeyManager } from '../../services/UserKeyManager';
 
 // ============================================
@@ -254,7 +254,7 @@ export const E2EKeySetupModal: React.FC<E2EKeySetupModalProps> = ({
   onClose,
   onComplete,
 }) => {
-  const { user } = useAuthContext();
+  const { user } = useAuth();
 
   // State
   const [step, setStep] = useState<SetupStep>('intro');

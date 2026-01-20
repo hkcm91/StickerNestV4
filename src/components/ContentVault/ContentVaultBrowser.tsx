@@ -12,7 +12,7 @@ import { SNIconButton } from '../../shared-ui/SNIconButton';
 import { SNInput } from '../../shared-ui/SNInput';
 import { SNTooltip } from '../../shared-ui/SNTooltip';
 import { useContentVaultStore, selectItemsGroupedByType, selectIsLoading } from '../../state/useContentVaultStore';
-import { useAuthContext } from '../../contexts/AuthContext';
+import { useAuth } from '../../contexts/AuthContext';
 import { ContentItemCard } from './ContentItemCard';
 import { ContentTagChip } from './ContentTagChip';
 import type { ContentItem, ContentType, ContentSearchParams } from '../../types/content-vault';
@@ -220,7 +220,7 @@ export const ContentVaultBrowser: React.FC<ContentVaultBrowserProps> = ({
   compact = false,
   selectionMode = 'single',
 }) => {
-  const { user } = useAuthContext();
+  const { user } = useAuth();
 
   // Store state
   const items = useContentVaultStore((s) => s.items);
