@@ -255,7 +255,8 @@ export const ContentVaultBrowser: React.FC<ContentVaultBrowserProps> = ({
       fetchContentTypes();
       fetchItems();
     }
-  }, [user?.id, initialize, fetchContentTypes, fetchItems]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
 
   // Debounced search
   useEffect(() => {
@@ -271,7 +272,8 @@ export const ContentVaultBrowser: React.FC<ContentVaultBrowserProps> = ({
       }
     }, 200);
     return () => clearTimeout(timer);
-  }, [searchQuery, activeTypeFilters, activeTagFilters, search, clearSearch]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchQuery, activeTypeFilters, activeTagFilters]);
 
   // Process and filter items
   const processedItems = useMemo(() => {

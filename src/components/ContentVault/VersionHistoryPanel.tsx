@@ -212,7 +212,8 @@ export const VersionHistoryPanel: React.FC<VersionHistoryPanelProps> = ({
       setSelectedVersion(null);
       setConfirmRestore(null);
     }
-  }, [isOpen, item?.id, loadVersions]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, item?.id]);
 
   // Handle restore
   const handleRestore = useCallback(async (versionNumber: number) => {
