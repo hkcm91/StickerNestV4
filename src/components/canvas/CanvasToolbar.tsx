@@ -31,12 +31,15 @@ import {
   ChevronDown,
   Lock,
   Unlock,
+  LockKeyhole,
+  LockKeyholeOpen,
   Eye,
   EyeOff,
   Layers,
   ArrowRight,
   RectangleHorizontal,
   Maximize2,
+  Move,
   // Alignment icons
   AlignStartVertical,
   AlignCenterVertical,
@@ -449,6 +452,11 @@ export const CanvasToolbar: React.FC = () => {
   const canvasId = useCanvasStore((s) => s?.canvasId ?? '');
   const isEditMode = mode === 'edit';
 
+  // Canvas lock state
+  const canvasLock = useCanvasStore((s) => s?.canvasLock);
+  const toggleLockAll = useCanvasStore((s) => s.toggleLockAll);
+  const isCanvasLocked = canvasLock?.lockAll ?? false;
+
   // Combined selection state (entities OR widgets)
   const hasWidgetSelection = widgetSelection.selectedIds.size > 0;
   const hasSelection = hasEntitySelection || hasWidgetSelection;
@@ -513,6 +521,10 @@ export const CanvasToolbar: React.FC = () => {
     closeAllSubmenus();
     setShowShapeDropdown(false);
   }, [selectZoomTool, closeAllSubmenus]);
+
+  const handleCanvasLockToggle = useCallback(() => {
+    toggleLockAll();
+  }, [toggleLockAll]);
 
   const handleShapeToolClick = useCallback(() => {
     if (activeTool.category === 'shape') {
@@ -771,6 +783,13 @@ export const CanvasToolbar: React.FC = () => {
           label="Zoom (Z) - Alt+Click for Zoom Out"
           active={activeTool.category === 'zoom'}
           onClick={handleZoomTool}
+        />
+
+        <ToolButton
+          icon={isCanvasLocked ? LockKeyhole : Move}
+          label={isCanvasLocked ? 'Unlock Canvas (click to enable pan/zoom)' : 'Lock Canvas (disable pan/zoom)'}
+          active={isCanvasLocked}
+          onClick={handleCanvasLockToggle}
         />
 
         <div className={styles.dropdownContainer}>

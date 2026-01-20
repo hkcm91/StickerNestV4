@@ -221,39 +221,36 @@ export function useMainCanvasDragResize(options: UseMainCanvasDragResizeOptions)
         let { x, y, width: nw, height: nh } = startBounds;
 
         // Handle edge resize with proportional mode
+        // Key fix: anchor to opposite edge, don't center the change
         if (proportionalEdge && aspectRatio) {
           if (handle === 'e') {
+            // East edge: width grows right, height scales from top (y stays fixed)
             nw = Math.max(50, startBounds.width + dx);
-            const adjustedHeight = nw / aspectRatio;
-            const heightDiff = adjustedHeight - startBounds.height;
-            nh = Math.max(50, adjustedHeight);
-            // Center the height change
-            y = startBounds.y - heightDiff / 2;
+            nh = Math.max(50, nw / aspectRatio);
+            // y stays the same - anchored to top
           } else if (handle === 'w') {
-            const widthChange = Math.min(dx, startBounds.width - 50);
-            nw = startBounds.width - widthChange;
-            const adjustedHeight = nw / aspectRatio;
-            const heightDiff = adjustedHeight - startBounds.height;
-            nh = Math.max(50, adjustedHeight);
-            x = startBounds.x + widthChange;
-            // Center the height change
-            y = startBounds.y - heightDiff / 2;
+            // West edge: width grows left, height scales from top
+            const newWidth = Math.max(50, startBounds.width - dx);
+            const newHeight = Math.max(50, newWidth / aspectRatio);
+            // Move x to accommodate the width change
+            x = startBounds.x + (startBounds.width - newWidth);
+            nw = newWidth;
+            nh = newHeight;
+            // y stays the same - anchored to top
           } else if (handle === 's') {
+            // South edge: height grows down, width scales from left (x stays fixed)
             nh = Math.max(50, startBounds.height + dy);
-            const adjustedWidth = nh * aspectRatio;
-            const widthDiff = adjustedWidth - startBounds.width;
-            nw = Math.max(50, adjustedWidth);
-            // Center the width change
-            x = startBounds.x - widthDiff / 2;
+            nw = Math.max(50, nh * aspectRatio);
+            // x stays the same - anchored to left
           } else if (handle === 'n') {
-            const heightChange = Math.min(dy, startBounds.height - 50);
-            nh = startBounds.height - heightChange;
-            const adjustedWidth = nh * aspectRatio;
-            const widthDiff = adjustedWidth - startBounds.width;
-            nw = Math.max(50, adjustedWidth);
-            y = startBounds.y + heightChange;
-            // Center the width change
-            x = startBounds.x - widthDiff / 2;
+            // North edge: height grows up, width scales from left
+            const newHeight = Math.max(50, startBounds.height - dy);
+            const newWidth = Math.max(50, newHeight * aspectRatio);
+            // Move y to accommodate the height change
+            y = startBounds.y + (startBounds.height - newHeight);
+            nh = newHeight;
+            nw = newWidth;
+            // x stays the same - anchored to left
           }
         } else {
           // Standard resize behavior (crop mode for edges, normal for corners)
