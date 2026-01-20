@@ -97,3 +97,64 @@ export interface CanvasRuntimeConfig {
   mode: CanvasMode;
   debugEnabled: boolean;
 }
+
+// ==================
+// History Events
+// ==================
+
+/**
+ * History event types for the unified undo/redo system
+ */
+export type HistoryEventType =
+  | 'history:recorded'
+  | 'history:undo'
+  | 'history:redo'
+  | 'history:batch-start'
+  | 'history:batch-end'
+  | 'history:cleared'
+  | 'history:jumped'
+  | 'history:state-change';
+
+/**
+ * Payload for history events
+ */
+export interface HistoryEventPayload {
+  /** Type of history event */
+  eventType: HistoryEventType;
+  /** Entry that was affected (for record/undo/redo) */
+  entryId?: string;
+  /** Description of the operation */
+  description?: string;
+  /** Batch name (for batch operations) */
+  batchName?: string;
+  /** Target index (for jump operations) */
+  targetIndex?: number;
+  /** Current undo count */
+  undoCount?: number;
+  /** Current redo count */
+  redoCount?: number;
+}
+
+/**
+ * Widget history API for recording undoable actions
+ */
+export interface WidgetHistoryAPI {
+  /** Record a state change as undoable */
+  recordStateChange: (
+    description: string,
+    beforeState: Record<string, unknown>,
+    afterState: Record<string, unknown>
+  ) => void;
+
+  /** Start a batch operation */
+  beginHistoryGroup: (name: string) => void;
+
+  /** End the current batch operation */
+  endHistoryGroup: () => void;
+
+  /** Check if undo is available */
+  canUndo: () => boolean;
+
+  /** Check if redo is available */
+  canRedo: () => boolean;
+}

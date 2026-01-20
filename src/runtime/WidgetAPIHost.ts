@@ -9,6 +9,8 @@ import type { Event, DebugMessage } from '../types/runtime';
 import type { WidgetManifest } from '../types/manifest';
 import type { ParentToWidgetMessage, WidgetToParentMessage } from './WidgetAPITypes';
 import type { NetworkFetchOptions } from './WidgetCapabilityTypes';
+import { useUnifiedHistoryStore } from '../history/useUnifiedHistoryStore';
+import { createWidgetStateCommand } from '../history/commands/WidgetStateCommand';
 
 // ============================================================================
 // HOST-SIDE API HANDLER
@@ -87,6 +89,22 @@ export class WidgetAPIHost {
         break;
       case 'CANVAS_REQUEST':
         this.handleCanvasRequest(message.payload as { action: string; [key: string]: unknown });
+        break;
+      case 'HISTORY_RECORD':
+        this.handleHistoryRecord(message.payload as {
+          description: string;
+          beforeState: Record<string, unknown>;
+          afterState: Record<string, unknown>;
+        });
+        break;
+      case 'HISTORY_GROUP_START':
+        this.handleHistoryGroupStart(message.payload as { name: string });
+        break;
+      case 'HISTORY_GROUP_END':
+        this.handleHistoryGroupEnd();
+        break;
+      case 'HISTORY_QUERY':
+        this.handleHistoryQuery(message.payload as { query: string; requestId: number });
         break;
     }
   }
@@ -280,6 +298,88 @@ export class WidgetAPIHost {
 
   private handleCanvasRequest(request: { action: string; [key: string]: unknown }): void {
     this.config.onCanvasRequest?.(request);
+  }
+
+  // ==================
+  // History API Handlers
+  // ==================
+
+  private handleHistoryRecord(payload: {
+    description: string;
+    beforeState: Record<string, unknown>;
+    afterState: Record<string, unknown>;
+  }): void {
+    const { description, beforeState, afterState } = payload;
+
+    // Detect what changed
+    const changedKeys = Object.keys(afterState).filter(
+      key => JSON.stringify(beforeState[key]) !== JSON.stringify(afterState[key])
+    );
+
+    if (changedKeys.length === 0) return;
+
+    // Create a command for this widget state change
+    const command = createWidgetStateCommand({
+      widgetId: this.config.instanceId,
+      canvasId: '', // Will be populated by the widget runtime
+      widgetDefId: this.config.manifest.id,
+      beforeState,
+      afterState,
+      changedKeys,
+    }, description);
+
+    // Record in the unified history store
+    useUnifiedHistoryStore.getState().record(command, {
+      category: 'widget:state',
+      affectedIds: [this.config.instanceId],
+      affectedStores: ['widgetState'],
+      description,
+    });
+  }
+
+  private handleHistoryGroupStart(payload: { name: string }): void {
+    useUnifiedHistoryStore.getState().startBatch(payload.name);
+  }
+
+  private handleHistoryGroupEnd(): void {
+    useUnifiedHistoryStore.getState().endBatch();
+  }
+
+  private handleHistoryQuery(payload: { query: string; requestId: number }): void {
+    const historyStore = useUnifiedHistoryStore.getState();
+    let result: unknown;
+
+    switch (payload.query) {
+      case 'canUndo':
+        result = historyStore.canUndo();
+        break;
+      case 'canRedo':
+        result = historyStore.canRedo();
+        break;
+      case 'undoCount':
+        result = historyStore.getUndoCount();
+        break;
+      case 'redoCount':
+        result = historyStore.getRedoCount();
+        break;
+      case 'undoName':
+        result = historyStore.getUndoName();
+        break;
+      case 'redoName':
+        result = historyStore.getRedoName();
+        break;
+      default:
+        result = null;
+    }
+
+    this.postMessage({
+      type: 'RESPONSE',
+      instanceId: this.config.instanceId,
+      payload: {
+        requestId: payload.requestId,
+        result,
+      }
+    });
   }
 
   /**

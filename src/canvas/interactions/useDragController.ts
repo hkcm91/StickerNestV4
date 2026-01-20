@@ -6,6 +6,7 @@
 
 import { useRef, useCallback, useEffect } from 'react';
 import { useCanvasStore } from '../../state/useCanvasStore';
+import { useUndoRedoStore } from '../../state/useUndoRedoStore';
 import { coordinateService } from '../CoordinateService';
 import { createMoveCommand, createMultiMoveCommand } from '../history';
 
@@ -207,15 +208,13 @@ export function useDragController(options: DragControllerOptions) {
           const toPos = widget?.position || fromPos;
           return { widgetId: id, fromPosition: fromPos, toPosition: toPos };
         });
-        // Note: Command execution not needed here since we already applied the move
-        // But we do need to record it for undo - this is a known limitation
-        // For now, the move is applied but not recorded in command history
-        // A future improvement would be to apply via command.execute()
+        // Record the multi-move command (already applied, don't execute again)
+        const multiMoveCommand = createMultiMoveCommand(moves);
+        useUndoRedoStore.getState().record(multiMoveCommand);
       } else {
-        // Single widget move - create command (already applied)
+        // Single widget move - create and record command (already applied)
         const command = createMoveCommand(widgetId, startPosition, currentPosition);
-        // Push to command stack without re-executing (already applied)
-        // This is a limitation - ideally we'd have a "recordCommand" method
+        useUndoRedoStore.getState().record(command);
       }
     }
 
