@@ -15,6 +15,7 @@ import { useCanvasEntityStore } from '../../state/useCanvasEntityStore';
 import { TextToolPanel } from './TextToolPanel';
 import { ShapeToolPanel } from './ShapeToolPanel';
 import { ImageToolPanel } from './ImageToolPanel';
+import { ButtonToolPanel } from './ButtonToolPanel';
 import type { EventBus } from '../../runtime/EventBus';
 import styles from './ToolPanelContainer.module.css';
 
@@ -69,12 +70,14 @@ export const ToolPanelContainer: React.FC<ToolPanelContainerProps> = ({
       console.log('[ToolPanelContainer] ✅ Image tool active - showing ImageToolPanel');
       return 'image';
     }
+    if (activeTool.category === 'button') return 'button';
 
     // 3. Show based on selected entity type
     if (selectedEntity) {
       if (selectedEntity.type === 'text') return 'text';
       if (selectedEntity.type === 'vector') return 'shape';
       if (selectedEntity.type === 'image') return 'image';
+      if (selectedEntity.type === 'button') return 'button';
     }
 
     return null;
@@ -101,6 +104,8 @@ export const ToolPanelContainer: React.FC<ToolPanelContainerProps> = ({
         return isPropertiesMode ? 'Shape Properties' : 'Shape Tool';
       case 'image':
         return isPropertiesMode ? 'Image Properties' : 'Image Tool';
+      case 'button':
+        return isPropertiesMode ? 'Button Properties' : 'Button Tool';
       default:
         return 'Properties';
     }
@@ -116,6 +121,8 @@ export const ToolPanelContainer: React.FC<ToolPanelContainerProps> = ({
       case 'image':
         console.log('[ToolPanelContainer] ✅ Rendering ImageToolPanel');
         return <ImageToolPanel canvasId={canvasId} eventBus={eventBus} />;
+      case 'button':
+        return <ButtonToolPanel canvasId={canvasId} />;
       default:
         return null;
     }

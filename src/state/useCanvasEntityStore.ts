@@ -16,12 +16,14 @@ import type {
   CanvasEntityType,
   CanvasVectorEntity,
   CanvasTextEntity,
+  CanvasButtonEntity,
   CanvasImageEntity,
   Canvas3DEntity,
 } from '../types/canvasEntity';
 import {
   createCanvasVectorEntity,
   createCanvasTextEntity,
+  createCanvasButtonEntity,
   createCanvasImageEntity,
   createCanvas3DEntity,
   cloneCanvasEntity,
@@ -74,6 +76,34 @@ export interface EntityGroup {
 // Store State
 // ============================================================================
 
+function resolveEntitySelectionTargets(
+  selectionIds: Iterable<string>,
+  entities: Map<string, CanvasEntity>,
+  groups: Map<string, EntityGroup>
+): { entityIds: string[]; groupIds: Set<string> } {
+  const entityIds = new Set<string>();
+  const groupIds = new Set<string>();
+
+  for (const id of selectionIds) {
+    const entity = entities.get(id);
+    if (entity) {
+      entityIds.add(id);
+      if (entity.groupId) {
+        groupIds.add(entity.groupId);
+      }
+      continue;
+    }
+
+    const group = groups.get(id);
+    if (group) {
+      groupIds.add(group.id);
+      group.entityIds.forEach((entityId) => entityIds.add(entityId));
+    }
+  }
+
+  return { entityIds: Array.from(entityIds), groupIds };
+}
+
 export interface CanvasEntityState {
   /** Map of entity ID to entity */
   entities: Map<string, CanvasEntity>;
@@ -117,6 +147,8 @@ export interface CanvasEntityActions {
   createVector: (overrides?: Partial<Omit<CanvasVectorEntity, 'type' | 'id' | 'createdAt' | 'updatedAt'>>) => CanvasVectorEntity;
   /** Create and add a text entity */
   createText: (overrides?: Partial<Omit<CanvasTextEntity, 'type' | 'id' | 'createdAt' | 'updatedAt'>>) => CanvasTextEntity;
+  /** Create and add a button entity */
+  createButton: (overrides?: Partial<Omit<CanvasButtonEntity, 'type' | 'id' | 'createdAt' | 'updatedAt'>>) => CanvasButtonEntity;
   /** Create and add an image entity */
   createImage: (src: string, overrides?: Partial<Omit<CanvasImageEntity, 'type' | 'id' | 'src' | 'createdAt' | 'updatedAt'>>) => CanvasImageEntity;
   /** Create and add a 3D entity */
@@ -192,6 +224,16 @@ export interface CanvasEntityActions {
   /** Check if any selected entity is in a group */
   hasGroupedEntities: () => boolean;
 
+  // === Transform Operations ===
+  /** Flip selected entities */
+  flipSelected: (direction: 'horizontal' | 'vertical') => void;
+  /** Rotate selected entities by degrees */
+  rotateSelected: (degrees: number) => void;
+  /** Bring selected entity forward one z-level */
+  bringForward: (id: string) => void;
+  /** Send selected entity backward one z-level */
+  sendBackward: (id: string) => void;
+
   // === Aliases for consistency ===
   /** Alias for selectEntity */
   select: (id: string, additive?: boolean) => void;
@@ -266,7 +308,6 @@ export const useCanvasEntityStore = create<CanvasEntityState & CanvasEntityActio
 
       // === CRUD ===
       addEntity: (entity) => {
-        console.log('[CanvasEntityStore] addEntity called:', { id: entity.id, type: entity.type });
         set((state) => {
           const entities = new Map(state.entities);
           // Assign z-index if not set
@@ -274,7 +315,6 @@ export const useCanvasEntityStore = create<CanvasEntityState & CanvasEntityActio
             entity = { ...entity, zIndex: state.nextZIndex };
           }
           entities.set(entity.id, entity);
-          console.log('[CanvasEntityStore] Entity added, total count:', entities.size);
           return {
             entities,
             nextZIndex: Math.max(state.nextZIndex, entity.zIndex + 1),
@@ -395,6 +435,15 @@ export const useCanvasEntityStore = create<CanvasEntityState & CanvasEntityActio
 
       createText: (overrides) => {
         const entity = createCanvasTextEntity({
+          ...overrides,
+          zIndex: get().nextZIndex,
+        });
+        get().addEntity(entity);
+        return entity;
+      },
+
+      createButton: (overrides) => {
+        const entity = createCanvasButtonEntity({
           ...overrides,
           zIndex: get().nextZIndex,
         });
@@ -802,30 +851,47 @@ export const useCanvasEntityStore = create<CanvasEntityState & CanvasEntityActio
       // === Group Operations ===
       groupSelected: () => {
         const { selection, entities, groups } = get();
-        const selectedIds = Array.from(selection.selectedIds);
+        const { entityIds } = resolveEntitySelectionTargets(selection.selectedIds, entities, groups);
 
-        console.log('[CanvasEntityStore] groupSelected called', {
-          selectedIds,
-          selectionSize: selection.selectedIds.size,
-        });
-
-        if (selectedIds.length < 2) {
-          console.log('[CanvasEntityStore] Not enough entities to group');
-          return null;
-        }
+        if (entityIds.length < 2) return null;
 
         // Filter out locked entities
-        const unlockedIds = selectedIds.filter((id) => {
+        const unlockedIds = entityIds.filter((id) => {
           const entity = entities.get(id);
           return entity && !entity.locked;
         });
 
         if (unlockedIds.length < 2) return null;
 
+        const selectedSet = new Set(unlockedIds);
+        const entityUpdates = new Map(entities);
+        const newGroups = new Map(groups);
+        const groupsToDelete = new Set<string>();
+
+        newGroups.forEach((group, existingGroupId) => {
+          const remainingIds = group.entityIds.filter((id) => !selectedSet.has(id));
+          if (remainingIds.length === group.entityIds.length) return;
+
+          if (remainingIds.length < 2) {
+            groupsToDelete.add(existingGroupId);
+            remainingIds.forEach((entityId) => {
+              const entity = entityUpdates.get(entityId);
+              if (entity && entity.groupId === existingGroupId) {
+                const { groupId: _, ...rest } = entity;
+                entityUpdates.set(entityId, { ...rest, updatedAt: Date.now() } as CanvasEntity);
+              }
+            });
+          } else {
+            newGroups.set(existingGroupId, { ...group, entityIds: remainingIds });
+          }
+        });
+
+        groupsToDelete.forEach((groupId) => newGroups.delete(groupId));
+
         const groupId = `eg-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 6)}`;
         const newGroup: EntityGroup = {
           id: groupId,
-          name: `Group ${groups.size + 1}`,
+          name: `Group ${newGroups.size + 1}`,
           entityIds: unlockedIds,
           locked: false,
           visible: true,
@@ -833,7 +899,6 @@ export const useCanvasEntityStore = create<CanvasEntityState & CanvasEntityActio
         };
 
         // Update all entities with the group ID
-        const entityUpdates = new Map(entities);
         unlockedIds.forEach((id) => {
           const entity = entityUpdates.get(id);
           if (entity) {
@@ -841,14 +906,7 @@ export const useCanvasEntityStore = create<CanvasEntityState & CanvasEntityActio
           }
         });
 
-        const newGroups = new Map(groups);
         newGroups.set(groupId, newGroup);
-
-        console.log('[CanvasEntityStore] Creating group:', {
-          groupId,
-          entityIds: unlockedIds,
-          groupName: newGroup.name,
-        });
 
         set({ entities: entityUpdates, groups: newGroups });
         return groupId;
@@ -856,24 +914,15 @@ export const useCanvasEntityStore = create<CanvasEntityState & CanvasEntityActio
 
       ungroupSelected: () => {
         const { selection, entities, groups } = get();
-        const selectedIds = Array.from(selection.selectedIds);
+        const { groupIds } = resolveEntitySelectionTargets(selection.selectedIds, entities, groups);
 
-        // Find all group IDs from selected entities
-        const groupIdsToUngroup = new Set<string>();
-        selectedIds.forEach((id) => {
-          const entity = entities.get(id);
-          if (entity?.groupId) {
-            groupIdsToUngroup.add(entity.groupId);
-          }
-        });
-
-        if (groupIdsToUngroup.size === 0) return;
+        if (groupIds.size === 0) return;
 
         // Remove groupId from all entities in those groups
         const entityUpdates = new Map(entities);
         const newGroups = new Map(groups);
 
-        groupIdsToUngroup.forEach((groupId) => {
+        groupIds.forEach((groupId) => {
           const group = groups.get(groupId);
           if (group) {
             group.entityIds.forEach((entityId) => {
@@ -893,11 +942,113 @@ export const useCanvasEntityStore = create<CanvasEntityState & CanvasEntityActio
       getGroups: () => get().groups,
 
       hasGroupedEntities: () => {
-        const { selection, entities } = get();
+        const { selection, entities, groups } = get();
         return Array.from(selection.selectedIds).some((id) => {
           const entity = entities.get(id);
-          return entity?.groupId != null;
+          if (entity?.groupId != null) return true;
+          return groups.has(id);
         });
+      },
+
+      // === Transform Operations ===
+      flipSelected: (direction) => {
+        const { selection, entities } = get();
+        const selectedEntities = Array.from(selection.selectedIds)
+          .map((id) => entities.get(id))
+          .filter((e): e is CanvasEntity => e !== undefined && !e.locked);
+
+        if (selectedEntities.length === 0) return;
+
+        // Calculate bounds of all selected entities
+        const bounds = selectedEntities.reduce(
+          (acc, e) => ({
+            minX: Math.min(acc.minX, e.x),
+            maxX: Math.max(acc.maxX, e.x + e.width),
+            minY: Math.min(acc.minY, e.y),
+            maxY: Math.max(acc.maxY, e.y + e.height),
+          }),
+          { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity }
+        );
+
+        const centerX = (bounds.minX + bounds.maxX) / 2;
+        const centerY = (bounds.minY + bounds.maxY) / 2;
+
+        const updates = selectedEntities.map((entity) => {
+          const entityCenterX = entity.x + entity.width / 2;
+          const entityCenterY = entity.y + entity.height / 2;
+
+          let newX = entity.x;
+          let newY = entity.y;
+
+          if (direction === 'horizontal') {
+            // Flip horizontally: mirror around center X
+            const distFromCenter = entityCenterX - centerX;
+            newX = centerX - distFromCenter - entity.width / 2;
+          } else {
+            // Flip vertically: mirror around center Y
+            const distFromCenter = entityCenterY - centerY;
+            newY = centerY - distFromCenter - entity.height / 2;
+          }
+
+          return { id: entity.id, updates: { x: newX, y: newY } };
+        });
+
+        get().updateEntities(updates);
+      },
+
+      rotateSelected: (degrees) => {
+        const { selection, entities } = get();
+        const selectedEntities = Array.from(selection.selectedIds)
+          .map((id) => entities.get(id))
+          .filter((e): e is CanvasEntity => e !== undefined && !e.locked);
+
+        if (selectedEntities.length === 0) return;
+
+        const updates = selectedEntities.map((entity) => {
+          const currentRotation = entity.rotation || 0;
+          const newRotation = (currentRotation + degrees) % 360;
+          return { id: entity.id, updates: { rotation: newRotation } };
+        });
+
+        get().updateEntities(updates);
+      },
+
+      bringForward: (id) => {
+        const { entities } = get();
+        const entity = entities.get(id);
+        if (!entity) return;
+
+        // Find entity with next higher z-index
+        const sortedEntities = Array.from(entities.values()).sort((a, b) => a.zIndex - b.zIndex);
+        const currentIndex = sortedEntities.findIndex((e) => e.id === id);
+
+        if (currentIndex < sortedEntities.length - 1) {
+          const nextEntity = sortedEntities[currentIndex + 1];
+          // Swap z-indices
+          get().updateEntities([
+            { id: entity.id, updates: { zIndex: nextEntity.zIndex } },
+            { id: nextEntity.id, updates: { zIndex: entity.zIndex } },
+          ]);
+        }
+      },
+
+      sendBackward: (id) => {
+        const { entities } = get();
+        const entity = entities.get(id);
+        if (!entity) return;
+
+        // Find entity with next lower z-index
+        const sortedEntities = Array.from(entities.values()).sort((a, b) => a.zIndex - b.zIndex);
+        const currentIndex = sortedEntities.findIndex((e) => e.id === id);
+
+        if (currentIndex > 0) {
+          const prevEntity = sortedEntities[currentIndex - 1];
+          // Swap z-indices
+          get().updateEntities([
+            { id: entity.id, updates: { zIndex: prevEntity.zIndex } },
+            { id: prevEntity.id, updates: { zIndex: entity.zIndex } },
+          ]);
+        }
       },
 
       // === Aliases ===
@@ -999,6 +1150,7 @@ export const useCanvasEntityActions = () =>
     duplicateSelected: state.duplicateSelected,
     createVector: state.createVector,
     createText: state.createText,
+    createButton: state.createButton,
     createImage: state.createImage,
   }));
 

@@ -18,6 +18,7 @@ import {
   ArrowRight,
   RectangleHorizontal,
   Type,
+  SquareMousePointer,
   Image,
   Box,
   // Transform icons
@@ -26,6 +27,8 @@ import {
   ClipboardPaste,
   ArrowUpToLine,
   ArrowDownToLine,
+  ArrowUp,
+  ArrowDown,
   Lock,
   Unlock,
   Eye,
@@ -51,14 +54,31 @@ import {
   Database,
   // Alignment and grouping icons
   AlignCenterVertical,
+  AlignHorizontalSpaceAround,
+  AlignVerticalSpaceAround,
   Group,
   Ungroup,
+  // Transform icons
+  FlipHorizontal,
+  FlipVertical,
+  RotateCw,
+  RotateCcw,
+  CopyPlus,
+  RulerIcon,
+  // Grid icons
+  Grid3X3,
+  LayoutGrid,
+  Magnet,
+  Crosshair,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import { useToolStore } from '../../state/useToolStore';
 import { useCanvasStore } from '../../state/useCanvasStore';
 import { useCanvasEntityStore } from '../../state/useCanvasEntityStore';
 import { useClipboardStore } from '../../state/useClipboardStore';
 import { useActiveSpatialMode, useSpatialModeStore } from '../../state/useSpatialModeStore';
+import { useCanvasAppearanceStore, type GridType } from '../../state/useCanvasAppearanceStore';
 import type { VectorShapeType } from '../../types/entities';
 import styles from './ExpandableToolbar.module.css';
 
@@ -91,10 +111,7 @@ const ToolButton: React.FC<ToolButtonProps> = ({
 }) => (
   <button
     className={`${styles.toolButton} ${active ? styles.active : ''} ${disabled ? styles.disabled : ''}`}
-    onClick={() => {
-      console.log('[ToolButton] clicked:', label);
-      onClick();
-    }}
+    onClick={onClick}
     disabled={disabled}
     title={label}
   >
@@ -181,11 +198,6 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
   isHierarchyOpen = false,
   isDataSourcesOpen = false,
 }) => {
-  // Debug: Log on every render to confirm toolbar is rendering
-  console.log('[ExpandableToolbar] 🟢 RENDER - BUILD 2026-01-19-v1 - isExpanded:', isExpanded);
-  React.useEffect(() => {
-    console.log('[ExpandableToolbar] 🟢 MOUNTED - BUILD 2026-01-19-v1');
-  }, []);
   const [showShapeDropdown, setShowShapeDropdown] = React.useState(false);
   const [show3DDropdown, setShow3DDropdown] = React.useState(false);
 
@@ -202,6 +214,7 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
   const canRedo = useCanvasStore((s) => s.canRedo);
   const selection = useCanvasStore((s) => s?.selection ?? { selectedIds: new Set(), primaryId: null, mode: 'single', isSelecting: false, selectionBox: null });
   const widgets = useCanvasStore((s) => s.widgets);
+  const groups = useCanvasStore((s) => s.groups);
 
   // Widget operations from canvas store
   const canvasId = useCanvasStore((s) => s.canvasId);
@@ -238,13 +251,22 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
 
   // Entity alignment and group actions (select individually to avoid object recreation)
   const alignSelectedEntities = useCanvasEntityStore((s) => s.alignSelected);
+  const distributeSelectedEntities = useCanvasEntityStore((s) => s.distributeSelected);
+  const matchSelectedEntitiesSize = useCanvasEntityStore((s) => s.matchSelectedSize);
   const groupSelectedEntities = useCanvasEntityStore((s) => s.groupSelected);
   const ungroupSelectedEntities = useCanvasEntityStore((s) => s.ungroupSelected);
+  const flipSelectedEntities = useCanvasEntityStore((s) => s.flipSelected);
+  const rotateSelectedEntities = useCanvasEntityStore((s) => s.rotateSelected);
+  const bringEntityForward = useCanvasEntityStore((s) => s.bringForward);
+  const sendEntityBackward = useCanvasEntityStore((s) => s.sendBackward);
+  const duplicateSelectedEntities = useCanvasEntityStore((s) => s.duplicateSelected);
 
-  // Widget group/ungroup actions
+  // Widget group/ungroup and transform actions
   const groupSelectedWidgets = useCanvasStore((s) => s.groupSelectedWidgets);
   const ungroupSelectedWidgets = useCanvasStore((s) => s.ungroupSelectedWidgets);
   const alignSelectedWidgets = useCanvasStore((s) => s.alignSelectedWidgets);
+  const distributeSelectedWidgets = useCanvasStore((s) => s.distributeSelectedWidgets);
+  const matchSelectedWidgetsSize = useCanvasStore((s) => s.matchSelectedWidgetsSize);
 
   // Check if any selected entity is in a group
   const hasGroupedEntities = useMemo(() => {
@@ -257,12 +279,13 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
 
   // Check if any selected widget is part of a group
   const hasGroupedWidgets = useMemo(() => {
-    if (selection.selectedIds.size === 0) return false;
+    if (!widgets || !groups || selection.selectedIds.size === 0) return false;
     return Array.from(selection.selectedIds).some(id => {
       const widget = widgets.get(id);
-      return widget?.groupId != null;
+      if (widget?.groupId != null) return true;
+      return groups.has(id);
     });
-  }, [selection.selectedIds, widgets]);
+  }, [selection.selectedIds, widgets, groups]);
 
   // Clipboard - use items array from store state and actions
   const clipboardItems = useClipboardStore((s) => s.items);
@@ -278,6 +301,13 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
   const setActiveMode = useSpatialModeStore((s) => s.setActiveMode);
   const enterPreviewMode = useSpatialModeStore((s) => s.enterPreviewMode);
 
+  // Grid settings from appearance store
+  const gridSettings = useCanvasAppearanceStore((s) => s.grid);
+  const toggleGrid = useCanvasAppearanceStore((s) => s.toggleGrid);
+  const setGridType = useCanvasAppearanceStore((s) => s.setGridType);
+  const toggleSnap = useCanvasAppearanceStore((s) => s.toggleSnap);
+  const setGrid = useCanvasAppearanceStore((s) => s.setGrid);
+
   // Compute selected widgets for lock/visibility state
   const selectedWidgets = useMemo(() =>
     Array.from(selection.selectedIds).map(id => widgets.get(id)).filter(Boolean),
@@ -286,9 +316,6 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
 
   // Computed
   const isEditMode = mode === 'edit';
-
-  // Debug: log mode state
-  console.log('[ExpandableToolbar] mode:', mode, 'isEditMode:', isEditMode);
   const hasSelection = selection.selectedIds.size > 0 || entitySelection.selectedIds.size > 0;
   const selectionCount = selection.selectedIds.size + entitySelection.selectedIds.size;
 
@@ -315,20 +342,6 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
 
   // Has grouped items (widgets OR entities)
   const hasGroupedItems = hasGroupedWidgets || hasGroupedEntities;
-
-  // Debug: log selection state changes
-  React.useEffect(() => {
-    console.log('[ExpandableToolbar] Selection state:', {
-      entitySelectionSize: entitySelection.selectedIds.size,
-      widgetSelectionSize: selection.selectedIds.size,
-      canGroupEntities,
-      canGroupWidgets,
-      canGroup,
-      hasGroupedEntities,
-      hasGroupedWidgets,
-      hasGroupedItems,
-    });
-  }, [entitySelection.selectedIds.size, selection.selectedIds.size, canGroupEntities, canGroupWidgets, canGroup, hasGroupedEntities, hasGroupedWidgets, hasGroupedItems]);
 
   // Current shape
   const currentShapeType = activeTool.shapeType || 'rectangle';
@@ -451,45 +464,108 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
 
   // Group handler
   const handleGroup = useCallback(() => {
-    console.log('[ExpandableToolbar] handleGroup called', {
-      canGroupWidgets,
-      canGroupEntities,
-      widgetSelectionSize: selection.selectedIds.size,
-      entitySelectionSize: entitySelection.selectedIds.size,
-    });
-    // Group widgets if 2+ widgets are selected
     if (canGroupWidgets) {
-      console.log('[ExpandableToolbar] Grouping widgets...');
       groupSelectedWidgets();
     }
-    // Group entities if 2+ entities are selected
     if (canGroupEntities) {
-      console.log('[ExpandableToolbar] Grouping entities...');
-      const result = groupSelectedEntities();
-      console.log('[ExpandableToolbar] Entity group result:', result);
+      groupSelectedEntities();
     }
-  }, [canGroupWidgets, canGroupEntities, groupSelectedWidgets, groupSelectedEntities, selection.selectedIds.size, entitySelection.selectedIds.size]);
+  }, [canGroupWidgets, canGroupEntities, groupSelectedWidgets, groupSelectedEntities]);
 
   // Ungroup handler
   const handleUngroup = useCallback(() => {
-    console.log('[ExpandableToolbar] handleUngroup called', {
-      hasGroupedWidgets,
-      hasGroupedEntities,
-    });
-    // Ungroup widgets if any selected widget is grouped
     if (hasGroupedWidgets) {
-      console.log('[ExpandableToolbar] Ungrouping widgets...');
       ungroupSelectedWidgets();
     }
-    // Ungroup entities if any selected entity is grouped
     if (hasGroupedEntities) {
-      console.log('[ExpandableToolbar] Ungrouping entities...');
       ungroupSelectedEntities();
     }
   }, [hasGroupedWidgets, hasGroupedEntities, ungroupSelectedWidgets, ungroupSelectedEntities]);
 
+  // Distribute handler
+  const handleDistribute = useCallback((direction: 'horizontal' | 'vertical') => {
+    if (selection.selectedIds.size >= 3) {
+      distributeSelectedWidgets?.(direction);
+    }
+    if (entitySelection.selectedIds.size >= 3) {
+      distributeSelectedEntities(direction);
+    }
+  }, [selection.selectedIds.size, entitySelection.selectedIds.size, distributeSelectedWidgets, distributeSelectedEntities]);
+
+  // Match size handler
+  const handleMatchSize = useCallback((dimension: 'width' | 'height' | 'both') => {
+    if (selection.selectedIds.size >= 2) {
+      matchSelectedWidgetsSize?.(dimension);
+    }
+    if (entitySelection.selectedIds.size >= 2) {
+      matchSelectedEntitiesSize(dimension);
+    }
+  }, [selection.selectedIds.size, entitySelection.selectedIds.size, matchSelectedWidgetsSize, matchSelectedEntitiesSize]);
+
+  // Flip handler
+  const handleFlip = useCallback((direction: 'horizontal' | 'vertical') => {
+    flipSelectedEntities(direction);
+  }, [flipSelectedEntities]);
+
+  // Rotate handler
+  const handleRotate = useCallback((degrees: number) => {
+    rotateSelectedEntities(degrees);
+  }, [rotateSelectedEntities]);
+
+  // Forward/Backward handlers
+  const handleBringForward = useCallback(() => {
+    if (selectedEntities.length === 1 && selectedEntities[0]) {
+      bringEntityForward(selectedEntities[0].id);
+    }
+  }, [selectedEntities, bringEntityForward]);
+
+  const handleSendBackward = useCallback(() => {
+    if (selectedEntities.length === 1 && selectedEntities[0]) {
+      sendEntityBackward(selectedEntities[0].id);
+    }
+  }, [selectedEntities, sendEntityBackward]);
+
+  // Duplicate handler
+  const handleDuplicate = useCallback(() => {
+    duplicateSelectedEntities();
+  }, [duplicateSelectedEntities]);
+
   // Alignment dropdown state
   const [showAlignDropdown, setShowAlignDropdown] = React.useState(false);
+
+  // Grid size dropdown state
+  const [showGridSizeDropdown, setShowGridSizeDropdown] = React.useState(false);
+
+  // Grid size presets
+  const GRID_SIZE_PRESETS = [
+    { label: '10px', value: 10 },
+    { label: '16px', value: 16 },
+    { label: '20px', value: 20 },
+    { label: '24px', value: 24 },
+    { label: '32px', value: 32 },
+    { label: '40px', value: 40 },
+    { label: '50px', value: 50 },
+  ];
+
+  // Grid size handlers
+  const handleGridSizeChange = useCallback((size: number) => {
+    setGrid({ gridSize: size });
+    setShowGridSizeDropdown(false);
+  }, [setGrid]);
+
+  const handleGridSizeIncrease = useCallback(() => {
+    const newSize = Math.min(100, gridSettings.gridSize + 5);
+    setGrid({ gridSize: newSize });
+  }, [gridSettings.gridSize, setGrid]);
+
+  const handleGridSizeDecrease = useCallback(() => {
+    const newSize = Math.max(5, gridSettings.gridSize - 5);
+    setGrid({ gridSize: newSize });
+  }, [gridSettings.gridSize, setGrid]);
+
+  const handleToggleCenterGuides = useCallback(() => {
+    setGrid({ showCenterGuides: !gridSettings.showCenterGuides });
+  }, [gridSettings.showCenterGuides, setGrid]);
 
   // =============================================================================
   // Render
@@ -560,6 +636,13 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
               active={activeTool.category === 'text'}
               disabled={!isEditMode}
               onClick={() => setActiveTool({ category: 'text' })}
+            />
+            <ToolButton
+              icon={SquareMousePointer}
+              label="Button"
+              active={activeTool.category === 'button'}
+              disabled={!isEditMode}
+              onClick={() => setActiveTool({ category: 'button' })}
             />
             <ToolButton
               icon={Image}
@@ -688,6 +771,53 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
               disabled={!hasGroupedItems}
               onClick={handleUngroup}
             />
+            {/* Distribute */}
+            <ToolButton
+              icon={AlignHorizontalSpaceAround}
+              label="Dist H"
+              disabled={selectionCount < 3}
+              onClick={() => handleDistribute('horizontal')}
+            />
+            <ToolButton
+              icon={AlignVerticalSpaceAround}
+              label="Dist V"
+              disabled={selectionCount < 3}
+              onClick={() => handleDistribute('vertical')}
+            />
+            {/* Match Size */}
+            <ToolButton
+              icon={RulerIcon}
+              label="Match"
+              disabled={selectionCount < 2}
+              onClick={() => handleMatchSize('both')}
+            />
+            {/* Flip */}
+            <ToolButton
+              icon={FlipHorizontal}
+              label="Flip H"
+              disabled={!hasSelection}
+              onClick={() => handleFlip('horizontal')}
+            />
+            <ToolButton
+              icon={FlipVertical}
+              label="Flip V"
+              disabled={!hasSelection}
+              onClick={() => handleFlip('vertical')}
+            />
+            {/* Rotate */}
+            <ToolButton
+              icon={RotateCcw}
+              label="Rot -90"
+              disabled={!hasSelection}
+              onClick={() => handleRotate(-90)}
+            />
+            <ToolButton
+              icon={RotateCw}
+              label="Rot +90"
+              disabled={!hasSelection}
+              onClick={() => handleRotate(90)}
+            />
+            {/* Z-Order */}
             <ToolButton
               icon={ArrowUpToLine}
               label="Front"
@@ -699,6 +829,25 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
               label="Back"
               disabled={selectionCount !== 1}
               onClick={handleSendToBack}
+            />
+            <ToolButton
+              icon={ArrowUp}
+              label="Forward"
+              disabled={selectionCount !== 1}
+              onClick={handleBringForward}
+            />
+            <ToolButton
+              icon={ArrowDown}
+              label="Backward"
+              disabled={selectionCount !== 1}
+              onClick={handleSendBackward}
+            />
+            {/* Duplicate */}
+            <ToolButton
+              icon={CopyPlus}
+              label="Duplicate"
+              disabled={!hasSelection}
+              onClick={handleDuplicate}
             />
             <ToolButton
               icon={allLocked ? Unlock : Lock}
@@ -749,6 +898,74 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
             />
           </div>
 
+          {/* Grid */}
+          <div className={styles.toolGroup}>
+            <span className={styles.groupLabel}>Grid</span>
+            <ToolButton
+              icon={Grid3X3}
+              label="Grid"
+              active={gridSettings.showGrid}
+              onClick={toggleGrid}
+            />
+            <ToolButton
+              icon={LayoutGrid}
+              label="Iso"
+              active={gridSettings.showGrid && gridSettings.gridType === 'isometric'}
+              onClick={() => {
+                if (!gridSettings.showGrid) {
+                  toggleGrid();
+                }
+                setGridType(gridSettings.gridType === 'isometric' ? 'regular' : 'isometric');
+              }}
+            />
+            <ToolButton
+              icon={Magnet}
+              label="Snap"
+              active={gridSettings.snapToGrid}
+              onClick={toggleSnap}
+            />
+            <ToolButton
+              icon={Crosshair}
+              label="Center"
+              active={gridSettings.showCenterGuides}
+              onClick={handleToggleCenterGuides}
+            />
+            {/* Grid Size Dropdown */}
+            <div className={styles.dropdownWrapper}>
+              <ToolButton
+                icon={RulerIcon}
+                label={`${gridSettings.gridSize}px`}
+                onClick={() => setShowGridSizeDropdown(!showGridSizeDropdown)}
+                hasDropdown
+              />
+              {showGridSizeDropdown && (
+                <div className={styles.dropdown}>
+                  {GRID_SIZE_PRESETS.map(({ label, value }) => (
+                    <button
+                      key={value}
+                      className={`${styles.dropdownItem} ${gridSettings.gridSize === value ? styles.active : ''}`}
+                      onClick={() => handleGridSizeChange(value)}
+                    >
+                      <span>{label}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <ToolButton
+              icon={ZoomOut}
+              label="−"
+              disabled={gridSettings.gridSize <= 5}
+              onClick={handleGridSizeDecrease}
+            />
+            <ToolButton
+              icon={ZoomIn}
+              label="+"
+              disabled={gridSettings.gridSize >= 100}
+              onClick={handleGridSizeIncrease}
+            />
+          </div>
+
           {/* Canvas */}
           <div className={styles.toolGroup}>
             <span className={styles.groupLabel}>Canvas</span>
@@ -793,23 +1010,13 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
               icon={GitBranch}
               label="Hierarchy"
               active={isHierarchyOpen}
-              onClick={() => {
-                console.log('[ExpandableToolbar] onOpenHierarchy called, function is:', typeof onOpenHierarchy);
-                if (onOpenHierarchy) {
-                  onOpenHierarchy();
-                } else {
-                  console.error('[ExpandableToolbar] onOpenHierarchy is undefined!');
-                }
-              }}
+              onClick={() => onOpenHierarchy?.()}
             />
             <ToolButton
               icon={Database}
               label="Data"
               active={isDataSourcesOpen}
-              onClick={() => {
-                console.log('[ExpandableToolbar] Data button clicked, onOpenDataSources:', typeof onOpenDataSources);
-                onOpenDataSources?.();
-              }}
+              onClick={() => onOpenDataSources?.()}
             />
             <ToolButton
               icon={Settings}

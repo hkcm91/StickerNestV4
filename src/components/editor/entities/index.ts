@@ -9,4 +9,5 @@ export type { ResizeHandle } from './CanvasEntityWrapper';
 
 export { VectorShapeRenderer } from './VectorShapeRenderer';
 export { TextEntityRenderer } from './TextEntityRenderer';
+export { ButtonEntityRenderer } from './ButtonEntityRenderer';
 export { ImageEntityRenderer } from './ImageEntityRenderer';

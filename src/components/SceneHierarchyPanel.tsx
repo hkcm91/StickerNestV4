@@ -249,6 +249,8 @@ export const SceneHierarchyPanel: React.FC<SceneHierarchyPanelProps> = ({
           return 'text';
         case 'image':
           return 'image';
+        case 'button':
+          return 'button';
         case 'object3d':
           return 'object3d';
         default:

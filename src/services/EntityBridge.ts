@@ -23,6 +23,7 @@ import {
   TextEntityComponent,
   ImageComponent,
   Object3DComponent,
+  ButtonComponent,
 } from '../gameObjects/components/EntityComponents';
 import {
   WidgetComponent,
@@ -295,6 +296,44 @@ class EntityBridgeService {
             materialType: entity.materialType,
             metalness: entity.metalness,
             roughness: entity.roughness,
+            width: entity.width,
+            height: entity.height,
+          })
+        );
+        break;
+
+      case 'button':
+        gameObject.addComponent(
+          new ButtonComponent({
+            label: entity.label,
+            href: entity.href,
+            openInNewTab: entity.openInNewTab,
+            rel: entity.rel,
+            ariaLabel: entity.ariaLabel,
+            disabled: entity.disabled,
+            backgroundColor: entity.backgroundColor,
+            textColor: entity.textColor,
+            borderColor: entity.borderColor,
+            borderWidth: entity.borderWidth,
+            borderRadius: entity.borderRadius,
+            fontFamily: entity.fontFamily,
+            fontSize: entity.fontSize,
+            fontWeight: entity.fontWeight,
+            textAlign: entity.textAlign,
+            letterSpacing: entity.letterSpacing,
+            textTransform: entity.textTransform,
+            textDecoration: entity.textDecoration,
+            paddingX: entity.paddingX,
+            paddingY: entity.paddingY,
+            imageSrc: entity.imageSrc,
+            imageFit: entity.imageFit,
+            hoverBackgroundColor: entity.hoverBackgroundColor,
+            hoverTextColor: entity.hoverTextColor,
+            hoverBorderColor: entity.hoverBorderColor,
+            activeBackgroundColor: entity.activeBackgroundColor,
+            activeTextColor: entity.activeTextColor,
+            activeBorderColor: entity.activeBorderColor,
+            shadow: entity.shadow,
             width: entity.width,
             height: entity.height,
           })

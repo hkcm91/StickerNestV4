@@ -15,6 +15,7 @@ import {
   ArrowRight,
   RectangleHorizontal,
   Type,
+  SquareMousePointer,
   Image,
   Scissors,
   Copy,
@@ -97,6 +98,7 @@ export const CREATE_TOOLS: ToolDefinition[] = [
   { id: 'select', icon: MousePointer2, label: 'Select', shortcut: 'V' },
   { id: 'shape', icon: Square, label: 'Shape', hasSubmenu: true, requiresEditMode: true },
   { id: 'text', icon: Type, label: 'Text', shortcut: 'T', requiresEditMode: true },
+  { id: 'button', icon: SquareMousePointer, label: 'Button', shortcut: 'B', requiresEditMode: true },
   { id: 'image', icon: Image, label: 'Image', shortcut: 'I', requiresEditMode: true },
 ];
 

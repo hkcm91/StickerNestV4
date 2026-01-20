@@ -18,6 +18,7 @@ import type {
   StrokeLinejoin,
   ArrowEndStyle,
 } from '../types/entities';
+import type { ButtonShadow } from '../types/canvasEntity';
 
 // ============================================================================
 // Types
@@ -92,6 +93,40 @@ interface ImageEventPayload {
   position?: { x: number; y: number };
 }
 
+/** Button event payload from useToolCanvasInteraction or widgets */
+interface ButtonEventPayload {
+  label: string;
+  href?: string;
+  openInNewTab?: boolean;
+  rel?: string;
+  ariaLabel?: string;
+  disabled?: boolean;
+  backgroundColor?: string;
+  textColor?: string;
+  borderColor?: string;
+  borderWidth?: number;
+  borderRadius?: number;
+  fontFamily?: string;
+  fontSize?: number;
+  fontWeight?: number | 'normal' | 'bold';
+  textAlign?: 'left' | 'center' | 'right';
+  letterSpacing?: number;
+  textTransform?: 'none' | 'uppercase' | 'lowercase' | 'capitalize';
+  textDecoration?: 'none' | 'underline' | 'line-through' | string;
+  paddingX?: number;
+  paddingY?: number;
+  imageSrc?: string;
+  imageFit?: 'cover' | 'contain' | 'none';
+  hoverBackgroundColor?: string;
+  hoverTextColor?: string;
+  hoverBorderColor?: string;
+  activeBackgroundColor?: string;
+  activeTextColor?: string;
+  activeBorderColor?: string;
+  shadow?: ButtonShadow;
+  position?: { x: number; y: number };
+}
+
 /** Default position for entities created without position (center of viewport) */
 const DEFAULT_POSITION = { x: 400, y: 300 };
 
@@ -106,6 +141,7 @@ export function useCanvasEntityEvents({
 }: UseCanvasEntityEventsOptions) {
   const createVector = useCanvasEntityStore((s) => s.createVector);
   const createText = useCanvasEntityStore((s) => s.createText);
+  const createButton = useCanvasEntityStore((s) => s.createButton);
   const createImage = useCanvasEntityStore((s) => s.createImage);
   const selectEntity = useCanvasEntityStore((s) => s.selectEntity);
   const deselectAll = useCanvasEntityStore((s) => s.deselectAll);
@@ -114,6 +150,7 @@ export function useCanvasEntityEvents({
 
   const shapeDefaults = useToolStore((s) => s.shapeDefaults);
   const textDefaults = useToolStore((s) => s.textDefaults);
+  const buttonDefaults = useToolStore((s) => s.buttonDefaults);
 
   // ============================================================================
   // Event Handlers
@@ -240,6 +277,57 @@ export function useCanvasEntityEvents({
     [enabled, createImage, selectEntity, deselectAll]
   );
 
+  /** Handle canvas:add-button event */
+  const handleAddButton = useCallback(
+    (payload: ButtonEventPayload) => {
+      if (!enabled) return;
+
+      const position = payload.position || DEFAULT_POSITION;
+
+      const entity = createButton({
+        x: position.x,
+        y: position.y,
+        width: 160,
+        height: 48,
+        label: payload.label || buttonDefaults.label,
+        href: payload.href ?? buttonDefaults.href,
+        openInNewTab: payload.openInNewTab ?? buttonDefaults.openInNewTab,
+        rel: payload.rel ?? buttonDefaults.rel,
+        ariaLabel: payload.ariaLabel ?? buttonDefaults.ariaLabel,
+        disabled: payload.disabled ?? buttonDefaults.disabled,
+        backgroundColor: payload.backgroundColor || buttonDefaults.backgroundColor,
+        textColor: payload.textColor || buttonDefaults.textColor,
+        borderColor: payload.borderColor || buttonDefaults.borderColor,
+        borderWidth: payload.borderWidth ?? buttonDefaults.borderWidth,
+        borderRadius: payload.borderRadius ?? buttonDefaults.borderRadius,
+        fontFamily: payload.fontFamily || buttonDefaults.fontFamily,
+        fontSize: payload.fontSize || buttonDefaults.fontSize,
+        fontWeight: payload.fontWeight || buttonDefaults.fontWeight,
+        textAlign: payload.textAlign || buttonDefaults.textAlign,
+        letterSpacing: payload.letterSpacing ?? buttonDefaults.letterSpacing,
+        textTransform: payload.textTransform ?? buttonDefaults.textTransform,
+        textDecoration: payload.textDecoration ?? buttonDefaults.textDecoration,
+        paddingX: payload.paddingX ?? buttonDefaults.paddingX,
+        paddingY: payload.paddingY ?? buttonDefaults.paddingY,
+        imageSrc: payload.imageSrc ?? buttonDefaults.imageSrc,
+        imageFit: payload.imageFit || buttonDefaults.imageFit,
+        hoverBackgroundColor: payload.hoverBackgroundColor ?? buttonDefaults.hoverBackgroundColor,
+        hoverTextColor: payload.hoverTextColor ?? buttonDefaults.hoverTextColor,
+        hoverBorderColor: payload.hoverBorderColor ?? buttonDefaults.hoverBorderColor,
+        activeBackgroundColor: payload.activeBackgroundColor ?? buttonDefaults.activeBackgroundColor,
+        activeTextColor: payload.activeTextColor ?? buttonDefaults.activeTextColor,
+        activeBorderColor: payload.activeBorderColor ?? buttonDefaults.activeBorderColor,
+        shadow: payload.shadow ?? buttonDefaults.shadow,
+      });
+
+      deselectAll();
+      selectEntity(entity.id);
+
+      console.log('[CanvasEntityEvents] Created button:', entity.id);
+    },
+    [enabled, createButton, selectEntity, deselectAll, buttonDefaults]
+  );
+
   /** Handle entity:update event */
   const handleEntityUpdate = useCallback(
     (payload: { entityId: string; updates: Record<string, unknown> }) => {
@@ -306,6 +394,10 @@ export function useCanvasEntityEvents({
           console.log('[CanvasEntityEvents] Received canvas:add-image event:', event.payload);
           handleAddImage(event.payload as ImageEventPayload);
           break;
+        case 'canvas:add-button':
+          console.log('[CanvasEntityEvents] Received canvas:add-button event:', event.payload);
+          handleAddButton(event.payload as ButtonEventPayload);
+          break;
         case 'entity:update':
           handleEntityUpdate(event.payload as { entityId: string; updates: Record<string, unknown> });
           break;
@@ -331,6 +423,7 @@ export function useCanvasEntityEvents({
     handleAddShape,
     handleAddText,
     handleAddImage,
+    handleAddButton,
     handleEntityUpdate,
     handleEntityDelete,
     handleEntitySelect,
@@ -345,6 +438,7 @@ export function useCanvasEntityEvents({
     addShape: handleAddShape,
     addText: handleAddText,
     addImage: handleAddImage,
+    addButton: handleAddButton,
     updateEntity: handleEntityUpdate,
     deleteEntity: handleEntityDelete,
     selectEntity: handleEntitySelect,

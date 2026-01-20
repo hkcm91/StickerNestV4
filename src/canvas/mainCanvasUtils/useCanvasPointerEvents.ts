@@ -94,7 +94,8 @@ export function useCanvasPointerEvents({
   // Check if current tool creates entities on click
   const isCreationTool = activeTool.category === 'shape' ||
     activeTool.category === 'text' ||
-    activeTool.category === 'image';
+    activeTool.category === 'image' ||
+    activeTool.category === 'button';
 
   // Canvas pointer handlers
   const handleCanvasPointerDown = useCallback((e: React.PointerEvent) => {

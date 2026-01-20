@@ -63,7 +63,7 @@ export interface CanvasEntityBase {
 }
 
 /** Canvas entity types (subset of EntityType that can render on canvas) */
-export type CanvasEntityType = 'vector' | 'text' | 'image' | 'object3d';
+export type CanvasEntityType = 'vector' | 'text' | 'image' | 'object3d' | 'button';
 
 // ============================================================================
 // Specific Canvas Entity Types
@@ -140,6 +140,18 @@ export interface TextStroke {
   color: string;
 }
 
+/** Button shadow settings */
+export interface ButtonShadow {
+  /** X offset in pixels */
+  offsetX: number;
+  /** Y offset in pixels */
+  offsetY: number;
+  /** Blur radius in pixels */
+  blur: number;
+  /** Shadow color */
+  color: string;
+}
+
 /** Text canvas entity */
 export interface CanvasTextEntity extends CanvasEntityBase {
   type: 'text';
@@ -175,6 +187,69 @@ export interface CanvasTextEntity extends CanvasEntityBase {
   backgroundPadding?: number;
   /** Whether text is currently being edited */
   isEditing?: boolean;
+}
+
+/** Button canvas entity */
+export interface CanvasButtonEntity extends CanvasEntityBase {
+  type: 'button';
+  /** Button label */
+  label: string;
+  /** Optional link URL */
+  href?: string;
+  /** Open link in new tab */
+  openInNewTab?: boolean;
+  /** Link rel attribute (used for new tab) */
+  rel?: string;
+  /** Accessible label */
+  ariaLabel?: string;
+  /** Disabled state */
+  disabled?: boolean;
+  /** Background color */
+  backgroundColor: string;
+  /** Text color */
+  textColor: string;
+  /** Border color */
+  borderColor: string;
+  /** Border width in pixels */
+  borderWidth: number;
+  /** Border radius in pixels */
+  borderRadius: number;
+  /** Font family */
+  fontFamily: string;
+  /** Font size in pixels */
+  fontSize: number;
+  /** Font weight */
+  fontWeight: number | 'normal' | 'bold';
+  /** Text alignment */
+  textAlign: 'left' | 'center' | 'right';
+  /** Letter spacing in pixels */
+  letterSpacing?: number;
+  /** Text transform */
+  textTransform?: 'none' | 'uppercase' | 'lowercase' | 'capitalize';
+  /** Text decoration */
+  textDecoration?: 'none' | 'underline' | 'line-through' | string;
+  /** Horizontal padding in pixels */
+  paddingX: number;
+  /** Vertical padding in pixels */
+  paddingY: number;
+  /** Optional image URL for background */
+  imageSrc?: string;
+  /** Image fit mode */
+  imageFit?: 'cover' | 'contain' | 'none';
+  /** Hover background color */
+  hoverBackgroundColor?: string;
+  /** Hover text color */
+  hoverTextColor?: string;
+  /** Hover border color */
+  hoverBorderColor?: string;
+  /** Active background color */
+  activeBackgroundColor?: string;
+  /** Active text color */
+  activeTextColor?: string;
+  /** Active border color */
+  activeBorderColor?: string;
+  /** Button shadow */
+  shadow?: ButtonShadow;
 }
 
 /** Image canvas entity */
@@ -298,6 +373,7 @@ export interface Canvas3DEntity extends CanvasEntityBase {
 export type CanvasEntity =
   | CanvasVectorEntity
   | CanvasTextEntity
+  | CanvasButtonEntity
   | CanvasImageEntity
   | Canvas3DEntity;
 
@@ -313,6 +389,11 @@ export function isCanvasVectorEntity(entity: CanvasEntity): entity is CanvasVect
 /** Type guard for CanvasTextEntity */
 export function isCanvasTextEntity(entity: CanvasEntity): entity is CanvasTextEntity {
   return entity.type === 'text';
+}
+
+/** Type guard for CanvasButtonEntity */
+export function isCanvasButtonEntity(entity: CanvasEntity): entity is CanvasButtonEntity {
+  return entity.type === 'button';
 }
 
 /** Type guard for CanvasImageEntity */
@@ -372,6 +453,35 @@ export const DEFAULT_CANVAS_TEXT: Omit<CanvasTextEntity, 'id' | 'name' | 'create
   letterSpacing: 0,
   textDecoration: 'none',
   textTransform: 'none',
+};
+
+/** Default button entity properties */
+export const DEFAULT_CANVAS_BUTTON: Omit<CanvasButtonEntity, 'id' | 'name' | 'createdAt' | 'updatedAt'> = {
+  ...DEFAULT_BASE,
+  type: 'button',
+  width: 160,
+  height: 48,
+  label: 'Button',
+  href: '',
+  openInNewTab: true,
+  rel: 'noopener noreferrer',
+  ariaLabel: '',
+  disabled: false,
+  backgroundColor: '#8b5cf6',
+  textColor: '#ffffff',
+  borderColor: '#8b5cf6',
+  borderWidth: 0,
+  borderRadius: 10,
+  fontFamily: 'Inter, system-ui, sans-serif',
+  fontSize: 16,
+  fontWeight: 600,
+  textAlign: 'center',
+  letterSpacing: 0,
+  textTransform: 'none',
+  textDecoration: 'none',
+  paddingX: 16,
+  paddingY: 10,
+  imageFit: 'cover',
 };
 
 /** Default image entity properties */
@@ -437,6 +547,21 @@ export function createCanvasTextEntity(
     ...overrides,
     id: generateCanvasEntityId('text'),
     name: overrides.name || `Text ${now % 1000}`,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+/** Create a new canvas button entity */
+export function createCanvasButtonEntity(
+  overrides: Partial<Omit<CanvasButtonEntity, 'type' | 'id' | 'createdAt' | 'updatedAt'>> = {}
+): CanvasButtonEntity {
+  const now = Date.now();
+  return {
+    ...DEFAULT_CANVAS_BUTTON,
+    ...overrides,
+    id: generateCanvasEntityId('button'),
+    name: overrides.name || `Button ${now % 1000}`,
     createdAt: now,
     updatedAt: now,
   };

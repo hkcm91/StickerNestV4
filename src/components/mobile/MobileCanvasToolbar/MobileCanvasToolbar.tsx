@@ -152,6 +152,9 @@ export const MobileCanvasToolbar: React.FC<MobileCanvasToolbarProps> = ({
       case 'text':
         setActiveTool({ category: 'text' });
         break;
+      case 'button':
+        setActiveTool({ category: 'button' });
+        break;
       case 'image':
         setActiveTool({ category: 'image' });
         break;
@@ -263,6 +266,7 @@ export const MobileCanvasToolbar: React.FC<MobileCanvasToolbarProps> = ({
         case 'select': return activeTool.category === 'select';
         case 'shape': return activeTool.category === 'shape';
         case 'text': return activeTool.category === 'text';
+        case 'button': return activeTool.category === 'button';
         case 'image': return activeTool.category === 'image';
         default: return false;
       }

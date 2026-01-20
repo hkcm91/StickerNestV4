@@ -16,12 +16,14 @@ import type { CanvasEntity } from '../../types/canvasEntity';
 import {
   isCanvasVectorEntity,
   isCanvasTextEntity,
+  isCanvasButtonEntity,
   isCanvasImageEntity,
 } from '../../types/canvasEntity';
 import {
   CanvasEntityWrapper,
   VectorShapeRenderer,
   TextEntityRenderer,
+  ButtonEntityRenderer,
   ImageEntityRenderer,
   type ResizeHandle,
 } from './entities';
@@ -355,6 +357,10 @@ export function CanvasEntityLayer({
 
       if (isCanvasImageEntity(entity)) {
         return <ImageEntityRenderer entity={entity} />;
+      }
+
+      if (isCanvasButtonEntity(entity)) {
+        return <ButtonEntityRenderer entity={entity} isEditing={isEditing} />;
       }
 
       // Fallback for unknown types

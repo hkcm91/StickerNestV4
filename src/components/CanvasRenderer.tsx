@@ -195,6 +195,7 @@ export const CanvasRenderer: React.FC<CanvasRendererProps> = ({
   const appearanceBackground = useCanvasAppearanceStore(s => s.background);
   const appearanceGlass = useCanvasAppearanceStore(s => s.glass);
   const appearanceColors = useCanvasAppearanceStore(s => s.colors);
+  const appearanceGrid = useCanvasAppearanceStore(s => s.grid);
   const appearanceStyle = useMemo(() => {
     return useCanvasAppearanceStore.getState().getCanvasStyle();
   }, [appearanceBorder, appearanceBackground, appearanceGlass, appearanceColors]);
@@ -217,6 +218,9 @@ export const CanvasRenderer: React.FC<CanvasRendererProps> = ({
 
   // Canvas entities (images, text, shapes, etc.)
   const canvasEntities = useCanvasEntityStore(state => state.entities);
+  const entitySelection = useCanvasEntityStore(state => state.selection);
+  const groupSelectedEntities = useCanvasEntityStore(state => state.groupSelected);
+  const ungroupSelectedEntities = useCanvasEntityStore(state => state.ungroupSelected);
 
   // Docked widgets
   const dockedPanelWidgets = usePanelsStore(state => state.dockedPanelWidgets);
@@ -304,6 +308,7 @@ export const CanvasRenderer: React.FC<CanvasRendererProps> = ({
   useCanvasKeyboardShortcuts({
     mode,
     selection,
+    entitySelection,
     widgets,
     effectiveGridSize,
     isCanvasLocked,
@@ -333,6 +338,8 @@ export const CanvasRenderer: React.FC<CanvasRendererProps> = ({
     getSelectedWidgets,
     groupSelectedWidgets,
     ungroupSelectedWidgets,
+    groupSelectedEntities,
+    ungroupSelectedEntities,
     lockSelectedWidgets,
     unlockSelectedWidgets,
     hideSelectedWidgets,
@@ -585,15 +592,102 @@ export const CanvasRenderer: React.FC<CanvasRendererProps> = ({
             backdropFilter: `blur(${appearanceGlass.blur}px) saturate(${appearanceGlass.saturation}%)`,
             WebkitBackdropFilter: `blur(${appearanceGlass.blur}px) saturate(${appearanceGlass.saturation}%)`,
           }),
-          backgroundImage: (mode === 'edit' || mode === 'connect') && (effectiveGridSnap || grid.showGrid)
-            ? `radial-gradient(circle, ${canvasController.state.grid.color || 'rgba(0,0,0,0.15)'} 1px, transparent 1px)`
-            : undefined,
-          backgroundSize: (mode === 'edit' || mode === 'connect') && (effectiveGridSnap || grid.showGrid)
-            ? `${canvasController.state.grid.size || effectiveGridSize}px ${canvasController.state.grid.size || effectiveGridSize}px`
-            : undefined,
           outline: isDragOverCanvas ? '3px dashed #8b5cf6' : 'none',
         }}
       >
+        {/* Grid overlay - supports regular and isometric */}
+        {(mode === 'edit' || mode === 'connect') && appearanceGrid.showGrid && (
+          appearanceGrid.gridType === 'isometric' ? (
+            <svg
+              style={{
+                position: 'absolute',
+                inset: 0,
+                width: '100%',
+                height: '100%',
+                pointerEvents: 'none',
+                opacity: appearanceGrid.gridOpacity / 100,
+              }}
+            >
+              <defs>
+                <pattern
+                  id={`iso-grid-${runtime.canvasId}`}
+                  width={appearanceGrid.gridSize * 2}
+                  height={appearanceGrid.gridSize * 1.732}
+                  patternUnits="userSpaceOnUse"
+                >
+                  <path
+                    d={`M 0 0 L ${appearanceGrid.gridSize} ${appearanceGrid.gridSize * 0.866} L 0 ${appearanceGrid.gridSize * 1.732} M ${appearanceGrid.gridSize * 2} 0 L ${appearanceGrid.gridSize} ${appearanceGrid.gridSize * 0.866} L ${appearanceGrid.gridSize * 2} ${appearanceGrid.gridSize * 1.732}`}
+                    fill="none"
+                    stroke={appearanceGrid.gridColor}
+                    strokeWidth="1"
+                  />
+                </pattern>
+              </defs>
+              <rect width="100%" height="100%" fill={`url(#iso-grid-${runtime.canvasId})`} />
+            </svg>
+          ) : (
+            <svg
+              style={{
+                position: 'absolute',
+                inset: 0,
+                width: '100%',
+                height: '100%',
+                pointerEvents: 'none',
+                opacity: appearanceGrid.gridOpacity / 100,
+              }}
+            >
+              <defs>
+                <pattern
+                  id={`grid-${runtime.canvasId}`}
+                  width={appearanceGrid.gridSize}
+                  height={appearanceGrid.gridSize}
+                  patternUnits="userSpaceOnUse"
+                >
+                  <path
+                    d={`M ${appearanceGrid.gridSize} 0 L 0 0 0 ${appearanceGrid.gridSize}`}
+                    fill="none"
+                    stroke={appearanceGrid.gridColor}
+                    strokeWidth="1"
+                  />
+                </pattern>
+              </defs>
+              <rect width="100%" height="100%" fill={`url(#grid-${runtime.canvasId})`} />
+            </svg>
+          )
+        )}
+        {/* Center guides */}
+        {(mode === 'edit' || mode === 'connect') && appearanceGrid.showCenterGuides && (
+          <>
+            {/* Horizontal center line */}
+            <div
+              style={{
+                position: 'absolute',
+                top: '50%',
+                left: 0,
+                right: 0,
+                height: 1,
+                background: `${appearanceGrid.gridColor}`,
+                opacity: 0.6,
+                pointerEvents: 'none',
+                zIndex: 1,
+              }}
+            />
+            {/* Vertical center line */}
+            <div
+              style={{
+                position: 'absolute',
+                left: '50%',
+                top: 0,
+                bottom: 0,
+                width: 1,
+                background: `${appearanceGrid.gridColor}`,
+                opacity: 0.6,
+                pointerEvents: 'none',
+                zIndex: 1,
+              }}
+            />
+          </>
+        )}
         {/* Canvas dimension label */}
         <div style={{ position: 'absolute', top: -28, left: 0, padding: '4px 10px', background: 'rgba(0, 0, 0, 0.7)', color: '#94a3b8', borderRadius: 4, fontSize: 11, fontFamily: 'monospace', fontWeight: 500, pointerEvents: 'none' }}>
           {canvasWidth} × {canvasHeight}

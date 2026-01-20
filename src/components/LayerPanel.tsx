@@ -481,10 +481,12 @@ export const LayerPanel: React.FC<LayerPanelProps> = ({ isOpen, onClose }) => {
   // Defensive checks for selection during store hydration
   const selectedCount = selection?.selectedIds?.size ?? 0;
   const layerPanelWidgets = useCanvasStore.getState().widgets ?? new Map();
+  const layerPanelGroups = useCanvasStore.getState().groups ?? new Map();
   const hasGroupedSelection = selection?.selectedIds
     ? Array.from(selection.selectedIds).some(id => {
         const widget = layerPanelWidgets.get(id);
-        return widget?.groupId;
+        if (widget?.groupId) return true;
+        return layerPanelGroups.has(id);
       })
     : false;
 
