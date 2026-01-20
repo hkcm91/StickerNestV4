@@ -19,6 +19,7 @@ import { useIsMobile } from '../../hooks/useResponsive';
 import type { WidgetManifest } from '../../types/manifest';
 import type { WidgetType, WidgetCategory } from '../../types/library';
 import './LibraryTheme.css';
+import { WidgetEditModal } from './WidgetEditModal';
 
 // ============================================
 // Types
@@ -321,6 +322,10 @@ export const LibraryWidgetGrid: React.FC<LibraryWidgetGridProps> = ({
   const [activeFilter, setActiveFilter] = useState('all');
   const [collapsedCategories, setCollapsedCategories] = useState<Set<string>>(new Set());
 
+  // Edit Modal State
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [editingWidgetId, setEditingWidgetId] = useState<string | null>(null);
+
   const isMobile = useIsMobile();
   const pinnedItems = useLibraryStore((s) => s.pinnedItems);
   const pinItem = useLibraryStore((s) => s.pinItem);
@@ -328,6 +333,7 @@ export const LibraryWidgetGrid: React.FC<LibraryWidgetGridProps> = ({
   const trackItemAccess = useLibraryStore((s) => s.trackItemAccess);
   const widgetSourceFilter = useLibraryStore((s) => s.widgetSourceFilter);
   const setWidgetSourceFilter = useLibraryStore((s) => s.setWidgetSourceFilter);
+  const getWidgetNote = useLibraryStore((s) => s.getWidgetNote);
 
   // Filter widgets by search query and category
   const filteredWidgets = useMemo(() => {
@@ -421,6 +427,17 @@ export const LibraryWidgetGrid: React.FC<LibraryWidgetGridProps> = ({
     [isWidgetFavorite, pinItem, unpinItem]
   );
 
+  // Handle edit click
+  const handleEditWidget = useCallback((widgetId: string) => {
+    setEditingWidgetId(widgetId);
+    setEditModalOpen(true);
+  }, []);
+
+  const handleCloseEdit = useCallback(() => {
+    setEditModalOpen(false);
+    setEditingWidgetId(null);
+  }, []);
+
   return (
     <div style={styles.container}>
       {/* Toolbar */}
@@ -495,20 +512,26 @@ export const LibraryWidgetGrid: React.FC<LibraryWidgetGridProps> = ({
                 {/* Widget Grid - Compact 3-4 cards per row */}
                 {!isCollapsed && (
                   <div style={styles.grid}>
-                    {group.widgets.map((widget) => (
-                      <WidgetCardV3
-                        key={widget.id}
-                        widgetId={widget.id}
-                        manifest={widget.manifest}
-                        widgetType={inferWidgetType(widget.manifest)}
-                        source="builtin"
-                        isFavorite={isWidgetFavorite(widget.id)}
-                        iconEmoji={getWidgetEmoji(widget.manifest)}
-                        onAdd={handleAddWidget}
-                        onShowDetails={onShowDetails}
-                        onFavoriteToggle={handleFavoriteToggle}
-                      />
-                    ))}
+                    {group.widgets.map((widget) => {
+                      const noteData = getWidgetNote(widget.id);
+                      return (
+                        <WidgetCardV3
+                          key={widget.id}
+                          widgetId={widget.id}
+                          manifest={widget.manifest}
+                          widgetType={inferWidgetType(widget.manifest)}
+                          source="builtin"
+                          isFavorite={isWidgetFavorite(widget.id)}
+                          iconEmoji={getWidgetEmoji(widget.manifest)}
+                          onAdd={handleAddWidget}
+                          onShowDetails={onShowDetails}
+                          onFavoriteToggle={handleFavoriteToggle}
+                          onEdit={handleEditWidget}
+                          isDeprecated={noteData?.isDeprecated}
+                          hasNotes={!!noteData?.note}
+                        />
+                      );
+                    })}
                   </div>
                 )}
               </div>

@@ -190,6 +190,9 @@ export interface LibraryState {
 
   /** Source filter for My Widgets tab: 'all' | 'builtin' | 'installed' | 'uploaded' */
   widgetSourceFilter: 'all' | 'builtin' | 'installed' | 'uploaded';
+
+  // === NEW: Widget Notes ===
+  widgetNotes: Map<string, { note: string; isDeprecated: boolean; updatedAt: number }>;
 }
 
 export interface LibraryActions {
@@ -355,6 +358,10 @@ export interface LibraryActions {
 
   /** Set widget source filter */
   setWidgetSourceFilter: (filter: 'all' | 'builtin' | 'installed' | 'uploaded') => void;
+
+  // === NEW: Widget Notes Actions ===
+  saveWidgetNote: (widgetId: string, note: string, isDeprecated: boolean) => void;
+  getWidgetNote: (widgetId: string) => { note: string; isDeprecated: boolean; updatedAt: number } | undefined;
 }
 
 // ==================
@@ -421,6 +428,7 @@ const initialState: LibraryState = {
   // Marketplace
   installedWidgetIds: [],
   widgetSourceFilter: 'all',
+  widgetNotes: new Map(),
 };
 
 // ==================
@@ -779,6 +787,14 @@ export const useLibraryStore = create<LibraryState & LibraryActions>()(
         },
         isWidgetInstalled: (widgetId) => get().installedWidgetIds.includes(widgetId),
         setWidgetSourceFilter: (filter) => set({ widgetSourceFilter: filter }, false, 'setWidgetSourceFilter'),
+
+        // === NEW: Widget Notes Actions ===
+        saveWidgetNote: (widgetId, note, isDeprecated) => {
+          const notes = new Map(get().widgetNotes);
+          notes.set(widgetId, { note, isDeprecated, updatedAt: Date.now() });
+          set({ widgetNotes: notes }, false, 'saveWidgetNote');
+        },
+        getWidgetNote: (widgetId) => get().widgetNotes.get(widgetId),
       }),
       {
         name: 'stickernest-library',
