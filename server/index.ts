@@ -406,7 +406,14 @@ async function startServer(): Promise<void> {
   }
 }
 
-// Start the server
-startServer();
+// Only start server if run directly
+import { fileURLToPath } from 'url';
+
+if (import.meta.url.startsWith('file:')) {
+  const modulePath = fileURLToPath(import.meta.url);
+  if (process.argv[1] === modulePath) {
+    startServer();
+  }
+}
 
 export { createApp };
