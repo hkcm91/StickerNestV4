@@ -282,6 +282,16 @@
   color: #fff;
 }
 
+/* Mobile: Better touch target for auth button */
+@media (max-width: 768px) {
+  .authButton {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 10px 16px;
+    font-size: 14px;
+  }
+}
+
 /* =============================================================================
    Canvas Area
    ============================================================================= */
@@ -621,8 +631,15 @@
   }
 
   .userMenu {
+    /* CRITICAL: Make Sign In button always visible on mobile */
+    position: sticky;
+    right: 0;
     flex-shrink: 0;
     margin-left: 8px;
+    padding-left: 8px;
+    background: var(--sn-bg-secondary, #1a1a2e);
+    border-left: 1px solid var(--sn-border-primary, rgba(139, 92, 246, 0.3));
+    z-index: 5;
   }
 
   .collaborationStatus {
