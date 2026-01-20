@@ -15,6 +15,21 @@ import type { ApiResponse, UserProfile } from './types';
 
 export const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
+// Check if API URL is configured for production
+const isProduction = import.meta.env.PROD;
+const isApiUrlConfigured = !!import.meta.env.VITE_API_URL;
+
+// Log warning if API URL not configured in production
+if (isProduction && !isApiUrlConfigured) {
+  console.warn(
+    '[StickerNest] VITE_API_URL is not configured. API calls will use /api which requires a backend server.\n' +
+    'To fix 404 errors, either:\n' +
+    '1. Set VITE_API_URL environment variable to your deployed backend URL\n' +
+    '2. Configure vercel.json rewrites to proxy /api/* to your backend\n' +
+    'See .env.example for more details.'
+  );
+}
+
 // =============================================================================
 // Token Management
 // =============================================================================
@@ -240,19 +255,36 @@ export async function request<T>(
       }
     }
 
+    // Handle 404 - API endpoint not found (likely backend not configured)
+    if (response.status === 404) {
+      const isDefaultApiUrl = API_BASE_URL === '/api';
+      return {
+        success: false,
+        error: {
+          code: 'API_NOT_FOUND',
+          message: isDefaultApiUrl && isProduction
+            ? 'API endpoint not found. The backend server may not be configured. Set VITE_API_URL or configure vercel.json rewrites.'
+            : `API endpoint not found: ${endpoint}`,
+        },
+      };
+    }
+
     // Check if response is JSON before parsing
     const contentType = response.headers.get('content-type');
     if (!contentType || !contentType.includes('application/json')) {
       // Non-JSON response - likely HTML error page or backend not running
       const text = await response.text();
       const isHtml = text.trim().startsWith('<!') || text.trim().startsWith('<html');
+      const isDefaultApiUrl = API_BASE_URL === '/api';
 
       return {
         success: false,
         error: {
           code: 'INVALID_RESPONSE',
           message: isHtml
-            ? 'Backend server is not running or unreachable. Please ensure the backend is started on port 3001.'
+            ? isProduction && isDefaultApiUrl
+              ? 'Backend server not configured. Set VITE_API_URL environment variable or configure vercel.json rewrites.'
+              : 'Backend server is not running or unreachable. Please ensure the backend is started on port 3001.'
             : `Server returned non-JSON response (${response.status})`,
         },
       };
@@ -282,3 +314,52 @@ export async function request<T>(
     };
   }
 }
+
+// =============================================================================
+// Health Check
+// =============================================================================
+
+interface HealthCheckResult {
+  healthy: boolean;
+  apiUrl: string;
+  isConfigured: boolean;
+  error?: string;
+}
+
+/**
+ * Check if the API backend is reachable and healthy.
+ * Useful for debugging connection issues.
+ */
+export async function checkApiHealth(): Promise<HealthCheckResult> {
+  const result: HealthCheckResult = {
+    healthy: false,
+    apiUrl: API_BASE_URL,
+    isConfigured: isApiUrlConfigured,
+  };
+
+  try {
+    const response = await fetch(`${API_BASE_URL}/health`, {
+      method: 'GET',
+      headers: { 'Accept': 'application/json' },
+    });
+
+    if (response.ok) {
+      result.healthy = true;
+    } else if (response.status === 404) {
+      result.error = 'Health endpoint not found. Backend may not be deployed or configured.';
+    } else {
+      result.error = `Backend returned status ${response.status}`;
+    }
+  } catch (error) {
+    result.error = error instanceof Error ? error.message : 'Failed to reach backend';
+  }
+
+  return result;
+}
+
+// Export configuration for debugging
+export const apiConfig = {
+  baseUrl: API_BASE_URL,
+  isProduction,
+  isConfigured: isApiUrlConfigured,
+};

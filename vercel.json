@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/api/:path*",
+      "destination": "https://stickernest-api.vercel.app/api/:path*"
+    },
+    {
       "source": "/((?!api|assets|test-widgets|favicon|.*\\..*).*)",
       "destination": "/index.html"
     }
