@@ -5,7 +5,6 @@
  * configuration options, and actions.
  */
 
-import { useState } from 'react';
 import {
   useBuildingStore,
   useBuildingMode,
@@ -14,7 +13,7 @@ import {
   useSelectionState,
   useGridConfig,
 } from '../store/useBuildingStore';
-import type { BuildingMode, MaterialConfig } from '../types';
+import type { BuildingMode } from '../types';
 
 // Icons as simple SVG components
 const Icons = {
@@ -86,6 +85,22 @@ const styles: Record<string, React.CSSProperties> = {
     flexDirection: 'column',
     gap: '8px',
   },
+  group: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '6px',
+    padding: '8px',
+    borderRadius: '6px',
+    border: '1px solid var(--sn-border-primary, rgba(139, 92, 246, 0.2))',
+    background: 'var(--sn-bg-tertiary, #252538)',
+  },
+  groupTitle: {
+    fontSize: '10px',
+    fontWeight: 600,
+    textTransform: 'uppercase',
+    letterSpacing: '0.4px',
+    color: 'var(--sn-text-secondary, #94a3b8)',
+  },
   sectionTitle: {
     fontSize: '11px',
     fontWeight: 600,
@@ -144,6 +159,15 @@ const styles: Record<string, React.CSSProperties> = {
     color: 'var(--sn-text-primary, #e2e8f0)',
     fontSize: '12px',
   },
+  select: {
+    width: '110px',
+    padding: '4px 8px',
+    border: '1px solid var(--sn-border-primary, rgba(139, 92, 246, 0.2))',
+    borderRadius: '4px',
+    background: 'var(--sn-bg-secondary, #1a1a2e)',
+    color: 'var(--sn-text-primary, #e2e8f0)',
+    fontSize: '12px',
+  },
   colorInput: {
     width: '32px',
     height: '24px',
@@ -151,6 +175,20 @@ const styles: Record<string, React.CSSProperties> = {
     border: 'none',
     borderRadius: '4px',
     cursor: 'pointer',
+  },
+  range: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '6px',
+  },
+  rangeInput: {
+    width: '110px',
+  },
+  rangeValue: {
+    minWidth: '32px',
+    textAlign: 'right',
+    fontSize: '11px',
+    color: 'var(--sn-text-secondary, #94a3b8)',
   },
   checkbox: {
     accentColor: 'var(--sn-accent-primary, #8b5cf6)',
@@ -229,6 +267,16 @@ export function BuildingControls({ onExport, onImport }: BuildingControlsProps) 
   const wallHeight = useBuildingStore((s) => s.wallHeight);
   const wallMaterial = useBuildingStore((s) => s.wallMaterial);
   const floorMaterial = useBuildingStore((s) => s.floorMaterial);
+
+  const toNumber = (value: string, fallback: number) => {
+    const next = parseFloat(value);
+    return Number.isFinite(next) ? next : fallback;
+  };
+
+  const toInt = (value: string, fallback: number) => {
+    const next = parseInt(value, 10);
+    return Number.isFinite(next) ? next : fallback;
+  };
 
   const tools: { mode: BuildingMode; icon: React.ReactNode; label: string }[] = [
     { mode: 'select', icon: Icons.cursor, label: 'Select' },
@@ -352,35 +400,141 @@ export function BuildingControls({ onExport, onImport }: BuildingControlsProps) 
       {/* Grid Settings */}
       <div style={styles.section}>
         <div style={styles.sectionTitle}>Grid</div>
-        <div style={styles.row}>
-          <span style={styles.label}>Snap to Grid</span>
-          <input
-            type="checkbox"
-            style={styles.checkbox}
-            checked={grid.enabled}
-            onChange={(e) => setGrid({ enabled: e.target.checked })}
-          />
+        <div style={styles.group}>
+          <div style={styles.groupTitle}>Behavior</div>
+          <div style={styles.row}>
+            <span style={styles.label}>Snap to Grid</span>
+            <input
+              type="checkbox"
+              style={styles.checkbox}
+              checked={grid.enabled}
+              onChange={(e) => setGrid({ enabled: e.target.checked })}
+            />
+          </div>
+          <div style={styles.row}>
+            <span style={styles.label}>Show Grid</span>
+            <input
+              type="checkbox"
+              style={styles.checkbox}
+              checked={grid.visible}
+              onChange={(e) => setGrid({ visible: e.target.checked })}
+            />
+          </div>
         </div>
-        <div style={styles.row}>
-          <span style={styles.label}>Show Grid</span>
-          <input
-            type="checkbox"
-            style={styles.checkbox}
-            checked={grid.visible}
-            onChange={(e) => setGrid({ visible: e.target.checked })}
-          />
+        <div style={styles.group}>
+          <div style={styles.groupTitle}>Spacing</div>
+          <div style={styles.row}>
+            <span style={styles.label}>Cell Size (m)</span>
+            <input
+              type="number"
+              style={styles.input}
+              value={grid.cellSize}
+              min={0.1}
+              max={5}
+              step={0.05}
+              onChange={(e) => setGrid({ cellSize: toNumber(e.target.value, grid.cellSize) })}
+            />
+          </div>
+          <div style={styles.row}>
+            <span style={styles.label}>Extent (m)</span>
+            <input
+              type="number"
+              style={styles.input}
+              value={grid.extent}
+              min={2}
+              max={50}
+              step={1}
+              onChange={(e) => setGrid({ extent: toNumber(e.target.value, grid.extent) })}
+            />
+          </div>
         </div>
-        <div style={styles.row}>
-          <span style={styles.label}>Cell Size (m)</span>
-          <input
-            type="number"
-            style={styles.input}
-            value={grid.cellSize}
-            min={0.1}
-            max={2}
-            step={0.1}
-            onChange={(e) => setGrid({ cellSize: parseFloat(e.target.value) || 0.5 })}
-          />
+        <div style={styles.group}>
+          <div style={styles.groupTitle}>Appearance</div>
+          <div style={styles.row}>
+            <span style={styles.label}>Type</span>
+            <select
+              style={styles.select}
+              value={grid.type}
+              onChange={(e) => setGrid({ type: e.target.value as 'fancy' | 'simple' })}
+            >
+              <option value="fancy">Detailed</option>
+              <option value="simple">Simple</option>
+            </select>
+          </div>
+          <div style={styles.row}>
+            <span style={styles.label}>Color</span>
+            <input
+              type="color"
+              style={styles.colorInput}
+              value={grid.color}
+              onChange={(e) => setGrid({ color: e.target.value })}
+            />
+          </div>
+          <div style={styles.row}>
+            <span style={styles.label}>Opacity</span>
+            <div style={styles.range}>
+              <input
+                type="range"
+                style={styles.rangeInput}
+                min={0}
+                max={1}
+                step={0.05}
+                value={grid.opacity}
+                onChange={(e) => setGrid({ opacity: toNumber(e.target.value, grid.opacity) })}
+              />
+              <span style={styles.rangeValue}>{grid.opacity.toFixed(2)}</span>
+            </div>
+          </div>
+          <div style={styles.row}>
+            <span style={styles.label}>Line Thickness</span>
+            <input
+              type="number"
+              style={styles.input}
+              value={grid.lineThickness}
+              min={0.1}
+              max={5}
+              step={0.1}
+              onChange={(e) => setGrid({ lineThickness: toNumber(e.target.value, grid.lineThickness) })}
+            />
+          </div>
+        </div>
+        <div style={styles.group}>
+          <div style={styles.groupTitle}>Sections</div>
+          <div style={styles.row}>
+            <span style={styles.label}>Show Sections</span>
+            <input
+              type="checkbox"
+              style={styles.checkbox}
+              checked={grid.showSections}
+              onChange={(e) => setGrid({ showSections: e.target.checked })}
+            />
+          </div>
+          <div style={styles.row}>
+            <span style={styles.label}>Section Size</span>
+            <input
+              type="number"
+              style={styles.input}
+              value={grid.sectionSize}
+              min={2}
+              max={12}
+              step={1}
+              disabled={!grid.showSections}
+              onChange={(e) => setGrid({ sectionSize: toInt(e.target.value, grid.sectionSize) })}
+            />
+          </div>
+          <div style={styles.row}>
+            <span style={styles.label}>Section Thickness</span>
+            <input
+              type="number"
+              style={styles.input}
+              value={grid.sectionThickness}
+              min={0.1}
+              max={8}
+              step={0.1}
+              disabled={!grid.showSections}
+              onChange={(e) => setGrid({ sectionThickness: toNumber(e.target.value, grid.sectionThickness) })}
+            />
+          </div>
         </div>
       </div>
 

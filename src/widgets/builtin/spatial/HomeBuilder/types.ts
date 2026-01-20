@@ -89,6 +89,8 @@ export interface SelectionState {
   hoveredId: string | null;
 }
 
+export type GridType = 'fancy' | 'simple';
+
 export interface GridConfig {
   enabled: boolean;
   cellSize: number;
@@ -96,6 +98,11 @@ export interface GridConfig {
   color: string;
   opacity: number;
   extent: number;
+  type: GridType;
+  lineThickness: number;
+  sectionThickness: number;
+  showSections: boolean;
+  sectionSize: number;
 }
 
 // ============================================================================
@@ -125,6 +132,11 @@ export const DEFAULT_GRID_CONFIG: GridConfig = {
   color: '#8b5cf6',
   opacity: 0.2,
   extent: 15,
+  type: 'fancy',
+  lineThickness: 0.6,
+  sectionThickness: 1.2,
+  showSections: true,
+  sectionSize: 4,
 };
 
 export const WALL_HEIGHT = 2.5;

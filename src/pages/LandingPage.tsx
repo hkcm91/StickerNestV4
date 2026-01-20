@@ -65,6 +65,8 @@ import { MoreToolsModule } from '../components/MoreToolsModule';
 import { PropertiesPanel } from '../components/PropertiesPanel';
 import { useToolStore } from '../state/useToolStore';
 import { useCanvasKeyboardShortcuts } from '../hooks/useCanvasKeyboardShortcuts';
+import { useInstalledManifests } from '../hooks/useInstalledManifests';
+import widgetInstallService from '../services/widgetInstallService';
 
 // =============================================================================
 // Constants
@@ -522,13 +524,17 @@ const LandingPage: React.FC = () => {
     loadTestWidgets();
   }, []);
 
+  // Installed widgets
+  const installedManifests = useInstalledManifests();
+
   // Widget manifests map
   const widgetManifests = useMemo(() => {
     const manifests = new Map<string, WidgetManifest>();
     Object.values(BUILTIN_WIDGETS).forEach((def) => manifests.set(def.manifest.id, def.manifest));
     testWidgetManifests.forEach((m) => manifests.set(m.id, m));
+    installedManifests.forEach((m) => manifests.set(m.id, m));
     return manifests;
-  }, [testWidgetManifests]);
+  }, [testWidgetManifests, installedManifests]);
 
   // =============================================================================
   // Handlers
@@ -898,18 +904,41 @@ const LandingPage: React.FC = () => {
     const isTestWidget = !builtin && testWidgetManifests.some(m => m.id === widget.widgetDefId);
     const containerElement = document.createElement('div');
     containerElement.style.cssText = 'width:100%;height:100%';
-    const config: SandboxConfig = {
-      widgetInstance: widget, manifest,
-      assetBaseUrl: isTestWidget ? `/test-widgets/${widget.widgetDefId}` : `/widgets/${widget.widgetDefId}`,
-      debugEnabled: true, generatedHtml: builtin?.html,
-      creatorId: user?.id,
-    };
-    const sandbox = WidgetSandboxHost.fromConfig(config, eventBusRef.current);
-    setTimeout(() => {
+
+    // Initialize sandbox asynchronously to allow fetching installed code
+    (async () => {
+      let localAssets: Map<string, string> | undefined;
+
+      try {
+        // Check if this is an installed widget and get its bundle code
+        const installedWidget = await widgetInstallService.getInstalledWidget(widget.widgetDefId);
+
+        if (installedWidget?.bundleCode) {
+          localAssets = new Map();
+          const entry = installedWidget.manifest.entry || 'main.js';
+          localAssets.set(entry, installedWidget.bundleCode);
+          console.log(`[LandingPage] Loaded local bundle for widget ${widget.widgetDefId}`);
+        }
+      } catch (e) {
+        console.error(`[LandingPage] Failed to load installed widget code for ${widget.widgetDefId}`, e);
+      }
+
+      const config: SandboxConfig = {
+        widgetInstance: widget, manifest,
+        assetBaseUrl: isTestWidget ? `/test-widgets/${widget.widgetDefId}` : `/widgets/${widget.widgetDefId}`,
+        debugEnabled: true, generatedHtml: builtin?.html,
+        creatorId: user?.id,
+        localAssets,
+      };
+
+      const sandbox = WidgetSandboxHost.fromConfig(config, eventBusRef.current);
+
+      // Mount after configuration is ready
       sandbox.mount(containerElement);
       pendingMountsRef.current.delete(widget.id);
       setMountedWidgets(prev => new Map(prev).set(widget.id, { sandbox, element: containerElement }));
-    }, 0);
+    })();
+
     return <div style={styles.widgetLoading}>Loading {manifest.name}...</div>;
   }, [mountedWidgets, widgetManifests, testWidgetManifests, user?.id]);
 
@@ -1152,28 +1181,28 @@ const LandingPage: React.FC = () => {
 
         {/* More Tools Expandable Toolbar - Show on ALL devices */}
         <ExpandableToolbar
-            isExpanded={isToolbarExpanded}
-            onToggle={() => setIsToolbarExpanded(!isToolbarExpanded)}
-            onCollapseControls={() => {
-              setIsControlsBarCollapsed(true);
-              setIsToolbarExpanded(false);
-            }}
-            onOpenStickers={() => { togglePanel(); if (!isPanelOpen) handleModeChange('edit'); }}
-            onOpenDock={() => { docker.toggle(); if (!docker.visible) handleModeChange('edit'); }}
-            onOpenSettings={() => { }}
-            onOpenProperties={() => openPropertiesPanel('shape')}
-            onOpenLayers={() => setShowLayerPanel(!showLayerPanel)}
-            onEnterFullscreen={handleFullscreenToggle}
-            onOpenCanvasSize={() => { }}
-            onOpenPerformance={handleOpenPerformance}
-            onOpenHierarchy={() => setShowHierarchyPanel(!showHierarchyPanel)}
-            onOpenDataSources={() => useDatabaseManagerStore.getState().open()}
-            isPropertiesOpen={propertiesPanelOpen}
-            isDockOpen={docker.visible}
-            isPerformanceOpen={isPerformanceOpen}
-            isHierarchyOpen={showHierarchyPanel}
-            isDataSourcesOpen={useDatabaseManagerStore.getState().isOpen}
-          />
+          isExpanded={isToolbarExpanded}
+          onToggle={() => setIsToolbarExpanded(!isToolbarExpanded)}
+          onCollapseControls={() => {
+            setIsControlsBarCollapsed(true);
+            setIsToolbarExpanded(false);
+          }}
+          onOpenStickers={() => { togglePanel(); if (!isPanelOpen) handleModeChange('edit'); }}
+          onOpenDock={() => { docker.toggle(); if (!docker.visible) handleModeChange('edit'); }}
+          onOpenSettings={() => { }}
+          onOpenProperties={() => openPropertiesPanel('shape')}
+          onOpenLayers={() => setShowLayerPanel(!showLayerPanel)}
+          onEnterFullscreen={handleFullscreenToggle}
+          onOpenCanvasSize={() => { }}
+          onOpenPerformance={handleOpenPerformance}
+          onOpenHierarchy={() => setShowHierarchyPanel(!showHierarchyPanel)}
+          onOpenDataSources={() => useDatabaseManagerStore.getState().open()}
+          isPropertiesOpen={propertiesPanelOpen}
+          isDockOpen={docker.visible}
+          isPerformanceOpen={isPerformanceOpen}
+          isHierarchyOpen={showHierarchyPanel}
+          isDataSourcesOpen={useDatabaseManagerStore.getState().isOpen}
+        />
 
         <div
           ref={canvasContainerRef}

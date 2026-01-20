@@ -7,6 +7,7 @@
 import { useCallback } from 'react';
 import { useCanvasStore } from '../state/useCanvasStore';
 import { useUndoRedoStore } from '../state/useUndoRedoStore';
+import { useCanvasHistoryStore } from '../state/useCanvasHistoryStore';
 
 export interface CanvasUndoRedo {
   undo: () => void;
@@ -16,6 +17,11 @@ export interface CanvasUndoRedo {
 }
 
 export function useCanvasUndoRedo(): CanvasUndoRedo {
+  const historyUndo = useCanvasHistoryStore((state) => state.undo);
+  const historyRedo = useCanvasHistoryStore((state) => state.redo);
+  const historyCanUndo = useCanvasHistoryStore((state) => state.canUndo);
+  const historyCanRedo = useCanvasHistoryStore((state) => state.canRedo);
+
   const undoRedoUndo = useUndoRedoStore((state) => state.undo);
   const undoRedoRedo = useUndoRedoStore((state) => state.redo);
   const undoRedoCanUndo = useUndoRedoStore((state) => state.canUndo);
@@ -31,10 +37,14 @@ export function useCanvasUndoRedo(): CanvasUndoRedo {
   const canUndoSnapshot = useCanvasStore((state) => state.canUndo);
   const canRedoSnapshot = useCanvasStore((state) => state.canRedo);
 
-  const canUndo = undoRedoCanUndo() || canUndoCommand() || canUndoSnapshot();
-  const canRedo = undoRedoCanRedo() || canRedoCommand() || canRedoSnapshot();
+  const canUndo = historyCanUndo || undoRedoCanUndo() || canUndoCommand() || canUndoSnapshot();
+  const canRedo = historyCanRedo || undoRedoCanRedo() || canRedoCommand() || canRedoSnapshot();
 
   const undo = useCallback(() => {
+    if (historyCanUndo) {
+      historyUndo();
+      return;
+    }
     if (undoRedoCanUndo()) {
       undoRedoUndo();
       return;
@@ -46,9 +56,22 @@ export function useCanvasUndoRedo(): CanvasUndoRedo {
     if (canUndoSnapshot()) {
       undoSnapshot();
     }
-  }, [undoRedoCanUndo, undoRedoUndo, canUndoCommand, undoCommand, canUndoSnapshot, undoSnapshot]);
+  }, [
+    historyCanUndo,
+    historyUndo,
+    undoRedoCanUndo,
+    undoRedoUndo,
+    canUndoCommand,
+    undoCommand,
+    canUndoSnapshot,
+    undoSnapshot,
+  ]);
 
   const redo = useCallback(() => {
+    if (historyCanRedo) {
+      historyRedo();
+      return;
+    }
     if (undoRedoCanRedo()) {
       undoRedoRedo();
       return;
@@ -60,7 +83,16 @@ export function useCanvasUndoRedo(): CanvasUndoRedo {
     if (canRedoSnapshot()) {
       redoSnapshot();
     }
-  }, [undoRedoCanRedo, undoRedoRedo, canRedoCommand, redoCommand, canRedoSnapshot, redoSnapshot]);
+  }, [
+    historyCanRedo,
+    historyRedo,
+    undoRedoCanRedo,
+    undoRedoRedo,
+    canRedoCommand,
+    redoCommand,
+    canRedoSnapshot,
+    redoSnapshot,
+  ]);
 
   return {
     undo,

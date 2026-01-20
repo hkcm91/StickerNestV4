@@ -209,7 +209,8 @@ export function HomeBuilderWidget() {
 
           {/* Physics and Building */}
           <Physics gravity={[0, -9.81, 0]}>
-            <BuildingScene showGrid />
+            <BuildingGrid yPosition={0.001} />
+            <BuildingScene showGrid={false} />
 
             {/* Ground plane for reference */}
             <mesh

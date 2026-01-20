@@ -40,10 +40,25 @@ interface WidgetFrameProps {
   nativeHeight?: number;
   /** Whether this widget is currently docked */
   isDocked?: boolean;
+  /** Open properties panel for this widget */
+  onOpenProperties?: () => void;
+  /** Open layers panel */
+  onOpenLayers?: () => void;
   onSelect: (instanceId: string, event?: { shiftKey?: boolean; ctrlKey?: boolean; metaKey?: boolean }) => void;
   onDrag: (instanceId: string, x: number, y: number) => void;
+  onDragEnd?: (
+    instanceId: string,
+    startPosition: { x: number; y: number },
+    endPosition: { x: number; y: number }
+  ) => void;
   onResize: (instanceId: string, width: number, height: number, x?: number, y?: number) => void;
+  onResizeEnd?: (
+    instanceId: string,
+    startBounds: { x: number; y: number; width: number; height: number },
+    endBounds: { x: number; y: number; width: number; height: number }
+  ) => void;
   onRotate: (instanceId: string, rotation: number) => void;
+  onRotateEnd?: (instanceId: string, startRotation: number, endRotation: number) => void;
   children: React.ReactNode;
 }
 
@@ -67,27 +82,42 @@ const WidgetFrameComponent: React.FC<WidgetFrameProps> = ({
   nativeWidth,
   nativeHeight,
   isDocked = false,
+  onOpenProperties,
+  onOpenLayers,
   onSelect,
   onDrag,
+  onDragEnd,
   onResize,
+  onResizeEnd,
   onRotate,
+  onRotateEnd,
   children
 }) => {
   const frameRef = useRef<HTMLDivElement>(null);
   const [interactionMode, setInteractionMode] = useState<InteractionMode>('idle');
   const [activeHandle, setActiveHandle] = useState<ResizeHandle | null>(null);
   const [isDraggingToDock, setIsDraggingToDock] = useState(false);
-  const dragStartRef = useRef<{ x: number; y: number; startX: number; startY: number } | null>(null);
+  const dragStartRef = useRef<{
+    x: number;
+    y: number;
+    startX: number;
+    startY: number;
+    lastX: number;
+    lastY: number;
+  } | null>(null);
   const resizeStartRef = useRef<{
     x: number; y: number;
     startX: number; startY: number;
     startWidth: number; startHeight: number;
+    lastX: number; lastY: number;
+    lastWidth: number; lastHeight: number;
   } | null>(null);
   const rotateStartRef = useRef<{
     angle: number;
     startRotation: number;
     centerX: number;
     centerY: number;
+    lastRotation: number;
   } | null>(null);
 
   const { setDraggedWidget, isWidgetDocked, dockWidget, getDockZonesByCanvas, updateDockZone } = useStickerStore();
@@ -222,7 +252,9 @@ const WidgetFrameComponent: React.FC<WidgetFrameProps> = ({
       x: e.clientX,
       y: e.clientY,
       startX: instance.position.x,
-      startY: instance.position.y
+      startY: instance.position.y,
+      lastX: instance.position.x,
+      lastY: instance.position.y,
     };
 
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
@@ -239,17 +271,28 @@ const WidgetFrameComponent: React.FC<WidgetFrameProps> = ({
     let newY = snapToGrid(dragStartRef.current.startY + deltaY);
 
     const constrained = constrainToBounds(newX, newY, instance.width, instance.height);
+    if (dragStartRef.current) {
+      dragStartRef.current.lastX = constrained.x;
+      dragStartRef.current.lastY = constrained.y;
+    }
     onDrag(instance.id, constrained.x, constrained.y);
   }, [interactionMode, instance.id, instance.width, instance.height, snapToGrid, constrainToBounds, onDrag]);
 
   // Handle drag end
   const handleDragEnd = useCallback((e: React.PointerEvent) => {
     if (interactionMode === 'dragging') {
+      if (dragStartRef.current && onDragEnd) {
+        const { startX, startY, lastX, lastY } = dragStartRef.current;
+        const hasChanged = startX !== lastX || startY !== lastY;
+        if (hasChanged) {
+          onDragEnd(instance.id, { x: startX, y: startY }, { x: lastX, y: lastY });
+        }
+      }
       setInteractionMode('idle');
       dragStartRef.current = null;
       (e.target as HTMLElement).releasePointerCapture(e.pointerId);
     }
-  }, [interactionMode]);
+  }, [interactionMode, instance.id, onDragEnd]);
 
   // Handle resize start
   const handleResizeStart = useCallback((e: React.PointerEvent, handle: ResizeHandle) => {
@@ -266,7 +309,11 @@ const WidgetFrameComponent: React.FC<WidgetFrameProps> = ({
       startX: instance.position.x,
       startY: instance.position.y,
       startWidth: instance.width,
-      startHeight: instance.height
+      startHeight: instance.height,
+      lastX: instance.position.x,
+      lastY: instance.position.y,
+      lastWidth: instance.width,
+      lastHeight: instance.height,
     };
 
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
@@ -308,18 +355,48 @@ const WidgetFrameComponent: React.FC<WidgetFrameProps> = ({
     newX = snapToGrid(newX);
     newY = snapToGrid(newY);
 
+    if (resizeStartRef.current) {
+      resizeStartRef.current.lastX = newX;
+      resizeStartRef.current.lastY = newY;
+      resizeStartRef.current.lastWidth = newWidth;
+      resizeStartRef.current.lastHeight = newHeight;
+    }
+
     onResize(instance.id, newWidth, newHeight, newX, newY);
   }, [interactionMode, activeHandle, instance.id, snapToGrid, onResize]);
 
   // Handle resize end
   const handleResizeEnd = useCallback((e: React.PointerEvent) => {
     if (interactionMode === 'resizing') {
+      if (resizeStartRef.current && onResizeEnd) {
+        const {
+          startX,
+          startY,
+          startWidth,
+          startHeight,
+          lastX,
+          lastY,
+          lastWidth,
+          lastHeight,
+        } = resizeStartRef.current;
+        const hasChanged = startX !== lastX
+          || startY !== lastY
+          || startWidth !== lastWidth
+          || startHeight !== lastHeight;
+        if (hasChanged) {
+          onResizeEnd(
+            instance.id,
+            { x: startX, y: startY, width: startWidth, height: startHeight },
+            { x: lastX, y: lastY, width: lastWidth, height: lastHeight }
+          );
+        }
+      }
       setInteractionMode('idle');
       setActiveHandle(null);
       resizeStartRef.current = null;
       (e.target as HTMLElement).releasePointerCapture(e.pointerId);
     }
-  }, [interactionMode]);
+  }, [interactionMode, instance.id, onResizeEnd]);
 
   // Handle rotate start
   const handleRotateStart = useCallback((e: React.PointerEvent) => {
@@ -339,7 +416,8 @@ const WidgetFrameComponent: React.FC<WidgetFrameProps> = ({
       angle,
       startRotation: instance.rotation,
       centerX,
-      centerY
+      centerY,
+      lastRotation: instance.rotation,
     };
 
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
@@ -365,17 +443,26 @@ const WidgetFrameComponent: React.FC<WidgetFrameProps> = ({
       newRotation = Math.round(newRotation / 15) * 15;
     }
 
+    if (rotateStartRef.current) {
+      rotateStartRef.current.lastRotation = newRotation;
+    }
     onRotate(instance.id, newRotation);
   }, [interactionMode, instance.id, gridSnap, onRotate]);
 
   // Handle rotate end
   const handleRotateEnd = useCallback((e: React.PointerEvent) => {
     if (interactionMode === 'rotating') {
+      if (rotateStartRef.current && onRotateEnd) {
+        const { startRotation, lastRotation } = rotateStartRef.current;
+        if (startRotation !== lastRotation) {
+          onRotateEnd(instance.id, startRotation, lastRotation);
+        }
+      }
       setInteractionMode('idle');
       rotateStartRef.current = null;
       (e.target as HTMLElement).releasePointerCapture(e.pointerId);
     }
-  }, [interactionMode]);
+  }, [interactionMode, instance.id, onRotateEnd]);
 
   // Combined pointer move handler
   const handlePointerMove = useCallback((e: React.PointerEvent) => {
@@ -586,6 +673,24 @@ const WidgetFrameComponent: React.FC<WidgetFrameProps> = ({
     );
   };
 
+  const quickActionButtonStyle: React.CSSProperties = {
+    width: 28,
+    height: 28,
+    background: 'rgba(15, 15, 36, 0.85)',
+    color: '#e2e8f0',
+    border: '1px solid rgba(139, 92, 246, 0.35)',
+    borderRadius: 6,
+    padding: 0,
+    cursor: 'pointer',
+    pointerEvents: 'auto',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    boxShadow: '0 2px 8px rgba(0,0,0,0.3)',
+    userSelect: 'none',
+    backdropFilter: 'blur(8px)',
+  };
+
   // Portal target state
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
   const portalCheckRafRef = useRef<number | null>(null);
@@ -729,6 +834,34 @@ const WidgetFrameComponent: React.FC<WidgetFrameProps> = ({
             gap: 4,
             zIndex: 100,
           }}>
+            {onOpenProperties && (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenProperties();
+                }}
+                onMouseDown={(e) => e.stopPropagation()}
+                onPointerDown={(e) => e.stopPropagation()}
+                style={quickActionButtonStyle}
+                title="Open properties"
+              >
+                <SNIcon name="sliders" size="xs" />
+              </button>
+            )}
+            {onOpenLayers && (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenLayers();
+                }}
+                onMouseDown={(e) => e.stopPropagation()}
+                onPointerDown={(e) => e.stopPropagation()}
+                style={quickActionButtonStyle}
+                title="Open layers"
+              >
+                <SNIcon name="layers" size="xs" />
+              </button>
+            )}
             {/* Dock button - click or drag to dock */}
             <button
               data-dock-handle="true"
