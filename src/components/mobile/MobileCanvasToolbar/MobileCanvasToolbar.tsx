@@ -31,6 +31,7 @@ import { useCanvasEntityStore } from '../../../state/useCanvasEntityStore';
 import { useClipboardStore } from '../../../state/useClipboardStore';
 import { shallow } from 'zustand/shallow';
 import { useStickerStore } from '../../../state/useStickerStore';
+import { useCanvasUndoRedo } from '../../../hooks/useCanvasUndoRedo';
 import type { VectorShapeType } from '../../../types/entities';
 import type { CanvasMode } from '../../../types/runtime';
 import styles from './MobileCanvasToolbar.module.css';
@@ -72,10 +73,7 @@ export const MobileCanvasToolbar: React.FC<MobileCanvasToolbarProps> = ({
   // Canvas store - with defensive checks for store hydration
   const canvasId = useCanvasStore((s) => s?.canvasId ?? '');
   const selection = useCanvasStore((s) => s?.selection ?? { selectedIds: new Set(), primaryId: null, mode: 'single', isSelecting: false, selectionBox: null });
-  const undo = useCanvasStore((s) => s.undo);
-  const redo = useCanvasStore((s) => s.redo);
-  const canUndo = useCanvasStore((s) => s.canUndo);
-  const canRedo = useCanvasStore((s) => s.canRedo);
+  const { undo, redo, canUndo, canRedo } = useCanvasUndoRedo();
   const toggleFullscreen = useCanvasStore((s) => s.toggleFullscreen);
   const fitToView = useCanvasStore((s) => s.fitToView);
   const zoomIn = useCanvasStore((s) => s.zoomIn);
@@ -280,8 +278,8 @@ export const MobileCanvasToolbar: React.FC<MobileCanvasToolbarProps> = ({
       if (tool.requiresEditMode && !isEditMode) return true;
       if (tool.requiresSelection && !hasSelection) return true;
       if (tool.requiresMultiSelection && !hasMultiSelection) return true;
-      if (toolId === 'undo' && !canUndo()) return true;
-      if (toolId === 'redo' && !canRedo()) return true;
+      if (toolId === 'undo' && !canUndo) return true;
+      if (toolId === 'redo' && !canRedo) return true;
       if (toolId === 'paste' && !hasClipboard) return true;
       return false;
     })();

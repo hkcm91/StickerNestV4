@@ -48,6 +48,7 @@ import { MobileBottomSheet, MobileActionButton } from '../components/MobileNav';
 import { MobileCanvasToolbar } from '../components/mobile/MobileCanvasToolbar';
 import { useDebugShortcuts, useShowShortcutsHint } from '../hooks/useDebugShortcuts';
 import { useCanvasKeyboardShortcuts } from '../hooks/useCanvasKeyboardShortcuts';
+import { useCanvasHistoryTracking } from '../hooks/useCanvasHistoryTracking';
 import { debug } from '../utils/debug';
 import { SocialManager } from '../runtime/SocialManager';
 import { CursorOverlay, SelectionHighlight, CollaboratorAvatars, PresenceBadge, ConnectionStatusIndicator } from '../components/collaboration';
@@ -317,6 +318,7 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
 
   // Canvas keyboard shortcuts (Ctrl+Z undo, Ctrl+Y redo, Delete, etc.)
   useCanvasKeyboardShortcuts({ enabled: true });
+  useCanvasHistoryTracking(true);
 
   // Initialize canvas store and load canvas from URL
   useEffect(() => {
@@ -388,7 +390,10 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
       if (result.success && result.data) {
         const { widgets, pipelines } = result.data;
 
-        runtime.widgetInstances.forEach(w => runtime.removeWidgetInstance(w.id));
+        // Clear existing widgets - copy array first to avoid mutation during iteration
+        const existingIds = runtime.widgetInstances.map(w => w.id);
+        existingIds.forEach(id => runtime.removeWidgetInstance(id));
+
         widgets.forEach(widget => runtime.addWidgetInstance(widget));
 
         if (canvasRuntime.getContext()) {
@@ -770,7 +775,10 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
       if (result.success && result.data) {
         const { widgets, pipelines } = result.data;
 
-        runtime.widgetInstances.forEach(w => runtime.removeWidgetInstance(w.id));
+        // Clear existing widgets - copy array first to avoid mutation during iteration
+        const existingIds = runtime.widgetInstances.map(w => w.id);
+        existingIds.forEach(id => runtime.removeWidgetInstance(id));
+
         widgets.forEach(widget => runtime.addWidgetInstance(widget));
         await canvasRuntime.loadWidgets(widgets);
 
@@ -1139,6 +1147,8 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
             canvasWidth={renderCanvasSize.width}
             canvasHeight={renderCanvasSize.height}
             settings={canvasSettings}
+            onOpenPropertiesPanel={() => setPropertiesPanelOpen(true)}
+            onOpenLayersPanel={() => setShowLayerPanel(true)}
           />
         )}
 

@@ -103,9 +103,12 @@ export const WidgetUploadModal: React.FC<WidgetUploadModalProps> = ({
 }) => {
   const addInstalledWidget = useLibraryStore((s) => s.addInstalledWidget);
 
+  const [error, setError] = React.useState<string | null>(null);
+
   // Handle upload from WidgetUploader
   const handleUpload = useCallback(
     async (manifest: WidgetManifest, files: File[]) => {
+      setError(null);
       try {
         // Read the entry file as bundle code
         const entryFile = files.find(
@@ -115,6 +118,7 @@ export const WidgetUploadModal: React.FC<WidgetUploadModalProps> = ({
         );
 
         if (!entryFile) {
+          setError('Entry file not found in upload');
           console.error('[WidgetUploadModal] Entry file not found');
           return;
         }
@@ -128,9 +132,12 @@ export const WidgetUploadModal: React.FC<WidgetUploadModalProps> = ({
           addInstalledWidget(result.widgetId);
           onWidgetInstalled?.(result.widgetId);
           onClose();
+        } else {
+          setError(result.error || 'Unknown installation error');
         }
       } catch (error) {
         console.error('[WidgetUploadModal] Upload failed:', error);
+        setError(error instanceof Error ? error.message : 'Upload failed');
       }
     },
     [addInstalledWidget, onWidgetInstalled, onClose]
@@ -175,6 +182,13 @@ export const WidgetUploadModal: React.FC<WidgetUploadModalProps> = ({
             <X size={16} />
           </button>
         </div>
+
+        {/* Error Message */}
+        {error && (
+          <div style={{ padding: '12px 20px', background: 'rgba(239, 68, 68, 0.1)', borderLeft: '3px solid #ef4444', color: '#fca5a5', fontSize: 13 }}>
+            {error}
+          </div>
+        )}
 
         {/* Content - WidgetUploader */}
         <div style={styles.content}>

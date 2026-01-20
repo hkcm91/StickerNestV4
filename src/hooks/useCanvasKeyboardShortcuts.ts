@@ -12,7 +12,7 @@ import { useClipboardStore } from '../state/useClipboardStore';
 import { useCanvasEntityStore } from '../state/useCanvasEntityStore';
 import { createPasteCommand } from '../canvas/history/commands/ClipboardCommand';
 import { useToolStore } from '../state/useToolStore';
-import { useUndoRedoStore } from '../state/useUndoRedoStore';
+import { useCanvasUndoRedo } from './useCanvasUndoRedo';
 
 /**
  * Keyboard shortcut configuration
@@ -71,15 +71,7 @@ export function useCanvasKeyboardShortcuts(
 } {
   const { enabled = true, targetRef, onShortcutTriggered } = options;
 
-  // Canvas store actions - use command-based undo/redo for proper command history
-  const undo = useCanvasStore(s => s.undoCommand);
-  const redo = useCanvasStore(s => s.redoCommand);
-  const canUndo = useCanvasStore(s => s.canUndoCommand);
-  const canRedo = useCanvasStore(s => s.canRedoCommand);
-  const undoRedoUndo = useUndoRedoStore(s => s.undo);
-  const undoRedoRedo = useUndoRedoStore(s => s.redo);
-  const undoRedoCanUndo = useUndoRedoStore(s => s.canUndo);
-  const undoRedoCanRedo = useUndoRedoStore(s => s.canRedo);
+  const { undo, redo, canUndo, canRedo } = useCanvasUndoRedo();
   const selectAll = useCanvasStore(s => s.selectAll);
   const deselectAll = useCanvasStore(s => s.deselectAll);
   const deleteSelectedWidgets = useCanvasStore(s => s.deleteSelectedWidgets);
@@ -206,11 +198,7 @@ export function useCanvasKeyboardShortcuts(
         description: 'Undo',
         category: 'edit',
         action: () => {
-          if (undoRedoCanUndo()) {
-            undoRedoUndo();
-          } else if (canUndo()) {
-            undo();
-          }
+          if (canUndo) undo();
         },
       },
       {
@@ -220,11 +208,7 @@ export function useCanvasKeyboardShortcuts(
         description: 'Redo',
         category: 'edit',
         action: () => {
-          if (undoRedoCanRedo()) {
-            undoRedoRedo();
-          } else if (canRedo()) {
-            redo();
-          }
+          if (canRedo) redo();
         },
       },
       {
@@ -233,11 +217,7 @@ export function useCanvasKeyboardShortcuts(
         description: 'Redo (Alt)',
         category: 'edit',
         action: () => {
-          if (undoRedoCanRedo()) {
-            undoRedoRedo();
-          } else if (canRedo()) {
-            redo();
-          }
+          if (canRedo) redo();
         },
       },
       {
@@ -823,10 +803,6 @@ export function useCanvasKeyboardShortcuts(
     redo,
     canUndo,
     canRedo,
-    undoRedoUndo,
-    undoRedoRedo,
-    undoRedoCanUndo,
-    undoRedoCanRedo,
     selectAll,
     deselectAll,
     deleteSelectedWidgets,

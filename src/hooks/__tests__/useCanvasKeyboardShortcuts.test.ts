@@ -10,10 +10,6 @@ import { useCanvasKeyboardShortcuts, formatShortcut, type KeyboardShortcut } fro
 
 // Create mock function instances
 const mockFunctions = {
-  undoCommand: vi.fn(),
-  redoCommand: vi.fn(),
-  canUndoCommand: vi.fn(() => true),
-  canRedoCommand: vi.fn(() => true),
   selectAll: vi.fn(),
   deselectAll: vi.fn(),
   deleteSelectedWidgets: vi.fn(),
@@ -31,6 +27,11 @@ const mockFunctions = {
   setMode: vi.fn(),
   moveSelectedWidgets: vi.fn(),
   saveSnapshot: vi.fn(),
+  recordCommand: vi.fn(),
+  addWidget: vi.fn(),
+  removeWidget: vi.fn(),
+  getSelectedWidgets: vi.fn(() => []),
+  getWidget: vi.fn(),
   toggleCanvasLock: vi.fn(),
   isCanvasLocked: vi.fn(() => false),
   setCanvasScale: vi.fn(),
@@ -39,6 +40,13 @@ const mockFunctions = {
   zoomToFit: vi.fn(),
   removeSticker: vi.fn(),
   selectSticker: vi.fn(),
+};
+
+const mockUndoRedo = {
+  undo: vi.fn(),
+  redo: vi.fn(),
+  canUndo: true,
+  canRedo: true,
 };
 
 // Mock store states
@@ -112,6 +120,10 @@ vi.mock('../../state/useStickerStore', () => ({
   ),
 }));
 
+vi.mock('../useCanvasUndoRedo', () => ({
+  useCanvasUndoRedo: () => mockUndoRedo,
+}));
+
 // Helper to create keyboard events
 function createKeyboardEvent(
   key: string,
@@ -158,8 +170,8 @@ describe('useCanvasKeyboardShortcuts', () => {
     mockExtendedState.isCanvasLocked = vi.fn(() => false);
     mockExtendedState.getCanvasScale = vi.fn(() => 1);
     mockStickerState.selectedStickerId = null;
-    mockFunctions.canUndoCommand.mockReturnValue(true);
-    mockFunctions.canRedoCommand.mockReturnValue(true);
+    mockUndoRedo.canUndo = true;
+    mockUndoRedo.canRedo = true;
   });
 
   afterEach(() => {
@@ -215,8 +227,7 @@ describe('useCanvasKeyboardShortcuts', () => {
           document.dispatchEvent(event);
         });
 
-        expect(mockFunctions.canUndoCommand).toHaveBeenCalled();
-        expect(mockFunctions.undoCommand).toHaveBeenCalled();
+        expect(mockUndoRedo.undo).toHaveBeenCalled();
       });
 
       it('should trigger undo on Cmd+Z (Mac)', () => {
@@ -227,12 +238,11 @@ describe('useCanvasKeyboardShortcuts', () => {
           document.dispatchEvent(event);
         });
 
-        expect(mockFunctions.canUndoCommand).toHaveBeenCalled();
-        expect(mockFunctions.undoCommand).toHaveBeenCalled();
+        expect(mockUndoRedo.undo).toHaveBeenCalled();
       });
 
       it('should not undo if canUndo returns false', () => {
-        mockFunctions.canUndoCommand.mockReturnValue(false);
+        mockUndoRedo.canUndo = false;
         renderHook(() => useCanvasKeyboardShortcuts());
 
         const event = createKeyboardEvent('z', { ctrlKey: true });
@@ -240,8 +250,7 @@ describe('useCanvasKeyboardShortcuts', () => {
           document.dispatchEvent(event);
         });
 
-        expect(mockFunctions.canUndoCommand).toHaveBeenCalled();
-        expect(mockFunctions.undoCommand).not.toHaveBeenCalled();
+        expect(mockUndoRedo.undo).not.toHaveBeenCalled();
       });
 
       it('should trigger redo on Ctrl+Shift+Z', () => {
@@ -252,8 +261,7 @@ describe('useCanvasKeyboardShortcuts', () => {
           document.dispatchEvent(event);
         });
 
-        expect(mockFunctions.canRedoCommand).toHaveBeenCalled();
-        expect(mockFunctions.redoCommand).toHaveBeenCalled();
+        expect(mockUndoRedo.redo).toHaveBeenCalled();
       });
 
       it('should trigger redo on Ctrl+Y', () => {
@@ -264,12 +272,11 @@ describe('useCanvasKeyboardShortcuts', () => {
           document.dispatchEvent(event);
         });
 
-        expect(mockFunctions.canRedoCommand).toHaveBeenCalled();
-        expect(mockFunctions.redoCommand).toHaveBeenCalled();
+        expect(mockUndoRedo.redo).toHaveBeenCalled();
       });
 
       it('should not redo if canRedo returns false', () => {
-        mockFunctions.canRedoCommand.mockReturnValue(false);
+        mockUndoRedo.canRedo = false;
         renderHook(() => useCanvasKeyboardShortcuts());
 
         const event = createKeyboardEvent('y', { ctrlKey: true });
@@ -277,8 +284,7 @@ describe('useCanvasKeyboardShortcuts', () => {
           document.dispatchEvent(event);
         });
 
-        expect(mockFunctions.canRedoCommand).toHaveBeenCalled();
-        expect(mockFunctions.redoCommand).not.toHaveBeenCalled();
+        expect(mockUndoRedo.redo).not.toHaveBeenCalled();
       });
     });
 
@@ -785,7 +791,7 @@ describe('useCanvasKeyboardShortcuts', () => {
           document.dispatchEvent(event);
         });
 
-        expect(mockFunctions.undoCommand).not.toHaveBeenCalled();
+        expect(mockUndoRedo.undo).not.toHaveBeenCalled();
 
         document.body.removeChild(input);
       });
@@ -849,7 +855,7 @@ describe('useCanvasKeyboardShortcuts', () => {
           document.dispatchEvent(event);
         });
 
-        expect(mockFunctions.undoCommand).not.toHaveBeenCalled();
+        expect(mockUndoRedo.undo).not.toHaveBeenCalled();
       });
 
       it('should trigger shortcuts when enabled', () => {
@@ -860,7 +866,7 @@ describe('useCanvasKeyboardShortcuts', () => {
           document.dispatchEvent(event);
         });
 
-        expect(mockFunctions.canUndoCommand).toHaveBeenCalled();
+        expect(mockUndoRedo.undo).toHaveBeenCalled();
       });
     });
 
@@ -873,7 +879,7 @@ describe('useCanvasKeyboardShortcuts', () => {
           document.dispatchEvent(event);
         });
 
-        expect(mockFunctions.undoCommand).not.toHaveBeenCalled();
+        expect(mockUndoRedo.undo).not.toHaveBeenCalled();
       });
 
       it('should not trigger plain key when Ctrl is pressed', () => {
@@ -1006,7 +1012,7 @@ describe('useCanvasKeyboardShortcuts', () => {
       act(() => {
         document.dispatchEvent(upperEvent);
       });
-      expect(mockFunctions.undoCommand).toHaveBeenCalled();
+      expect(mockUndoRedo.undo).toHaveBeenCalled();
 
       vi.clearAllMocks();
 
@@ -1015,7 +1021,7 @@ describe('useCanvasKeyboardShortcuts', () => {
       act(() => {
         document.dispatchEvent(lowerEvent);
       });
-      expect(mockFunctions.undoCommand).toHaveBeenCalled();
+      expect(mockUndoRedo.undo).toHaveBeenCalled();
     });
   });
 });

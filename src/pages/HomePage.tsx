@@ -18,6 +18,7 @@ import { EventBus } from '../runtime/EventBus';
 import { ThemedAppBackground } from '../components/ThemedAppBackground';
 import type { WidgetInstance } from '../types/domain';
 import type { WidgetManifest } from '../types/manifest';
+import { useInstalledManifests } from '../hooks/useInstalledManifests';
 
 // ============================================================================
 // CONSTANTS
@@ -47,12 +48,14 @@ const DEMO_WIDGETS: Omit<WidgetInstance, 'id' | 'canvasId'>[] = [
   {
     widgetDefId: 'stickernest.todo-list', version: '1.0.0', name: 'Quick Start',
     position: { x: 420, y: 200 }, width: 360, height: 320, sizePreset: 'md', rotation: 0, zIndex: 6,
-    state: { title: 'Quick Start Guide', items: [
-      { id: '1', text: 'Click widgets to interact', completed: true },
-      { id: '2', text: 'Switch to Edit mode', completed: false },
-      { id: '3', text: 'Drag widgets to move them', completed: false },
-      { id: '4', text: 'Open Widget Library to add more', completed: false },
-    ]},
+    state: {
+      title: 'Quick Start Guide', items: [
+        { id: '1', text: 'Click widgets to interact', completed: true },
+        { id: '2', text: 'Switch to Edit mode', completed: false },
+        { id: '3', text: 'Drag widgets to move them', completed: false },
+        { id: '4', text: 'Open Widget Library to add more', completed: false },
+      ]
+    },
     visible: true, locked: false, opacity: 1, metadata: { source: 'official' },
   },
   {
@@ -83,12 +86,15 @@ const HomePage: React.FC = () => {
   const currentTheme = useThemeStore((s) => s.currentTheme);
   const hasParallaxBackground = currentTheme?.appBackground?.type === 'parallax';
 
+  const installedManifests = useInstalledManifests();
+
   const widgetManifests = useMemo(() => {
     const manifests: WidgetManifest[] = [];
     Object.values(BUILTIN_WIDGETS).forEach((w) => manifests.push(w.manifest));
     testWidgetManifests.forEach((m) => manifests.push(m));
+    installedManifests.forEach((m) => manifests.push(m));
     return manifests;
-  }, [testWidgetManifests]);
+  }, [testWidgetManifests, installedManifests]);
 
   const manifestsMap = useMemo(() => {
     const map = new Map<string, WidgetManifest>();
@@ -102,8 +108,10 @@ const HomePage: React.FC = () => {
     if (!localStorage.getItem(key)) {
       const now = new Date().toISOString();
       localStorage.setItem(key, JSON.stringify({
-        canvas: { id: DEMO_CANVAS_ID, userId: 'demo-showcase', name: 'StickerNest Demo', visibility: 'public', createdAt: now, updatedAt: now, width: 1200, height: 600,
-          properties: { background: 'linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%)', filter: 'none', opacity: 1, blur: 0, showGrid: false, gridSize: 20, snapToGrid: true }},
+        canvas: {
+          id: DEMO_CANVAS_ID, userId: 'demo-showcase', name: 'StickerNest Demo', visibility: 'public', createdAt: now, updatedAt: now, width: 1200, height: 600,
+          properties: { background: 'linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%)', filter: 'none', opacity: 1, blur: 0, showGrid: false, gridSize: 20, snapToGrid: true }
+        },
         widgets: DEMO_WIDGETS.map((w, i) => ({ ...w, id: `demo-widget-${i}-${Date.now()}`, canvasId: DEMO_CANVAS_ID })),
         pipelines: [], entities: [],
       }));
@@ -125,7 +133,7 @@ const HomePage: React.FC = () => {
           }));
           setTestWidgetManifests(manifests.filter(Boolean));
         }
-      } catch {}
+      } catch { }
     };
     loadTestWidgets();
   }, []);
@@ -143,14 +151,34 @@ const HomePage: React.FC = () => {
       return <WidgetComponent />;
     }
     const isTestWidget = !builtin && testWidgetManifests.some((m) => m.id === widget.widgetDefId);
-    const containerElement = document.createElement('div');
-    containerElement.style.cssText = 'width:100%;height:100%';
-    const sandbox = WidgetSandboxHost.fromConfig({
-      widgetInstance: widget, manifest,
-      assetBaseUrl: isTestWidget ? `/test-widgets/${widget.widgetDefId}` : `/widgets/${widget.widgetDefId}`,
-      debugEnabled: false, generatedHtml: builtin?.html,
-    }, eventBusRef.current);
-    setTimeout(() => { sandbox.mount(containerElement); setMountedWidgets((prev) => new Map(prev).set(widget.id, { sandbox, element: containerElement })); }, 0);
+    // Initialize sandbox asynchronously to allow fetching installed code
+    (async () => {
+      let localAssets: Map<string, string> | undefined;
+
+      try {
+        // Import service dynamically if not top-level or ensure it is imported
+        const { getInstalledWidget } = await import('../services/widgetInstallService');
+        const installedWidget = await getInstalledWidget(widget.widgetDefId);
+
+        if (installedWidget?.bundleCode) {
+          localAssets = new Map();
+          const entry = installedWidget.manifest.entry || 'main.js';
+          localAssets.set(entry, installedWidget.bundleCode);
+        }
+      } catch (e) {
+        console.error(`[HomePage] Failed to load installed widget code for ${widget.widgetDefId}`, e);
+      }
+
+      const sandbox = WidgetSandboxHost.fromConfig({
+        widgetInstance: widget, manifest,
+        assetBaseUrl: isTestWidget ? `/test-widgets/${widget.widgetDefId}` : `/widgets/${widget.widgetDefId}`,
+        debugEnabled: false, generatedHtml: builtin?.html,
+        localAssets
+      }, eventBusRef.current);
+
+      sandbox.mount(containerElement);
+      setMountedWidgets((prev) => new Map(prev).set(widget.id, { sandbox, element: containerElement }));
+    })();
     return <div style={styles.widgetLoading}>Loading...</div>;
   }, [mountedWidgets, manifestsMap, testWidgetManifests]);
 
@@ -243,7 +271,7 @@ const HomePage: React.FC = () => {
         </footer>
       </main>
 
-      <LibraryPanel widgetManifests={widgetManifests} onAddWidget={handleAddWidget} />
+      <LibraryPanel widgetManifests={manifestsMap} onAddWidget={handleAddWidget} />
     </div>
   );
 };

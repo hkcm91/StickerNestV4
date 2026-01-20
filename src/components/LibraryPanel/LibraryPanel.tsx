@@ -118,6 +118,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
   position = 'left',
 }) => {
   const activeTab = useLibraryStore((s) => s.activeTab);
+  const setActiveTab = useLibraryStore((s) => s.setActiveTab);
   const trackItemAccess = useLibraryStore((s) => s.trackItemAccess);
 
   // Upload modal state
@@ -135,6 +136,14 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     },
     [trackItemAccess, onAddWidget]
   );
+
+  // Handle widget install (switch to widgets tab)
+  const handleWidgetInstalled = useCallback((widgetId: string) => {
+    setActiveTab('widgets');
+    // Force refresh of installed manifests if needed, but the hook should handle it
+    // You might also want to scroll to it or highlight it, but switching tab is a good start
+    handleAddWidget(widgetId);
+  }, [handleAddWidget, setActiveTab]);
 
   // Handle sticker add (by ID for saved tab)
   const handleAddStickerById = useCallback(
@@ -209,7 +218,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
       <WidgetUploadModal
         isOpen={isUploadModalOpen}
         onClose={handleCloseUpload}
-        onWidgetInstalled={handleAddWidget}
+        onWidgetInstalled={handleWidgetInstalled}
       />
     </>
   );

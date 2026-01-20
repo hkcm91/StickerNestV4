@@ -397,7 +397,7 @@ export const useBuildingStore = create<BuildingState>()(
           floors: newFloors,
           wallHeight: data.settings?.wallHeight ?? WALL_HEIGHT,
           wallThickness: data.settings?.wallThickness ?? WALL_THICKNESS,
-          grid: data.settings?.grid ?? DEFAULT_GRID_CONFIG,
+          grid: { ...DEFAULT_GRID_CONFIG, ...(data.settings?.grid ?? {}) },
         });
       },
 
@@ -426,7 +426,7 @@ export const useBuildingStore = create<BuildingState>()(
         ...current,
         walls: new Map(persisted?.walls || []),
         floors: new Map(persisted?.floors || []),
-        grid: persisted?.grid || current.grid,
+        grid: { ...current.grid, ...(persisted?.grid || {}) },
         wallHeight: persisted?.wallHeight || current.wallHeight,
         wallThickness: persisted?.wallThickness || current.wallThickness,
         wallMaterial: persisted?.wallMaterial || current.wallMaterial,

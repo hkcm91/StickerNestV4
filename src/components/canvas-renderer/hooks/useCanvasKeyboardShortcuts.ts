@@ -59,6 +59,7 @@ interface UseCanvasKeyboardShortcutsOptions {
   storeUpdateWidget: (id: string, update: Partial<WidgetInstance>) => void;
   addWidget: (widget: WidgetInstance) => void;
   getSelectedWidgets: () => WidgetInstance[];
+  saveSnapshot: () => void;
 
   // Group/layer operations
   groupSelectedWidgets: () => void;
@@ -113,6 +114,7 @@ export function useCanvasKeyboardShortcuts(options: UseCanvasKeyboardShortcutsOp
     storeUpdateWidget,
     addWidget,
     getSelectedWidgets,
+    saveSnapshot,
     groupSelectedWidgets,
     ungroupSelectedWidgets,
     groupSelectedEntities,
@@ -445,6 +447,7 @@ export function useCanvasKeyboardShortcuts(options: UseCanvasKeyboardShortcutsOp
                 handleDrag(id, widget.position.x + deltaX, widget.position.y + deltaY);
               }
             });
+            saveSnapshot();
             return;
           }
 
@@ -554,6 +557,7 @@ export function useCanvasKeyboardShortcuts(options: UseCanvasKeyboardShortcutsOp
     groupSelectedWidgets, ungroupSelectedWidgets, groupSelectedEntities, ungroupSelectedEntities,
     lockSelectedWidgets, unlockSelectedWidgets,
     hideSelectedWidgets, setShowShortcutsHelp, setShowLayerPanel, toggleCanvasLock, isCanvasLocked,
+    saveSnapshot,
   ]);
 
   return {

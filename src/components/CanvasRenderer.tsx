@@ -39,6 +39,7 @@ import { useCanvasEntityStore } from '../state/useCanvasEntityStore';
 import { CanvasEntityLayer } from './editor/CanvasEntityLayer';
 import { useCanvasExtendedStore, useIsCanvasLocked } from '../state/useCanvasExtendedStore';
 import { useCanvasAppearanceStore } from '../state/useCanvasAppearanceStore';
+import { useCanvasUndoRedo } from '../hooks/useCanvasUndoRedo';
 import { useWidgetSync } from '../hooks/useWidgetSync';
 import { useCanvasController } from '../hooks/useCanvasController';
 import { useCanvasGestures } from '../hooks/useCanvasGestures';
@@ -71,6 +72,8 @@ interface CanvasRendererProps {
   gridSnap?: boolean;
   gridSize?: number;
   onModeChange?: (mode: CanvasMode) => void;
+  onOpenPropertiesPanel?: (widgetId: string) => void;
+  onOpenLayersPanel?: () => void;
   canvasWidth?: number;
   canvasHeight?: number;
   settings?: CanvasSettings;
@@ -84,6 +87,8 @@ export const CanvasRenderer: React.FC<CanvasRendererProps> = ({
   gridSnap = false,
   gridSize = 10,
   onModeChange,
+  onOpenPropertiesPanel,
+  onOpenLayersPanel,
   canvasWidth = 1920,
   canvasHeight = 1080,
   settings = DEFAULT_CANVAS_SETTINGS,
@@ -167,13 +172,13 @@ export const CanvasRenderer: React.FC<CanvasRendererProps> = ({
   const moveSelectedWidgets = useCanvasStore(state => state.moveSelectedWidgets);
   const grid = useCanvasStore(state => state?.grid ?? { snapToGrid: false, gridSize: 10, showGrid: false, snapToCenter: true, showCenterGuides: true });
   const setGrid = useCanvasStore(state => state.setGrid);
+  const setPropertiesPanelOpen = useCanvasStore(state => state.setPropertiesPanelOpen);
   const storeUpdateWidget = useCanvasStore(state => state.updateWidget);
   const duplicateSelectedWidgets = useCanvasStore(state => state.duplicateSelectedWidgets);
   const bringToFront = useCanvasStore(state => state.bringToFront);
   const sendToBack = useCanvasStore(state => state.sendToBack);
   const alignSelectedWidgets = useCanvasStore(state => state.alignSelectedWidgets);
-  const undo = useCanvasStore(state => state.undo);
-  const redo = useCanvasStore(state => state.redo);
+  const saveSnapshot = useCanvasStore(state => state.saveSnapshot);
   const addWidget = useCanvasStore(state => state.addWidget);
   const getSelectedWidgets = useCanvasStore(state => state.getSelectedWidgets);
   const groupSelectedWidgets = useCanvasStore(state => state.groupSelectedWidgets);
@@ -181,6 +186,7 @@ export const CanvasRenderer: React.FC<CanvasRendererProps> = ({
   const lockSelectedWidgets = useCanvasStore(state => state.lockSelectedWidgets);
   const unlockSelectedWidgets = useCanvasStore(state => state.unlockSelectedWidgets);
   const hideSelectedWidgets = useCanvasStore(state => state.hideSelectedWidgets);
+  const { undo, redo } = useCanvasUndoRedo();
 
   const effectiveGridSnap = gridSnap || grid.snapToGrid;
   const effectiveGridSize = gridSize || grid.gridSize;
@@ -196,6 +202,7 @@ export const CanvasRenderer: React.FC<CanvasRendererProps> = ({
   const appearanceGlass = useCanvasAppearanceStore(s => s.glass);
   const appearanceColors = useCanvasAppearanceStore(s => s.colors);
   const appearanceGrid = useCanvasAppearanceStore(s => s.grid);
+  const gridLineWidth = Math.max(0.5, Math.min(6, appearanceGrid.gridLineWidth || 1));
   const appearanceStyle = useMemo(() => {
     return useCanvasAppearanceStore.getState().getCanvasStyle();
   }, [appearanceBorder, appearanceBackground, appearanceGlass, appearanceColors]);
@@ -274,6 +281,54 @@ export const CanvasRenderer: React.FC<CanvasRendererProps> = ({
     storeUpdateWidget,
   });
 
+  const handleWidgetDragEnd = useCallback((
+    _instanceId: string,
+    startPosition: { x: number; y: number },
+    endPosition: { x: number; y: number }
+  ) => {
+    if (startPosition.x === endPosition.x && startPosition.y === endPosition.y) return;
+    saveSnapshot();
+  }, [saveSnapshot]);
+
+  const handleWidgetResizeEnd = useCallback((
+    _instanceId: string,
+    startBounds: { x: number; y: number; width: number; height: number },
+    endBounds: { x: number; y: number; width: number; height: number }
+  ) => {
+    const hasChanged = startBounds.x !== endBounds.x
+      || startBounds.y !== endBounds.y
+      || startBounds.width !== endBounds.width
+      || startBounds.height !== endBounds.height;
+    if (!hasChanged) return;
+    saveSnapshot();
+  }, [saveSnapshot]);
+
+  const handleWidgetRotateEnd = useCallback((
+    _instanceId: string,
+    startRotation: number,
+    endRotation: number
+  ) => {
+    if (startRotation === endRotation) return;
+    saveSnapshot();
+  }, [saveSnapshot]);
+
+  const handleOpenPropertiesPanel = useCallback((widgetId: string) => {
+    handleSelect(widgetId);
+    if (onOpenPropertiesPanel) {
+      onOpenPropertiesPanel(widgetId);
+    } else {
+      setPropertiesPanelOpen(true);
+    }
+  }, [handleSelect, onOpenPropertiesPanel, setPropertiesPanelOpen]);
+
+  const handleOpenLayersPanel = useCallback(() => {
+    if (onOpenLayersPanel) {
+      onOpenLayersPanel();
+    } else {
+      setShowLayerPanel(true);
+    }
+  }, [onOpenLayersPanel]);
+
   // Sticker handlers hook
   const stickerHandlers = useStickerHandlers({
     mode,
@@ -336,6 +391,7 @@ export const CanvasRenderer: React.FC<CanvasRendererProps> = ({
     storeUpdateWidget,
     addWidget,
     getSelectedWidgets,
+    saveSnapshot,
     groupSelectedWidgets,
     ungroupSelectedWidgets,
     groupSelectedEntities,
@@ -619,7 +675,7 @@ export const CanvasRenderer: React.FC<CanvasRendererProps> = ({
                     d={`M 0 0 L ${appearanceGrid.gridSize} ${appearanceGrid.gridSize * 0.866} L 0 ${appearanceGrid.gridSize * 1.732} M ${appearanceGrid.gridSize * 2} 0 L ${appearanceGrid.gridSize} ${appearanceGrid.gridSize * 0.866} L ${appearanceGrid.gridSize * 2} ${appearanceGrid.gridSize * 1.732}`}
                     fill="none"
                     stroke={appearanceGrid.gridColor}
-                    strokeWidth="1"
+                    strokeWidth={gridLineWidth}
                   />
                 </pattern>
               </defs>
@@ -647,7 +703,7 @@ export const CanvasRenderer: React.FC<CanvasRendererProps> = ({
                     d={`M ${appearanceGrid.gridSize} 0 L 0 0 0 ${appearanceGrid.gridSize}`}
                     fill="none"
                     stroke={appearanceGrid.gridColor}
-                    strokeWidth="1"
+                    strokeWidth={gridLineWidth}
                   />
                 </pattern>
               </defs>
@@ -665,7 +721,7 @@ export const CanvasRenderer: React.FC<CanvasRendererProps> = ({
                 top: '50%',
                 left: 0,
                 right: 0,
-                height: 1,
+                height: gridLineWidth,
                 background: `${appearanceGrid.gridColor}`,
                 opacity: 0.6,
                 pointerEvents: 'none',
@@ -679,7 +735,7 @@ export const CanvasRenderer: React.FC<CanvasRendererProps> = ({
                 left: '50%',
                 top: 0,
                 bottom: 0,
-                width: 1,
+                width: gridLineWidth,
                 background: `${appearanceGrid.gridColor}`,
                 opacity: 0.6,
                 pointerEvents: 'none',
@@ -745,10 +801,15 @@ export const CanvasRenderer: React.FC<CanvasRendererProps> = ({
             nativeWidth={widget.contentSize?.width || manifests.get(widget.widgetDefId)?.size?.width || widget.width}
             nativeHeight={widget.contentSize?.height || manifests.get(widget.widgetDefId)?.size?.height || widget.height}
             isGesturing={isGesturing}
+            onOpenProperties={() => handleOpenPropertiesPanel(widget.id)}
+            onOpenLayers={handleOpenLayersPanel}
             onSelect={handleSelect}
             onDrag={handleDrag}
+            onDragEnd={handleWidgetDragEnd}
             onResize={handleResize}
+            onResizeEnd={handleWidgetResizeEnd}
             onRotate={handleRotate}
+            onRotateEnd={handleWidgetRotateEnd}
           >
             {getWidgetContent(widget)}
           </WidgetFrame>

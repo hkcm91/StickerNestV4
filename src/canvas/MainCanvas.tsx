@@ -53,7 +53,8 @@ import { MarqueeSelection } from './components/MarqueeSelection';
 import { CanvasEmptyState } from './components/CanvasEmptyState';
 import { fitCanvasToView } from './utils/navigationHelpers';
 import { useBorderSettings } from '../state/useCanvasAppearanceStore';
-import { useUndoRedoStore } from '../state/useUndoRedoStore';
+import { useCanvasUndoRedo } from '../hooks/useCanvasUndoRedo';
+import { useCanvasHistoryTracking } from '../hooks/useCanvasHistoryTracking';
 
 // Import from modular structure
 import {
@@ -223,9 +224,8 @@ export const MainCanvas = memo(forwardRef<MainCanvasRef, MainCanvasProps>(functi
   const borderSettings = useBorderSettings();
 
   // Undo/Redo system
-  const undoRedoStore = useUndoRedoStore();
-  const canUndo = undoRedoStore.canUndo();
-  const canRedo = undoRedoStore.canRedo();
+  const { undo, redo } = useCanvasUndoRedo();
+  useCanvasHistoryTracking(true);
 
   // Canvas gestures
   const gestures = useCanvasGestures(containerRef, {
@@ -487,19 +487,19 @@ export const MainCanvas = memo(forwardRef<MainCanvasRef, MainCanvasProps>(functi
       // Ctrl+Z or Cmd+Z for undo
       if ((e.ctrlKey || e.metaKey) && key === 'z' && !e.shiftKey) {
         e.preventDefault();
-        undoRedoStore.undo();
+        undo();
       }
 
       // Ctrl+Y or Cmd+Shift+Z for redo
       if ((e.ctrlKey || e.metaKey) && (key === 'y' || (key === 'z' && e.shiftKey))) {
         e.preventDefault();
-        undoRedoStore.redo();
+        redo();
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [undoRedoStore]);
+  }, [undo, redo]);
 
   // Selection handler
   const handleSelect = useCallback((id: string, additive: boolean) => {

@@ -70,8 +70,10 @@ import {
   LayoutGrid,
   Magnet,
   Crosshair,
+  Target,
   ZoomIn,
   ZoomOut,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { useToolStore } from '../../state/useToolStore';
 import { useCanvasStore } from '../../state/useCanvasStore';
@@ -79,6 +81,7 @@ import { useCanvasEntityStore } from '../../state/useCanvasEntityStore';
 import { useClipboardStore } from '../../state/useClipboardStore';
 import { useActiveSpatialMode, useSpatialModeStore } from '../../state/useSpatialModeStore';
 import { useCanvasAppearanceStore, type GridType } from '../../state/useCanvasAppearanceStore';
+import { useCanvasUndoRedo } from '../../hooks/useCanvasUndoRedo';
 import type { VectorShapeType } from '../../types/entities';
 import styles from './ExpandableToolbar.module.css';
 
@@ -208,10 +211,7 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
 
   // Canvas store - with defensive checks for store hydration
   const mode = useCanvasStore((s) => s?.mode ?? 'edit');
-  const undo = useCanvasStore((s) => s.undo);
-  const redo = useCanvasStore((s) => s.redo);
-  const canUndo = useCanvasStore((s) => s.canUndo);
-  const canRedo = useCanvasStore((s) => s.canRedo);
+  const { undo, redo, canUndo, canRedo } = useCanvasUndoRedo();
   const selection = useCanvasStore((s) => s?.selection ?? { selectedIds: new Set(), primaryId: null, mode: 'single', isSelecting: false, selectionBox: null });
   const widgets = useCanvasStore((s) => s.widgets);
   const groups = useCanvasStore((s) => s.groups);
@@ -307,6 +307,7 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
   const setGridType = useCanvasAppearanceStore((s) => s.setGridType);
   const toggleSnap = useCanvasAppearanceStore((s) => s.toggleSnap);
   const setGrid = useCanvasAppearanceStore((s) => s.setGrid);
+  const gridLineWidth = gridSettings.gridLineWidth ?? 1;
 
   // Compute selected widgets for lock/visibility state
   const selectedWidgets = useMemo(() =>
@@ -535,6 +536,8 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
 
   // Grid size dropdown state
   const [showGridSizeDropdown, setShowGridSizeDropdown] = React.useState(false);
+  const [showGridTypeDropdown, setShowGridTypeDropdown] = React.useState(false);
+  const [showGridStyleDropdown, setShowGridStyleDropdown] = React.useState(false);
 
   // Grid size presets
   const GRID_SIZE_PRESETS = [
@@ -546,6 +549,8 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
     { label: '40px', value: 40 },
     { label: '50px', value: 50 },
   ];
+
+  const GRID_COLOR_PRESETS = ['#8b5cf6', '#3b82f6', '#22c55e', '#f59e0b', '#ef4444', '#e2e8f0'];
 
   // Grid size handlers
   const handleGridSizeChange = useCallback((size: number) => {
@@ -566,6 +571,32 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
   const handleToggleCenterGuides = useCallback(() => {
     setGrid({ showCenterGuides: !gridSettings.showCenterGuides });
   }, [gridSettings.showCenterGuides, setGrid]);
+
+  const handleToggleCenterSnap = useCallback(() => {
+    setGrid({ snapToCenter: !gridSettings.snapToCenter });
+  }, [gridSettings.snapToCenter, setGrid]);
+
+  const handleGridTypeChange = useCallback((type: GridType) => {
+    if (!gridSettings.showGrid) {
+      toggleGrid();
+    }
+    setGridType(type);
+    setShowGridTypeDropdown(false);
+  }, [gridSettings.showGrid, toggleGrid, setGridType]);
+
+  const handleGridColorChange = useCallback((color: string) => {
+    setGrid({ gridColor: color });
+  }, [setGrid]);
+
+  const handleGridOpacityChange = useCallback((opacity: number) => {
+    const clamped = Math.max(0, Math.min(100, opacity));
+    setGrid({ gridOpacity: clamped });
+  }, [setGrid]);
+
+  const handleGridLineWidthChange = useCallback((width: number) => {
+    const clamped = Math.max(0.5, Math.min(6, width));
+    setGrid({ gridLineWidth: clamped });
+  }, [setGrid]);
 
   // =============================================================================
   // Render
@@ -682,13 +713,13 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
             <ToolButton
               icon={Undo2}
               label="Undo"
-              disabled={!canUndo()}
+              disabled={!canUndo}
               onClick={undo}
             />
             <ToolButton
               icon={Redo2}
               label="Redo"
-              disabled={!canRedo()}
+              disabled={!canRedo}
               onClick={redo}
             />
           </div>
@@ -901,71 +932,168 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
           {/* Grid */}
           <div className={styles.toolGroup}>
             <span className={styles.groupLabel}>Grid</span>
-            <ToolButton
-              icon={Grid3X3}
-              label="Grid"
-              active={gridSettings.showGrid}
-              onClick={toggleGrid}
-            />
-            <ToolButton
-              icon={LayoutGrid}
-              label="Iso"
-              active={gridSettings.showGrid && gridSettings.gridType === 'isometric'}
-              onClick={() => {
-                if (!gridSettings.showGrid) {
-                  toggleGrid();
-                }
-                setGridType(gridSettings.gridType === 'isometric' ? 'regular' : 'isometric');
-              }}
-            />
-            <ToolButton
-              icon={Magnet}
-              label="Snap"
-              active={gridSettings.snapToGrid}
-              onClick={toggleSnap}
-            />
-            <ToolButton
-              icon={Crosshair}
-              label="Center"
-              active={gridSettings.showCenterGuides}
-              onClick={handleToggleCenterGuides}
-            />
-            {/* Grid Size Dropdown */}
-            <div className={styles.dropdownWrapper}>
-              <ToolButton
-                icon={RulerIcon}
-                label={`${gridSettings.gridSize}px`}
-                onClick={() => setShowGridSizeDropdown(!showGridSizeDropdown)}
-                hasDropdown
-              />
-              {showGridSizeDropdown && (
-                <div className={styles.dropdown}>
-                  {GRID_SIZE_PRESETS.map(({ label, value }) => (
-                    <button
-                      key={value}
-                      className={`${styles.dropdownItem} ${gridSettings.gridSize === value ? styles.active : ''}`}
-                      onClick={() => handleGridSizeChange(value)}
-                    >
-                      <span>{label}</span>
-                    </button>
-                  ))}
+            <div className={styles.subGroup}>
+              <span className={styles.subGroupLabel}>Display</span>
+              <div className={styles.buttonRow}>
+                <ToolButton
+                  icon={Grid3X3}
+                  label="Grid"
+                  active={gridSettings.showGrid}
+                  onClick={toggleGrid}
+                />
+                <div className={styles.dropdownWrapper}>
+                  <ToolButton
+                    icon={LayoutGrid}
+                    label={gridSettings.gridType === 'isometric' ? 'Isometric' : 'Regular'}
+                    active={gridSettings.gridType === 'isometric'}
+                    onClick={() => setShowGridTypeDropdown(!showGridTypeDropdown)}
+                    hasDropdown
+                  />
+                  {showGridTypeDropdown && (
+                    <div className={styles.dropdown}>
+                      <button
+                        className={`${styles.dropdownItem} ${gridSettings.gridType === 'regular' ? styles.active : ''}`}
+                        onClick={() => handleGridTypeChange('regular')}
+                      >
+                        <span>Regular</span>
+                      </button>
+                      <button
+                        className={`${styles.dropdownItem} ${gridSettings.gridType === 'isometric' ? styles.active : ''}`}
+                        onClick={() => handleGridTypeChange('isometric')}
+                      >
+                        <span>Isometric</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
-              )}
+                <div className={styles.dropdownWrapper}>
+                  <ToolButton
+                    icon={RulerIcon}
+                    label={`${gridSettings.gridSize}px`}
+                    onClick={() => setShowGridSizeDropdown(!showGridSizeDropdown)}
+                    hasDropdown
+                  />
+                  {showGridSizeDropdown && (
+                    <div className={styles.dropdown}>
+                      {GRID_SIZE_PRESETS.map(({ label, value }) => (
+                        <button
+                          key={value}
+                          className={`${styles.dropdownItem} ${gridSettings.gridSize === value ? styles.active : ''}`}
+                          onClick={() => handleGridSizeChange(value)}
+                        >
+                          <span>{label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <ToolButton
+                  icon={ZoomOut}
+                  label="-"
+                  disabled={gridSettings.gridSize <= 5}
+                  onClick={handleGridSizeDecrease}
+                />
+                <ToolButton
+                  icon={ZoomIn}
+                  label="+"
+                  disabled={gridSettings.gridSize >= 100}
+                  onClick={handleGridSizeIncrease}
+                />
+              </div>
             </div>
-            <ToolButton
-              icon={ZoomOut}
-              label="−"
-              disabled={gridSettings.gridSize <= 5}
-              onClick={handleGridSizeDecrease}
-            />
-            <ToolButton
-              icon={ZoomIn}
-              label="+"
-              disabled={gridSettings.gridSize >= 100}
-              onClick={handleGridSizeIncrease}
-            />
+            <div className={styles.subGroup}>
+              <span className={styles.subGroupLabel}>Snap</span>
+              <div className={styles.buttonRow}>
+                <ToolButton
+                  icon={Magnet}
+                  label="Snap"
+                  active={gridSettings.snapToGrid}
+                  onClick={toggleSnap}
+                />
+                <ToolButton
+                  icon={Target}
+                  label="Center Snap"
+                  active={gridSettings.snapToCenter}
+                  onClick={handleToggleCenterSnap}
+                />
+                <ToolButton
+                  icon={Crosshair}
+                  label="Guides"
+                  active={gridSettings.showCenterGuides}
+                  onClick={handleToggleCenterGuides}
+                />
+              </div>
+            </div>
+            <div className={styles.subGroup}>
+              <span className={styles.subGroupLabel}>Style</span>
+              <div className={styles.buttonRow}>
+                <div className={styles.dropdownWrapper}>
+                  <ToolButton
+                    icon={SlidersHorizontal}
+                    label="Style"
+                    onClick={() => setShowGridStyleDropdown(!showGridStyleDropdown)}
+                    hasDropdown
+                  />
+                  {showGridStyleDropdown && (
+                    <div className={styles.dropdown}>
+                      <div className={styles.dropdownSection}>
+                        <span className={styles.dropdownLabel}>Color</span>
+                        <div className={styles.colorRow}>
+                          <input
+                            type="color"
+                            className={styles.colorInput}
+                            value={gridSettings.gridColor.startsWith('rgba') ? '#8b5cf6' : gridSettings.gridColor}
+                            onChange={(e) => handleGridColorChange(e.target.value)}
+                          />
+                          <div className={styles.colorPresets}>
+                            {GRID_COLOR_PRESETS.map((color) => (
+                              <button
+                                key={color}
+                                className={`${styles.colorPreset} ${gridSettings.gridColor === color ? styles.colorPresetActive : ''}`}
+                                onClick={() => handleGridColorChange(color)}
+                                style={{ background: color }}
+                              />
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                      <div className={styles.dropdownDivider} />
+                      <div className={styles.dropdownSection}>
+                        <span className={styles.dropdownLabel}>Opacity</span>
+                        <div className={styles.sliderRow}>
+                          <input
+                            type="range"
+                            className={styles.slider}
+                            min={0}
+                            max={100}
+                            step={5}
+                            value={gridSettings.gridOpacity}
+                            onChange={(e) => handleGridOpacityChange(Number(e.target.value))}
+                          />
+                          <span className={styles.sliderValue}>{gridSettings.gridOpacity}%</span>
+                        </div>
+                      </div>
+                      <div className={styles.dropdownSection}>
+                        <span className={styles.dropdownLabel}>Thickness</span>
+                        <div className={styles.sliderRow}>
+                          <input
+                            type="range"
+                            className={styles.slider}
+                            min={0.5}
+                            max={6}
+                            step={0.5}
+                            value={gridLineWidth}
+                            onChange={(e) => handleGridLineWidthChange(Number(e.target.value))}
+                          />
+                          <span className={styles.sliderValue}>{gridLineWidth.toFixed(1)}px</span>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
           </div>
-
           {/* Canvas */}
           <div className={styles.toolGroup}>
             <span className={styles.groupLabel}>Canvas</span>

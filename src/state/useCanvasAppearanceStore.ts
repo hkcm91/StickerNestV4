@@ -35,6 +35,7 @@ export interface GridSettings {
   gridSize: number; // 5-100px
   gridColor: string;
   gridOpacity: number; // 0-100
+  gridLineWidth: number; // 0.5-6px
   snapToGrid: boolean;
   snapToCenter: boolean;
   showCenterGuides: boolean;
@@ -143,6 +144,7 @@ const initialState: CanvasAppearanceState = {
     gridSize: 20,
     gridColor: 'rgba(139, 92, 246, 0.15)',
     gridOpacity: 50,
+    gridLineWidth: 1,
     snapToGrid: false,
     snapToCenter: true,
     showCenterGuides: false,

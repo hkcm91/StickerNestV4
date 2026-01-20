@@ -6,7 +6,8 @@
  */
 
 import { useMemo } from 'react';
-import { Grid } from '@react-three/drei';
+import { Grid, Line } from '@react-three/drei';
+import * as THREE from 'three';
 import { useGridConfig } from '../store/useBuildingStore';
 
 interface BuildingGridProps {
@@ -16,26 +17,126 @@ interface BuildingGridProps {
   yPosition?: number;
 }
 
+interface SimpleLineGridProps {
+  cellSize: number;
+  extent: number;
+  color: string;
+  opacity: number;
+  yPosition: number;
+  showSections: boolean;
+  sectionSize: number;
+  lineThickness: number;
+  sectionThickness: number;
+}
+
+function SimpleLineGrid({
+  cellSize,
+  extent,
+  color,
+  opacity,
+  yPosition,
+  showSections,
+  sectionSize,
+  lineThickness,
+  sectionThickness,
+}: SimpleLineGridProps) {
+  const lines = useMemo(() => {
+    const positions: { points: [number, number, number][]; isSection: boolean }[] = [];
+    const halfExtent = extent;
+    const hasSections = showSections && sectionSize > 1;
+    const sectionInterval = cellSize * Math.max(1, sectionSize);
+
+    for (let i = -halfExtent; i <= halfExtent; i += cellSize) {
+      const isSection = hasSections && Math.abs(i % sectionInterval) < 0.001;
+
+      positions.push({
+        points: [
+          [-halfExtent, yPosition, i],
+          [halfExtent, yPosition, i],
+        ],
+        isSection,
+      });
+      positions.push({
+        points: [
+          [i, yPosition, -halfExtent],
+          [i, yPosition, halfExtent],
+        ],
+        isSection,
+      });
+    }
+
+    return positions;
+  }, [cellSize, extent, yPosition, showSections, sectionSize]);
+
+  const baseOpacity = Math.max(0, Math.min(1, opacity));
+  const regularThickness = Math.max(0.1, lineThickness);
+  const majorThickness = Math.max(regularThickness, sectionThickness);
+  const sectionOpacity = Math.min(1, baseOpacity * 1.4);
+
+  return (
+    <group name="building-grid-lines">
+      {lines.map((line, index) => (
+        <Line
+          key={index}
+          points={line.points}
+          color={color}
+          lineWidth={line.isSection ? majorThickness : regularThickness}
+          opacity={line.isSection ? sectionOpacity : baseOpacity}
+          transparent
+        />
+      ))}
+    </group>
+  );
+}
+
 export function BuildingGrid({ visible, yPosition = 0 }: BuildingGridProps) {
   const gridConfig = useGridConfig();
 
   const isVisible = visible ?? gridConfig.visible;
 
-  if (!isVisible || !gridConfig.enabled) {
+  if (!isVisible) {
     return null;
+  }
+
+  const cellSize = Math.max(0.05, gridConfig.cellSize);
+  const extent = Math.max(1, gridConfig.extent);
+  const sectionSize = Math.max(1, Math.round(gridConfig.sectionSize));
+  const opacity = Math.max(0, Math.min(1, gridConfig.opacity));
+  const lineThickness = Math.max(0.1, gridConfig.lineThickness);
+  const sectionThickness = Math.max(lineThickness, gridConfig.sectionThickness);
+  const gridColor = useMemo(() => {
+    const color = new THREE.Color(gridConfig.color);
+    color.multiplyScalar(opacity);
+    return color;
+  }, [gridConfig.color, opacity]);
+
+  if (gridConfig.type === 'simple') {
+    return (
+      <SimpleLineGrid
+        cellSize={cellSize}
+        extent={extent}
+        color={gridConfig.color}
+        opacity={opacity}
+        yPosition={yPosition}
+        showSections={gridConfig.showSections}
+        sectionSize={sectionSize}
+        lineThickness={lineThickness}
+        sectionThickness={sectionThickness}
+      />
+    );
   }
 
   return (
     <Grid
       position={[0, yPosition + 0.001, 0]}
-      args={[gridConfig.extent * 2, gridConfig.extent * 2]}
-      cellSize={gridConfig.cellSize}
-      cellThickness={0.5}
-      cellColor={gridConfig.color}
-      sectionSize={gridConfig.cellSize * 4}
-      sectionThickness={1}
-      sectionColor={gridConfig.color}
-      fadeDistance={gridConfig.extent}
+      args={[extent * 2, extent * 2]}
+      cellSize={cellSize}
+      cellThickness={lineThickness}
+      cellColor={gridColor}
+      sectionSize={gridConfig.showSections ? cellSize * sectionSize : cellSize}
+      sectionThickness={gridConfig.showSections ? sectionThickness : lineThickness}
+      sectionColor={gridColor}
+      fadeDistance={extent}
       fadeStrength={1}
       followCamera={false}
       infiniteGrid={false}
@@ -49,46 +150,28 @@ export function BuildingGrid({ visible, yPosition = 0 }: BuildingGridProps) {
 export function BuildingGridLines({ yPosition = 0 }: { yPosition?: number }) {
   const gridConfig = useGridConfig();
 
-  const lines = useMemo(() => {
-    if (!gridConfig.enabled || !gridConfig.visible) return [];
-
-    const { cellSize, extent } = gridConfig;
-    const linePositions: [number, number, number, number, number, number][] = [];
-
-    // Generate grid lines
-    for (let i = -extent; i <= extent; i += cellSize) {
-      // X-axis lines (along Z)
-      linePositions.push([i, yPosition, -extent, i, yPosition, extent]);
-      // Z-axis lines (along X)
-      linePositions.push([-extent, yPosition, i, extent, yPosition, i]);
-    }
-
-    return linePositions;
-  }, [gridConfig, yPosition]);
-
-  if (!gridConfig.enabled || !gridConfig.visible) {
+  if (!gridConfig.visible) {
     return null;
   }
 
+  const cellSize = Math.max(0.05, gridConfig.cellSize);
+  const extent = Math.max(1, gridConfig.extent);
+  const sectionSize = Math.max(1, Math.round(gridConfig.sectionSize));
+  const opacity = Math.max(0, Math.min(1, gridConfig.opacity));
+  const lineThickness = Math.max(0.1, gridConfig.lineThickness);
+  const sectionThickness = Math.max(lineThickness, gridConfig.sectionThickness);
+
   return (
-    <group name="building-grid-lines">
-      {lines.map((line, index) => (
-        <line key={index}>
-          <bufferGeometry>
-            <bufferAttribute
-              attach="attributes-position"
-              array={new Float32Array([line[0], line[1], line[2], line[3], line[4], line[5]])}
-              itemSize={3}
-              count={2}
-            />
-          </bufferGeometry>
-          <lineBasicMaterial
-            color={gridConfig.color}
-            transparent
-            opacity={gridConfig.opacity}
-          />
-        </line>
-      ))}
-    </group>
+    <SimpleLineGrid
+      cellSize={cellSize}
+      extent={extent}
+      color={gridConfig.color}
+      opacity={opacity}
+      yPosition={yPosition}
+      showSections={gridConfig.showSections}
+      sectionSize={sectionSize}
+      lineThickness={lineThickness}
+      sectionThickness={sectionThickness}
+    />
   );
 }

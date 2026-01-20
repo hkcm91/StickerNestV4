@@ -62,6 +62,7 @@ import { ShapeToolWidgetV2 } from './ShapeToolWidgetV2';
 import { ImageToolWidgetV2 } from './ImageToolWidgetV2';
 import { ColorPickerWidgetV2 } from './ColorPickerWidgetV2';
 import { CanvasControlWidgetV2 } from './CanvasControlWidgetV2';
+import { GradientToolWidget } from './GradientToolWidget';
 
 // Media/Display Widgets
 import { RetroTVWidget } from './RetroTVWidget';
@@ -285,6 +286,7 @@ export const BUILTIN_WIDGETS: Record<string, BuiltinWidget> = {
   'stickernest.image-tool-v2': ImageToolWidgetV2,
   'stickernest.color-picker-v2': ColorPickerWidgetV2,
   'stickernest.canvas-control-v2': CanvasControlWidgetV2,
+  'stickernest.gradient-tool': GradientToolWidget,
 
   // Media/Display Widgets
   'stickernest.retro-tv': RetroTVWidget,
@@ -465,6 +467,7 @@ export {
   ImageToolWidgetV2,
   ColorPickerWidgetV2,
   CanvasControlWidgetV2,
+  GradientToolWidget,
   // Media/Display Widgets
   RetroTVWidget,
   // Fun & Interactive Widgets
