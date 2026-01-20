@@ -1116,39 +1116,84 @@ export const LiveTextEditorWidgetHTML = `
 
       // === Widget API Events ===
 
+      // Helper to extract entity data from various event formats
+      function extractEntityFromEvent(event) {
+        // Handle different event payload structures
+        // Sometimes payload is the entity directly, sometimes wrapped
+        var data = event;
+        if (event && event.payload) {
+          data = event.payload;
+        }
+        return data;
+      }
+
+      // Check if data represents a text entity
+      function isTextEntity(data) {
+        if (!data) return false;
+        return data.entityType === 'text' || data.type === 'text';
+      }
+
+      // Register all event handlers - called after API is confirmed ready
+      function registerEventHandlers() {
+        // Listen for entity selection
+        API.on('entity:selected', function(event) {
+          API.log('entity:selected received: ' + JSON.stringify(event).substring(0, 200));
+          var data = extractEntityFromEvent(event);
+          if (isTextEntity(data)) {
+            loadEntity(data);
+            API.log('Text entity loaded: ' + state.selectedId);
+          }
+        });
+
+        // Listen for selection cleared
+        API.on('selection:cleared', function(event) {
+          API.log('selection:cleared received');
+          state.selectedId = null;
+          showNoSelection();
+        });
+
+        // Also listen for widget:deselected as a fallback
+        API.on('widget:deselected', function(event) {
+          API.log('widget:deselected received');
+          state.selectedId = null;
+          showNoSelection();
+        });
+
+        // Listen for external color changes
+        API.on('color:primary-changed', function(event) {
+          var data = extractEntityFromEvent(event);
+          if (state.selectedId && data && data.color) {
+            state.color = data.color;
+            updateUI();
+            emitUpdate(true);
+          }
+        });
+
+        API.log('Event handlers registered');
+      }
+
       API.onMount(function(context) {
         API.log('LiveTextEditorWidget mounted');
-        if (context.state) {
+
+        // Register event handlers now that API is definitely ready
+        registerEventHandlers();
+
+        // Restore state if provided
+        if (context && context.state) {
           Object.assign(state, context.state);
           if (state.selectedId) {
             updateUI();
             showEditor();
           }
         }
-      });
 
-      // Listen for entity selection
-      API.on('entity:selected', function(event) {
-        if (event.payload && (event.payload.entityType === 'text' || event.payload.type === 'text')) {
-          loadEntity(event.payload);
-          API.log('Text entity selected: ' + state.selectedId);
-        }
-      });
-
-      // Listen for selection cleared
-      API.on('selection:cleared', function() {
-        state.selectedId = null;
-        showNoSelection();
-        API.log('Selection cleared');
-      });
-
-      // Listen for external color changes
-      API.on('color:primary-changed', function(event) {
-        if (state.selectedId && event.payload && event.payload.color) {
-          state.color = event.payload.color;
-          updateUI();
-          emitUpdate(true);
-        }
+        // Request current selection in case something is already selected
+        // This handles the case where widget opens after selection was made
+        API.emit('widget:request-selection', {
+          widgetId: context ? context.instanceId : 'live-text-editor',
+          requestTypes: ['text']
+        });
+        API.log('Requested current selection');
       });
 
       // Handle pipeline inputs
@@ -1167,7 +1212,7 @@ export const LiveTextEditorWidgetHTML = `
       });
 
       API.onStateChange(function(newState) {
-        if (newState.selectedId && newState.selectedId !== state.selectedId) {
+        if (newState && newState.selectedId && newState.selectedId !== state.selectedId) {
           loadEntity(newState);
         }
       });
