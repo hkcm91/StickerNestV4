@@ -313,6 +313,13 @@ export class CanvasWidgetBridge {
       });
       this.subscriptions.push(unsub);
     });
+
+    // Listen for selection request events from widgets
+    // This allows widgets to query the current selection when they mount
+    const unsubSelectionRequest = this.eventBus.on('widget:request-selection', (event) => {
+      this.handleSelectionRequest(event.payload, event.sourceWidgetId);
+    });
+    this.subscriptions.push(unsubSelectionRequest);
   }
 
   /**
@@ -350,6 +357,43 @@ export class CanvasWidgetBridge {
       }
     );
     this.storeUnsubscribes.push(unsubSelection);
+
+    // Watch for CANVAS ENTITY selection changes and emit entity:selected events
+    // This enables widgets to react to text, shape, image entity selections
+    const unsubEntitySelection = useCanvasEntityStore.subscribe(
+      (state) => state?.selection?.primaryId,
+      (primaryId, prevPrimaryId) => {
+        // Skip if unchanged or during hydration
+        if (primaryId === prevPrimaryId) return;
+
+        if (primaryId) {
+          // Entity selected - emit entity:selected with full entity data
+          const entity = useCanvasEntityStore.getState().entities?.get(primaryId);
+          if (entity) {
+            this.eventBus.emit({
+              type: 'entity:selected',
+              scope: 'canvas',
+              payload: {
+                id: entity.id,
+                entityType: entity.type,
+                type: entity.type,
+                ...entity,
+              },
+            });
+            this.log('Emitted entity:selected for:', entity.type, entity.id);
+          }
+        } else {
+          // Selection cleared
+          this.eventBus.emit({
+            type: 'selection:cleared',
+            scope: 'canvas',
+            payload: {},
+          });
+          this.log('Emitted selection:cleared');
+        }
+      }
+    );
+    this.storeUnsubscribes.push(unsubEntitySelection);
 
     // Watch for viewport changes - with defensive checks for hydration
     const unsubViewport = useCanvasStore.subscribe(
@@ -482,6 +526,43 @@ export class CanvasWidgetBridge {
       case 'entity:request-add':
         this.handleEntityAdd(payload as Record<string, unknown>);
         break;
+    }
+  }
+
+  /**
+   * Handle selection request from widgets
+   * Responds with current selection state so widgets can sync on mount
+   */
+  private handleSelectionRequest(payload: unknown, sourceWidgetId?: string): void {
+    const request = payload as { widgetId?: string; requestTypes?: string[] } | undefined;
+    const requestTypes = request?.requestTypes || [];
+
+    // Check canvas entity store for selected entities
+    const entityStore = useCanvasEntityStore.getState();
+    const primaryId = entityStore.selection?.primaryId;
+
+    if (primaryId) {
+      const entity = entityStore.entities?.get(primaryId);
+      if (entity) {
+        // Check if the requesting widget wants this entity type
+        const wantsThisType = requestTypes.length === 0 || requestTypes.includes(entity.type);
+
+        if (wantsThisType) {
+          // Emit entity:selected event for the currently selected entity
+          this.eventBus.emit({
+            type: 'entity:selected',
+            scope: 'canvas',
+            targetWidgetId: sourceWidgetId, // Target the requesting widget
+            payload: {
+              id: entity.id,
+              entityType: entity.type,
+              type: entity.type,
+              ...entity,
+            },
+          });
+          this.log('Responded to selection request with entity:', entity.type, entity.id);
+        }
+      }
     }
   }
 
