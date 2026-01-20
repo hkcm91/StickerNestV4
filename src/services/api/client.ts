@@ -23,9 +23,10 @@ const isApiUrlConfigured = !!import.meta.env.VITE_API_URL;
 if (isProduction && !isApiUrlConfigured) {
   console.warn(
     '[StickerNest] VITE_API_URL is not configured. API calls will use /api which requires a backend server.\n' +
-    'To fix 404 errors, either:\n' +
-    '1. Set VITE_API_URL environment variable to your deployed backend URL\n' +
-    '2. Configure vercel.json rewrites to proxy /api/* to your backend\n' +
+    'To fix 404 errors:\n' +
+    '1. Deploy the /server directory to Railway, Render, Fly.io, or similar\n' +
+    '2. Set VITE_API_URL in your Vercel project settings to your backend URL (e.g., https://your-backend.railway.app/api)\n' +
+    '3. Redeploy the frontend\n' +
     'See .env.example for more details.'
   );
 }
@@ -263,7 +264,7 @@ export async function request<T>(
         error: {
           code: 'API_NOT_FOUND',
           message: isDefaultApiUrl && isProduction
-            ? 'API endpoint not found. The backend server may not be configured. Set VITE_API_URL or configure vercel.json rewrites.'
+            ? 'API endpoint not found. Deploy the backend server and set VITE_API_URL in Vercel project settings.'
             : `API endpoint not found: ${endpoint}`,
         },
       };
@@ -283,8 +284,8 @@ export async function request<T>(
           code: 'INVALID_RESPONSE',
           message: isHtml
             ? isProduction && isDefaultApiUrl
-              ? 'Backend server not configured. Set VITE_API_URL environment variable or configure vercel.json rewrites.'
-              : 'Backend server is not running or unreachable. Please ensure the backend is started on port 3001.'
+              ? 'Backend server not configured. Deploy the /server directory and set VITE_API_URL in Vercel.'
+              : 'Backend server is not running or unreachable. Please ensure the backend is started on port 3010.'
             : `Server returned non-JSON response (${response.status})`,
         },
       };
