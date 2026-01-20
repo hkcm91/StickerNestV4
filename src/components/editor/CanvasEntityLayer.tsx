@@ -133,45 +133,63 @@ export function CanvasEntityLayer({
   );
 
   // ============================================================================
-  // Entity Mouse Down Handler
+  // Entity Pointer Down Handler
   // ============================================================================
 
-  const handleEntityMouseDown = useCallback(
-    (e: React.MouseEvent, entity: CanvasEntity) => {
-      if (!isEditing || activeTool.category !== 'select') return;
-
-      e.stopPropagation();
+  const handleEntityPointerDown = useCallback(
+    (e: React.PointerEvent, entity: CanvasEntity) => {
+      if (!isEditing) return;
 
       const isAlreadySelected = selectedIds.has(entity.id);
 
-      // Handle selection with Ctrl/Cmd toggle support
-      // Only change selection if:
-      // 1. Entity is not already selected (need to select it)
-      // 2. Or modifier keys are held (adding/toggling selection)
-      // This preserves multi-selection when starting a drag
+      // Allow dragging already-selected entities regardless of active tool
+      // This lets users move their selection even when another tool is active
+      // Only require select tool when clicking on an unselected entity
+      if (!isAlreadySelected && activeTool.category !== 'select') return;
+
+      e.stopPropagation();
+      e.preventDefault();
+
+      // Capture pointer for reliable tracking across element boundaries
+      (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+
+      // Determine which entities will be dragged BEFORE changing selection
+      // This ensures we drag the correct set of entities
+      let targetIds: Set<string>;
+
       if (e.ctrlKey || e.metaKey) {
-        // Ctrl/Cmd+click: toggle selection (add if not selected, remove if selected)
+        // Ctrl/Cmd+click: toggle selection
+        // If toggling off, don't include in drag; if toggling on, drag with existing selection
         toggleSelection(entity.id);
+        if (selectedIds.has(entity.id)) {
+          // Was selected, now deselected - don't start drag
+          return;
+        }
+        // Was not selected, now selected - drag this plus existing selection
+        targetIds = new Set(selectedIds);
+        targetIds.add(entity.id);
       } else if (e.shiftKey) {
-        // Shift+click: additive selection
+        // Shift+click: additive selection - drag all selected plus this one
         selectEntity(entity.id, true);
+        targetIds = new Set(selectedIds);
+        targetIds.add(entity.id);
       } else if (!isAlreadySelected) {
-        // Normal click on unselected: replace selection
+        // Normal click on unselected: replace selection - only drag this entity
         selectEntity(entity.id, false);
+        targetIds = new Set([entity.id]);
+      } else {
+        // Already selected without modifier keys - drag all selected entities
+        targetIds = new Set(selectedIds);
       }
-      // If already selected without modifier keys, don't change selection (preserve multi-select for drag)
 
       // Start drag
       const startX = e.clientX / zoom;
       const startY = e.clientY / zoom;
 
-      // Build initial positions for all selected entities
-      const targetIds = new Set(selectedIds);
-      targetIds.add(entity.id);
-
+      // Build initial positions for all target entities
       const initialPositions: Record<string, { x: number; y: number }> = {};
       entities.forEach((ent) => {
-        if (targetIds.has(ent.id)) {
+        if (targetIds.has(ent.id) && !ent.locked) {
           initialPositions[ent.id] = { x: ent.x, y: ent.y };
         }
       });
@@ -191,14 +209,18 @@ export function CanvasEntityLayer({
   );
 
   // ============================================================================
-  // Resize Mouse Down Handler
+  // Resize Pointer Down Handler
   // ============================================================================
 
-  const handleResizeMouseDown = useCallback(
-    (e: React.MouseEvent, entity: CanvasEntity, handle: ResizeHandle) => {
+  const handleResizePointerDown = useCallback(
+    (e: React.PointerEvent, entity: CanvasEntity, handle: ResizeHandle) => {
       if (!isEditing) return;
 
       e.stopPropagation();
+      e.preventDefault();
+
+      // Capture pointer for reliable tracking
+      (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
 
       const startX = e.clientX / zoom;
       const startY = e.clientY / zoom;
@@ -232,11 +254,11 @@ export function CanvasEntityLayer({
   );
 
   // ============================================================================
-  // Mouse Move Handler
+  // Pointer Move/Up Handler
   // ============================================================================
 
   useEffect(() => {
-    const handleMouseMove = (e: MouseEvent) => {
+    const handlePointerMove = (e: PointerEvent) => {
       const currentX = e.clientX / zoom;
       const currentY = e.clientY / zoom;
 
@@ -245,13 +267,11 @@ export function CanvasEntityLayer({
         const dx = currentX - dragState.startX;
         const dy = currentY - dragState.startY;
 
-        // Update all selected entities
-        const updates = selectedEntities.map((entity) => {
-          const initialPos = dragState.initialPositions[entity.id];
-          if (!initialPos) return { id: entity.id, updates: {} };
-
+        // Build updates for all entities being dragged
+        // Use initialPositions directly since it contains correct IDs
+        const updates = Object.entries(dragState.initialPositions).map(([id, initialPos]) => {
           return {
-            id: entity.id,
+            id,
             updates: {
               x: snap(initialPos.x + dx),
               y: snap(initialPos.y + dy),
@@ -259,7 +279,9 @@ export function CanvasEntityLayer({
           };
         });
 
-        updateEntities(updates);
+        if (updates.length > 0) {
+          updateEntities(updates);
+        }
         return;
       }
 
@@ -308,7 +330,16 @@ export function CanvasEntityLayer({
       }
     };
 
-    const handleMouseUp = () => {
+    const handlePointerUp = (e: PointerEvent) => {
+      // Release pointer capture if set
+      if (e.target instanceof HTMLElement) {
+        try {
+          e.target.releasePointerCapture?.(e.pointerId);
+        } catch {
+          // Ignore - pointer capture may not have been set
+        }
+      }
+
       if (dragState) {
         onEntityDragEnd?.();
       }
@@ -316,17 +347,18 @@ export function CanvasEntityLayer({
       setResizeState(null);
     };
 
-    window.addEventListener('mousemove', handleMouseMove);
-    window.addEventListener('mouseup', handleMouseUp);
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerUp);
 
     return () => {
-      window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('mouseup', handleMouseUp);
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerUp);
     };
   }, [
     dragState,
     resizeState,
-    selectedEntities,
     zoom,
     snap,
     updateEntity,
@@ -407,8 +439,8 @@ export function CanvasEntityLayer({
           isSelected={selectedIds.has(entity.id)}
           isHovered={hoveredId === entity.id}
           isEditing={isEditing}
-          onMouseDown={handleEntityMouseDown}
-          onResizeMouseDown={handleResizeMouseDown}
+          onPointerDown={handleEntityPointerDown}
+          onResizePointerDown={handleResizePointerDown}
           onDoubleClick={handleEntityDoubleClick}
           onMouseEnter={(e) => setHoveredEntity(e.id)}
           onMouseLeave={() => setHoveredEntity(null)}
