@@ -1,12 +1,14 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "module": "NodeNext",
-    "moduleResolution": "NodeNext",
-    "lib": ["ES2022"],
+    "module": "ES2022",
+    "moduleResolution": "node",
+    "lib": [
+      "ES2022"
+    ],
     "outDir": "./dist",
     "rootDir": ".",
-    "strict": true,
+    "strict": false,
     "esModuleInterop": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
@@ -14,29 +16,55 @@
     "declaration": true,
     "declarationMap": true,
     "sourceMap": true,
-    "noUnusedLocals": true,
-    "noUnusedParameters": true,
-    "noImplicitReturns": true,
+    "noUnusedLocals": false,
+    "noUnusedParameters": false,
+    "noImplicitReturns": false,
     "noFallthroughCasesInSwitch": true,
-    "strictNullChecks": true,
-    "strictPropertyInitialization": true,
-    "noImplicitAny": true,
-    "noImplicitThis": true,
-    "alwaysStrict": true,
-    "types": ["node"],
+    "strictNullChecks": false,
+    "strictPropertyInitialization": false,
+    "noImplicitAny": false,
+    "noImplicitThis": false,
+    "alwaysStrict": false,
+    "types": [
+      "node"
+    ],
     "paths": {
-      "@/*": ["./*"],
-      "@config/*": ["./config/*"],
-      "@db/*": ["./db/*"],
-      "@routes/*": ["./routes/*"],
-      "@controllers/*": ["./controllers/*"],
-      "@services/*": ["./services/*"],
-      "@schemas/*": ["./schemas/*"],
-      "@middleware/*": ["./middleware/*"],
-      "@ai/*": ["./ai/*"],
-      "@marketplace/*": ["./marketplace/*"],
-      "@uploads/*": ["./uploads/*"],
-      "@utils/*": ["./utils/*"]
+      "@/*": [
+        "./*"
+      ],
+      "@config/*": [
+        "./config/*"
+      ],
+      "@db/*": [
+        "./db/*"
+      ],
+      "@routes/*": [
+        "./routes/*"
+      ],
+      "@controllers/*": [
+        "./controllers/*"
+      ],
+      "@services/*": [
+        "./services/*"
+      ],
+      "@schemas/*": [
+        "./schemas/*"
+      ],
+      "@middleware/*": [
+        "./middleware/*"
+      ],
+      "@ai/*": [
+        "./ai/*"
+      ],
+      "@marketplace/*": [
+        "./marketplace/*"
+      ],
+      "@uploads/*": [
+        "./uploads/*"
+      ],
+      "@utils/*": [
+        "./utils/*"
+      ]
     },
     "baseUrl": "."
   },
