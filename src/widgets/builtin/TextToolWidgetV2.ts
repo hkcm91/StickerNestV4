@@ -1110,36 +1110,44 @@ export const TextToolWidgetV2HTML = `
         }
       });
 
-      API.on('entity:selected', function(event) {
-        if (event.payload && (event.payload.entityType === 'text' || event.payload.type === 'text')) {
-          state.selectedId = event.payload.id || event.payload.widgetInstanceId;
-          if (event.payload.styles) {
-            Object.entries(event.payload.styles).forEach(function(e) { if (e[0] in state) state[e[0]] = e[1]; });
+      // Note: e is event.payload (the entity data), not the full event object
+      API.on('entity:selected', function(e) {
+        if (e && (e.entityType === 'text' || e.type === 'text')) {
+          state.selectedId = e.id || e.widgetInstanceId;
+          // Load styles from widget entities (styles object) or canvas entities (direct props)
+          if (e.styles) {
+            Object.entries(e.styles).forEach(function(entry) { if (entry[0] in state) state[entry[0]] = entry[1]; });
           }
-          if (event.payload.content) state.content = event.payload.content;
+          // Direct props from canvas entities
+          if (e.content) state.content = e.content;
+          if (e.fontSize) state.fontSize = e.fontSize;
+          if (e.fontFamily) state.fontFamily = e.fontFamily;
+          if (e.fontWeight) state.fontWeight = e.fontWeight;
+          if (e.color) state.color = e.color;
+          if (e.textAlign) state.textAlign = e.textAlign;
           // Sync effects
-          if (event.payload.textShadow) {
+          if (e.textShadow) {
             effectsUI.shadowEnabled = true;
             Object.assign(effectsUI, {
-              shadowOffsetX: event.payload.textShadow.offsetX,
-              shadowOffsetY: event.payload.textShadow.offsetY,
-              shadowBlur: event.payload.textShadow.blur,
-              shadowColor: event.payload.textShadow.color,
+              shadowOffsetX: e.textShadow.offsetX,
+              shadowOffsetY: e.textShadow.offsetY,
+              shadowBlur: e.textShadow.blur,
+              shadowColor: e.textShadow.color,
             });
           } else {
             effectsUI.shadowEnabled = false;
           }
-          if (event.payload.textStroke) {
+          if (e.textStroke) {
             effectsUI.strokeEnabled = true;
-            effectsUI.strokeWidth = event.payload.textStroke.width;
-            effectsUI.strokeColor = event.payload.textStroke.color;
+            effectsUI.strokeWidth = e.textStroke.width;
+            effectsUI.strokeColor = e.textStroke.color;
           } else {
             effectsUI.strokeEnabled = false;
           }
-          if (event.payload.backgroundColor) {
+          if (e.backgroundColor) {
             effectsUI.bgEnabled = true;
-            effectsUI.bgColor = event.payload.backgroundColor;
-            effectsUI.bgPadding = event.payload.backgroundPadding || 8;
+            effectsUI.bgColor = e.backgroundColor;
+            effectsUI.bgPadding = e.backgroundPadding || 8;
           } else {
             effectsUI.bgEnabled = false;
           }
@@ -1151,12 +1159,13 @@ export const TextToolWidgetV2HTML = `
       API.on('selection:cleared', function() { state.selectedId = null; updateSelectionStatus(); });
       API.on('widget:deselected', function() { state.selectedId = null; updateSelectionStatus(); });
 
-      API.on('brand:color-changed', function(event) {
-        if (event.payload && event.payload.color) { state.color = event.payload.color; updateUI(); emitStyleChange(); }
+      // Note: e is event.payload, not the full event
+      API.on('brand:color-changed', function(e) {
+        if (e && e.color) { state.color = e.color; updateUI(); emitStyleChange(); }
       });
 
-      API.on('brand:font-changed', function(event) {
-        if (event.payload && event.payload.fontFamily) { state.fontFamily = event.payload.fontFamily; updateUI(); emitStyleChange(); }
+      API.on('brand:font-changed', function(e) {
+        if (e && e.fontFamily) { state.fontFamily = e.fontFamily; updateUI(); emitStyleChange(); }
       });
 
       API.onDestroy(function() { API.log('TextTool Pro v3 destroyed'); });

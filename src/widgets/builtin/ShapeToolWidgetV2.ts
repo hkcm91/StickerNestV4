@@ -1492,10 +1492,12 @@ export const ShapeToolWidgetV2HTML = `
         }
       });
 
-      API.on('entity:selected', function(event) {
-        if (event.payload && (event.payload.entityType === 'shape' || event.payload.entityType === 'vector' || event.payload.type === 'vector')) {
-          state.selectedId = event.payload.id || event.payload.widgetInstanceId;
-          var styles = event.payload.styles || event.payload;
+      // Note: e is event.payload, not the full event
+      API.on('entity:selected', function(e) {
+        if (e && (e.entityType === 'shape' || e.entityType === 'vector' || e.type === 'vector' || e.type === 'shape')) {
+          state.selectedId = e.id || e.widgetInstanceId;
+          // Support both styles object and direct props
+          var styles = e.styles || e;
           if (styles.fill) state.fill = { ...state.fill, ...styles.fill };
           if (styles.stroke) state.stroke = { ...state.stroke, ...styles.stroke };
           if (styles.cornerRadius !== undefined) state.cornerRadius = styles.cornerRadius;
@@ -1523,9 +1525,10 @@ export const ShapeToolWidgetV2HTML = `
         updateSelectionStatus();
       });
 
-      API.on('brand:color-changed', function(event) {
-        if (event.payload && event.payload.color) {
-          state.fill.color = event.payload.color;
+      // Note: e is event.payload, not the full event
+      API.on('brand:color-changed', function(e) {
+        if (e && e.color) {
+          state.fill.color = e.color;
           renderControls();
           renderPreview();
           emitStyleChange();

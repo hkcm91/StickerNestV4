@@ -887,16 +887,33 @@ export const AdvancedTextWidgetHTML = `
   });
 
   API.on('entity:selected', function(e) {
-    if (e.payload && (e.payload.entityType === 'text' || e.payload.type === 'text')) {
+    // Note: e is event.payload (the entity data), not the full event object
+    API.log('entity:selected received: ' + JSON.stringify(e).substring(0, 300));
+
+    if (e && (e.entityType === 'text' || e.type === 'text')) {
       // Track the selected entity
-      selectedEntityId = e.payload.id || e.payload.widgetInstanceId;
+      selectedEntityId = e.id || e.widgetInstanceId;
       isTextSelected = true;
 
-      // Load the entity's styles
-      if (e.payload.styles) Object.assign(state, e.payload.styles);
-      if (e.payload.content) state.content = e.payload.content;
+      // Load the entity's styles - props are directly on e for canvas entities
+      if (e.content) state.content = e.content;
+      if (e.fontSize) state.fontSize = e.fontSize;
+      if (e.fontFamily) state.fontFamily = e.fontFamily;
+      if (e.fontWeight) state.fontWeight = e.fontWeight;
+      if (e.fontStyle) state.fontStyle = e.fontStyle;
+      if (e.color) state.color = e.color;
+      if (e.textAlign) state.textAlign = e.textAlign;
+      if (e.letterSpacing !== undefined) state.letterSpacing = e.letterSpacing;
+      if (e.lineHeight !== undefined) state.lineHeight = e.lineHeight;
+      if (e.textDecoration) state.textDecoration = e.textDecoration;
+      if (e.textTransform) state.textTransform = e.textTransform;
+      // Also support styles object for widget entities
+      if (e.styles) Object.assign(state, e.styles);
+
       updateAll();
       API.log('Text selected: ' + selectedEntityId);
+    } else {
+      API.log('entity:selected: Not a text entity, type=' + (e ? e.type || e.entityType : 'null'));
     }
   });
 

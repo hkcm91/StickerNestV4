@@ -1006,9 +1006,10 @@ export const GradientToolWidgetHTML = `
         }
       });
 
-      API.on('entity:selected', function(event) {
-        if (event && event.payload && event.payload.gradient) {
-          state = { ...state, ...event.payload.gradient };
+      // Note: e is event.payload, not the full event
+      API.on('entity:selected', function(e) {
+        if (e && e.gradient) {
+          state = { ...state, ...e.gradient };
           updateUI();
         }
       });

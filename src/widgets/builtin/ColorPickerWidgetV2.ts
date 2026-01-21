@@ -545,9 +545,10 @@ export const ColorPickerWidgetV2HTML = `
         }
       });
 
-      API.on('entity:selected', function(event) {
-        if (event.payload && event.payload.styles && event.payload.styles.color) {
-          state.primary = event.payload.styles.color;
+      // Note: e is event.payload, not the full event
+      API.on('entity:selected', function(e) {
+        if (e && (e.styles && e.styles.color || e.color)) {
+          state.primary = e.styles ? e.styles.color : e.color;
           updateUI();
         }
       });

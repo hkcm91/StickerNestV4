@@ -1348,31 +1348,31 @@ export const ImageToolWidgetV2HTML = `
         }
       });
 
-      API.on('entity:selected', function(event) {
-        if (event.payload && event.payload.type === 'image') {
-          state.selectedId = event.payload.id;
-          if (event.payload.src) loadImage(event.payload.src);
-          if (event.payload.styles) {
-            var s = event.payload.styles;
-            if (s.mask) state.mask = s.mask;
-            if (s.objectFit) state.objectFit = s.objectFit;
-            if (s.opacity !== undefined) state.opacity = s.opacity;
-            if (s.borderRadius !== undefined) state.borderRadius = s.borderRadius;
-            if (s.imageRotation !== undefined) state.imageRotation = s.imageRotation;
-            if (s.flipX !== undefined) state.flipX = s.flipX;
-            if (s.flipY !== undefined) state.flipY = s.flipY;
-            if (s.blendMode) state.blendMode = s.blendMode;
-            if (s.crop) {
-              state.crop = {
-                enabled: s.crop.enabled,
-                x: (s.crop.x || 0) * 100,
-                y: (s.crop.y || 0) * 100,
-                width: (s.crop.width || 1) * 100,
-                height: (s.crop.height || 1) * 100
-              };
-            }
-            if (s.filters) Object.assign(state.filters, s.filters);
+      // Note: e is event.payload, not the full event
+      API.on('entity:selected', function(e) {
+        if (e && (e.type === 'image' || e.entityType === 'image')) {
+          state.selectedId = e.id || e.widgetInstanceId;
+          if (e.src) loadImage(e.src);
+          // Support both styles object and direct props
+          var s = e.styles || e;
+          if (s.mask) state.mask = s.mask;
+          if (s.objectFit) state.objectFit = s.objectFit;
+          if (s.opacity !== undefined) state.opacity = s.opacity;
+          if (s.borderRadius !== undefined) state.borderRadius = s.borderRadius;
+          if (s.imageRotation !== undefined) state.imageRotation = s.imageRotation;
+          if (s.flipX !== undefined) state.flipX = s.flipX;
+          if (s.flipY !== undefined) state.flipY = s.flipY;
+          if (s.blendMode) state.blendMode = s.blendMode;
+          if (s.crop) {
+            state.crop = {
+              enabled: s.crop.enabled,
+              x: (s.crop.x || 0) * 100,
+              y: (s.crop.y || 0) * 100,
+              width: (s.crop.width || 1) * 100,
+              height: (s.crop.height || 1) * 100
+            };
           }
+          if (s.filters) Object.assign(state.filters, s.filters);
           updateUI();
           updateSelectionStatus();
         }
@@ -1383,8 +1383,9 @@ export const ImageToolWidgetV2HTML = `
         updateSelectionStatus();
       });
 
-      API.on('asset:image-selected', function(event) {
-        if (event.payload && event.payload.url) loadImage(event.payload.url);
+      // Note: e is event.payload, not the full event
+      API.on('asset:image-selected', function(e) {
+        if (e && e.url) loadImage(e.url);
       });
 
       API.onDestroy(function() {
