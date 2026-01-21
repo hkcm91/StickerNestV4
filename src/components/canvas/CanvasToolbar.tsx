@@ -54,6 +54,8 @@ import {
   // Group icons
   Group,
   Ungroup,
+  // Clear canvas
+  Eraser,
 } from 'lucide-react';
 import { useToolStore, useActiveTool, useShapeSubmenuOpen } from '../../state/useToolStore';
 import { useCanvasEntityStore, useHasSelection, useSelectionCount, useSelectedEntities } from '../../state/useCanvasEntityStore';
@@ -452,6 +454,9 @@ export const CanvasToolbar: React.FC = () => {
   const canvasId = useCanvasStore((s) => s?.canvasId ?? '');
   const isEditMode = mode === 'edit';
 
+  // Clear canvas action
+  const clearCanvas = useCanvasStore((s) => s.clearCanvas);
+
   // Canvas lock state
   const canvasLock = useCanvasStore((s) => s?.canvasLock);
   const toggleLockAll = useCanvasStore((s) => s.toggleLockAll);
@@ -760,6 +765,27 @@ export const CanvasToolbar: React.FC = () => {
     }
   }, [hasGroupedWidgets, hasGroupedEntities, ungroupSelectedWidgets, ungroupSelectedEntities]);
 
+  // Clear canvas handler with confirmation
+  const handleClearCanvas = useCallback(() => {
+    const widgetCount = widgets?.size ?? 0;
+    const entityCount = useCanvasEntityStore.getState().entities.size;
+    const totalItems = widgetCount + entityCount;
+
+    if (totalItems === 0) {
+      return; // Nothing to clear
+    }
+
+    const confirmed = window.confirm(
+      `Are you sure you want to clear the canvas?\n\nThis will remove ${totalItems} item${totalItems !== 1 ? 's' : ''} and cannot be undone.`
+    );
+
+    if (confirmed) {
+      clearCanvas();
+      // Also clear entities from the entity store
+      useCanvasEntityStore.getState().clearEntities();
+    }
+  }, [clearCanvas, widgets]);
+
   return (
     <div className={styles.toolbar}>
       {/* Tool Selection Section */}
@@ -936,6 +962,14 @@ export const CanvasToolbar: React.FC = () => {
               label="Delete (Del)"
               onClick={handleDelete}
               disabled={!hasSelection}
+              danger
+            />
+
+            {/* Clear Canvas */}
+            <ActionButton
+              icon={Eraser}
+              label="Clear Canvas"
+              onClick={handleClearCanvas}
               danger
             />
           </div>

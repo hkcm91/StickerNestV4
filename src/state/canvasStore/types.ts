@@ -150,6 +150,8 @@ export interface CanvasActions {
   // Initialization
   initialize: (canvasId: string, userId: string) => void;
   reset: () => void;
+  /** Clear all canvas content (widgets, entities, pipelines, groups) while preserving settings */
+  clearCanvas: () => void;
 
   // Mode
   setMode: (mode: CanvasMode) => void;

@@ -1,0 +1,81 @@
+{
+    "namespace": "user",
+    "name": "todos",
+    "displayName": "To-Do List",
+    "description": "Task management and to-do tracking",
+    "fields": [
+        {
+            "name": "title",
+            "type": "text",
+            "displayName": "Task Title",
+            "required": true,
+            "description": "The main task description"
+        },
+        {
+            "name": "description",
+            "type": "text",
+            "displayName": "Description",
+            "required": false,
+            "description": "Additional details about the task"
+        },
+        {
+            "name": "status",
+            "type": "text",
+            "displayName": "Status",
+            "required": true,
+            "defaultValue": "todo",
+            "description": "Current status: todo, in_progress, done"
+        },
+        {
+            "name": "priority",
+            "type": "text",
+            "displayName": "Priority",
+            "required": false,
+            "defaultValue": "medium",
+            "description": "Priority level: low, medium, high, urgent"
+        },
+        {
+            "name": "due_date",
+            "type": "date",
+            "displayName": "Due Date",
+            "required": false,
+            "description": "When the task should be completed"
+        },
+        {
+            "name": "completed_at",
+            "type": "date",
+            "displayName": "Completed At",
+            "required": false,
+            "description": "When the task was completed"
+        },
+        {
+            "name": "tags",
+            "type": "text",
+            "displayName": "Tags",
+            "required": false,
+            "description": "Comma-separated tags for categorization"
+        },
+        {
+            "name": "assigned_to",
+            "type": "text",
+            "displayName": "Assigned To",
+            "required": false,
+            "description": "Person responsible for the task"
+        },
+        {
+            "name": "estimated_hours",
+            "type": "number",
+            "displayName": "Estimated Hours",
+            "required": false,
+            "description": "Estimated time to complete (in hours)"
+        },
+        {
+            "name": "is_recurring",
+            "type": "boolean",
+            "displayName": "Recurring Task",
+            "required": false,
+            "defaultValue": false,
+            "description": "Whether this task repeats"
+        }
+    ]
+}

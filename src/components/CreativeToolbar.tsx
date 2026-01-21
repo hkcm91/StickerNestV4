@@ -32,9 +32,11 @@ import {
   Eye,
   GripVertical,
   Glasses,
+  Eraser,
 } from 'lucide-react';
 import { useToolStore, useActiveTool, useShapeSubmenuOpen, useObject3DSubmenuOpen } from '../state/useToolStore';
 import { useCanvasStore } from '../state/useCanvasStore';
+import { useCanvasEntityStore } from '../state/useCanvasEntityStore';
 import { MoreToolsModule } from './MoreToolsModule';
 import { useSpatialModeStore, useActiveSpatialMode, useIsVRMode, useXRCapabilities } from '../state/useSpatialModeStore';
 import { xrStore } from './spatial/xrStore';
@@ -291,6 +293,8 @@ export const CreativeToolbar: React.FC = () => {
   // Added defensive check for store hydration
   const mode = useCanvasStore((s) => s?.mode ?? 'edit');
   const setMode = useCanvasStore((s) => s.setMode);
+  const widgets = useCanvasStore((s) => s.widgets);
+  const clearCanvas = useCanvasStore((s) => s.clearCanvas);
 
   // Spatial mode (VR/AR/Desktop)
   const spatialMode = useActiveSpatialMode();
@@ -399,6 +403,26 @@ export const CreativeToolbar: React.FC = () => {
   const handleMoreTool = useCallback(() => {
     setMoreToolsOpen(true);
   }, []);
+
+  // Clear canvas handler with confirmation
+  const handleClearCanvas = useCallback(() => {
+    const widgetCount = widgets?.size ?? 0;
+    const entityCount = useCanvasEntityStore.getState().entities.size;
+    const totalItems = widgetCount + entityCount;
+
+    if (totalItems === 0) {
+      return; // Nothing to clear
+    }
+
+    const confirmed = window.confirm(
+      `Are you sure you want to clear the canvas?\n\nThis will remove ${totalItems} item${totalItems !== 1 ? 's' : ''} and cannot be undone.`
+    );
+
+    if (confirmed) {
+      clearCanvas();
+      useCanvasEntityStore.getState().clearEntities();
+    }
+  }, [clearCanvas, widgets]);
 
   const handleShapeSelect = useCallback(
     (value: string) => {
@@ -650,6 +674,13 @@ export const CreativeToolbar: React.FC = () => {
       </div>
 
       <Divider />
+
+      {/* Clear Canvas */}
+      <ToolButton
+        icon={Eraser}
+        tooltip="Clear Canvas"
+        onClick={handleClearCanvas}
+      />
 
       {/* More Tools */}
       <ToolButton

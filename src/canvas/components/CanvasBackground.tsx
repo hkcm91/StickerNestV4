@@ -134,7 +134,8 @@ export const CanvasBackground: React.FC<CanvasBackgroundProps> = ({
   const renderGrid = () => {
     if (!showGrid) return null;
 
-    const scaledSize = gridSize * viewport.zoom;
+    // Ensure scaledSize is always positive to prevent invalid SVG pattern dimensions
+    const scaledSize = Math.max(1, gridSize * viewport.zoom);
     const colorWithOpacity = gridColor.includes('rgba')
       ? gridColor.replace(/[\d.]+\)$/, `${gridOpacity / 100})`)
       : `rgba(139, 92, 246, ${gridOpacity / 100})`;

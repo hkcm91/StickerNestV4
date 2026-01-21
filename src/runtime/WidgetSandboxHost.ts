@@ -60,6 +60,7 @@ export class WidgetSandboxHost {
   private eventSubscriptions: UnsubscribeFn[] = [];
   private debugCallback: DebugMessageCallback | null = null;
   private isReady: boolean = false;
+  private isDestroyed: boolean = false;
   private pendingMessages: ParentToWidgetMessage[] = [];
   private localAssets: Map<string, string> | null = null;
   private generatedHtml: string | null = null;
@@ -139,6 +140,9 @@ export class WidgetSandboxHost {
   }
 
   async unmount(): Promise<void> {
+    // Mark as destroyed early to prevent any further event processing
+    this.isDestroyed = true;
+
     // Send destroy message to widget
     this.postMessageToWidget({
       type: 'DESTROY',
@@ -1051,6 +1055,9 @@ export class WidgetSandboxHost {
   private setupEventSubscriptions(): void {
     // Subscribe to ALL events using wildcard - forward to widget if relevant
     const unsubAll = this.eventBus.on('*', (event: Event) => {
+      // Skip if sandbox is destroyed
+      if (this.isDestroyed) return;
+
       // DEBUG: Log all events received by this widget's subscription
       const isInteresting = event.type === 'clicked' || event.type === 'clickData' ||
         event.type.startsWith('farm:') || event.type === 'widget:output' ||
@@ -1117,6 +1124,9 @@ export class WidgetSandboxHost {
 
     // Subscribe to pipeline input events for this widget
     const unsubInput = this.eventBus.on('widget:input', (event: Event) => {
+      // Skip if sandbox is destroyed
+      if (this.isDestroyed) return;
+
       const { targetWidgetId, portName, value, sourceWidgetId, sourcePortName } = event.payload;
       if (targetWidgetId !== this.widgetInstance.id) return;
 
@@ -1163,6 +1173,9 @@ export class WidgetSandboxHost {
   }
 
   private sendEventToWidget(event: Event): void {
+    // Skip if sandbox is destroyed
+    if (this.isDestroyed) return;
+
     // Enhanced logging for social events
     if (event.type.startsWith('social:')) {
       console.log(`[WidgetSandbox] 📤➡️ Sending social event to ${this.manifest.name}:`, {
@@ -1206,6 +1219,11 @@ export class WidgetSandboxHost {
   }
 
   private postMessageToWidget(message: ParentToWidgetMessage): void {
+    // Skip if already destroyed
+    if (this.isDestroyed) {
+      return;
+    }
+
     const eventType = message.type === 'EVENT' ? (message.payload as Event)?.type : message.type;
 
     if (!this.isReady && message.type !== 'INIT') {
@@ -1223,7 +1241,23 @@ export class WidgetSandboxHost {
       });
       this.iframe.contentWindow.postMessage(message, '*');
     } else {
-      // Provide detailed diagnostic info
+      // Iframe exists but contentWindow is null - iframe was detached from DOM
+      // Auto-cleanup subscriptions to prevent continuous error spam
+      if (this.iframe && !this.iframe.contentWindow) {
+        console.warn(`[WidgetSandbox] ⚠️ ${this.manifest.name} iframe detached from DOM - auto-cleaning up subscriptions`, {
+          widgetId: this.widgetInstance.id
+        });
+        this.isDestroyed = true;
+        this.eventSubscriptions.forEach(unsub => unsub());
+        this.eventSubscriptions = [];
+        if (this.messageHandler) {
+          window.removeEventListener('message', this.messageHandler);
+          this.messageHandler = null;
+        }
+        return;
+      }
+
+      // Provide detailed diagnostic info for other cases
       const reason = !this.iframe
         ? 'iframe is null (widget not mounted or already unmounted)'
         : 'iframe.contentWindow is null (iframe removed from DOM)';

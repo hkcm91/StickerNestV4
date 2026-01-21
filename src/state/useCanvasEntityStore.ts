@@ -10,7 +10,7 @@
 
 import { useMemo } from 'react';
 import { create } from 'zustand';
-import { persist, createJSONStorage } from 'zustand/middleware';
+import { persist, createJSONStorage, subscribeWithSelector } from 'zustand/middleware';
 import type {
   CanvasEntity,
   CanvasEntityType,
@@ -302,7 +302,8 @@ const customStorage = createJSONStorage(() => localStorage, {
 // ============================================================================
 
 export const useCanvasEntityStore = create<CanvasEntityState & CanvasEntityActions>()(
-  persist(
+  subscribeWithSelector(
+    persist(
     (set, get) => ({
       ...initialState,
 
@@ -471,11 +472,18 @@ export const useCanvasEntityStore = create<CanvasEntityState & CanvasEntityActio
 
       // === Selection ===
       selectEntity: (id, additive = false) => {
+        console.log('[useCanvasEntityStore] selectEntity called:', { id, additive });
         set((state) => {
-          if (!state.entities.has(id)) return state;
+          if (!state.entities.has(id)) {
+            console.log('[useCanvasEntityStore] Entity not found, skipping:', id);
+            return state;
+          }
 
+          const entity = state.entities.get(id);
           const selectedIds = additive ? new Set(state.selection.selectedIds) : new Set<string>();
           selectedIds.add(id);
+
+          console.log('[useCanvasEntityStore] 🎯 Setting primaryId to:', id, 'entity type:', entity?.type);
 
           return {
             selection: {
@@ -1071,6 +1079,7 @@ export const useCanvasEntityStore = create<CanvasEntityState & CanvasEntityActio
         canvasId: state.canvasId,
       }),
     }
+    )
   )
 );
 

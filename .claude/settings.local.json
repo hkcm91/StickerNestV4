@@ -129,7 +129,15 @@
       "Bash(powershell -Command:*)",
       "Bash(npx eslint:*)",
       "Bash(netstat:*)",
-      "Bash(git log:*)"
+      "Bash(git log:*)",
+      "Bash(claude mcp add:*)",
+      "Bash(claude mcp list:*)",
+      "WebFetch(domain:mcp.supabase.com)",
+      "WebFetch(domain:supabase.com)",
+      "WebFetch(domain:docs.cloud.google.com)",
+      "Bash(npx -y @supabase/mcp-server-supabase@latest --project-ref=tkcmownuuxwauzndtdqi)",
+      "Bash(set SUPABASE_ACCESS_TOKEN=sbp_02086053b9442110aea480d4507e2441496fa056)",
+      "Bash(npx:*)"
     ],
     "deny": [],
     "ask": []

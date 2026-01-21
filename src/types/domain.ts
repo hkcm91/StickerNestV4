@@ -149,11 +149,12 @@ export interface ResponsiveLayout {
 export type WidgetScaleMode = 'crop' | 'scale' | 'stretch' | 'contain';
 
 /**
- * Resize mode for edge handles:
- * - proportional: Edge handles scale both dimensions proportionally (default)
- * - crop: Edge handles only change the dimension they represent
+ * Resize behavior for widgets:
+ * - proportional: Scale uniformly (locked aspect ratio)
+ * - layout: Resize frame freely (unlocked aspect ratio)
+ * - crop: Legacy alias for layout behavior
  */
-export type WidgetResizeMode = 'proportional' | 'crop';
+export type WidgetResizeMode = 'proportional' | 'layout' | 'crop';
 
 export interface WidgetInstance {
   id: string;
@@ -204,6 +205,10 @@ export interface WidgetInstance {
    * If not set, defaults from manifest or canvas settings
    */
   scaleMode?: WidgetScaleMode;
+  /**
+   * Uniform scale for proportional resize mode (visual zoom).
+   */
+  scale?: number;
   /**
    * Original/native content dimensions for scale calculations.
    * Captured when widget is first placed so resizing scales correctly.

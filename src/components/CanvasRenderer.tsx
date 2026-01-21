@@ -146,7 +146,7 @@ export const CanvasRenderer: React.FC<CanvasRendererProps> = ({
     canvasId: runtime.canvasId,
     pipelineRuntime,
     enabled: true,
-    debug: false,
+    debug: true,
   });
 
   // Tool canvas interaction

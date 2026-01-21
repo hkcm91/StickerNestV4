@@ -41,6 +41,8 @@ export interface UseMainCanvasDragResizeOptions {
   viewportMode?: ViewportMode;
 }
 
+type NormalizedResizeMode = 'proportional' | 'layout';
+
 /**
  * Get the effective position for a widget based on the current viewport mode.
  */
@@ -113,6 +115,11 @@ function updateWidgetBounds(
   };
 }
 
+function normalizeResizeMode(mode?: WidgetResizeMode): NormalizedResizeMode {
+  if (mode === 'crop') return 'layout';
+  return mode || 'proportional';
+}
+
 export function useMainCanvasDragResize(options: UseMainCanvasDragResizeOptions) {
   const {
     widgets,
@@ -148,8 +155,9 @@ export function useMainCanvasDragResize(options: UseMainCanvasDragResizeOptions)
     startBounds: { x: number; y: number; width: number; height: number };
     startMouse: { x: number; y: number };
     scaleMode?: WidgetScaleMode;
-    resizeMode?: WidgetResizeMode;
+    resizeMode?: NormalizedResizeMode;
     aspectRatio?: number;
+    startScale?: number;
   } | null>(null);
 
   // Canvas resize ref
@@ -204,16 +212,17 @@ export function useMainCanvasDragResize(options: UseMainCanvasDragResizeOptions)
         return updateWidgetPosition(w, { x: newX, y: newY }, viewportMode);
       }));
     } else if (resizeStateRef.current) {
-      const { widgetId, handle, startBounds, startMouse, aspectRatio, resizeMode } = resizeStateRef.current;
+      const { widgetId, handle, startBounds, startMouse, aspectRatio, resizeMode, startScale } = resizeStateRef.current;
       const dx = (e.clientX - startMouse.x) / viewport.zoom;
       const dy = (e.clientY - startMouse.y) / viewport.zoom;
       const isCorner = ['ne', 'nw', 'se', 'sw'].includes(handle);
       const isEdge = ['n', 'e', 's', 'w'].includes(handle);
 
-      // Corners maintain aspect ratio with Shift (industry standard)
-      // Edge handles: proportional mode scales both dimensions, crop mode scales one
-      const maintainAspectCorner = isCorner && e.shiftKey;
-      const proportionalEdge = isEdge && (resizeMode === 'proportional' || resizeMode === undefined);
+      // Proportional mode locks aspect ratio for all handles
+      // Layout mode keeps standard behavior, Shift locks aspect ratio for corners
+      const isProportionalMode = resizeMode === 'proportional';
+      const maintainAspectCorner = isCorner && (isProportionalMode || e.shiftKey);
+      const proportionalEdge = isEdge && isProportionalMode;
 
       setWidgets(prev => prev.map(w => {
         if (w.id !== widgetId) return w;
@@ -253,7 +262,7 @@ export function useMainCanvasDragResize(options: UseMainCanvasDragResizeOptions)
             // x stays the same - anchored to left
           }
         } else {
-          // Standard resize behavior (crop mode for edges, normal for corners)
+          // Standard resize behavior (layout mode)
           if (handle.includes('e')) nw = Math.max(50, startBounds.width + dx);
           if (handle.includes('w')) {
             const c = Math.min(dx, startBounds.width - 50);
@@ -268,7 +277,7 @@ export function useMainCanvasDragResize(options: UseMainCanvasDragResizeOptions)
           }
         }
 
-        // Maintain aspect ratio for corners when Shift is held (industry standard)
+        // Maintain aspect ratio for corners when locked
         if (maintainAspectCorner && aspectRatio) {
           const widthRatio = nw / startBounds.width;
           const heightRatio = nh / startBounds.height;
@@ -289,7 +298,17 @@ export function useMainCanvasDragResize(options: UseMainCanvasDragResizeOptions)
         }
 
         // Update bounds based on current viewport mode
-        return updateWidgetBounds(w, { x, y, width: nw, height: nh }, viewportMode);
+        const nextWidget = updateWidgetBounds(w, { x, y, width: nw, height: nh }, viewportMode);
+        if (!isProportionalMode) return nextWidget;
+
+        const scaleBase = startScale ?? w.scale ?? 1;
+        const ratio = startBounds.width > 0
+          ? nw / startBounds.width
+          : startBounds.height > 0
+            ? nh / startBounds.height
+            : 1;
+        const nextScale = Math.max(0.01, scaleBase * ratio);
+        return { ...nextWidget, scale: nextScale };
       }));
     }
   }, [viewport.zoom, properties.snapToGrid, properties.gridSize, setWidgets, viewportMode]);
@@ -312,14 +331,18 @@ export function useMainCanvasDragResize(options: UseMainCanvasDragResizeOptions)
       ? widget.mobileLayout.height
       : widget.height;
 
+    const contentWidth = widget.contentSize?.width ?? effectiveWidth;
+    const initialScale = widget.scale ?? (contentWidth > 0 ? effectiveWidth / contentWidth : 1);
+
     resizeStateRef.current = {
       widgetId,
       handle,
       startBounds: { ...effectivePos, width: effectiveWidth, height: effectiveHeight },
       startMouse: { x: e.clientX, y: e.clientY },
       scaleMode: scaleMode || widget.scaleMode || 'scale',
-      resizeMode: widget.resizeMode || 'proportional',
+      resizeMode: normalizeResizeMode(widget.resizeMode),
       aspectRatio: effectiveWidth / effectiveHeight,
+      startScale: initialScale,
     };
   }, [widgets, viewportMode]);
 

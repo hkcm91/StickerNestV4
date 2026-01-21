@@ -345,7 +345,7 @@ export const DataBrowserTab: React.FC = () => {
         <button
           style={styles.refreshButton}
           onClick={handleRefresh}
-          disabled={!selectedSourceId || browserState.loading}
+          disabled={!selectedSourceId || browserLoading}
           onMouseEnter={(e) => {
             e.currentTarget.style.background = 'rgba(255, 255, 255, 0.08)';
             e.currentTarget.style.color = 'var(--dm-text-primary)';
@@ -376,7 +376,7 @@ export const DataBrowserTab: React.FC = () => {
           <button
             style={{
               ...styles.filterButton,
-              ...(showFilters || browserState.filters.length > 0
+              ...(showFilters || browserFilters.length > 0
                 ? styles.filterButtonActive
                 : {}),
             }}

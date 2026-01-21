@@ -382,7 +382,11 @@ const LandingPage: React.FC = () => {
   // Canvas refs
   const canvasRef = useRef<MainCanvasRef | null>(null);
   const canvasContainerRef = useRef<HTMLDivElement | null>(null);
-  const eventBusRef = useRef<EventBus>(new EventBus());
+  // Use lazy initialization to prevent creating EventBus on every render
+  const eventBusRef = useRef<EventBus | null>(null);
+  if (!eventBusRef.current) {
+    eventBusRef.current = new EventBus();
+  }
   const containerDimensions = useContainerDimensions(canvasContainerRef);
 
   // Docker state
@@ -756,6 +760,10 @@ const LandingPage: React.FC = () => {
   const canUndo = false;
   const canRedo = false;
 
+  // Track when widgets first became orphaned (in store but not in canvas)
+  // to provide a grace period before removal
+  const orphanedWidgetsRef = useRef<Map<string, number>>(new Map());
+
   // Sync widgets from MainCanvas to local state AND Zustand store
   useEffect(() => {
     const store = useCanvasStore.getState();
@@ -773,6 +781,7 @@ const LandingPage: React.FC = () => {
         const storeWidgets = store.widgets ?? new Map();
         const storeWidgetIds = new Set(storeWidgets.keys());
         const canvasWidgetIds = new Set(canvasWidgets.map(w => w.id));
+        const now = Date.now();
 
         canvasWidgets.forEach(widget => {
           const existing = storeWidgets.get(widget.id);
@@ -781,16 +790,33 @@ const LandingPage: React.FC = () => {
           } else if (existing.position.x !== widget.position.x || existing.position.y !== widget.position.y) {
             store.updateWidget(widget.id, widget);
           }
+          // Widget is in canvas, so it's not orphaned - clear from tracking
+          orphanedWidgetsRef.current.delete(widget.id);
         });
 
         // Remove widgets that are in store but not in canvas
         // EXCEPT spatial/3D widgets which are managed by Native3DWidgetManager
+        // Give orphaned widgets a 1.5 second grace period to appear in canvas
+        // (handles async state updates and race conditions)
         storeWidgetIds.forEach(id => {
           if (!canvasWidgetIds.has(id)) {
             const widget = storeWidgets.get(id);
             const isSpatial = widget?.metadata?.spatial === true;
+
             if (!isSpatial) {
-              store.removeWidget(id);
+              // Track when this widget first became orphaned
+              if (!orphanedWidgetsRef.current.has(id)) {
+                orphanedWidgetsRef.current.set(id, now);
+              }
+
+              const orphanedTime = orphanedWidgetsRef.current.get(id)!;
+              const orphanedDuration = now - orphanedTime;
+
+              // Only remove after 1.5 seconds of being orphaned
+              if (orphanedDuration > 1500) {
+                store.removeWidget(id);
+                orphanedWidgetsRef.current.delete(id);
+              }
             }
           }
         });
@@ -942,8 +968,35 @@ const LandingPage: React.FC = () => {
     return <div style={styles.widgetLoading}>Loading {manifest.name}...</div>;
   }, [mountedWidgets, widgetManifests, testWidgetManifests, user?.id]);
 
-  // Cleanup
+  // Cleanup on unmount
   useEffect(() => () => { mountedWidgets.forEach(({ sandbox }) => sandbox.destroy()); }, []);
+
+  // Cleanup removed widgets - destroy sandboxes for widgets no longer in the widgets array
+  useEffect(() => {
+    const widgetIds = new Set(widgets.map(w => w.id));
+    const removedWidgetIds: string[] = [];
+
+    mountedWidgets.forEach((_, id) => {
+      if (!widgetIds.has(id)) {
+        removedWidgetIds.push(id);
+      }
+    });
+
+    if (removedWidgetIds.length > 0) {
+      setMountedWidgets(prev => {
+        const next = new Map(prev);
+        removedWidgetIds.forEach(id => {
+          const mounted = next.get(id);
+          if (mounted) {
+            console.log(`[LandingPage] Cleaning up removed widget: ${id}`);
+            mounted.sandbox.destroy();
+            next.delete(id);
+          }
+        });
+        return next;
+      });
+    }
+  }, [widgets, mountedWidgets]);
 
   // Canvas background style from appearance store
   const backgroundStyle: React.CSSProperties = {
