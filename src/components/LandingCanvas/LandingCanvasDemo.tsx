@@ -72,7 +72,11 @@ export const LandingCanvasDemo = memo(
   ) {
     const canvasRef = useRef<MainCanvasRef>(null);
     const containerRef = useRef<HTMLDivElement>(null);
-    const eventBusRef = useRef<EventBus>(new EventBus());
+    // Use lazy initialization to prevent creating EventBus on every render
+    const eventBusRef = useRef<EventBus | null>(null);
+    if (!eventBusRef.current) {
+      eventBusRef.current = new EventBus();
+    }
     const { isMobile } = useViewport();
     const safeArea = useSafeArea();
     const canvasStyle = useCanvasStyle();

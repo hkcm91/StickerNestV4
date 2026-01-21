@@ -13,10 +13,10 @@ import type { BuiltinWidget } from './types';
 export const AdvancedTextWidgetManifest: WidgetManifest = {
   id: 'stickernest.advanced-text',
   name: 'Advanced Text Editor',
-  version: '1.0.0',
+  version: '1.1.0',
   kind: '2d',
   entry: 'index.html',
-  description: 'Professional text editor with live preview, typography controls, find/replace, text styles library, and CSS export for copy editors and designers',
+  description: 'Live text editor for canvas text elements. Select text on canvas to edit with real-time preview, typography controls, effects, and style presets.',
   author: 'StickerNest',
   tags: ['text', 'typography', 'editor', 'professional', 'copy-editor', 'designer', 'live-preview', 'styles', 'css-export'],
   capabilities: {
@@ -30,20 +30,19 @@ export const AdvancedTextWidgetManifest: WidgetManifest = {
     'entity:selected': { type: 'object', description: 'Entity selected on canvas' },
   },
   outputs: {
-    'text.created': { type: 'object', description: 'Text added to canvas' },
     'text.updated': { type: 'object', description: 'Text style updated' },
     'style.saved': { type: 'object', description: 'Custom style saved' },
     'css.exported': { type: 'string', description: 'CSS code exported' },
   },
   events: {
-    emits: ['canvas:add-text', 'canvas:style-changed', 'notification:show'],
+    emits: ['canvas:style-changed', 'notification:show'],
     listens: ['entity:selected', 'selection:cleared', 'brand:color-changed', 'brand:font-changed'],
   },
   size: {
     width: 420,
-    height: 800,
+    height: 720,
     minWidth: 380,
-    minHeight: 600,
+    minHeight: 500,
     maxWidth: 520,
   },
 };
@@ -169,9 +168,15 @@ export const AdvancedTextWidgetHTML = `
     .gradient-preview { height: 24px; border-radius: var(--sn-radius-sm); margin-bottom: 8px; }
     .gradient-stops { display: flex; gap: 8px; }
 
-    /* Add Button */
-    .add-section { padding: 12px; background: var(--sn-bg-tertiary); border-top: 1px solid var(--sn-border-primary); }
-    .add-btn { width: 100%; padding: 12px; }
+    /* Selection Status */
+    .selection-status { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px; background: var(--sn-bg-tertiary); border-bottom: 1px solid var(--sn-border-primary); font-size: 11px; color: var(--sn-text-muted); }
+    .selection-status.active { color: var(--sn-success); }
+    .selection-status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--sn-text-muted); }
+    .selection-status.active .dot { background: var(--sn-success); }
+    .no-selection-overlay { position: absolute; inset: 0; background: rgba(15, 15, 25, 0.9); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; z-index: 100; }
+    .no-selection-overlay.hidden { display: none; }
+    .no-selection-overlay svg { width: 48px; height: 48px; fill: var(--sn-text-muted); }
+    .no-selection-overlay p { color: var(--sn-text-secondary); font-size: 13px; text-align: center; max-width: 200px; }
 
     /* Scrollbar */
     ::-webkit-scrollbar { width: 6px; }
@@ -181,6 +186,18 @@ export const AdvancedTextWidgetHTML = `
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&family=Montserrat:wght@100..900&family=Playfair+Display:wght@400..900&family=JetBrains+Mono&display=swap" rel="stylesheet">
 </head>
 <body>
+  <!-- No Selection Overlay -->
+  <div class="no-selection-overlay" id="noSelectionOverlay">
+    <svg viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>
+    <p>Select a text element on the canvas to edit it</p>
+  </div>
+
+  <!-- Selection Status -->
+  <div class="selection-status" id="selectionStatus">
+    <span class="dot"></span>
+    <span id="statusText">No text selected</span>
+  </div>
+
   <!-- History Bar -->
   <div class="history-bar">
     <button class="btn btn-icon" id="undoBtn" title="Undo (Ctrl+Z)" disabled><svg viewBox="0 0 24 24"><path d="M12.5 8c-2.65 0-5.05.99-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z"/></svg></button>
@@ -284,8 +301,6 @@ export const AdvancedTextWidgetHTML = `
           <button class="btn btn-icon" id="italicBtn" title="Italic"><svg viewBox="0 0 24 24"><path d="M10 4v2h2.21l-3.42 12H6v2h8v-2h-2.21l3.42-12H18V4h-8z"/></svg></button>
           <button class="btn btn-icon" id="underlineBtn" title="Underline"><svg viewBox="0 0 24 24"><path d="M12 17c3.31 0 6-2.69 6-6V3h-2.5v8c0 1.93-1.57 3.5-3.5 3.5S8.5 12.93 8.5 11V3H6v8c0 3.31 2.69 6 6 6zm-7 2v2h14v-2H5z"/></svg></button>
           <button class="btn btn-icon" id="strikeBtn" title="Strikethrough"><svg viewBox="0 0 24 24"><path d="M10 19h4v-3h-4v3zM5 4v3h5v3h4V7h5V4H5zM3 14h18v-2H3v2z"/></svg></button>
-          <button class="btn btn-icon" id="superBtn" title="Superscript"><svg viewBox="0 0 24 24"><path d="M16 7.41L11.41 12 16 16.59 14.59 18l-6-6 6-6L16 7.41zM20.5 5.5h-2v1h2v-1zm0 3h-2v1h2v-1zm0-6h-3v1h3v-1z"/></svg></button>
-          <button class="btn btn-icon" id="subBtn" title="Subscript"><svg viewBox="0 0 24 24"><path d="M16 7.41L11.41 12 16 16.59 14.59 18l-6-6 6-6L16 7.41zM20.5 16.5h-2v1h2v-1zm0 3h-2v1h2v-1zm0-6h-3v1h3v-1z"/></svg></button>
         </div>
       </div>
       <div class="row">
@@ -421,14 +436,6 @@ export const AdvancedTextWidgetHTML = `
     </div>
   </div>
 
-  <!-- Add to Canvas -->
-  <div class="add-section">
-    <button class="btn primary add-btn" id="addToCanvas">
-      <svg viewBox="0 0 24 24" width="18" height="18"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" fill="currentColor"/></svg>
-      Add Text to Canvas
-    </button>
-  </div>
-
   <script>
 (function() {
   var API = window.WidgetAPI;
@@ -438,10 +445,13 @@ export const AdvancedTextWidgetHTML = `
     content: 'Sample Text', fontFamily: 'Inter', fontSize: 32, fontWeight: 400, color: '#e2e8f0',
     letterSpacing: 0, lineHeight: 1.5, textAlign: 'left', textTransform: 'none',
     fontStyle: 'normal', textDecoration: 'none', textIndent: 0, paragraphSpacing: 0,
-    verticalAlign: 'baseline', // for super/subscript
     shadow: null, stroke: null, gradient: null, background: null,
     openType: { liga: true, smcp: false, onum: false, frac: false }
   };
+
+  // Selection tracking
+  var selectedEntityId = null;
+  var isTextSelected = false;
 
   // History for undo/redo
   var history = [], historyIndex = -1, maxHistory = 50;
@@ -475,17 +485,34 @@ export const AdvancedTextWidgetHTML = `
   }
 
   function undo() {
-    if (historyIndex > 0) { historyIndex--; state = JSON.parse(JSON.stringify(history[historyIndex])); updateAll(); }
+    if (historyIndex > 0) { historyIndex--; state = JSON.parse(JSON.stringify(history[historyIndex])); updateAll(); emitChange(); }
   }
 
   function redo() {
-    if (historyIndex < history.length - 1) { historyIndex++; state = JSON.parse(JSON.stringify(history[historyIndex])); updateAll(); }
+    if (historyIndex < history.length - 1) { historyIndex++; state = JSON.parse(JSON.stringify(history[historyIndex])); updateAll(); emitChange(); }
   }
 
   function updateHistoryUI() {
     $('undoBtn').disabled = historyIndex <= 0;
     $('redoBtn').disabled = historyIndex >= history.length - 1;
     $('historyCount').textContent = history.length;
+  }
+
+  // Update selection UI
+  function updateSelectionUI() {
+    var overlay = $('noSelectionOverlay');
+    var status = $('selectionStatus');
+    var statusText = $('statusText');
+
+    if (isTextSelected) {
+      overlay.classList.add('hidden');
+      status.classList.add('active');
+      statusText.textContent = 'Editing: ' + (state.content || 'Text').substring(0, 20) + (state.content && state.content.length > 20 ? '...' : '');
+    } else {
+      overlay.classList.remove('hidden');
+      status.classList.remove('active');
+      statusText.textContent = 'No text selected';
+    }
   }
 
   // Update preview
@@ -503,7 +530,6 @@ export const AdvancedTextWidgetHTML = `
     el.style.fontStyle = state.fontStyle;
     el.style.textDecoration = state.textDecoration;
     el.style.textIndent = state.textIndent + 'px';
-    el.style.verticalAlign = state.verticalAlign;
 
     // OpenType features
     var features = [];
@@ -607,8 +633,6 @@ export const AdvancedTextWidgetHTML = `
     $('italicBtn').classList.toggle('active', state.fontStyle === 'italic');
     $('underlineBtn').classList.toggle('active', state.textDecoration.includes('underline'));
     $('strikeBtn').classList.toggle('active', state.textDecoration.includes('line-through'));
-    $('superBtn').classList.toggle('active', state.verticalAlign === 'super');
-    $('subBtn').classList.toggle('active', state.verticalAlign === 'sub');
 
     document.querySelectorAll('[data-align]').forEach(function(b) { b.classList.toggle('active', b.dataset.align === state.textAlign); });
     document.querySelectorAll('[data-transform]').forEach(function(b) { b.classList.toggle('active', b.dataset.transform === state.textTransform); });
@@ -687,11 +711,14 @@ export const AdvancedTextWidgetHTML = `
     updateStats();
     updateControls();
     generateCSS();
+    updateSelectionUI();
   }
 
   function emitChange() {
+    if (!isTextSelected) return; // Only emit if we have a selected text
     var data = Object.assign({}, state);
-    API.emit('canvas:style-changed', { targetType: 'text', styles: data });
+    // Emit with targetId for direct update to the selected entity
+    API.emit('canvas:style-changed', { targetType: 'text', targetId: selectedEntityId, styles: data });
     API.emitOutput('text.updated', data);
   }
 
@@ -728,8 +755,6 @@ export const AdvancedTextWidgetHTML = `
     state.textDecoration = state.textDecoration.includes('line-through') ? state.textDecoration.replace('line-through', '').trim() || 'none' : (state.textDecoration === 'none' ? 'line-through' : state.textDecoration + ' line-through');
     updateAll(); saveHistory(); emitChange();
   });
-  $('superBtn').addEventListener('click', function() { state.verticalAlign = state.verticalAlign === 'super' ? 'baseline' : 'super'; updateAll(); saveHistory(); emitChange(); });
-  $('subBtn').addEventListener('click', function() { state.verticalAlign = state.verticalAlign === 'sub' ? 'baseline' : 'sub'; updateAll(); saveHistory(); emitChange(); });
 
   document.querySelectorAll('[data-align]').forEach(function(b) { b.addEventListener('click', function() { state.textAlign = b.dataset.align; updateAll(); saveHistory(); emitChange(); }); });
   document.querySelectorAll('[data-transform]').forEach(function(b) { b.addEventListener('click', function() { state.textTransform = b.dataset.transform; updateAll(); saveHistory(); emitChange(); }); });
@@ -852,28 +877,34 @@ export const AdvancedTextWidgetHTML = `
     }
   });
 
-  // Add to canvas
-  $('addToCanvas').addEventListener('click', function() {
-    var data = Object.assign({}, state);
-    API.emit('canvas:add-text', data);
-    API.emitOutput('text.created', data);
-    API.log('Added text to canvas');
-  });
-
   // Widget API
   API.onMount(function(ctx) {
     if (ctx.state) Object.assign(state, ctx.state);
     saveHistory();
     updateAll();
+    updateSelectionUI(); // Show no selection overlay on mount
     API.log('Advanced Text Editor mounted');
   });
 
   API.on('entity:selected', function(e) {
     if (e.payload && (e.payload.entityType === 'text' || e.payload.type === 'text')) {
+      // Track the selected entity
+      selectedEntityId = e.payload.id || e.payload.widgetInstanceId;
+      isTextSelected = true;
+
+      // Load the entity's styles
       if (e.payload.styles) Object.assign(state, e.payload.styles);
       if (e.payload.content) state.content = e.payload.content;
       updateAll();
+      API.log('Text selected: ' + selectedEntityId);
     }
+  });
+
+  API.on('selection:cleared', function() {
+    selectedEntityId = null;
+    isTextSelected = false;
+    updateSelectionUI();
+    API.log('Selection cleared');
   });
 
   API.onInput('text.load', function(v) { if (v) { Object.assign(state, v); updateAll(); saveHistory(); } });

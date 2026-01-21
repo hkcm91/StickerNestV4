@@ -138,14 +138,22 @@ export function CanvasEntityLayer({
 
   const handleEntityPointerDown = useCallback(
     (e: React.PointerEvent, entity: CanvasEntity) => {
-      if (!isEditing) return;
+      console.log('[CanvasEntityLayer] Entity pointer down:', { entityId: entity.id, type: entity.type, isEditing, activeTool: activeTool.category });
+
+      if (!isEditing) {
+        console.log('[CanvasEntityLayer] ⚠️ Not in edit mode, ignoring click');
+        return;
+      }
 
       const isAlreadySelected = selectedIds.has(entity.id);
 
       // Allow dragging already-selected entities regardless of active tool
       // This lets users move their selection even when another tool is active
       // Only require select tool when clicking on an unselected entity
-      if (!isAlreadySelected && activeTool.category !== 'select') return;
+      if (!isAlreadySelected && activeTool.category !== 'select') {
+        console.log('[CanvasEntityLayer] ⚠️ Entity not selected and tool is not "select", ignoring');
+        return;
+      }
 
       e.stopPropagation();
       e.preventDefault();

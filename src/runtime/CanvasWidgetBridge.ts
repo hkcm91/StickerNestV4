@@ -360,15 +360,29 @@ export class CanvasWidgetBridge {
 
     // Watch for CANVAS ENTITY selection changes and emit entity:selected events
     // This enables widgets to react to text, shape, image entity selections
+    console.log(`[CanvasWidgetBridge:${this.canvasId}] Setting up entity selection subscription`);
+
+    // Log current state for debugging
+    const currentEntityState = useCanvasEntityStore.getState();
+    console.log(`[CanvasWidgetBridge:${this.canvasId}] Current entity store state:`, {
+      hasSelection: !!currentEntityState?.selection,
+      primaryId: currentEntityState?.selection?.primaryId,
+      entityCount: currentEntityState?.entities?.size || 0,
+    });
+
     const unsubEntitySelection = useCanvasEntityStore.subscribe(
       (state) => state?.selection?.primaryId,
       (primaryId, prevPrimaryId) => {
+        // Always log to verify subscription is working
+        console.log(`[CanvasWidgetBridge:${this.canvasId}] 🔔 Entity selection changed:`, { primaryId, prevPrimaryId });
+
         // Skip if unchanged or during hydration
         if (primaryId === prevPrimaryId) return;
 
         if (primaryId) {
           // Entity selected - emit entity:selected with full entity data
           const entity = useCanvasEntityStore.getState().entities?.get(primaryId);
+          console.log(`[CanvasWidgetBridge:${this.canvasId}] 📤 Entity found:`, entity);
           if (entity) {
             this.eventBus.emit({
               type: 'entity:selected',
@@ -380,6 +394,7 @@ export class CanvasWidgetBridge {
                 ...entity,
               },
             });
+            console.log(`[CanvasWidgetBridge:${this.canvasId}] ✅ Emitted entity:selected for:`, entity.type, entity.id);
             this.log('Emitted entity:selected for:', entity.type, entity.id);
           }
         } else {
@@ -389,6 +404,7 @@ export class CanvasWidgetBridge {
             scope: 'canvas',
             payload: {},
           });
+          console.log(`[CanvasWidgetBridge:${this.canvasId}] ✅ Emitted selection:cleared`);
           this.log('Emitted selection:cleared');
         }
       }

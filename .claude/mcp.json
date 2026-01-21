@@ -1,7 +1,8 @@
 {
   "mcpServers": {
     "supabase": {
-      "url": "https://mcp.supabase.com/mcp?project_ref=tkcmownuuxwauzndtdqi"
+      "command": "npx",
+      "args": ["-y", "@supabase/mcp-server-supabase@latest", "--project-ref=tkcmownuuxwauzndtdqi", "--access-token=sbp_02086053b9442110aea480d4507e2441496fa056"]
     },
     "blender": {
       "command": "cmd",

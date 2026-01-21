@@ -4,7 +4,7 @@
  */
 
 import { useState, useCallback, useEffect } from 'react';
-import type { WidgetInstance } from '../../types/domain';
+import type { WidgetInstance, WidgetResizeMode } from '../../types/domain';
 import type { EventBus } from '../../runtime/EventBus';
 
 export interface UseMainCanvasWidgetsOptions {
@@ -30,6 +30,17 @@ export function useMainCanvasWidgets(options: UseMainCanvasWidgetsOptions) {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
 
+  const normalizeResizeMode = (mode?: WidgetResizeMode): WidgetResizeMode => {
+    if (mode === 'crop') return 'layout';
+    return mode || 'proportional';
+  };
+
+  const deriveScale = (width: number, contentWidth: number, existingScale?: number): number => {
+    if (typeof existingScale === 'number' && !Number.isNaN(existingScale)) return existingScale;
+    if (contentWidth <= 0) return 1;
+    return width / contentWidth;
+  };
+
   // Load widgets from localStorage or initial prop
   useEffect(() => {
     if (initialWidgets && initialWidgets.length > 0) {
@@ -40,7 +51,13 @@ export function useMainCanvasWidgets(options: UseMainCanvasWidgetsOptions) {
         width: w.width || 300,
         height: w.height || 200,
         scaleMode: w.scaleMode || 'contain',
+        resizeMode: normalizeResizeMode(w.resizeMode),
         contentSize: w.contentSize || { width: w.width || 300, height: w.height || 200 },
+        scale: deriveScale(
+          w.width || 300,
+          (w.contentSize?.width ?? w.width ?? 300),
+          w.scale
+        ),
       })));
       return;
     }
@@ -58,7 +75,13 @@ export function useMainCanvasWidgets(options: UseMainCanvasWidgetsOptions) {
             width: w.width || 300,
             height: w.height || 200,
             scaleMode: w.scaleMode || 'contain',
+            resizeMode: normalizeResizeMode(w.resizeMode),
             contentSize: w.contentSize || { width: w.width || 300, height: w.height || 200 },
+            scale: deriveScale(
+              w.width || 300,
+              (w.contentSize?.width ?? w.width ?? 300),
+              w.scale
+            ),
           })));
         }
       } catch (e) {
@@ -126,12 +149,15 @@ export function useMainCanvasWidgets(options: UseMainCanvasWidgetsOptions) {
   // CRUD operations
   const addWidget = useCallback((data: Omit<WidgetInstance, 'id' | 'canvasId'>): string => {
     const id = `widget-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const contentSize = data.contentSize || { width: data.width, height: data.height };
     const widget: WidgetInstance = {
       ...data,
       id,
       canvasId,
       scaleMode: data.scaleMode || 'contain',
-      contentSize: data.contentSize || { width: data.width, height: data.height },
+      resizeMode: normalizeResizeMode(data.resizeMode),
+      contentSize,
+      scale: deriveScale(data.width, contentSize.width, data.scale),
     };
     setWidgets(prev => [...prev, widget]);
     onWidgetAdd?.(widget);

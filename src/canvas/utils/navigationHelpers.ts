@@ -77,7 +77,8 @@ export function fitCanvasToView(
 
   const scaleX = availableWidth / canvasWidth;
   const scaleY = availableHeight / canvasHeight;
-  const zoom = Math.min(scaleX, scaleY, 1); // Don't zoom beyond 100%
+  // Clamp to 0.1 minimum to prevent negative zoom when container < padding*2
+  const zoom = Math.max(0.1, Math.min(scaleX, scaleY, 1));
 
   const scaledWidth = canvasWidth * zoom;
   const scaledHeight = canvasHeight * zoom;
@@ -105,7 +106,8 @@ export function fitContentToView(
 
   const scaleX = containerSize.width / contentWidth;
   const scaleY = containerSize.height / contentHeight;
-  const zoom = Math.min(scaleX, scaleY, 2); // Cap at 200%
+  // Clamp to 0.1 minimum, cap at 200%
+  const zoom = Math.max(0.1, Math.min(scaleX, scaleY, 2));
 
   // Center the content
   const centerX = bounds.minX + bounds.width / 2;

@@ -198,6 +198,7 @@ export function CanvasEntityWrapper({
     <div
       style={wrapperStyle}
       onPointerDown={handlePointerDown}
+      onClick={(e) => e.stopPropagation()}
       onDoubleClick={handleDoubleClick}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}

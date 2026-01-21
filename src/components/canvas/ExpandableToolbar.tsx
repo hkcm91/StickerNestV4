@@ -74,6 +74,7 @@ import {
   ZoomIn,
   ZoomOut,
   SlidersHorizontal,
+  Eraser,
 } from 'lucide-react';
 import { useToolStore } from '../../state/useToolStore';
 import { useCanvasStore } from '../../state/useCanvasStore';
@@ -228,6 +229,7 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
   const hideSelectedWidgets = useCanvasStore((s) => s.hideSelectedWidgets);
   const showSelectedWidgets = useCanvasStore((s) => s.showSelectedWidgets);
   const deleteSelectedWidgets = useCanvasStore((s) => s.deleteSelectedWidgets);
+  const clearCanvas = useCanvasStore((s) => s.clearCanvas);
 
   // Entity store
   const entitySelection = useCanvasEntityStore((s) => s.selection);
@@ -389,6 +391,26 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
     deleteSelected();
     deleteSelectedWidgets();
   }, [deleteSelected, deleteSelectedWidgets]);
+
+  // Clear canvas handler with confirmation
+  const handleClearCanvas = useCallback(() => {
+    const widgetCount = widgets?.size ?? 0;
+    const entityCount = entities.size;
+    const totalItems = widgetCount + entityCount;
+
+    if (totalItems === 0) {
+      return; // Nothing to clear
+    }
+
+    const confirmed = window.confirm(
+      `Are you sure you want to clear the canvas?\n\nThis will remove ${totalItems} item${totalItems !== 1 ? 's' : ''} and cannot be undone.`
+    );
+
+    if (confirmed) {
+      clearCanvas();
+      useCanvasEntityStore.getState().clearEntities();
+    }
+  }, [clearCanvas, widgets, entities]);
 
   // Clipboard handlers for widgets AND entities
   const handleCopy = useCallback(() => {
@@ -1106,6 +1128,11 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
               icon={Settings}
               label="Settings"
               onClick={() => onOpenSettings?.()}
+            />
+            <ToolButton
+              icon={Eraser}
+              label="Clear"
+              onClick={handleClearCanvas}
             />
           </div>
 

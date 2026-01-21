@@ -46,7 +46,11 @@ const SharedCanvasPage: React.FC = () => {
   const canvasRef = useRef<MainCanvasRef | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const containerDimensions = useContainerDimensions(containerRef);
-  const eventBusRef = useRef<EventBus>(new EventBus());
+  // Use lazy initialization to prevent creating EventBus on every render
+  const eventBusRef = useRef<EventBus | null>(null);
+  if (!eventBusRef.current) {
+    eventBusRef.current = new EventBus();
+  }
 
   // Theme
   const currentTheme = useThemeStore((s) => s.currentTheme);

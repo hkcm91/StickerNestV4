@@ -55,6 +55,7 @@ import { fitCanvasToView } from './utils/navigationHelpers';
 import { useBorderSettings } from '../state/useCanvasAppearanceStore';
 import { useCanvasUndoRedo } from '../hooks/useCanvasUndoRedo';
 import { useCanvasHistoryTracking } from '../hooks/useCanvasHistoryTracking';
+import { useCanvasWidgetBridge } from '../hooks/useCanvasWidgetBridge';
 
 // Import from modular structure
 import {
@@ -171,6 +172,15 @@ export const MainCanvas = memo(forwardRef<MainCanvasRef, MainCanvasProps>(functi
     enabled: mode === 'edit',
   });
 
+  // Canvas Widget Bridge - makes canvas behave like a widget for pipeline inputs
+  // This enables widgets to communicate with canvas entities (e.g., text styling widgets)
+  useCanvasWidgetBridge({
+    eventBus,
+    canvasId,
+    enabled: !!eventBus,
+    debug: true, // Enable debug logging temporarily to verify it's working
+  });
+
   // Tool-canvas interaction for creating shapes/text/images from toolbar
   // Create a dummy eventBus for when none is provided (hooks must be called unconditionally)
   const dummyEventBusRef = useRef({ emit: () => { }, on: () => { }, off: () => { } } as any);
@@ -247,6 +257,9 @@ export const MainCanvas = memo(forwardRef<MainCanvasRef, MainCanvasProps>(functi
 
   // Sync widgets with hook state
   const [widgets, setWidgets] = useState<WidgetInstance[]>([]);
+  // Keep a ref for synchronous access (avoids stale closure in getWidgets)
+  const widgetsRef = useRef<WidgetInstance[]>(widgetHook.widgets);
+  widgetsRef.current = widgetHook.widgets; // Update synchronously every render
   useEffect(() => {
     setWidgets(widgetHook.widgets);
   }, [widgetHook.widgets]);
@@ -558,7 +571,7 @@ export const MainCanvas = memo(forwardRef<MainCanvasRef, MainCanvasProps>(functi
     addWidget: widgetHook.addWidget,
     updateWidget: widgetHook.updateWidget,
     removeWidget: widgetHook.removeWidget,
-    getWidgets: () => widgets,
+    getWidgets: () => widgetsRef.current,
     getSelectedIds: () => Array.from(selectedIds),
     save: widgetHook.saveCanvas,
     resetViewport: gestures.resetViewport,

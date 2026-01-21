@@ -6,7 +6,7 @@
  */
 
 import { create } from 'zustand';
-import { persist, devtools } from 'zustand/middleware';
+import { persist, devtools, subscribeWithSelector } from 'zustand/middleware';
 import type { WidgetInstance, Pipeline, WidgetGroup } from '../../types/domain';
 import type { CanvasMode } from '../../types/runtime';
 import type { Entity, EntityType } from '../../types/entities';
@@ -93,8 +93,9 @@ function resolveSelectionTargets(
 // ==================
 
 export const useCanvasStore = create<CanvasStore>()(
-  devtools(
-    persist(
+  subscribeWithSelector(
+    devtools(
+      persist(
       (set, get) => ({
         ...initialState,
 
@@ -111,6 +112,28 @@ export const useCanvasStore = create<CanvasStore>()(
             ...initialState,
             canvasId: get().canvasId,
             userId: get().userId,
+          });
+        },
+
+        clearCanvas: () => {
+          // Clear all widgets from TransformService
+          const currentWidgets = get().widgets;
+          if (currentWidgets) {
+            currentWidgets.forEach((_, id) => {
+              unregisterWidgetFromTransformService(id, false);
+            });
+          }
+
+          // Clear widgets, entities, pipelines, and groups while preserving other settings
+          set({
+            widgets: new Map(),
+            entities: new Map(),
+            pipelines: new Map(),
+            groups: new Map(),
+            selection: { ...initialSelectionState },
+            history: [],
+            historyIndex: -1,
+            commandStack: { undoStack: [], redoStack: [], isExecuting: false },
           });
         },
 
@@ -1098,5 +1121,6 @@ export const useCanvasStore = create<CanvasStore>()(
       }
     ),
     { name: 'CanvasStore', enabled: import.meta.env.DEV }
+    )
   )
 );

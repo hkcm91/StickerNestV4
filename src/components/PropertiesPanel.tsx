@@ -79,6 +79,7 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({ isOpen, onClos
     const effectStoreWidgets = useCanvasStore.getState().widgets ?? new Map();
     const widget = widgetPrimaryId ? effectStoreWidgets.get(widgetPrimaryId) : undefined;
     if (widget) {
+      const normalizedResizeMode = widget.resizeMode === 'crop' ? 'layout' : widget.resizeMode;
       setLocalValues({
         position: { ...widget.position },
         width: widget.width,
@@ -86,7 +87,7 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({ isOpen, onClos
         rotation: widget.rotation,
         zIndex: widget.zIndex,
         scaleMode: widget.scaleMode,
-        resizeMode: widget.resizeMode,
+        resizeMode: normalizedResizeMode,
         contentSize: widget.contentSize,
       });
     }
@@ -191,6 +192,10 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({ isOpen, onClos
       applyChange({ contentSize: newContentSize });
     }
   };
+
+  const resolvedResizeMode = localValues.resizeMode === 'crop'
+    ? 'layout'
+    : localValues.resizeMode;
 
   if (!isOpen) return null;
 
@@ -696,29 +701,30 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({ isOpen, onClos
                 Resize Behavior
               </span>
               <div style={styles.scaleModeContainer}>
-                {(['proportional', 'crop'] as WidgetResizeMode[]).map((mode) => (
+                {(['proportional', 'layout'] as WidgetResizeMode[]).map((mode) => (
                   <button
                     key={mode}
                     onClick={() => handleResizeModeChange(mode)}
                     style={{
                       ...styles.scaleModeButton,
-                      ...(localValues.resizeMode === mode || (!localValues.resizeMode && mode === 'proportional')
+                      ...(resolvedResizeMode === mode || (!resolvedResizeMode && mode === 'proportional')
                         ? styles.scaleModeButtonActive
                         : {}),
                     }}
                     title={
-                      mode === 'proportional' ? 'Edge handles scale both dimensions' :
-                      'Edge handles only change one dimension'
+                      mode === 'proportional'
+                        ? 'Scale uniformly with locked aspect ratio'
+                        : 'Resize frame freely, content reflows or scrolls'
                     }
                   >
-                    {mode === 'proportional' ? 'Proportional' : 'Crop'}
+                    {mode === 'proportional' ? 'Scale' : 'Layout'}
                   </button>
                 ))}
               </div>
               <div style={styles.scaleModeHint}>
-                {localValues.resizeMode === 'crop'
-                  ? 'Edge handles change only one dimension (for cropping)'
-                  : 'Edge handles scale both dimensions proportionally'}
+                {resolvedResizeMode === 'layout'
+                  ? 'Resize the frame; content reflows or scrolls as needed'
+                  : 'Scale uniformly with locked aspect ratio'}
               </div>
             </div>
 

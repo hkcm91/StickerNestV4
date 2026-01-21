@@ -75,7 +75,11 @@ const HomePage: React.FC = () => {
   const { user, isAuthenticated } = useAuth();
 
   const canvasRef = useRef<MainCanvasRef>(null);
-  const eventBusRef = useRef<EventBus>(new EventBus());
+  // Use lazy initialization to prevent creating EventBus on every render
+  const eventBusRef = useRef<EventBus | null>(null);
+  if (!eventBusRef.current) {
+    eventBusRef.current = new EventBus();
+  }
 
   const [mode, setMode] = useState<CanvasMode>('view');
   const [mountedWidgets, setMountedWidgets] = useState<Map<string, { sandbox: WidgetSandboxHost; element: HTMLDivElement }>>(new Map());

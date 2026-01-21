@@ -68,17 +68,23 @@ export const WidgetWrapper = memo(function WidgetWrapper({
   // Crop values (percentages 0-100 from each edge)
   const crop: CropValues = widget.crop || { top: 0, right: 0, bottom: 0, left: 0 };
   const hasCrop = crop.top > 0 || crop.right > 0 || crop.bottom > 0 || crop.left > 0;
+  const resizeMode = widget.resizeMode === 'crop' ? 'layout' : widget.resizeMode || 'proportional';
+  const isLayoutResize = resizeMode === 'layout';
 
   // Content scaling - use uniform scale to maintain aspect ratio (contain behavior)
   const contentSize = widget.contentSize || { width: widget.width, height: widget.height };
   const scaleX = contentSize.width > 0 ? widget.width / contentSize.width : 1;
   const scaleY = contentSize.height > 0 ? widget.height / contentSize.height : 1;
   const uniformScale = Math.min(scaleX, scaleY);
+  const scaleValue = isLayoutResize ? 1 : uniformScale;
   // Calculate centering offsets for letterboxing
-  const scaledWidth = contentSize.width * uniformScale;
-  const scaledHeight = contentSize.height * uniformScale;
+  const scaledWidth = contentSize.width * scaleValue;
+  const scaledHeight = contentSize.height * scaleValue;
   const offsetX = (widget.width - scaledWidth) / 2;
   const offsetY = (widget.height - scaledHeight) / 2;
+  const contentTransform = isLayoutResize
+    ? undefined
+    : `translate(${offsetX}px, ${offsetY}px) scale(${scaleValue})`;
 
   // Crop drag state
   const cropStateRef = useRef<{
@@ -110,6 +116,14 @@ export const WidgetWrapper = memo(function WidgetWrapper({
     const newRotation = ((widget.rotation || 0) + 90) % 360;
     onUpdateWidget?.(widget.id, { rotation: newRotation });
   }, [widget.id, widget.rotation, onUpdateWidget]);
+
+  const handleToggleResizeMode = useCallback((e: React.MouseEvent) => {
+    e.stopPropagation();
+    e.preventDefault();
+    haptic('select');
+    const nextMode = resizeMode === 'layout' ? 'proportional' : 'layout';
+    onUpdateWidget?.(widget.id, { resizeMode: nextMode });
+  }, [resizeMode, widget.id, onUpdateWidget]);
 
   const handleLockToggle = useCallback((e: React.MouseEvent) => {
     e.stopPropagation();
@@ -399,7 +413,7 @@ export const WidgetWrapper = memo(function WidgetWrapper({
       onDoubleClick={handleDoubleClick}
     >
       {/* Edit mode overlay for drag handling (hidden when actively editing) */}
-      {isEditMode && !widget.locked && !isCropMode && !isActivelyEditing && (
+      {isEditMode && !widget.locked && !isActivelyEditing && (
         <div
           data-edit-overlay="true"
           style={{
@@ -409,6 +423,7 @@ export const WidgetWrapper = memo(function WidgetWrapper({
             cursor: isDragging ? 'grabbing' : 'grab',
             backgroundColor: showHoverState ? `${accentColor}08` : 'transparent',
             borderRadius: 6,
+            pointerEvents: 'none',
           }}
         />
       )}
@@ -432,7 +447,7 @@ export const WidgetWrapper = memo(function WidgetWrapper({
         style={{
           position: 'absolute',
           inset: 0,
-          overflow: 'hidden',
+          overflow: isLayoutResize ? 'auto' : 'hidden',
           borderRadius: 6,
           // Content is interactive when:
           // 1. Not in edit mode (view mode)
@@ -443,18 +458,23 @@ export const WidgetWrapper = memo(function WidgetWrapper({
         }}
       >
         <div
-          style={{
-            width: contentSize.width,
-            height: contentSize.height,
-            transform: `translate(${offsetX}px, ${offsetY}px) scale(${uniformScale})`,
-            transformOrigin: '0 0',
-          }}
+          style={isLayoutResize
+            ? {
+                minWidth: '100%',
+                minHeight: '100%',
+              }
+            : {
+                width: contentSize.width,
+                height: contentSize.height,
+                transform: contentTransform,
+                transformOrigin: '0 0',
+              }}
         >
           {children}
         </div>
       </div>
 
-      {/* Crop mode UI */}
+      {/* Crop handles */}
       {isCropMode && showSelectedState && !widget.locked && (
         <CropOverlay
           crop={crop}
@@ -464,7 +484,7 @@ export const WidgetWrapper = memo(function WidgetWrapper({
       )}
 
       {/* Resize handles */}
-      {isEditMode && isSelected && !widget.locked && !isCropMode && RESIZE_HANDLES.map(handle => (
+      {isEditMode && isSelected && !widget.locked && RESIZE_HANDLES.map(handle => (
         <TouchHandle
           key={handle}
           position={handle}
@@ -483,7 +503,9 @@ export const WidgetWrapper = memo(function WidgetWrapper({
           hasCrop={hasCrop}
           hasVRController={hasVRController}
           accentColor={accentColor}
+          resizeMode={resizeMode}
           onRotate={handleRotate90Click}
+          onToggleResizeMode={handleToggleResizeMode}
           onToggleCrop={handleToggleCropMode}
           onResetCrop={handleResetCrop}
           onToggleLock={handleLockToggle}

@@ -13,7 +13,9 @@ export interface WidgetToolbarProps {
   hasCrop: boolean;
   hasVRController: boolean;
   accentColor: string;
+  resizeMode?: 'proportional' | 'layout';
   onRotate: (e: React.MouseEvent) => void;
+  onToggleResizeMode?: (e: React.MouseEvent) => void;
   onToggleCrop: (e: React.MouseEvent) => void;
   onResetCrop: (e: React.MouseEvent) => void;
   onToggleLock: (e: React.MouseEvent) => void;
@@ -26,7 +28,9 @@ export const WidgetToolbar = memo(function WidgetToolbar({
   hasCrop,
   hasVRController,
   accentColor,
+  resizeMode = 'proportional',
   onRotate,
+  onToggleResizeMode,
   onToggleCrop,
   onResetCrop,
   onToggleLock,
@@ -73,6 +77,24 @@ export const WidgetToolbar = memo(function WidgetToolbar({
       {/* Buttons only available when not locked */}
       {!isLocked && (
         <>
+          {/* Resize mode toggle */}
+          <button
+            onClick={onToggleResizeMode}
+            onPointerDown={stopPropagation}
+            onMouseDown={stopPropagation}
+            title={resizeMode === 'layout'
+              ? 'Layout resize (click for Scale mode)'
+              : 'Scale resize (click for Layout mode)'}
+            style={{
+              ...buttonBase,
+              background: resizeMode === 'layout' ? accentColor : buttonBase.background,
+              border: resizeMode === 'layout' ? `${hasVRController ? 2 : 1}px solid ${accentColor}` : buttonBase.border,
+              fontWeight: 700,
+            }}
+          >
+            {resizeMode === 'layout' ? 'L' : 'S'}
+          </button>
+
           {/* Rotate button */}
           <button
             onClick={onRotate}
@@ -89,7 +111,7 @@ export const WidgetToolbar = memo(function WidgetToolbar({
             onClick={onToggleCrop}
             onPointerDown={stopPropagation}
             onMouseDown={stopPropagation}
-            title={isCropMode ? 'Exit crop mode' : 'Crop'}
+            title={isCropMode ? 'Hide crop handles' : 'Show crop handles'}
             style={{
               ...buttonBase,
               background: isCropMode ? accentColor : buttonBase.background,
