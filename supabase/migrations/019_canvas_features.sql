@@ -59,10 +59,12 @@ $$ LANGUAGE plpgsql;
 -- RLS for canvas_access
 ALTER TABLE canvas_access ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Anyone can create access sessions" ON canvas_access;
 CREATE POLICY "Anyone can create access sessions"
     ON canvas_access FOR INSERT
     WITH CHECK (true);
 
+DROP POLICY IF EXISTS "Anyone can view their own sessions" ON canvas_access;
 CREATE POLICY "Anyone can view their own sessions"
     ON canvas_access FOR SELECT
     USING (true);

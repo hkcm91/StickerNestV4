@@ -115,6 +115,7 @@ export const CanvasRenderer: React.FC<CanvasRendererProps> = ({
   const [showSceneHierarchy, setShowSceneHierarchy] = useState(false);
   const [showInspector, setShowInspector] = useState(false);
   const [isDragOverCanvas, setIsDragOverCanvas] = useState(false);
+  const [mountTrigger, setMountTrigger] = useState(0); // Triggers re-render when widgets finish mounting
 
   // Refs
   const containerRef = useRef<HTMLDivElement>(null);
@@ -446,7 +447,10 @@ export const CanvasRenderer: React.FC<CanvasRendererProps> = ({
     if (widgetsToMount.length > 0) {
       Promise.all(widgetsToMount.map(widget =>
         canvasRuntime.mountWidget(widget).catch(err => console.warn(`Failed to mount widget ${widget.id}:`, err))
-      ));
+      )).then(() => {
+        // Trigger re-render after all widgets finish mounting so iframes are displayed
+        setMountTrigger(prev => prev + 1);
+      });
     }
   }, [canvasRuntime, widgets]);
 
@@ -570,20 +574,18 @@ export const CanvasRenderer: React.FC<CanvasRendererProps> = ({
     if (canvasRuntime) {
       const mounted = canvasRuntime.getMountedWidget(widget.id);
       if (mounted?.sandboxHost) {
-        const iframe = mounted.sandboxHost.getIframe();
-        if (iframe) {
-          return (
-            <div style={{ width: '100%', height: '100%', background: '#fff' }}
-              ref={(el) => { if (el && iframe && iframe.parentElement !== el) el.appendChild(iframe); }}
-            />
-          );
-        }
+        // Widget is mounted - iframe is displayed via CanvasRuntime's container
+        // which is positioned at the same coordinates in the same parent (canvasSurfaceRef)
+        // Return transparent placeholder so the iframe shows through
+        // DO NOT move the iframe - moving causes reload
+        return <div style={{ width: '100%', height: '100%', background: 'transparent' }} />;
       }
     }
+    // Widget not yet mounted - show loading placeholder
     return (
       <div style={{ width: '100%', height: '100%', background: '#fff', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 8 }}>
         <div style={{ fontSize: 12, fontWeight: 'bold', color: '#333' }}>{widget.widgetDefId}</div>
-        <div style={{ fontSize: 10, color: '#888', marginTop: 4 }}>ID: {widget.id.slice(0, 8)}...</div>
+        <div style={{ fontSize: 10, color: '#888', marginTop: 4 }}>Loading...</div>
       </div>
     );
   };
