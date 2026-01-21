@@ -2,7 +2,8 @@
 // Aligns with frontend domain types in /src/types/domain.ts
 
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
 }
 
 datasource db {
