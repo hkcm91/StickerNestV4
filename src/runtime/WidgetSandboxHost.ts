@@ -1040,6 +1040,15 @@ export class WidgetSandboxHost {
     this.widgetInstance.width = width;
     this.widgetInstance.height = height;
 
+    // CRITICAL FIX: Also update iframe CSS dimensions
+    // When the iframe was created with 100% dimensions but its parent wasn't
+    // in the DOM, the dimensions resolved to 0. Now we set explicit pixel
+    // dimensions to ensure the iframe is properly sized.
+    if (this.iframe) {
+      this.iframe.style.width = `${width}px`;
+      this.iframe.style.height = `${height}px`;
+    }
+
     this.postMessageToWidget({
       type: 'RESIZE',
       payload: {

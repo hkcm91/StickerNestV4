@@ -70,6 +70,9 @@ export const WidgetWrapper = memo(function WidgetWrapper({
   const hasCrop = crop.top > 0 || crop.right > 0 || crop.bottom > 0 || crop.left > 0;
   const resizeMode = widget.resizeMode === 'crop' ? 'layout' : widget.resizeMode || 'proportional';
   const isLayoutResize = resizeMode === 'layout';
+  const clipPathValue = hasCrop
+    ? `inset(${crop.top}% ${crop.right}% ${crop.bottom}% ${crop.left}%)`
+    : undefined;
 
   // Content scaling - use uniform scale to maintain aspect ratio (contain behavior)
   const contentSize = widget.contentSize || { width: widget.width, height: widget.height };
@@ -453,10 +456,10 @@ export const WidgetWrapper = memo(function WidgetWrapper({
           // 1. Not in edit mode (view mode)
           // 2. Actively editing (double-clicked to enter edit mode)
           pointerEvents: (!isEditMode || isActivelyEditing) ? 'auto' : 'none',
-          clipPath: `inset(${crop.top}% ${crop.right}% ${crop.bottom}% ${crop.left}%)`,
-          WebkitClipPath: `inset(${crop.top}% ${crop.right}% ${crop.bottom}% ${crop.left}%)`,
-        }}
-      >
+            clipPath: clipPathValue,
+            WebkitClipPath: clipPathValue,
+          }}
+        >
         <div
           style={isLayoutResize
             ? {

@@ -870,7 +870,20 @@ const LandingPage: React.FC = () => {
   const renderDockerWidget = useCallback((widget: WidgetInstance, containerSize?: { width: number; height: number }) => {
     const mounted = mountedWidgets.get(widget.id);
     if (mounted?.element) {
-      return <div ref={el => { if (el && mounted.element.parentElement !== el) el.appendChild(mounted.element); }} style={{ width: containerSize?.width || '100%', height: containerSize?.height || '100%', minHeight: 150, overflow: 'auto' }} />;
+      return (
+        <div
+          ref={el => {
+            if (el) {
+              if (!mounted.element.isConnected) {
+                el.appendChild(mounted.element);
+              } else if (mounted.element.parentElement !== el) {
+                el.appendChild(mounted.element);
+              }
+            }
+          }}
+          style={{ width: containerSize?.width || '100%', height: containerSize?.height || '100%', minHeight: 150, overflow: 'auto' }}
+        />
+      );
     }
     return <div style={{ padding: 16, fontSize: 12, color: 'var(--sn-text-muted)' }}>{widget.name || 'Loading...'}</div>;
   }, [mountedWidgets]);
@@ -904,8 +917,51 @@ const LandingPage: React.FC = () => {
   // Widget renderer
   const renderWidget = useCallback((widget: WidgetInstance) => {
     const mounted = mountedWidgets.get(widget.id);
+
+    // DEBUG: Log render state
+    console.log(`[renderWidget] ${widget.widgetDefId} (${widget.id.slice(-6)}):`, {
+      hasMounted: !!mounted,
+      isPending: pendingMountsRef.current.has(widget.id),
+      position: widget.position,
+      visible: widget.visible,
+      mountedWidgetsCount: mountedWidgets.size,
+    });
+
     if (mounted) {
-      return <div style={{ width: '100%', height: '100%' }} ref={(el) => { if (el && mounted.element.parentElement !== el) el.appendChild(mounted.element); }} />;
+      // Widget is mounted - the iframe is inside mounted.element
+      // ALWAYS append - React creates new elements on re-render
+      return (
+        <div
+          style={{ width: '100%', height: '100%' }}
+          ref={(el) => {
+            if (!el) return;
+
+            const hasIframe = !!mounted.element?.querySelector('iframe');
+            console.log(`[renderWidget] Ref callback ${widget.id.slice(-6)}:`, {
+              hasEl: true,
+              hasContainer: !!mounted.element,
+              hasIframe,
+              containerChildren: mounted.element?.childNodes?.length,
+              elChildren: el.childNodes.length,
+            });
+
+            // Always ensure the container is a child of this element
+            if (mounted.element && mounted.element.parentElement !== el) {
+              console.log(`[renderWidget] APPENDING container for ${widget.id.slice(-6)}`);
+              el.appendChild(mounted.element);
+
+              // CRITICAL FIX: Send resize after DOM attachment
+              // When the sandbox was mounted, the container wasn't in the DOM,
+              // so iframe dimensions may have been 0. Now that it's in the DOM,
+              // signal the correct size to ensure proper rendering.
+              if (mounted.sandbox && widget.width > 0 && widget.height > 0) {
+                console.log(`[renderWidget] Sending resize to sandbox: ${widget.width}x${widget.height}`);
+                mounted.sandbox.sendResize(widget.width, widget.height);
+              }
+            }
+          }}
+        />
+      );
     }
     if (pendingMountsRef.current.has(widget.id)) {
       const manifest = widgetManifests.get(widget.widgetDefId);
@@ -929,7 +985,8 @@ const LandingPage: React.FC = () => {
     pendingMountsRef.current.add(widget.id);
     const isTestWidget = !builtin && testWidgetManifests.some(m => m.id === widget.widgetDefId);
     const containerElement = document.createElement('div');
-    containerElement.style.cssText = 'width:100%;height:100%';
+    // Use 100% to fill parent, but the iframe inside will get explicit dimensions via sendResize
+    containerElement.style.cssText = 'width:100%;height:100%;position:relative';
 
     // Initialize sandbox asynchronously to allow fetching installed code
     (async () => {
@@ -959,10 +1016,19 @@ const LandingPage: React.FC = () => {
 
       const sandbox = WidgetSandboxHost.fromConfig(config, eventBusRef.current);
 
-      // Mount after configuration is ready
-      sandbox.mount(containerElement);
+      // Mount after configuration is ready - MUST await to ensure iframe content loads
+      console.log(`[LandingPage] Mounting sandbox for ${widget.widgetDefId} (${widget.id.slice(-6)})`);
+      await sandbox.mount(containerElement);
+      console.log(`[LandingPage] Mount complete for ${widget.widgetDefId} (${widget.id.slice(-6)}):`, {
+        hasIframe: !!containerElement.querySelector('iframe'),
+        containerChildren: containerElement.childNodes.length,
+        iframeSrcdocLength: containerElement.querySelector('iframe')?.srcdoc?.length || 0,
+      });
       pendingMountsRef.current.delete(widget.id);
-      setMountedWidgets(prev => new Map(prev).set(widget.id, { sandbox, element: containerElement }));
+      setMountedWidgets(prev => {
+        console.log(`[LandingPage] Updating mountedWidgets, adding ${widget.id.slice(-6)}, total will be ${prev.size + 1}`);
+        return new Map(prev).set(widget.id, { sandbox, element: containerElement });
+      });
     })();
 
     return <div style={styles.widgetLoading}>Loading {manifest.name}...</div>;
@@ -972,13 +1038,22 @@ const LandingPage: React.FC = () => {
   useEffect(() => () => { mountedWidgets.forEach(({ sandbox }) => sandbox.destroy()); }, []);
 
   // Cleanup removed widgets - destroy sandboxes for widgets no longer in the widgets array
+  // NOTE: We use a ref to access mountedWidgets to avoid dependency cycle
+  // that caused widgets to flicker (mount -> cleanup -> remount loop)
+  const mountedWidgetsRef = useRef(mountedWidgets);
+  mountedWidgetsRef.current = mountedWidgets;
+
   useEffect(() => {
     const widgetIds = new Set(widgets.map(w => w.id));
+    const currentMounted = mountedWidgetsRef.current;
     const removedWidgetIds: string[] = [];
 
-    mountedWidgets.forEach((_, id) => {
+    currentMounted.forEach((_, id) => {
       if (!widgetIds.has(id)) {
-        removedWidgetIds.push(id);
+        // Don't cleanup widgets that are still pending mount
+        if (!pendingMountsRef.current.has(id)) {
+          removedWidgetIds.push(id);
+        }
       }
     });
 
@@ -996,7 +1071,7 @@ const LandingPage: React.FC = () => {
         return next;
       });
     }
-  }, [widgets, mountedWidgets]);
+  }, [widgets]); // Only depend on widgets, not mountedWidgets
 
   // Canvas background style from appearance store
   const backgroundStyle: React.CSSProperties = {

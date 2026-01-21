@@ -145,7 +145,22 @@ const HomePage: React.FC = () => {
   // Widget renderer
   const renderWidget = useCallback((widget: WidgetInstance) => {
     const mounted = mountedWidgets.get(widget.id);
-    if (mounted) { return <div style={{ width: '100%', height: '100%' }} ref={(el) => { if (el && mounted.element.parentElement !== el) el.appendChild(mounted.element); }} />; }
+    if (mounted) {
+      return (
+        <div
+          style={{ width: '100%', height: '100%' }}
+          ref={(el) => {
+            if (el) {
+              if (!mounted.element.isConnected) {
+                el.appendChild(mounted.element);
+              } else if (mounted.element.parentElement !== el) {
+                el.appendChild(mounted.element);
+              }
+            }
+          }}
+        />
+      );
+    }
     const manifest = manifestsMap.get(widget.widgetDefId);
     if (!manifest) { return <div style={styles.widgetNotFound}>Widget not found</div>; }
     const builtin = BUILTIN_WIDGETS[widget.widgetDefId];
