@@ -15,9 +15,10 @@ import {
   useDatabaseManagerStore,
   type DataSourceSummary,
   type QueryFilter,
-  selectBrowserState,
 } from '../../state/useDatabaseManagerStore';
 import { useSchemaRegistryStore } from '../../state/useSchemaRegistryStore';
+import { useAuth } from '../../contexts/AuthContext';
+import { DataAPIService } from '../../services/DataAPIService';
 import { DataTable } from './DataTable';
 import { DataFilters } from './DataFilters';
 
@@ -178,7 +179,13 @@ export const DataBrowserTab: React.FC = () => {
   const dataSources = useDatabaseManagerStore((s) => s.dataSources);
   const selectedSourceId = useDatabaseManagerStore((s) => s.selectedSourceId);
   const selectSource = useDatabaseManagerStore((s) => s.selectSource);
-  const browserState = useDatabaseManagerStore(selectBrowserState);
+  // Extract primitive values to avoid object reference issues
+  const browserPage = useDatabaseManagerStore((s) => s.browserPage);
+  const browserPageSize = useDatabaseManagerStore((s) => s.browserPageSize);
+  const browserFilters = useDatabaseManagerStore((s) => s.browserFilters);
+  const browserData = useDatabaseManagerStore((s) => s.browserData);
+  const browserTotalCount = useDatabaseManagerStore((s) => s.browserTotalCount);
+  const browserLoading = useDatabaseManagerStore((s) => s.browserLoading);
   const setBrowserData = useDatabaseManagerStore((s) => s.setBrowserData);
   const setBrowserPage = useDatabaseManagerStore((s) => s.setBrowserPage);
   const setBrowserLoading = useDatabaseManagerStore((s) => s.setBrowserLoading);
@@ -211,9 +218,16 @@ export const DataBrowserTab: React.FC = () => {
     return schema?.fields ?? [];
   }, [selectedSource, schemas]);
 
+  // Initialize API service
+  const { user } = useAuth();
+  const api = useMemo(() => new DataAPIService(user?.id || 'demo-user'), [user?.id]);
+
+  // Create a stable filters string for dependency tracking
+  const filtersKey = useMemo(() => JSON.stringify(browserFilters), [browserFilters]);
+
   // Fetch data when source changes
   useEffect(() => {
-    if (!selectedSourceId) {
+    if (!selectedSourceId || !selectedSource) {
       setBrowserData([], 0);
       return;
     }
@@ -222,11 +236,35 @@ export const DataBrowserTab: React.FC = () => {
       setBrowserLoading(true);
 
       try {
-        // TODO: Implement actual data fetching via DataAPIService
-        // For now, show empty state
-        setBrowserData([], 0);
+        // Construct source object for DataAPI
+        let sourceSchema = '';
+        if (selectedSource.type === 'schema') {
+          sourceSchema = `${selectedSource.namespace}.${selectedSource.name}`;
+        } else if (selectedSource.type === 'core') {
+          sourceSchema = `core.${selectedSource.name}`;
+        } else if (selectedSource.type === 'bridge') {
+          // Assuming bridge provider is stored in bridgeProvider field or inferred
+          // For now, construct simplified bridge source string
+          sourceSchema = `bridge.${selectedSource.bridgeProvider || 'generic'}.${selectedSource.id}`;
+        }
+
+        if (!sourceSchema) {
+          throw new Error('Invalid source configuration');
+        }
+
+        const result = await api.query(
+          { schema: sourceSchema },
+          {
+            limit: browserPageSize,
+            offset: browserPage * browserPageSize,
+            where: browserFilters,
+          }
+        );
+
+        setBrowserData(result.data as Record<string, unknown>[], result.count);
       } catch (error) {
         console.error('[DataBrowserTab] Failed to fetch data:', error);
+        // Don't clear data on error to prevent flashing, but maybe show toast
         setBrowserData([], 0);
       } finally {
         setBrowserLoading(false);
@@ -234,7 +272,14 @@ export const DataBrowserTab: React.FC = () => {
     };
 
     fetchData();
-  }, [selectedSourceId, setBrowserData, setBrowserLoading]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    selectedSourceId,
+    browserPage,
+    browserPageSize,
+    filtersKey, // Use stable string instead of array reference
+    // Don't include: selectedSource, api, setBrowserData, setBrowserLoading (stable functions)
+  ]);
 
   // Handle source change
   const handleSourceChange = useCallback(
@@ -265,10 +310,10 @@ export const DataBrowserTab: React.FC = () => {
 
   // Filter data by search (client-side for now)
   const filteredData = useMemo(() => {
-    if (!searchQuery.trim()) return browserState.data;
+    if (!searchQuery.trim()) return browserData;
 
     const query = searchQuery.toLowerCase();
-    return browserState.data.filter((record) =>
+    return browserData.filter((record: Record<string, unknown>) =>
       Object.values(record).some(
         (value) =>
           value !== null &&
@@ -276,7 +321,7 @@ export const DataBrowserTab: React.FC = () => {
           String(value).toLowerCase().includes(query)
       )
     );
-  }, [browserState.data, searchQuery]);
+  }, [browserData, searchQuery]);
 
   return (
     <div style={styles.container}>
@@ -339,8 +384,8 @@ export const DataBrowserTab: React.FC = () => {
           >
             <Filter size={12} />
             Filters
-            {browserState.filters.length > 0 && (
-              <span>({browserState.filters.length})</span>
+            {browserFilters.length > 0 && (
+              <span>({browserFilters.length})</span>
             )}
           </button>
         </div>
@@ -350,7 +395,7 @@ export const DataBrowserTab: React.FC = () => {
       {showFilters && selectedSourceId && (
         <DataFilters
           fields={sourceFields}
-          filters={browserState.filters}
+          filters={browserFilters}
           onAddFilter={addBrowserFilter}
           onRemoveFilter={removeBrowserFilter}
           onClearFilters={clearBrowserFilters}
@@ -367,7 +412,7 @@ export const DataBrowserTab: React.FC = () => {
               Choose a data source from the dropdown above to browse its records.
             </p>
           </div>
-        ) : browserState.loading ? (
+        ) : browserLoading ? (
           <div style={styles.loadingState}>
             <span className="dm-spinner" />
           </div>
@@ -385,9 +430,9 @@ export const DataBrowserTab: React.FC = () => {
           <DataTable
             data={filteredData}
             fields={sourceFields}
-            page={browserState.page}
-            pageSize={browserState.pageSize}
-            totalCount={browserState.totalCount}
+            page={browserPage}
+            pageSize={browserPageSize}
+            totalCount={browserTotalCount}
             onPageChange={setBrowserPage}
           />
         )}
