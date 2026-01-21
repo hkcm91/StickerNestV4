@@ -20,7 +20,8 @@
     "db:seed": "tsx db/seed.ts",
     "db:seed:commerce": "tsx db/seed-commerce.ts",
     "lint": "eslint . --ext .ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "postinstall": "prisma generate --schema=db/prisma/schema.prisma"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.71.2",
