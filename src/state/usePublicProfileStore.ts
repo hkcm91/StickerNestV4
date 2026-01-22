@@ -11,8 +11,10 @@ import type {
   Collection,
   ProfileTab,
 } from '../types/profile';
-import { userApi, followApi, searchApi, favoritesApi } from '../services/api';
-import { isLocalDevMode } from '../services/supabaseClient';
+import { userApi, searchApi, favoritesApi } from '../services/api';
+import { isLocalDevMode, supabaseClient } from '../services/supabaseClient';
+import { SupabaseFollowService } from '../services/social/SupabaseFollowService';
+import { SupabaseProfileService } from '../services/social/SupabaseProfileService';
 
 // ============================================
 // Store Types
@@ -111,7 +113,62 @@ export const usePublicProfileStore = create<PublicProfileState & PublicProfileAc
         console.log('[Profile] Fetching profile for:', username, 'currentUserId:', currentUserId);
 
         try {
-          // Always try API call - server should be running
+          // Try Supabase first if available
+          const canUseSupabase = !isLocalDevMode && !!supabaseClient;
+
+          if (canUseSupabase) {
+            console.log('[Profile] Using Supabase to fetch profile');
+            const supabaseProfile = await SupabaseProfileService.getProfileByUsername(username);
+
+            if (supabaseProfile) {
+              const profile: PublicProfile = {
+                id: supabaseProfile.id,
+                username: supabaseProfile.username,
+                displayName: supabaseProfile.displayName || supabaseProfile.username,
+                avatarUrl: supabaseProfile.avatarUrl,
+                bannerUrl: undefined,
+                bio: supabaseProfile.bio,
+                website: supabaseProfile.website,
+                location: supabaseProfile.location,
+                socialLinks: supabaseProfile.socialLinks || {},
+                role: supabaseProfile.role || 'user',
+                isVerified: supabaseProfile.isVerified || false,
+                isCreator: supabaseProfile.isCreator || false,
+                profileSettings: {
+                  themeColor: '#8b5cf6',
+                  layoutPreference: 'grid',
+                  showStats: true,
+                  showFollowers: true,
+                },
+                stats: {
+                  publicCanvases: supabaseProfile.stats?.publicCanvases || 0,
+                  followers: supabaseProfile.stats?.followers || 0,
+                  following: supabaseProfile.stats?.following || 0,
+                  totalViews: supabaseProfile.stats?.totalViews || 0,
+                  totalLikes: 0,
+                },
+                createdAt: supabaseProfile.createdAt,
+                joinedAt: supabaseProfile.createdAt,
+              };
+
+              const isOwn = currentUserId === profile.id;
+              set({
+                profile,
+                isOwnProfile: isOwn,
+                isLoading: false,
+              }, false, 'fetchProfile:supabase:success');
+              console.log('[Profile] Loaded profile from Supabase:', profile.username, 'isOwn:', isOwn);
+
+              // Check follow status if not own profile
+              if (!isOwn && currentUserId) {
+                get().checkFollowStatus(profile.id);
+              }
+              return;
+            }
+          }
+
+          // Fall back to backend API
+          console.log('[Profile] Using backend API to fetch profile');
           const response = await userApi.getProfileByUsername(username);
           if (response.success && response.data) {
             const apiProfile = response.data.profile;
@@ -150,8 +207,8 @@ export const usePublicProfileStore = create<PublicProfileState & PublicProfileAc
               profile,
               isOwnProfile: isOwn,
               isLoading: false,
-            }, false, 'fetchProfile:success');
-            console.log('[Profile] Loaded profile:', profile.username, 'isOwn:', isOwn);
+            }, false, 'fetchProfile:api:success');
+            console.log('[Profile] Loaded profile from API:', profile.username, 'isOwn:', isOwn);
 
             // Also fetch canvases and check follow status
             get().fetchCanvases(profile.id);
@@ -305,24 +362,24 @@ export const usePublicProfileStore = create<PublicProfileState & PublicProfileAc
         }), false, 'toggleFollow:optimistic');
 
         try {
-          // Always make API call - local dev mode still needs to call the server
+          // Use SupabaseFollowService which handles Supabase or backend fallback
           if (isFollowing) {
-            const response = await followApi.unfollow(profile.id);
-            if (!response.success) {
-              throw new Error(response.error?.message || 'Failed to unfollow');
+            const result = await SupabaseFollowService.unfollow(profile.id);
+            if (!result.success) {
+              throw new Error(result.error || 'Failed to unfollow');
             }
             console.log('[Follow] Successfully unfollowed', profile.username);
           } else {
-            const response = await followApi.follow(profile.id);
-            if (!response.success) {
-              throw new Error(response.error?.message || 'Failed to follow');
+            const result = await SupabaseFollowService.follow(profile.id);
+            if (!result.success) {
+              throw new Error(result.error || 'Failed to follow');
             }
             console.log('[Follow] Successfully followed', profile.username);
           }
 
           set({ followLoading: false }, false, isFollowing ? 'unfollow:success' : 'follow:success');
         } catch (error) {
-          console.error('[Follow] API call failed:', error);
+          console.error('[Follow] Operation failed:', error);
           // Revert optimistic update
           set((state) => ({
             isFollowing,
@@ -341,13 +398,10 @@ export const usePublicProfileStore = create<PublicProfileState & PublicProfileAc
 
       checkFollowStatus: async (userId: string) => {
         try {
-          const response = await followApi.isFollowing(userId);
-          if (response.success && response.data) {
-            set({ isFollowing: response.data.isFollowing }, false, 'checkFollowStatus:success');
-            console.log('[Follow] Checked follow status:', response.data.isFollowing);
-          } else if (!response.success) {
-            console.warn('[Follow] Could not check follow status:', response.error?.message);
-          }
+          // Use SupabaseFollowService which handles Supabase or backend fallback
+          const result = await SupabaseFollowService.isFollowing(userId);
+          set({ isFollowing: result.isFollowing }, false, 'checkFollowStatus:success');
+          console.log('[Follow] Checked follow status:', result.isFollowing);
         } catch (error) {
           console.error('[Follow] Failed to check follow status:', error);
         }

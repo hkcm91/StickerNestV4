@@ -1,11 +1,12 @@
 /**
  * SocialGraphService
  *
- * Manages social relationships (follow, block) via the backend API.
- * Previously used direct Supabase calls, now uses /api/social/* endpoints.
+ * Manages social relationships (follow, block) via Supabase or backend API.
+ * Uses SupabaseFollowService which handles the routing automatically.
  */
 
-import { followApi, blockApi, profileApi } from '../api';
+import { blockApi, profileApi } from '../api';
+import { SupabaseFollowService } from './SupabaseFollowService';
 
 export interface UserProfile {
   id: string;
@@ -21,9 +22,9 @@ export const SocialGraphService = {
    * Follow a user
    */
   async followUser(targetId: string): Promise<void> {
-    const result = await followApi.follow(targetId);
+    const result = await SupabaseFollowService.follow(targetId);
     if (!result.success) {
-      throw new Error(result.error?.message || 'Failed to follow user');
+      throw new Error(result.error || 'Failed to follow user');
     }
   },
 
@@ -31,9 +32,9 @@ export const SocialGraphService = {
    * Unfollow a user
    */
   async unfollowUser(targetId: string): Promise<void> {
-    const result = await followApi.unfollow(targetId);
+    const result = await SupabaseFollowService.unfollow(targetId);
     if (!result.success) {
-      throw new Error(result.error?.message || 'Failed to unfollow user');
+      throw new Error(result.error || 'Failed to unfollow user');
     }
   },
 
@@ -41,45 +42,24 @@ export const SocialGraphService = {
    * Get followers for a user
    */
   async getFollowers(userId: string): Promise<UserProfile[]> {
-    const result = await followApi.getFollowers(userId, 1, 100);
-    if (!result.success || !result.data) {
-      return [];
-    }
-    return result.data.items.map((item) => ({
-      id: item.id,
-      username: item.username,
-      displayName: item.displayName,
-      avatarUrl: item.avatarUrl,
-      followedAt: item.followedAt,
-    }));
+    const result = await SupabaseFollowService.getFollowers(userId, 1, 100);
+    return result.items;
   },
 
   /**
    * Get users that a user is following
    */
   async getFollowing(userId: string): Promise<UserProfile[]> {
-    const result = await followApi.getFollowing(userId, 1, 100);
-    if (!result.success || !result.data) {
-      return [];
-    }
-    return result.data.items.map((item) => ({
-      id: item.id,
-      username: item.username,
-      displayName: item.displayName,
-      avatarUrl: item.avatarUrl,
-      followedAt: item.followedAt,
-    }));
+    const result = await SupabaseFollowService.getFollowing(userId, 1, 100);
+    return result.items;
   },
 
   /**
    * Check if current user is following target user
    */
   async checkIsFollowing(targetId: string): Promise<boolean> {
-    const result = await followApi.isFollowing(targetId);
-    if (!result.success || !result.data) {
-      return false;
-    }
-    return result.data.isFollowing;
+    const result = await SupabaseFollowService.isFollowing(targetId);
+    return result.isFollowing;
   },
 
   /**

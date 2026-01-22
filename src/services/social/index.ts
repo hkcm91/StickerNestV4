@@ -26,6 +26,17 @@ export type {
 
 // Follow system
 export { SocialGraphService } from './SocialGraphService';
+export { SupabaseFollowService } from './SupabaseFollowService';
+export type {
+  FollowUser,
+  FollowResult,
+  FollowStatusResult,
+  FollowListResult,
+} from './SupabaseFollowService';
+
+// Supabase Profile Service (direct Supabase access)
+export { SupabaseProfileService } from './SupabaseProfileService';
+export type { UserProfileData } from './SupabaseProfileService';
 
 // Activity feed
 export { FeedService } from './FeedService';
