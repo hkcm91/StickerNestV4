@@ -9,11 +9,12 @@ import { MessageLogger } from './MessageLogger';
 import { FeatureFlagsPanel } from './FeatureFlagsPanel';
 import { ComponentHighlighter } from './ComponentHighlighter';
 import { DemoCanvasManager } from './DemoCanvasManager';
+import { AIDebugAssistant } from './AIDebugAssistant';
 import { debug } from '../../utils/debug';
 import { useDraggableButton } from '../../hooks/useDraggableButton';
 import { useDevStore } from '../../state/useDevStore';
 
-type Tool = 'state' | 'messages' | 'flags' | 'highlight' | 'console' | 'demo';
+type Tool = 'state' | 'messages' | 'flags' | 'highlight' | 'console' | 'demo' | 'ai';
 
 interface ToolConfig {
   id: Tool;
@@ -23,6 +24,7 @@ interface ToolConfig {
 }
 
 const tools: ToolConfig[] = [
+  { id: 'ai', icon: '🤖', label: 'AI Debug Assistant', shortcut: 'A' },
   { id: 'state', icon: '🔍', label: 'State Inspector', shortcut: 'S' },
   { id: 'messages', icon: '📨', label: 'Message Logger', shortcut: 'M' },
   { id: 'flags', icon: '🚩', label: 'Feature Flags', shortcut: 'F' },
@@ -376,6 +378,11 @@ export const DevToolbar: React.FC = () => {
       <DemoCanvasManager
         isOpen={activeTools.has('demo')}
         onClose={() => toggleTool('demo')}
+      />
+
+      <AIDebugAssistant
+        isOpen={activeTools.has('ai')}
+        onClose={() => toggleTool('ai')}
       />
     </>
   );
