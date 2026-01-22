@@ -18,6 +18,7 @@ import {
   useConversations,
   useTotalUnread,
 } from '../state/useDirectMessageStore';
+import { searchApi } from '../services/api';
 
 // ============================================
 // Types
@@ -122,30 +123,54 @@ const MessagesPage: React.FC = () => {
 
     setIsSearching(true);
     try {
-      if (isLocalDevMode) {
-        // Filter mock users by query
-        await new Promise((resolve) => setTimeout(resolve, 200));
+      // Use real search API with relationship info
+      const response = await searchApi.searchUsersEnhanced(query, {
+        searchBy: 'all',
+        page: 1,
+        pageSize: 10,
+      });
+
+      if (response.success && response.data?.items) {
+        // Map API response to our UserSearchResult type
+        const results: UserSearchResult[] = response.data.items
+          .filter((u) => u.id !== user?.id) // Exclude self
+          .map((u) => ({
+            id: u.id,
+            username: u.username,
+            displayName: u.displayName || null,
+            avatarUrl: u.avatarUrl || null,
+            relationship: u.isFriend
+              ? 'friend'
+              : u.isFollowing
+              ? 'following'
+              : u.isFollower
+              ? 'follower'
+              : 'none',
+          }));
+        setSearchResults(results);
+      } else {
+        // Fallback to mock data if API fails
+        console.warn('[Messages] Search API failed, using mock data');
         const filtered = MOCK_USERS.filter(
           (u) =>
             u.username.toLowerCase().includes(query.toLowerCase()) ||
             u.displayName?.toLowerCase().includes(query.toLowerCase())
         );
         setSearchResults(filtered);
-      } else {
-        // TODO: Implement real user search with relationship info
-        // For now, use mock data
-        setSearchResults(MOCK_USERS.filter(
-          (u) =>
-            u.username.toLowerCase().includes(query.toLowerCase()) ||
-            u.displayName?.toLowerCase().includes(query.toLowerCase())
-        ));
       }
     } catch (err) {
-      console.error('Failed to search users:', err);
+      console.error('[Messages] Failed to search users:', err);
+      // Fallback to mock on error
+      const filtered = MOCK_USERS.filter(
+        (u) =>
+          u.username.toLowerCase().includes(query.toLowerCase()) ||
+          u.displayName?.toLowerCase().includes(query.toLowerCase())
+      );
+      setSearchResults(filtered);
     } finally {
       setIsSearching(false);
     }
-  }, [isLocalDevMode]);
+  }, [user?.id]);
 
   // Start conversation with a user
   const handleStartConversationWith = useCallback(async (userId: string) => {

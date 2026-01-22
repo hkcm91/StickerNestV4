@@ -11,8 +11,10 @@ import type {
   Collection,
   ProfileTab,
 } from '../types/profile';
-import { userApi, followApi, searchApi, favoritesApi } from '../services/api';
-import { isLocalDevMode } from '../services/supabaseClient';
+import { userApi, searchApi, favoritesApi } from '../services/api';
+import { isLocalDevMode, supabaseClient } from '../services/supabaseClient';
+import { SupabaseFollowService } from '../services/social/SupabaseFollowService';
+import { SupabaseProfileService } from '../services/social/SupabaseProfileService';
 
 // ============================================
 // Store Types
@@ -108,26 +110,30 @@ export const usePublicProfileStore = create<PublicProfileState & PublicProfileAc
 
       fetchProfile: async (username, currentUserId) => {
         set({ isLoading: true, error: null }, false, 'fetchProfile:start');
+        console.log('[Profile] Fetching profile for:', username, 'currentUserId:', currentUserId);
 
         try {
-          if (!isLocalDevMode) {
-            // Fetch profile from API
-            const response = await userApi.getProfileByUsername(username);
-            if (response.success && response.data) {
-              const apiProfile = response.data.profile;
+          // Try Supabase first if available
+          const canUseSupabase = !isLocalDevMode && !!supabaseClient;
+
+          if (canUseSupabase) {
+            console.log('[Profile] Using Supabase to fetch profile');
+            const supabaseProfile = await SupabaseProfileService.getProfileByUsername(username);
+
+            if (supabaseProfile) {
               const profile: PublicProfile = {
-                id: apiProfile.id,
-                username: apiProfile.username,
-                displayName: apiProfile.displayName || apiProfile.username,
-                avatarUrl: apiProfile.avatarUrl,
-                bannerUrl: undefined, // Not in API yet
-                bio: apiProfile.bio,
-                website: apiProfile.website,
-                location: apiProfile.location,
-                socialLinks: apiProfile.socialLinks || {},
-                role: apiProfile.role || 'user',
-                isVerified: apiProfile.isVerified || false,
-                isCreator: apiProfile.isCreator || false,
+                id: supabaseProfile.id,
+                username: supabaseProfile.username,
+                displayName: supabaseProfile.displayName || supabaseProfile.username,
+                avatarUrl: supabaseProfile.avatarUrl,
+                bannerUrl: undefined,
+                bio: supabaseProfile.bio,
+                website: supabaseProfile.website,
+                location: supabaseProfile.location,
+                socialLinks: supabaseProfile.socialLinks || {},
+                role: supabaseProfile.role || 'user',
+                isVerified: supabaseProfile.isVerified || false,
+                isCreator: supabaseProfile.isCreator || false,
                 profileSettings: {
                   themeColor: '#8b5cf6',
                   layoutPreference: 'grid',
@@ -135,14 +141,14 @@ export const usePublicProfileStore = create<PublicProfileState & PublicProfileAc
                   showFollowers: true,
                 },
                 stats: {
-                  publicCanvases: apiProfile.stats?.publicCanvases || 0,
-                  followers: apiProfile.stats?.followers || 0,
-                  following: apiProfile.stats?.following || 0,
-                  totalViews: apiProfile.stats?.totalViews || 0,
-                  totalLikes: 0, // Computed client-side
+                  publicCanvases: supabaseProfile.stats?.publicCanvases || 0,
+                  followers: supabaseProfile.stats?.followers || 0,
+                  following: supabaseProfile.stats?.following || 0,
+                  totalViews: supabaseProfile.stats?.totalViews || 0,
+                  totalLikes: 0,
                 },
-                createdAt: apiProfile.createdAt,
-                joinedAt: apiProfile.createdAt,
+                createdAt: supabaseProfile.createdAt,
+                joinedAt: supabaseProfile.createdAt,
               };
 
               const isOwn = currentUserId === profile.id;
@@ -150,21 +156,70 @@ export const usePublicProfileStore = create<PublicProfileState & PublicProfileAc
                 profile,
                 isOwnProfile: isOwn,
                 isLoading: false,
-              }, false, 'fetchProfile:success');
+              }, false, 'fetchProfile:supabase:success');
+              console.log('[Profile] Loaded profile from Supabase:', profile.username, 'isOwn:', isOwn);
 
-              // Also fetch canvases and check follow status
-              get().fetchCanvases(profile.id);
+              // Check follow status if not own profile
               if (!isOwn && currentUserId) {
                 get().checkFollowStatus(profile.id);
               }
               return;
             }
-            throw new Error(response.error?.message || 'Failed to load profile');
           }
 
-          // Local dev mode - no API available
-          throw new Error('Profile API not available in local dev mode');
+          // Fall back to backend API
+          console.log('[Profile] Using backend API to fetch profile');
+          const response = await userApi.getProfileByUsername(username);
+          if (response.success && response.data) {
+            const apiProfile = response.data.profile;
+            const profile: PublicProfile = {
+              id: apiProfile.id,
+              username: apiProfile.username,
+              displayName: apiProfile.displayName || apiProfile.username,
+              avatarUrl: apiProfile.avatarUrl,
+              bannerUrl: undefined, // Not in API yet
+              bio: apiProfile.bio,
+              website: apiProfile.website,
+              location: apiProfile.location,
+              socialLinks: apiProfile.socialLinks || {},
+              role: apiProfile.role || 'user',
+              isVerified: apiProfile.isVerified || false,
+              isCreator: apiProfile.isCreator || false,
+              profileSettings: {
+                themeColor: '#8b5cf6',
+                layoutPreference: 'grid',
+                showStats: true,
+                showFollowers: true,
+              },
+              stats: {
+                publicCanvases: apiProfile.stats?.publicCanvases || 0,
+                followers: apiProfile.stats?.followers || 0,
+                following: apiProfile.stats?.following || 0,
+                totalViews: apiProfile.stats?.totalViews || 0,
+                totalLikes: 0, // Computed client-side
+              },
+              createdAt: apiProfile.createdAt,
+              joinedAt: apiProfile.createdAt,
+            };
+
+            const isOwn = currentUserId === profile.id;
+            set({
+              profile,
+              isOwnProfile: isOwn,
+              isLoading: false,
+            }, false, 'fetchProfile:api:success');
+            console.log('[Profile] Loaded profile from API:', profile.username, 'isOwn:', isOwn);
+
+            // Also fetch canvases and check follow status
+            get().fetchCanvases(profile.id);
+            if (!isOwn && currentUserId) {
+              get().checkFollowStatus(profile.id);
+            }
+            return;
+          }
+          throw new Error(response.error?.message || 'Failed to load profile');
         } catch (error) {
+          console.error('[Profile] Failed to load profile:', error);
           set({
             error: error instanceof Error ? error.message : 'Failed to load profile',
             isLoading: false,
@@ -176,31 +231,30 @@ export const usePublicProfileStore = create<PublicProfileState & PublicProfileAc
         set({ isLoadingCanvases: true }, false, 'fetchCanvases:start');
 
         try {
-          if (!isLocalDevMode) {
-            // Use search API to find user's public canvases
-            const response = await searchApi.searchCanvases(`user:${userId}`, 1, 12);
-            if (response.success && response.data) {
-              const canvases: CanvasPreview[] = response.data.items.map(mapCanvasToPreview);
-              set({
-                canvases,
-                totalCanvases: response.data.total || canvases.length,
-                hasMoreCanvases: response.data.page < response.data.totalPages,
-                canvasPage: 1,
-                isLoadingCanvases: false,
-              }, false, 'fetchCanvases:success');
-              return;
-            }
+          // Use search API to find user's public canvases
+          const response = await searchApi.searchCanvases(`user:${userId}`, 1, 12);
+          if (response.success && response.data) {
+            const canvases: CanvasPreview[] = response.data.items.map(mapCanvasToPreview);
+            set({
+              canvases,
+              totalCanvases: response.data.total || canvases.length,
+              hasMoreCanvases: response.data.page < response.data.totalPages,
+              canvasPage: 1,
+              isLoadingCanvases: false,
+            }, false, 'fetchCanvases:success');
+            return;
           }
 
-          // Local dev mode - no canvases available
+          // API returned no data
           set({
             canvases: [],
             totalCanvases: 0,
             hasMoreCanvases: false,
             canvasPage: 1,
             isLoadingCanvases: false,
-          }, false, 'fetchCanvases:localdev');
+          }, false, 'fetchCanvases:empty');
         } catch (error) {
+          console.error('[Profile] Failed to fetch canvases:', error);
           set({ isLoadingCanvases: false }, false, 'fetchCanvases:error');
         }
       },
@@ -283,7 +337,14 @@ export const usePublicProfileStore = create<PublicProfileState & PublicProfileAc
       toggleFollow: async () => {
         const { profile, isFollowing, followLoading } = get();
 
-        if (!profile || followLoading) return;
+        if (!profile) {
+          console.error('[Follow] Cannot toggle follow: profile not loaded');
+          return;
+        }
+        if (followLoading) {
+          console.warn('[Follow] Follow action already in progress');
+          return;
+        }
 
         set({ followLoading: true }, false, 'toggleFollow:start');
 
@@ -301,29 +362,29 @@ export const usePublicProfileStore = create<PublicProfileState & PublicProfileAc
         }), false, 'toggleFollow:optimistic');
 
         try {
-          if (!isLocalDevMode) {
-            if (isFollowing) {
-              const response = await followApi.unfollow(profile.id);
-              if (!response.success) {
-                throw new Error(response.error?.message || 'Failed to unfollow');
-              }
-            } else {
-              const response = await followApi.follow(profile.id);
-              if (!response.success) {
-                throw new Error(response.error?.message || 'Failed to follow');
-              }
+          // Use SupabaseFollowService which handles Supabase or backend fallback
+          if (isFollowing) {
+            const result = await SupabaseFollowService.unfollow(profile.id);
+            if (!result.success) {
+              throw new Error(result.error || 'Failed to unfollow');
             }
+            console.log('[Follow] Successfully unfollowed', profile.username);
           } else {
-            // Simulate API delay in local dev mode
-            await new Promise(resolve => setTimeout(resolve, 300));
+            const result = await SupabaseFollowService.follow(profile.id);
+            if (!result.success) {
+              throw new Error(result.error || 'Failed to follow');
+            }
+            console.log('[Follow] Successfully followed', profile.username);
           }
 
           set({ followLoading: false }, false, isFollowing ? 'unfollow:success' : 'follow:success');
         } catch (error) {
+          console.error('[Follow] Operation failed:', error);
           // Revert optimistic update
           set((state) => ({
             isFollowing,
             followLoading: false,
+            error: error instanceof Error ? error.message : 'Follow action failed',
             profile: state.profile ? {
               ...state.profile,
               stats: {
@@ -336,15 +397,13 @@ export const usePublicProfileStore = create<PublicProfileState & PublicProfileAc
       },
 
       checkFollowStatus: async (userId: string) => {
-        if (!isLocalDevMode) {
-          try {
-            const response = await followApi.isFollowing(userId);
-            if (response.success && response.data) {
-              set({ isFollowing: response.data.isFollowing }, false, 'checkFollowStatus:success');
-            }
-          } catch (error) {
-            console.error('Failed to check follow status:', error);
-          }
+        try {
+          // Use SupabaseFollowService which handles Supabase or backend fallback
+          const result = await SupabaseFollowService.isFollowing(userId);
+          set({ isFollowing: result.isFollowing }, false, 'checkFollowStatus:success');
+          console.log('[Follow] Checked follow status:', result.isFollowing);
+        } catch (error) {
+          console.error('[Follow] Failed to check follow status:', error);
         }
       },
 

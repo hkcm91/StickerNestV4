@@ -9,6 +9,7 @@ import { useNavigate } from 'react-router-dom';
 import { SNIcon } from '../../shared-ui/SNIcon';
 import { SNButton } from '../../shared-ui/SNButton';
 import { SNIconButton } from '../../shared-ui/SNIconButton';
+import { useToast } from '../../shared-ui/SNToast';
 import type { PublicProfile } from '../../types/profile';
 import { UserAvatar } from './UserAvatar';
 import { ProfileStats } from './ProfileStats';
@@ -18,6 +19,7 @@ import { FollowersListModal } from '../social/FollowersListModal';
 import { BlockUserPanel } from '../social/BlockUserPanel';
 import { FriendshipToast } from '../social/FriendshipToast';
 import { useDirectMessageStore } from '../../state/useDirectMessageStore';
+import { usePublicProfileStore } from '../../state/usePublicProfileStore';
 import { useFriendshipNotifications, type FriendshipEvent } from '../../hooks/useFriendshipNotifications';
 import { checkAreFriends } from '../../hooks/useFriends';
 import { useAuth } from '../../contexts/AuthContext';
@@ -41,6 +43,7 @@ export const ProfileHeader: React.FC<ProfileHeaderProps> = ({
 }) => {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const toast = useToast();
 
   // Modal states
   const [showShareModal, setShowShareModal] = useState(false);
@@ -59,6 +62,18 @@ export const ProfileHeader: React.FC<ProfileHeaderProps> = ({
   // DM store
   const startConversation = useDirectMessageStore((s) => s.startConversation);
   const [isStartingDM, setIsStartingDM] = useState(false);
+
+  // Subscribe to follow errors from the store
+  const followError = usePublicProfileStore((s) => s.error);
+  const clearError = usePublicProfileStore((s) => s.clearError);
+
+  // Show toast when follow error occurs
+  useEffect(() => {
+    if (followError) {
+      toast.error(followError, { title: 'Follow Failed' });
+      clearError();
+    }
+  }, [followError, toast, clearError]);
 
   // Check friend status on mount
   useEffect(() => {
