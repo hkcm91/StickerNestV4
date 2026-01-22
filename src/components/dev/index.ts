@@ -10,3 +10,4 @@ export { MessageLogger } from './MessageLogger';
 export { FeatureFlagsPanel } from './FeatureFlagsPanel';
 export { ComponentHighlighter } from './ComponentHighlighter';
 export { AIDebugAssistant } from './AIDebugAssistant';
+export { AIErrorBoundary, useAIErrorCapture } from './AIErrorBoundary';
