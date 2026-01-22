@@ -142,4 +142,59 @@ router.get('/live', (_req: Request, res: Response) => {
   });
 });
 
+/**
+ * Dev status endpoint for developer dashboard
+ * GET /health/dev
+ */
+router.get('/dev', async (_req: Request, res: Response) => {
+  const scalingConfig = getScalingConfig();
+
+  // Collect comprehensive dev stats
+  const devStatus = {
+    timestamp: new Date().toISOString(),
+    uptime: process.uptime(),
+
+    // Server info
+    server: {
+      nodeVersion: process.version,
+      platform: process.platform,
+      pid: process.pid,
+      scalingMode: scalingConfig.mode,
+    },
+
+    // Memory
+    memory: {
+      heapUsed: Math.round(process.memoryUsage().heapUsed / 1024 / 1024),
+      heapTotal: Math.round(process.memoryUsage().heapTotal / 1024 / 1024),
+      rss: Math.round(process.memoryUsage().rss / 1024 / 1024),
+      external: Math.round(process.memoryUsage().external / 1024 / 1024),
+    },
+
+    // Adapters status
+    adapters: {
+      pubsub: scalingConfig.pubsub.adapter,
+      queue: scalingConfig.queue.adapter,
+      cache: scalingConfig.cache.adapter,
+    },
+
+    // Features enabled
+    features: scalingConfig.features,
+
+    // Environment indicators
+    environment: {
+      nodeEnv: process.env.NODE_ENV || 'development',
+      scalingMode: process.env.SCALING_MODE || 'auto',
+      redisConfigured: !!process.env.REDIS_URL,
+      stripeConfigured: !!process.env.STRIPE_SECRET_KEY,
+      storageConfigured: !!process.env.STORAGE_ACCESS_KEY_ID,
+      aiConfigured: !!(process.env.OPENAI_API_KEY || process.env.ANTHROPIC_API_KEY),
+    },
+
+    // CPU usage (snapshot)
+    cpu: process.cpuUsage(),
+  };
+
+  res.json(devStatus);
+});
+
 export default router;

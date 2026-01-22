@@ -39,6 +39,7 @@ const SharedWithMePage = lazyWithRetry(() => import('../pages/SharedWithMePage')
 const MessagesPage = lazyWithRetry(() => import('../pages/MessagesPage'));
 const LearningDashboardPage = lazyWithRetry(() => import('../pages/LearningDashboardPage'));
 const WorkflowEditorPage = lazyWithRetry(() => import('../pages/WorkflowEditorPage'));
+const DevDashboardPage = lazyWithRetry(() => import('../pages/DevDashboardPage'));
 
 // Loading component
 const LoadingSpinner: React.FC = () => (
@@ -262,6 +263,11 @@ const router = createBrowserRouter([
       {
         path: 'lab',
         element: <StickerLabPage />,
+      },
+      // Dev Dashboard - Developer tools for feature tracking and system health
+      {
+        path: 'dev',
+        element: <DevDashboardPage />,
       },
       // Fallback redirect
       {
