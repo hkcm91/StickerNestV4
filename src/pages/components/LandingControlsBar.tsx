@@ -31,6 +31,14 @@ import { useCanvasEntityStore } from '../../state/useCanvasEntityStore';
 import { haptic } from '../../utils/haptics';
 import { ViewportModeToggle } from '../../components/ViewportModeToggle';
 import { SpatialModeToggle } from '../../components/SpatialModeToggle';
+import {
+  GoogleIcon,
+  GitHubIcon,
+  DevIcon,
+  DEV_USER_EMAIL,
+  isDevModeAvailable,
+} from '../../modules/auth/AuthProviders';
+import { DevModeOverlay } from '../../components/DevModeOverlay';
 
 export interface LandingControlsBarProps {
   activeAccentColor: string;
@@ -82,12 +90,17 @@ export const LandingControlsBar: React.FC<LandingControlsBarProps> = ({
   onSizeChange,
 }) => {
   const navigate = useNavigate();
-  const { isAuthenticated, profile, signInWithOAuth, signOut } = useAuth();
+  const { isAuthenticated, profile, signInWithOAuth, signInAsDev, signOut } = useAuth();
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
+  const [isSignInMenuOpen, setIsSignInMenuOpen] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
+  const signInMenuRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const createImage = useCanvasEntityStore((state) => state.createImage);
   const [isHoveringNavBar, setIsHoveringNavBar] = useState(false);
+  const [isDevOverlayOpen, setIsDevOverlayOpen] = useState(false);
+  const devModeAvailable = isDevModeAvailable();
+  const isDevUser = profile?.isDevMode || profile?.email === DEV_USER_EMAIL;
 
   // Handle image upload to canvas
   const handleImageUpload = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
@@ -145,12 +158,15 @@ export const LandingControlsBar: React.FC<LandingControlsBarProps> = ({
       if (profileMenuRef.current && !profileMenuRef.current.contains(event.target as Node)) {
         setIsProfileMenuOpen(false);
       }
+      if (signInMenuRef.current && !signInMenuRef.current.contains(event.target as Node)) {
+        setIsSignInMenuOpen(false);
+      }
     };
-    if (isProfileMenuOpen) {
+    if (isProfileMenuOpen || isSignInMenuOpen) {
       document.addEventListener('mousedown', handleClickOutside);
     }
     return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [isProfileMenuOpen]);
+  }, [isProfileMenuOpen, isSignInMenuOpen]);
 
   const handleSignOut = async () => {
     setIsProfileMenuOpen(false);
@@ -300,6 +316,23 @@ export const LandingControlsBar: React.FC<LandingControlsBarProps> = ({
           </button>
         )}
 
+        {/* Dev Tools button - only for dev users */}
+        {isAuthenticated && isDevUser && (
+          <button
+            onClick={() => setIsDevOverlayOpen(true)}
+            className="sn-icon-btn"
+            style={{
+              background: 'rgba(34, 197, 94, 0.1)',
+              border: '1px solid rgba(34, 197, 94, 0.3)',
+              color: '#22c55e',
+            }}
+            aria-label="Open Dev Tools"
+            title="Dev Tools"
+          >
+            <DevIcon size={16} />
+          </button>
+        )}
+
         {/* Divider */}
         <div className="sn-toolbar-divider" />
 
@@ -327,24 +360,136 @@ export const LandingControlsBar: React.FC<LandingControlsBarProps> = ({
 
         {/* Profile / Sign In */}
         {!isAuthenticated ? (
-          <button
-            onClick={() => signInWithOAuth('google')}
-            style={{
-              ...styles.iconButton,
-              background: 'rgba(255, 255, 255, 0.06)',
-              border: '1px solid rgba(255, 255, 255, 0.1)',
-            }}
-            className="sn-sign-in"
-            aria-label="Sign in with Google"
-            title="Sign in with Google"
-          >
-            <svg width="18" height="18" viewBox="0 0 24 24" style={{ display: 'block' }}>
-              <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-              <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-              <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
-              <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
-            </svg>
-          </button>
+          <div ref={signInMenuRef} style={{ position: 'relative' }}>
+            <button
+              onClick={() => setIsSignInMenuOpen(!isSignInMenuOpen)}
+              style={{
+                ...styles.iconButton,
+                background: 'rgba(255, 255, 255, 0.06)',
+                border: '1px solid rgba(255, 255, 255, 0.1)',
+              }}
+              className="sn-sign-in"
+              aria-label="Sign in options"
+              title="Sign in"
+            >
+              <User size={18} />
+            </button>
+
+            {/* Sign In Dropdown */}
+            {isSignInMenuOpen && (
+              <div
+                style={{
+                  position: 'absolute',
+                  top: 'calc(100% + 8px)',
+                  right: 0,
+                  minWidth: 220,
+                  background: 'linear-gradient(180deg, rgba(15, 15, 36, 0.95) 0%, rgba(15, 15, 36, 0.98) 100%)',
+                  backdropFilter: 'blur(24px) saturate(1.2)',
+                  WebkitBackdropFilter: 'blur(24px) saturate(1.2)',
+                  borderRadius: 14,
+                  border: '1px solid rgba(139, 92, 246, 0.2)',
+                  boxShadow: '0 12px 40px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.05)',
+                  zIndex: 100,
+                  overflow: 'hidden',
+                  padding: 8,
+                }}
+              >
+                <div style={{
+                  padding: '8px 12px 12px',
+                  fontSize: 13,
+                  fontWeight: 600,
+                  color: '#f1f5f9',
+                  borderBottom: '1px solid rgba(139, 92, 246, 0.1)',
+                  marginBottom: 8,
+                }}>
+                  Sign in to StickerNest
+                </div>
+
+                {/* Google Sign In */}
+                <button
+                  onClick={() => { signInWithOAuth('google'); setIsSignInMenuOpen(false); }}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                    width: '100%',
+                    padding: '10px 12px',
+                    borderRadius: 8,
+                    background: '#ffffff',
+                    border: 'none',
+                    color: '#333',
+                    fontSize: 13,
+                    fontWeight: 500,
+                    cursor: 'pointer',
+                    marginBottom: 8,
+                  }}
+                >
+                  <GoogleIcon size={18} />
+                  Continue with Google
+                </button>
+
+                {/* GitHub Sign In */}
+                <button
+                  onClick={() => { signInWithOAuth('github'); setIsSignInMenuOpen(false); }}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                    width: '100%',
+                    padding: '10px 12px',
+                    borderRadius: 8,
+                    background: '#24292e',
+                    border: 'none',
+                    color: '#fff',
+                    fontSize: 13,
+                    fontWeight: 500,
+                    cursor: 'pointer',
+                    marginBottom: 8,
+                  }}
+                >
+                  <GitHubIcon size={18} />
+                  Continue with GitHub
+                </button>
+
+                {/* Dev Mode Sign In */}
+                {devModeAvailable && (
+                  <>
+                    <div style={{
+                      height: 1,
+                      background: 'rgba(34, 197, 94, 0.2)',
+                      margin: '8px 0',
+                    }} />
+                    <button
+                      onClick={async () => {
+                        await signInAsDev();
+                        setIsSignInMenuOpen(false);
+                      }}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 10,
+                        width: '100%',
+                        padding: '10px 12px',
+                        borderRadius: 8,
+                        background: 'rgba(34, 197, 94, 0.1)',
+                        border: '1px solid rgba(34, 197, 94, 0.3)',
+                        color: '#22c55e',
+                        fontSize: 13,
+                        fontWeight: 500,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <DevIcon size={18} />
+                      <div style={{ textAlign: 'left' }}>
+                        <div>Dev Mode</div>
+                        <div style={{ fontSize: 10, opacity: 0.8 }}>{DEV_USER_EMAIL}</div>
+                      </div>
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
         ) : (
           <div ref={profileMenuRef} style={{ position: 'relative' }}>
             <button
@@ -672,6 +817,12 @@ export const LandingControlsBar: React.FC<LandingControlsBarProps> = ({
         accept="image/*"
         onChange={handleImageUpload}
         style={{ display: 'none' }}
+      />
+
+      {/* Dev Mode Overlay */}
+      <DevModeOverlay
+        isOpen={isDevOverlayOpen}
+        onClose={() => setIsDevOverlayOpen(false)}
       />
     </header>
 

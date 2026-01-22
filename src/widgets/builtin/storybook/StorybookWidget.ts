@@ -41,7 +41,7 @@ export const StorybookWidgetManifest: WidgetManifest = {
   },
   events: {
     emits: ['storybook:page-changed', 'storybook:entity-placed', 'storybook:panel-created'],
-    listens: ['entity:selected', 'sticker:dropped', 'widget:dropped', 'autoturn:page-turn', 'autoturn:started', 'autoturn:stopped'],
+    listens: ['entity:selected', 'sticker:dropped', 'widget:dropped', 'autoturn:page-turn', 'autoturn:started', 'autoturn:stopped', 'template:applied', 'widget:output'],
   },
   size: { width: 900, height: 650, minWidth: 400, minHeight: 300, scaleMode: 'contain' },
 };
@@ -938,7 +938,32 @@ export const StorybookWidgetHTML = `
         const x = e.clientX - rect.left;
         const y = e.clientY - rect.top;
 
-        // Handle different data types
+        // Handle template drops (from GraphicNovelTemplatesWidget)
+        const templateId = e.dataTransfer.getData('text/template-id');
+        if (templateId) {
+          const panelsJson = e.dataTransfer.getData('application/json');
+          if (panelsJson) {
+            try {
+              const panels = JSON.parse(panelsJson);
+              if (Array.isArray(panels)) {
+                // Clear existing panels and add template panels
+                page.panels = panels.map(p => ({
+                  ...p,
+                  id: generateId('panel') // Generate new IDs
+                }));
+                saveState();
+                renderPages();
+                API.emitOutput('panel.created', { templateId, pageIndex: targetPageIndex, panelCount: panels.length });
+                API.log('Applied template:', templateId, 'with', panels.length, 'panels');
+                return;
+              }
+            } catch (err) {
+              API.log('Error parsing template panels:', err);
+            }
+          }
+        }
+
+        // Handle sticker drops from sticker library
         const stickerId = e.dataTransfer.getData('text/sticker-library-id');
         if (stickerId) {
           const entity = {
@@ -963,6 +988,63 @@ export const StorybookWidgetHTML = `
           saveState();
           renderPages();
           API.emitOutput('entity.dropped', { type: 'sticker', entityId: entity.id });
+          return;
+        }
+
+        // Handle widget drops from canvas or library
+        const widgetId = e.dataTransfer.getData('text/widget-id') || e.dataTransfer.getData('text/widget-def-id');
+        if (widgetId) {
+          const widgetName = e.dataTransfer.getData('text/widget-name') || widgetId;
+          const entity = {
+            id: generateId('entity'),
+            panelId: null,
+            position: { x, y },
+            scale: 1,
+            rotation: 0,
+            zIndex: page.entities.length + 1,
+            type: 'widget',
+            content: {
+              type: 'widget',
+              widgetId: widgetId,
+              name: widgetName,
+              width: 200,
+              height: 150
+            },
+            locked: false,
+            visible: true
+          };
+          page.entities.push(entity);
+          saveState();
+          renderPages();
+          API.emitOutput('entity.dropped', { type: 'widget', entityId: entity.id, widgetId });
+          return;
+        }
+
+        // Handle image drops (from files or external sources)
+        const imageUrl = e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain');
+        if (imageUrl && (imageUrl.startsWith('http') || imageUrl.startsWith('data:image'))) {
+          const entity = {
+            id: generateId('entity'),
+            panelId: null,
+            position: { x, y },
+            scale: 1,
+            rotation: 0,
+            zIndex: page.entities.length + 1,
+            type: 'image',
+            content: {
+              type: 'image',
+              src: imageUrl,
+              width: 200,
+              height: 200
+            },
+            locked: false,
+            visible: true
+          };
+          page.entities.push(entity);
+          saveState();
+          renderPages();
+          API.emitOutput('entity.dropped', { type: 'image', entityId: entity.id });
+          return;
         }
       }
 
@@ -1002,6 +1084,69 @@ export const StorybookWidgetHTML = `
           API.emitOutput('display.modeChanged', { mode });
         }
       });
+
+      // Handle panel.add input (from templates widget or pipelines)
+      API.onInput('panel.add', (panelData) => {
+        if (!panelData) return;
+        const page = state.pages[state.currentPageIndex];
+        if (!page) return;
+
+        // If it's an array of panels (from template), replace all panels
+        if (Array.isArray(panelData)) {
+          page.panels = panelData.map(p => ({
+            ...p,
+            id: p.id || generateId('panel')
+          }));
+          saveState();
+          renderPages();
+          API.emitOutput('panel.created', { pageIndex: state.currentPageIndex, panelCount: panelData.length });
+          API.log('Added', panelData.length, 'panels from pipeline');
+        } else if (typeof panelData === 'object') {
+          // Single panel
+          const panel = {
+            id: panelData.id || generateId('panel'),
+            position: panelData.position || { x: 50, y: 50 },
+            size: panelData.size || { width: 200, height: 150 },
+            padding: panelData.padding || 8,
+            borderRadius: panelData.borderRadius || 4,
+            backgroundColor: panelData.backgroundColor || 'rgba(255,255,255,0.03)',
+            borderColor: panelData.borderColor || 'rgba(255,255,255,0.15)',
+            borderWidth: panelData.borderWidth || 2,
+            zIndex: page.panels.length + 1,
+            locked: false,
+            visible: true
+          };
+          page.panels.push(panel);
+          saveState();
+          renderPages();
+          API.emitOutput('panel.created', { panelId: panel.id, pageIndex: state.currentPageIndex });
+        }
+      });
+
+      // Handle entity.add input (for adding entities via pipeline)
+      API.onInput('entity.add', (entityData) => {
+        if (!entityData) return;
+        const page = state.pages[state.currentPageIndex];
+        if (!page) return;
+
+        const entity = {
+          id: entityData.id || generateId('entity'),
+          panelId: entityData.panelId || null,
+          position: entityData.position || { x: 100, y: 100 },
+          scale: entityData.scale || 1,
+          rotation: entityData.rotation || 0,
+          zIndex: page.entities.length + 1,
+          type: entityData.type || 'image',
+          content: entityData.content || { type: 'image', src: '', width: 100, height: 100 },
+          locked: false,
+          visible: true
+        };
+        page.entities.push(entity);
+        saveState();
+        renderPages();
+        API.emitOutput('entity.placed', { entityId: entity.id, type: entity.type });
+      });
+
       API.onStateChange((newState) => loadState(newState));
 
       // Listen for Auto Page Turner events
@@ -1018,6 +1163,28 @@ export const StorybookWidgetHTML = `
         }
       });
 
+      // Listen for template:applied events from GraphicNovelTemplatesWidget
+      API.onEvent('template:applied', (event) => {
+        API.log('Received template:applied event', event);
+        if (event && event.payload && event.payload.panels) {
+          const page = state.pages[state.currentPageIndex];
+          if (page) {
+            page.panels = event.payload.panels.map(p => ({
+              ...p,
+              id: generateId('panel')
+            }));
+            saveState();
+            renderPages();
+            API.emitOutput('panel.created', {
+              templateId: event.payload.templateId,
+              pageIndex: state.currentPageIndex,
+              panelCount: event.payload.panels.length
+            });
+            API.log('Applied template from event:', event.payload.templateId);
+          }
+        }
+      });
+
       // Listen for widget:output events from other widgets (for pipeline-free communication)
       API.onEvent('widget:output', (event) => {
         if (event && event.payload) {
@@ -1028,6 +1195,19 @@ export const StorybookWidgetHTML = `
             goToPage(value - 1, true);
           } else if (portName === 'page.previous' && value) {
             navigatePages('prev');
+          } else if (portName === 'panels.export' && Array.isArray(value)) {
+            // Handle panels.export output from templates widget
+            const page = state.pages[state.currentPageIndex];
+            if (page) {
+              page.panels = value.map(p => ({
+                ...p,
+                id: generateId('panel')
+              }));
+              saveState();
+              renderPages();
+              API.emitOutput('panel.created', { pageIndex: state.currentPageIndex, panelCount: value.length });
+              API.log('Applied panels from widget:output');
+            }
           }
         }
       });

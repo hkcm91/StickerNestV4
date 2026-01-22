@@ -29,6 +29,7 @@ import { useViewportIsolation } from '../hooks/useViewportIsolation';
 import { useCanvasController } from '../hooks/useCanvasController';
 import { useCanvasEntityEvents } from '../hooks/useCanvasEntityEvents';
 import { useToolCanvasInteraction } from '../hooks/useToolCanvasInteraction';
+import { useDesignToolEvents } from '../hooks/useDesignToolEvents';
 import { WidgetWrapper, CanvasControlsLayout, CanvasNavigator, Minimap, CanvasMaskOverlay } from './components';
 import { useSafeArea, useViewport } from '../hooks/useResponsive';
 import { StickerFrame } from '../components/StickerFrame';
@@ -183,9 +184,18 @@ export const MainCanvas = memo(forwardRef<MainCanvasRef, MainCanvasProps>(functi
 
   // Tool-canvas interaction for creating shapes/text/images from toolbar
   // Create a dummy eventBus for when none is provided (hooks must be called unconditionally)
-  const dummyEventBusRef = useRef({ emit: () => { }, on: () => { }, off: () => { } } as any);
+  const dummyEventBusRef = useRef({ emit: () => { }, on: () => () => {}, off: () => { } } as any);
   const toolInteraction = useToolCanvasInteraction({
     eventBus: eventBus || dummyEventBusRef.current,
+    canvasId,
+    enabled: mode === 'edit' && !!eventBus,
+  });
+
+  // Design tool events - handles canvas:add-text, canvas:add-shape, etc.
+  // Note: runtime is null here since MainCanvas doesn't use CanvasRuntime
+  useDesignToolEvents({
+    eventBus: eventBus || dummyEventBusRef.current,
+    runtime: null,
     canvasId,
     enabled: mode === 'edit' && !!eventBus,
   });

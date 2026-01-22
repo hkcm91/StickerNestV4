@@ -382,20 +382,17 @@ export function useCanvasEntityEvents({
       if (!isCanvasEvent) return;
 
       switch (event.type) {
+        // Canvas entity creation events from toolbar tools
         case 'canvas:add-shape':
-          console.log('[CanvasEntityEvents] Received canvas:add-shape event:', event.payload);
           handleAddShape(event.payload as ShapeEventPayload);
           break;
         case 'canvas:add-text':
-          console.log('[CanvasEntityEvents] Received canvas:add-text event:', event.payload);
           handleAddText(event.payload as TextEventPayload);
           break;
         case 'canvas:add-image':
-          console.log('[CanvasEntityEvents] Received canvas:add-image event:', event.payload);
           handleAddImage(event.payload as ImageEventPayload);
           break;
         case 'canvas:add-button':
-          console.log('[CanvasEntityEvents] Received canvas:add-button event:', event.payload);
           handleAddButton(event.payload as ButtonEventPayload);
           break;
         case 'entity:update':

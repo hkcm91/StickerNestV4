@@ -18,6 +18,7 @@ export type AIProvider =
   | 'stability'
   | 'runway'
   | 'fal'
+  | 'anthropic'
   | 'custom';
 
 /** API key configuration for a provider */
@@ -275,6 +276,16 @@ export const useApiSettingsStore = create<ApiSettingsState & ApiSettingsActions>
                 headers: { 'Authorization': `Key ${config.apiKey}` },
               });
               isValid = response.status !== 401;
+              break;
+            }
+            case 'anthropic': {
+              const response = await fetch('https://api.anthropic.com/v1/models', {
+                headers: {
+                  'x-api-key': config.apiKey,
+                  'anthropic-version': '2023-06-01',
+                },
+              });
+              isValid = response.ok;
               break;
             }
             default:

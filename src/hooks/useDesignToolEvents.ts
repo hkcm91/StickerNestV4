@@ -14,7 +14,7 @@ import type { CanvasEntity, CanvasTextEntity, CanvasVectorEntity, CanvasImageEnt
 
 interface UseDesignToolEventsOptions {
   eventBus: EventBus;
-  runtime: RuntimeContext;
+  runtime?: RuntimeContext | null;
   canvasId: string;
   enabled?: boolean;
 }
@@ -268,7 +268,7 @@ export function useDesignToolEvents({
     };
 
     addWidget(widget);
-    runtime.addWidgetInstance(widget);
+    runtime?.addWidgetInstance(widget);
 
     console.log('[DesignToolEvents] Created text widget:', id);
 
@@ -375,7 +375,7 @@ export function useDesignToolEvents({
     };
 
     addWidget(widget);
-    runtime.addWidgetInstance(widget);
+    runtime?.addWidgetInstance(widget);
 
     console.log('[DesignToolEvents] Created shape widget:', id);
 
@@ -519,7 +519,7 @@ export function useDesignToolEvents({
     };
 
     addWidget(widget);
-    runtime.addWidgetInstance(widget);
+    runtime?.addWidgetInstance(widget);
 
     console.log('[DesignToolEvents] Created image widget:', id);
 

@@ -1,6 +1,7 @@
 /**
  * StickerNest v2 - Auth Modal
  * Login and signup modal component with invite code support
+ * Supports multiple providers and dev mode sign-in
  *
  * Updated with new design system: SNIcon, SNIconButton, glass effects
  */
@@ -11,6 +12,13 @@ import { validateInviteCode } from '../services/inviteCodeService';
 import { SNIcon } from '../shared-ui/SNIcon';
 import { SNIconButton } from '../shared-ui/SNIconButton';
 import { SNButton } from '../shared-ui/SNButton';
+import {
+  GoogleIcon,
+  GitHubIcon,
+  DevIcon,
+  DEV_USER_EMAIL,
+  isDevModeAvailable,
+} from '../modules/auth/AuthProviders';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -18,7 +26,7 @@ interface AuthModalProps {
 }
 
 export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
-  const { signIn, signUp, signInWithOAuth, isLocalDevMode } = useAuth();
+  const { signIn, signUp, signInWithOAuth, signInAsDev, isLocalDevMode } = useAuth();
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -28,6 +36,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState<string | null>(null);
   const [validatingCode, setValidatingCode] = useState(false);
+  const [showDevMode, setShowDevMode] = useState(false);
+
+  const devModeAvailable = isDevModeAvailable();
 
   if (!isOpen) return null;
 
@@ -78,13 +89,30 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
     }
   };
 
-  const handleOAuthSignIn = async (provider: 'google' | 'github') => {
+  const handleOAuthSignIn = async (provider: 'google' | 'github' | 'discord' | 'apple') => {
     setError(null);
     setLoading(true);
     try {
       const { error } = await signInWithOAuth(provider);
       if (error) {
         setError(error.message);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'An error occurred');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleDevSignIn = async () => {
+    setError(null);
+    setLoading(true);
+    try {
+      const { error } = await signInAsDev();
+      if (error) {
+        setError(error.message);
+      } else {
+        onClose();
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'An error occurred');
@@ -138,20 +166,73 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
           </div>
         )}
 
+        {/* Dev Mode Toggle */}
+        {devModeAvailable && !isLocalDevMode && (
+          <div style={styles.modeToggle}>
+            <button
+              onClick={() => setShowDevMode(false)}
+              style={{
+                ...styles.modeToggleButton,
+                ...(showDevMode ? {} : styles.modeToggleButtonActive),
+              }}
+            >
+              <SNIcon name="user" size="xs" />
+              User
+            </button>
+            <button
+              onClick={() => setShowDevMode(true)}
+              style={{
+                ...styles.modeToggleButton,
+                ...(showDevMode ? styles.modeToggleButtonActive : {}),
+              }}
+            >
+              <DevIcon size={14} />
+              Dev
+            </button>
+          </div>
+        )}
+
+        {/* Dev Mode Sign In */}
+        {showDevMode && devModeAvailable && !isLocalDevMode && (
+          <div style={styles.devModeSection}>
+            <div style={styles.devModeInfo}>
+              <DevIcon size={20} />
+              <div>
+                <strong>Developer Sign-In</strong>
+                <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--sn-text-secondary)' }}>
+                  Sign in as admin: {DEV_USER_EMAIL}
+                </p>
+              </div>
+            </div>
+            {error && (
+              <div style={styles.errorMessage}>
+                <SNIcon name="error" size="sm" />
+                {error}
+              </div>
+            )}
+            <SNButton
+              variant="gradient"
+              size="lg"
+              fullWidth
+              onClick={handleDevSignIn}
+              disabled={loading}
+              leftIcon={loading ? 'loading' : undefined}
+              style={{ background: 'linear-gradient(135deg, #22c55e 0%, #16a34a 100%)' }}
+            >
+              {loading ? 'Signing in...' : 'Sign in as Dev Admin'}
+            </SNButton>
+          </div>
+        )}
+
         {/* OAuth buttons */}
-        {!isLocalDevMode && (
+        {!isLocalDevMode && !showDevMode && (
           <div style={styles.oauthButtons}>
             <button
               onClick={() => handleOAuthSignIn('google')}
               disabled={loading}
               style={styles.oauthButton}
             >
-              <svg width="18" height="18" viewBox="0 0 24 24">
-                <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-                <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-                <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
-                <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
-              </svg>
+              <GoogleIcon size={18} />
               Google
             </button>
             <button
@@ -159,16 +240,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
               disabled={loading}
               style={{ ...styles.oauthButton, ...styles.githubButton }}
             >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="white">
-                <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/>
-              </svg>
+              <GitHubIcon size={18} />
               GitHub
             </button>
           </div>
         )}
 
         {/* Divider */}
-        {!isLocalDevMode && (
+        {!isLocalDevMode && !showDevMode && (
           <div style={styles.divider}>
             <div style={styles.dividerLine} />
             <span>or</span>
@@ -177,7 +256,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
         )}
 
         {/* Email/Password form */}
-        {!isLocalDevMode && (
+        {!isLocalDevMode && !showDevMode && (
           <form onSubmit={handleSubmit}>
             {mode === 'signup' && (
               <>
@@ -278,7 +357,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
         )}
 
         {/* Toggle mode */}
-        {!isLocalDevMode && (
+        {!isLocalDevMode && !showDevMode && (
           <div style={styles.toggleMode}>
             {mode === 'signin' ? (
               <>
@@ -390,6 +469,50 @@ const styles: Record<string, React.CSSProperties> = {
     marginBottom: 24,
     fontSize: 'var(--sn-text-sm, 13px)',
     color: 'var(--sn-text-secondary, #a0aec0)',
+  },
+  modeToggle: {
+    display: 'flex',
+    background: 'var(--sn-bg-primary, rgba(0, 0, 0, 0.3))',
+    borderRadius: 'var(--sn-radius-md, 8px)',
+    padding: 4,
+    marginBottom: 24,
+    border: '1px solid var(--sn-border-primary, rgba(139, 92, 246, 0.2))',
+  },
+  modeToggleButton: {
+    flex: 1,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    padding: '10px 16px',
+    background: 'transparent',
+    border: 'none',
+    borderRadius: 'var(--sn-radius-sm, 6px)',
+    color: 'var(--sn-text-secondary, #a0aec0)',
+    fontSize: 'var(--sn-text-sm, 13px)',
+    fontWeight: 500,
+    cursor: 'pointer',
+    transition: 'all 0.15s ease',
+  },
+  modeToggleButtonActive: {
+    background: 'var(--sn-accent-gradient, linear-gradient(135deg, #6366f1 0%, #8b5cf6 50%, #a855f7 100%))',
+    color: '#fff',
+  },
+  devModeSection: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 16,
+    padding: 20,
+    background: 'rgba(34, 197, 94, 0.05)',
+    borderRadius: 'var(--sn-radius-md, 8px)',
+    border: '1px solid rgba(34, 197, 94, 0.2)',
+    marginBottom: 24,
+  },
+  devModeInfo: {
+    display: 'flex',
+    alignItems: 'flex-start',
+    gap: 12,
+    color: '#22c55e',
   },
   oauthButtons: {
     display: 'flex',

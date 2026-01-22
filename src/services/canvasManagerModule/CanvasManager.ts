@@ -95,6 +95,8 @@ export class CanvasManager {
   /**
    * Save current canvas state from the Zustand stores (canvas + stickers + extended state)
    * Includes background, dimensions, scale, layers, and groups from useCanvasExtendedStore
+   *
+   * SECURITY: Validates that the user owns the canvas before saving.
    */
   async saveCurrentCanvas(): Promise<CanvasResult> {
     const store = useCanvasStore.getState();
@@ -105,9 +107,28 @@ export class CanvasManager {
       return { success: false, error: 'No canvas loaded' };
     }
 
+    // SECURITY: Validate the store's userId matches the manager's userId
+    // This prevents client-side state manipulation from allowing saves as other users
+    if (store.userId && store.userId !== this.userId) {
+      console.warn('[CanvasManager] SECURITY: Save blocked - userId mismatch', {
+        storeUserId: store.userId,
+        managerUserId: this.userId,
+      });
+      return { success: false, error: 'Access denied: Cannot save canvas for another user' };
+    }
+
     // Get existing canvas data to preserve metadata
     const existing = loadCanvasFromLocal(store.canvasId) ||
       await loadCanvasFromSupabase(store.canvasId);
+
+    // SECURITY: If existing canvas has a different owner, deny save
+    if (existing?.canvas.userId && existing.canvas.userId !== this.userId) {
+      console.warn('[CanvasManager] SECURITY: Save blocked - not the canvas owner', {
+        canvasUserId: existing.canvas.userId,
+        requestingUserId: this.userId,
+      });
+      return { success: false, error: 'Access denied: You do not own this canvas' };
+    }
 
     // Get current background from extended store
     const extendedCanvas = extendedStore.canvases.get(store.canvasId);
@@ -174,6 +195,8 @@ export class CanvasManager {
   /**
    * Load a canvas into the Zustand store
    * Also restores background and dimensions to useCanvasExtendedStore
+   *
+   * SECURITY: Validates that the user has access to the canvas before loading.
    */
   async loadCanvas(canvasId: string, password?: string): Promise<CanvasResult<CanvasData>> {
     // Try Supabase first
@@ -197,6 +220,29 @@ export class CanvasManager {
     if (!data) {
       return { success: false, error: 'Canvas not found' };
     }
+
+    // SECURITY: Validate that the user has access to this canvas
+    // This is defense-in-depth - Supabase RLS should also enforce this
+    const isOwner = data.canvas.userId === this.userId;
+    const isPublicOrUnlisted = data.canvas.visibility === 'public' || data.canvas.visibility === 'unlisted';
+
+    if (!isOwner && !isPublicOrUnlisted) {
+      // For private canvases that don't belong to this user,
+      // deny access (collaboration access is handled by RLS on the Supabase side)
+      console.warn('[CanvasManager] SECURITY: Access denied to canvas', {
+        canvasId,
+        canvasUserId: data.canvas.userId,
+        requestingUserId: this.userId,
+        visibility: data.canvas.visibility,
+      });
+      return { success: false, error: 'Access denied: You do not have permission to view this canvas' };
+    }
+
+    console.log('[CanvasManager] Access granted to canvas:', {
+      canvasId,
+      isOwner,
+      visibility: data.canvas.visibility,
+    });
 
     // Update Zustand store
     const store = useCanvasStore.getState();

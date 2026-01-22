@@ -470,14 +470,17 @@ export function SpatialScene() {
       </group>
 
       {/* Canvas widgets rendered in 3D space (excludes native 3D widgets like games) */}
-      <SpatialWidgetContainer
-        widgets={iframeWidgets}
-        selectedWidgetId={primarySelectedWidgetId}
-        onWidgetSelect={handleWidgetSelect}
-        onWidgetTransformChange={handleWidgetTransformChange}
-        interactive={isEditMode && (activeTool === 'select' || activeTool === 'move')}
-        forceRender={true}
-      />
+      {/* Only render when NOT in desktop mode to prevent double-rendering with CanvasRenderer */}
+      {effectiveMode !== 'desktop' && (
+        <SpatialWidgetContainer
+          widgets={iframeWidgets}
+          selectedWidgetId={primarySelectedWidgetId}
+          onWidgetSelect={handleWidgetSelect}
+          onWidgetTransformChange={handleWidgetTransformChange}
+          interactive={isEditMode && (activeTool === 'select' || activeTool === 'move')}
+          forceRender={false}
+        />
+      )}
 
       {/* Native 3D Widget Pipelines - Rendered based on canvas widget store */}
       {/* Target Practice Game - spawned when stickernest.target-practice-game widget exists */}

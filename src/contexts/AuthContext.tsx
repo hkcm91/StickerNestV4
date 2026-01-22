@@ -2,12 +2,14 @@
  * StickerNest v2 - Auth Context
  * Provides authentication state and methods throughout the app
  * Uses Supabase Auth directly (no backend API required)
+ * Supports multiple OAuth providers and dev mode sign-in
  */
 
 import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from 'react';
 import { supabaseClient, isLocalDevMode } from '../services/supabaseClient';
 import { getAccessToken, setAccessToken, clearAuthData, cacheUser, getCachedUser } from '../services/apiClient';
 import { IdentityManager } from '../runtime/IdentityManager';
+import { DEV_USER_PROFILE, isDevModeAvailable, isDevAdminEmail } from '../modules/auth/AuthProviders';
 import type { User } from '@supabase/supabase-js';
 
 export interface UserProfile {
@@ -17,6 +19,7 @@ export interface UserProfile {
   role: 'user' | 'admin';
   createdAt: string;
   avatarUrl?: string;
+  isDevMode?: boolean;
 }
 
 interface AuthState {
@@ -35,9 +38,11 @@ interface AuthContextValue extends AuthState {
   signIn: (email: string, password: string) => Promise<{ error: AuthError | null }>;
   signUp: (email: string, password: string, username?: string, inviteCode?: string) => Promise<{ error: AuthError | null }>;
   signOut: () => Promise<void>;
-  signInWithOAuth: (provider: 'google' | 'github') => Promise<{ error: AuthError | null }>;
+  signInWithOAuth: (provider: 'google' | 'github' | 'discord' | 'apple') => Promise<{ error: AuthError | null }>;
+  signInAsDev: () => Promise<{ error: AuthError | null }>;
   refreshUser: () => Promise<void>;
   isLocalDevMode: boolean;
+  isDevModeAvailable: boolean;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -91,6 +96,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       try {
         // Check if user explicitly signed out
         const wasSignedOut = localStorage.getItem('stickernest:signed_out') === 'true';
+
+        // Check for stored dev user session first
+        const isDevMode = localStorage.getItem('stickernest:dev-mode') === 'true';
+        const storedDevUser = localStorage.getItem('stickernest:dev-user');
+
+        if (isDevMode && storedDevUser && !wasSignedOut && isDevModeAvailable()) {
+          try {
+            const devUser = JSON.parse(storedDevUser) as UserProfile;
+            console.log('[Auth] Restoring dev user session:', devUser.email);
+            setState({
+              user: devUser,
+              isLoading: false,
+              isAuthenticated: true,
+            });
+            syncIdentity(devUser);
+            return;
+          } catch (e) {
+            console.error('[Auth] Failed to restore dev user:', e);
+            localStorage.removeItem('stickernest:dev-mode');
+            localStorage.removeItem('stickernest:dev-user');
+          }
+        }
 
         if (!supabaseClient) {
           console.log('[Auth] No Supabase client, using local dev mode');
@@ -514,6 +541,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // Set signed out flag to prevent auto-login on INITIAL_SESSION
     localStorage.setItem('stickernest:signed_out', 'true');
 
+    // Clear dev mode data
+    localStorage.removeItem('stickernest:dev-mode');
+    localStorage.removeItem('stickernest:dev-user');
+
     // Clear auth data FIRST to prevent any race conditions
     clearAuthData();
     syncIdentity(null);
@@ -568,6 +599,51 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [syncIdentity]);
 
+  // Sign in as dev/admin user (bypasses Supabase auth)
+  const signInAsDev = useCallback(async () => {
+    console.log('[Auth] signInAsDev called');
+
+    if (!isDevModeAvailable()) {
+      console.warn('[Auth] Dev mode sign-in is not available in this environment');
+      return { error: { message: 'Dev mode is not available' } };
+    }
+
+    try {
+      // Clear signed out flag
+      localStorage.removeItem('stickernest:signed_out');
+
+      // Create dev user profile
+      const devUser: UserProfile = {
+        id: DEV_USER_PROFILE.id,
+        email: DEV_USER_PROFILE.email,
+        username: DEV_USER_PROFILE.username,
+        role: DEV_USER_PROFILE.role,
+        createdAt: new Date().toISOString(),
+        avatarUrl: DEV_USER_PROFILE.avatarUrl,
+        isDevMode: true,
+      };
+
+      console.log('[Auth] Signing in as dev user:', devUser.email);
+
+      // Store dev mode flag
+      localStorage.setItem('stickernest:dev-mode', 'true');
+      localStorage.setItem('stickernest:dev-user', JSON.stringify(devUser));
+
+      // Update state
+      setState({
+        user: devUser,
+        isLoading: false,
+        isAuthenticated: true,
+      });
+      syncIdentity(devUser);
+
+      return { error: null };
+    } catch (err) {
+      console.error('[Auth] Dev sign-in error:', err);
+      return { error: { message: err instanceof Error ? err.message : 'Dev sign-in failed' } };
+    }
+  }, [syncIdentity]);
+
   const value: AuthContextValue = useMemo(() => ({
     ...state,
     profile: state.user, // Alias for compatibility
@@ -575,9 +651,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     signUp,
     signOut,
     signInWithOAuth,
+    signInAsDev,
     refreshUser,
     isLocalDevMode,
-  }), [state, signIn, signUp, signOut, signInWithOAuth, refreshUser, isLocalDevMode]);
+    isDevModeAvailable: isDevModeAvailable(),
+  }), [state, signIn, signUp, signOut, signInWithOAuth, signInAsDev, refreshUser, isLocalDevMode]);
 
   return (
     <AuthContext.Provider value={value}>

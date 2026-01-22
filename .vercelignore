@@ -1,0 +1,3 @@
+# Exclude backend server - it's deployed separately
+server
+server/**

@@ -795,15 +795,18 @@ const LandingPage: React.FC = () => {
         });
 
         // Remove widgets that are in store but not in canvas
-        // EXCEPT spatial/3D widgets which are managed by Native3DWidgetManager
+        // EXCEPT:
+        // - spatial/3D widgets which are managed by Native3DWidgetManager
+        // - design-tool-created widgets (text, shape, image entities)
         // Give orphaned widgets a 1.5 second grace period to appear in canvas
         // (handles async state updates and race conditions)
         storeWidgetIds.forEach(id => {
           if (!canvasWidgetIds.has(id)) {
             const widget = storeWidgets.get(id);
             const isSpatial = widget?.metadata?.spatial === true;
+            const isDesignToolWidget = widget?.metadata?.source === 'generated';
 
-            if (!isSpatial) {
+            if (!isSpatial && !isDesignToolWidget) {
               // Track when this widget first became orphaned
               if (!orphanedWidgetsRef.current.has(id)) {
                 orphanedWidgetsRef.current.set(id, now);
@@ -1340,6 +1343,9 @@ const LandingPage: React.FC = () => {
           onMouseUp={() => setIsPanning(false)}
           onMouseLeave={() => setIsPanning(false)}
         >
+          {/* MainCanvas is hidden in VR/AR modes to prevent double-rendering with SpatialCanvas */}
+          {/* We keep it mounted to preserve widget state, but visually hide it */}
+          <div style={{ display: isDesktopMode ? 'contents' : 'none' }}>
           <MainCanvas
             ref={canvasRef}
             canvasId={activeCanvasId}
@@ -1378,6 +1384,7 @@ const LandingPage: React.FC = () => {
               canvasId={activeCanvasId}
             />
           </MainCanvas>
+          </div>
 
           {showNavHint && !isMobile && <NavigationHint mode={mode} accentColor={accentColor} onDismiss={dismissNavHint} />}
 

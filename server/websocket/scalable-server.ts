@@ -487,11 +487,12 @@ export class ScalableCanvasWebSocketServer {
     );
 
     if (!validationResult.success) {
+      const errorMsg = (validationResult as { success: false; error: string }).error;
       logger.warn(
-        { userId: ws.userId, canvasId, messageType: message.type, error: validationResult.error },
+        { userId: ws.userId, canvasId, messageType: message.type, error: errorMsg },
         'WebSocket message validation failed'
       );
-      this.sendError(ws, 'VALIDATION_ERROR', validationResult.error, message.id);
+      this.sendError(ws, 'VALIDATION_ERROR', errorMsg, message.id);
       return;
     }
 

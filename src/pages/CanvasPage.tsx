@@ -92,10 +92,26 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
   const { profile, isAuthenticated, signOut, isLocalDevMode } = useAuth();
   const [showAuthModal, setShowAuthModal] = useState(false);
 
-  // Use profile from auth context, fallback to demo user
-  const user = profile || { userId: 'demo-user-123', username: 'Demo User', role: 'user' as const };
+  // SECURITY: Require authenticated user - no demo fallback for canvas editing
+  // The RequireAuth wrapper should have already redirected unauthenticated users,
+  // but this serves as a backup check and provides the correct user ID
+  const user = profile
+    ? { userId: profile.id, username: profile.username, email: profile.email, role: profile.role }
+    : isLocalDevMode
+      ? { userId: 'dev-user', username: 'Dev User', email: 'dev@stickernest.local', role: 'admin' as const }
+      : null;
 
-  // Canvas manager hook
+  // If somehow we reach here without auth (shouldn't happen with RequireAuth wrapper)
+  // redirect to login
+  useEffect(() => {
+    if (!user && !isLocalDevMode) {
+      console.warn('[CanvasPage] No authenticated user, redirecting to login');
+      navigate('/login', { state: { from: `/canvas/${urlCanvasId}` } });
+    }
+  }, [user, isLocalDevMode, navigate, urlCanvasId]);
+
+  // Canvas manager hook - use authenticated user ID (fallback to empty string if not authenticated)
+  // The empty string case is handled by early return below
   const {
     canvases,
     currentCanvasId,
@@ -108,7 +124,7 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
     updateCanvasMetadata,
     resizeCanvas,
     refreshCanvases,
-  } = useCanvasManager(user.userId);
+  } = useCanvasManager(user?.userId || '');
 
   const canvasContainerRef = useRef<HTMLDivElement>(null);
   const [canvasBounds, setCanvasBounds] = useState({ width: 0, height: 0 });
@@ -322,36 +338,81 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
 
   // Initialize canvas store and load canvas from URL
   useEffect(() => {
+    if (!user) return; // Don't initialize without authenticated user
     initialize(activeCanvasId, user.userId);
-  }, [initialize, user.userId, activeCanvasId]);
+  }, [initialize, user, activeCanvasId]);
 
-  // Check permissions when canvas changes
+  // State to track if permission check has completed
+  const [permissionChecked, setPermissionChecked] = useState(false);
+
+  // SECURITY: Check permissions FIRST before loading any canvas data
   useEffect(() => {
-    const checkPermissions = async () => {
-      if (!activeCanvasId || !isAuthenticated) {
-        // For unauthenticated users or no canvas, use dev mode permissions
+    const checkPermissionsAndLoad = async () => {
+      setPermissionChecked(false);
+
+      // For dev mode without activeCanvasId, grant full access
+      if (!activeCanvasId) {
         setPermissions({
           hasAccess: true,
           role: isLocalDevMode ? 'owner' as CollabRole : 'viewer' as CollabRole,
           canEdit: isLocalDevMode,
-          canInvite: isLocalDevMode, // Allow inviting in dev mode
-          canManage: isLocalDevMode, // Allow managing in dev mode
-          isOwner: isLocalDevMode,   // Treat as owner in dev mode
+          canInvite: isLocalDevMode,
+          canManage: isLocalDevMode,
+          isOwner: isLocalDevMode,
         });
+        setPermissionChecked(true);
         return;
       }
 
+      // For unauthenticated users (shouldn't happen with RequireAuth, but handle gracefully)
+      if (!isAuthenticated && !isLocalDevMode) {
+        console.warn('[CanvasPage] Unauthenticated user attempting to access canvas');
+        setPermissions({
+          hasAccess: false,
+          role: null,
+          canEdit: false,
+          canInvite: false,
+          canManage: false,
+          isOwner: false,
+        });
+        setPermissionChecked(true);
+        navigate('/login', { state: { from: `/canvas/${activeCanvasId}` } });
+        return;
+      }
+
+      // Dev mode gets full access
+      if (isLocalDevMode) {
+        setPermissions({
+          hasAccess: true,
+          role: 'owner' as CollabRole,
+          canEdit: true,
+          canInvite: true,
+          canManage: true,
+          isOwner: true,
+        });
+        setPermissionChecked(true);
+        return;
+      }
+
+      // Check permissions via CanvasPermissionService BEFORE loading
+      console.log('[CanvasPage] Checking permissions for canvas:', activeCanvasId);
       const result = await CanvasPermissionService.checkAccess(activeCanvasId);
       setPermissions(result);
+      setPermissionChecked(true);
 
-      // If no access, redirect or show error
+      // If no access, show error and don't proceed to load
       if (!result.hasAccess) {
+        console.warn('[CanvasPage] Access denied to canvas:', activeCanvasId);
         setSaveStatus('You do not have access to this canvas');
+        // Redirect to explore page after a delay
+        setTimeout(() => {
+          navigate('/explore');
+        }, 2000);
       }
     };
 
-    checkPermissions();
-  }, [activeCanvasId, isAuthenticated, isLocalDevMode]);
+    checkPermissionsAndLoad();
+  }, [activeCanvasId, isAuthenticated, isLocalDevMode, navigate]);
 
   // Create default dock zone for the canvas if one doesn't exist
   const dockZones = getDockZonesByCanvas(activeCanvasId);
@@ -381,11 +442,24 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
     }
   }, [activeCanvasId, addDockZone, getDockZonesByCanvas]);
 
-  // Load canvas when URL changes
+  // Load canvas ONLY after permissions are verified
   useEffect(() => {
     const loadCanvasData = async () => {
+      // SECURITY: Don't load until permissions have been checked
+      if (!permissionChecked) {
+        console.log('[CanvasPage] Waiting for permission check before loading canvas');
+        return;
+      }
+
+      // SECURITY: Don't load if user doesn't have access
+      if (!permissions.hasAccess) {
+        console.warn('[CanvasPage] Skipping canvas load - no access');
+        return;
+      }
+
       if (!urlCanvasId) return;
 
+      console.log('[CanvasPage] Permission verified, loading canvas:', urlCanvasId);
       const result = await loadCanvas(urlCanvasId);
       if (result.success && result.data) {
         const { widgets, pipelines } = result.data;
@@ -409,7 +483,7 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
     };
 
     loadCanvasData();
-  }, [urlCanvasId, loadCanvas, runtime, canvasRuntime]);
+  }, [urlCanvasId, loadCanvas, runtime, canvasRuntime, permissionChecked, permissions.hasAccess]);
 
   // Track canvas container size
   useEffect(() => {
@@ -430,8 +504,9 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
 
   // Initialize SocialManager
   useEffect(() => {
+    if (!user) return; // Don't initialize without authenticated user
     new SocialManager(runtime.eventBus, user.userId);
-  }, [runtime.eventBus, user.userId]);
+  }, [runtime.eventBus, user]);
 
   // Collaboration hook for cursor/selection broadcasting
   const {
@@ -870,6 +945,47 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
   // Render
   // =============================================================================
 
+  // Early return if not authenticated - show loading while redirecting
+  if (!user && !isLocalDevMode) {
+    return (
+      <div style={{
+        position: 'fixed',
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        background: 'var(--sn-bg-primary, #0f0f19)',
+      }}>
+        <div style={{
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          gap: 16,
+        }}>
+          <div style={{
+            width: 48,
+            height: 48,
+            border: '3px solid rgba(139, 92, 246, 0.2)',
+            borderTopColor: 'var(--sn-accent-primary, #8b5cf6)',
+            borderRadius: '50%',
+            animation: 'spin 1s linear infinite',
+          }} />
+          <span style={{ color: 'var(--sn-text-secondary, #94a3b8)', fontSize: 14 }}>
+            Redirecting to login...
+          </span>
+          <style>{`
+            @keyframes spin {
+              to { transform: rotate(360deg); }
+            }
+          `}</style>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className={`${styles.container} ${isFullscreen ? styles.fullscreen : ''}`}>
       {/* Header Bar - hidden in fullscreen */}
@@ -1079,7 +1195,7 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
 
           {/* User menu */}
           <div className={styles.userMenu}>
-            {!shouldShowMobileUI && (
+            {!shouldShowMobileUI && user && (
               <span className={styles.username}>
                 {user.username || user.email || 'User'}
               </span>
