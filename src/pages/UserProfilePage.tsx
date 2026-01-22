@@ -32,6 +32,10 @@ import { ProfileHeader } from '../components/public/ProfileHeader';
 import { ThumbnailUploadModal } from '../components/ThumbnailUploadModal';
 import { UserSearchModal } from '../components/UserSearchModal';
 import { useUserSearchStore } from '../state/useUserSearchStore';
+import { SupabaseProfileService } from '../services/social/SupabaseProfileService';
+import { SupabaseFollowService } from '../services/social/SupabaseFollowService';
+import { supabaseClient } from '../services/supabaseClient';
+import { listPublicCanvasesFromSupabase } from '../services/canvasManagerModule/supabaseOperations';
 import type { PublicProfile } from '../types/profile';
 
 // ============================================
@@ -218,66 +222,143 @@ const UserProfilePage: React.FC = () => {
         return;
       }
 
-      // Fetch profile data from API
-      let profileResponse;
-      if (cleanUsername && cleanUsername !== user?.username) {
-        profileResponse = await userApi.getProfileByUsername(cleanUsername);
-      } else {
-        profileResponse = await userApi.getProfile();
+      // Fetch profile data - try Supabase first for viewing other users, fall back to API
+      let profileLoaded = false;
+
+      // When viewing another user's profile and Supabase is available, use direct Supabase query
+      if (cleanUsername && cleanUsername !== user?.username && supabaseClient) {
+        console.log('[UserProfile] Fetching profile via Supabase for:', cleanUsername);
+        const supabaseProfile = await SupabaseProfileService.getProfileByUsername(cleanUsername);
+
+        if (supabaseProfile) {
+          const publicProfile: PublicProfile = {
+            id: supabaseProfile.id,
+            username: supabaseProfile.username,
+            displayName: supabaseProfile.displayName || supabaseProfile.username,
+            avatarUrl: supabaseProfile.avatarUrl,
+            bannerUrl: undefined,
+            bio: supabaseProfile.bio,
+            website: supabaseProfile.website,
+            location: supabaseProfile.location,
+            isVerified: supabaseProfile.isVerified || false,
+            isCreator: supabaseProfile.isCreator || false,
+            role: (supabaseProfile.role as 'user' | 'creator' | 'admin') || 'user',
+            stats: {
+              publicCanvases: supabaseProfile.stats?.publicCanvases || 0,
+              followers: supabaseProfile.stats?.followers || 0,
+              following: supabaseProfile.stats?.following || 0,
+              totalViews: supabaseProfile.stats?.totalViews || 0,
+              totalLikes: 0,
+            },
+            createdAt: supabaseProfile.createdAt || new Date().toISOString(),
+            joinedAt: supabaseProfile.createdAt,
+          };
+
+          setProfile(publicProfile);
+          profileLoaded = true;
+
+          // Fetch the target user's public canvases
+          console.log('[UserProfile] Fetching public canvases for user:', supabaseProfile.id);
+          const publicCanvases = await listPublicCanvasesFromSupabase(supabaseProfile.id);
+          const galleryCanvases: GalleryCanvas[] = publicCanvases.map(c => ({
+            id: c.id,
+            name: c.name,
+            visibility: c.visibility,
+            widgets: [],
+            widgetCount: c.widgetCount,
+            viewCount: c.viewCount || 0,
+            slug: c.slug,
+            thumbnail: c.thumbnailUrl,
+            settings: {},
+            updatedAt: c.updatedAt,
+            createdAt: c.updatedAt, // Using updatedAt as fallback
+            ownerId: supabaseProfile.id,
+            owner: {
+              id: supabaseProfile.id,
+              username: supabaseProfile.username,
+              avatarUrl: supabaseProfile.avatarUrl,
+            },
+          }));
+          setCanvases(galleryCanvases);
+          console.log('[UserProfile] Loaded', galleryCanvases.length, 'public canvases');
+
+          // Check follow status using Supabase
+          if (isAuthenticated && user) {
+            const followStatus = await SupabaseFollowService.isFollowing(supabaseProfile.id);
+            setIsFollowing(followStatus.isFollowing);
+          }
+
+          // Set loading complete - we have everything we need
+          setLoading(false);
+          return;
+        }
       }
 
-      if (profileResponse.success && profileResponse.data) {
-        const apiProfile = profileResponse.data.profile;
-
-        // Determine if this is the user's own profile
-        const isViewingOwnProfile = user && apiProfile.id === user.id;
-
-        const publicProfile: PublicProfile = {
-          id: apiProfile.id,
-          username: apiProfile.username,
-          // Only include email for own profile (security: never expose email to other users)
-          ...(isViewingOwnProfile && apiProfile.email ? { email: apiProfile.email } : {}),
-          displayName: apiProfile.displayName || apiProfile.username,
-          avatarUrl: apiProfile.avatarUrl,
-          bannerUrl: undefined,
-          bio: apiProfile.bio,
-          website: apiProfile.website,
-          location: apiProfile.location,
-          socialLinks: apiProfile.socialLinks,
-          isVerified: apiProfile.isVerified || false,
-          isCreator: apiProfile.isCreator || false,
-          role: apiProfile.role || 'user',
-          stats: {
-            publicCanvases: apiProfile.stats?.publicCanvases || 0,
-            followers: apiProfile.stats?.followers || 0,
-            following: apiProfile.stats?.following || 0,
-            totalViews: apiProfile.stats?.totalViews || 0,
-            totalLikes: 0,
-          },
-          createdAt: apiProfile.createdAt,
-          joinedAt: apiProfile.createdAt,
-        };
-
-        setProfile(publicProfile);
-
-        // Also check if this is the user's own profile by comparing user IDs
-        // This handles cases where username comparison fails (e.g., OAuth users)
-        const isOwn = user && publicProfile.id === user.id;
-        if (isOwn) {
-          setIsOwnProfile(true);
+      // Fall back to API for own profile or if Supabase didn't work
+      if (!profileLoaded) {
+        let profileResponse;
+        if (cleanUsername && cleanUsername !== user?.username) {
+          profileResponse = await userApi.getProfileByUsername(cleanUsername);
+        } else {
+          profileResponse = await userApi.getProfile();
         }
 
-        // Check follow status if viewing another user's profile
-        if (!isOwn && !isOwnProfile && isAuthenticated) {
-          const followResponse = await followApi.isFollowing(publicProfile.id);
-          if (followResponse.success && followResponse.data) {
-            setIsFollowing(followResponse.data.isFollowing);
+        if (profileResponse.success && profileResponse.data) {
+          const apiProfile = profileResponse.data.profile;
+
+          // Determine if this is the user's own profile
+          const isViewingOwnProfile = user && apiProfile.id === user.id;
+
+          const publicProfile: PublicProfile = {
+            id: apiProfile.id,
+            username: apiProfile.username,
+            // Only include email for own profile (security: never expose email to other users)
+            ...(isViewingOwnProfile && apiProfile.email ? { email: apiProfile.email } : {}),
+            displayName: apiProfile.displayName || apiProfile.username,
+            avatarUrl: apiProfile.avatarUrl,
+            bannerUrl: undefined,
+            bio: apiProfile.bio,
+            website: apiProfile.website,
+            location: apiProfile.location,
+            socialLinks: apiProfile.socialLinks,
+            isVerified: apiProfile.isVerified || false,
+            isCreator: apiProfile.isCreator || false,
+            role: apiProfile.role || 'user',
+            stats: {
+              publicCanvases: apiProfile.stats?.publicCanvases || 0,
+              followers: apiProfile.stats?.followers || 0,
+              following: apiProfile.stats?.following || 0,
+              totalViews: apiProfile.stats?.totalViews || 0,
+              totalLikes: 0,
+            },
+            createdAt: apiProfile.createdAt,
+            joinedAt: apiProfile.createdAt,
+          };
+
+          setProfile(publicProfile);
+          profileLoaded = true;
+
+          // Also check if this is the user's own profile by comparing user IDs
+          // This handles cases where username comparison fails (e.g., OAuth users)
+          const isOwn = user && publicProfile.id === user.id;
+          if (isOwn) {
+            setIsOwnProfile(true);
+          }
+
+          // Check follow status if viewing another user's profile
+          if (!isOwn && !isOwnProfile && isAuthenticated) {
+            const followResponse = await followApi.isFollowing(publicProfile.id);
+            if (followResponse.success && followResponse.data) {
+              setIsFollowing(followResponse.data.isFollowing);
+            }
           }
         }
-      } else {
-        // API failed - if viewing own profile and authenticated, create a local profile
+      }
+
+      if (!profileLoaded) {
+        // Neither Supabase nor API worked - if viewing own profile and authenticated, create a local profile
         if (isOwnProfile && isAuthenticated && user) {
-          console.log('[UserProfile] API failed, using local profile for authenticated user');
+          console.log('[UserProfile] Profile fetch failed, using local profile for authenticated user');
           const localProfile: PublicProfile = {
             id: user.id,
             username: user.username || user.email?.split('@')[0] || 'user',
@@ -309,7 +390,7 @@ const UserProfilePage: React.FC = () => {
           setLoading(false);
           return;
         }
-        setError(profileResponse.error?.message || 'Failed to load profile');
+        setError('Failed to load profile');
         setLoading(false);
         return;
       }
@@ -392,28 +473,52 @@ const UserProfilePage: React.FC = () => {
   // ============================================
 
   const handleFollowToggle = async () => {
-    if (!profile || followLoading || !isAuthenticated) return;
+    if (!profile || followLoading || !isAuthenticated || !user) return;
 
     setFollowLoading(true);
 
     try {
-      if (isFollowing) {
-        const response = await followApi.unfollow(profile.id);
-        if (response.success) {
-          setIsFollowing(false);
-          setProfile(prev => prev ? {
-            ...prev,
-            stats: { ...prev.stats, followers: prev.stats.followers - 1 }
-          } : null);
+      // Use Supabase directly when available
+      if (supabaseClient) {
+        if (isFollowing) {
+          const result = await SupabaseFollowService.unfollow(profile.id);
+          if (result.success) {
+            setIsFollowing(false);
+            setProfile(prev => prev ? {
+              ...prev,
+              stats: { ...prev.stats, followers: prev.stats.followers - 1 }
+            } : null);
+          }
+        } else {
+          const result = await SupabaseFollowService.follow(profile.id);
+          if (result.success) {
+            setIsFollowing(true);
+            setProfile(prev => prev ? {
+              ...prev,
+              stats: { ...prev.stats, followers: prev.stats.followers + 1 }
+            } : null);
+          }
         }
       } else {
-        const response = await followApi.follow(profile.id);
-        if (response.success) {
-          setIsFollowing(true);
-          setProfile(prev => prev ? {
-            ...prev,
-            stats: { ...prev.stats, followers: prev.stats.followers + 1 }
-          } : null);
+        // Fall back to API
+        if (isFollowing) {
+          const response = await followApi.unfollow(profile.id);
+          if (response.success) {
+            setIsFollowing(false);
+            setProfile(prev => prev ? {
+              ...prev,
+              stats: { ...prev.stats, followers: prev.stats.followers - 1 }
+            } : null);
+          }
+        } else {
+          const response = await followApi.follow(profile.id);
+          if (response.success) {
+            setIsFollowing(true);
+            setProfile(prev => prev ? {
+              ...prev,
+              stats: { ...prev.stats, followers: prev.stats.followers + 1 }
+            } : null);
+          }
         }
       }
     } catch (err) {

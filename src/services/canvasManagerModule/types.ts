@@ -42,6 +42,8 @@ export interface CanvasListItem {
   thumbnailUrl?: string;
   updatedAt: string;
   hasPassword: boolean;
+  viewCount?: number;
+  slug?: string;
 }
 
 /** Result type for canvas operations */

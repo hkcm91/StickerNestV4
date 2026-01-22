@@ -245,6 +245,42 @@ export async function listCanvasesFromSupabase(userId: string): Promise<CanvasLi
   }
 }
 
+/** List PUBLIC canvases for a user (for viewing other users' profiles) */
+export async function listPublicCanvasesFromSupabase(userId: string): Promise<CanvasListItem[]> {
+  if (!supabaseClient) return [];
+
+  try {
+    const { data, error } = await supabaseClient
+      .from('canvases')
+      .select(`
+        id, name, visibility, width, height, thumbnail_url, updated_at, view_count, slug,
+        widget_instances(count)
+      `)
+      .eq('user_id', userId)
+      .eq('visibility', 'public')
+      .order('updated_at', { ascending: false });
+
+    if (error) throw error;
+
+    return (data || []).map((c: any) => ({
+      id: c.id,
+      name: c.name,
+      visibility: c.visibility,
+      width: c.width || 1920,
+      height: c.height || 1080,
+      widgetCount: c.widget_instances?.[0]?.count || 0,
+      thumbnailUrl: c.thumbnail_url,
+      updatedAt: c.updated_at,
+      viewCount: c.view_count || 0,
+      slug: c.slug,
+      hasPassword: false, // Public canvases shouldn't require password
+    }));
+  } catch (error) {
+    console.error('[CanvasManager] Supabase public list failed:', error);
+    return [];
+  }
+}
+
 // ==================
 // Delete Operations
 // ==================
