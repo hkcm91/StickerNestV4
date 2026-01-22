@@ -3,7 +3,7 @@
  * Widget CRUD operations and persistence for MainCanvas
  */
 
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import type { WidgetInstance, WidgetResizeMode } from '../../types/domain';
 import type { EventBus } from '../../runtime/EventBus';
 
@@ -30,6 +30,11 @@ export function useMainCanvasWidgets(options: UseMainCanvasWidgetsOptions) {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
 
+  // Track the last loaded widget IDs to prevent flickering from reference changes
+  // This prevents re-setting widgets when initialWidgets is a new array with same content
+  const lastLoadedWidgetIdsRef = useRef<string | null>(null);
+  const hasLoadedInitialRef = useRef(false);
+
   const normalizeResizeMode = (mode?: WidgetResizeMode): WidgetResizeMode => {
     if (mode === 'crop') return 'layout';
     return mode || 'proportional';
@@ -41,24 +46,48 @@ export function useMainCanvasWidgets(options: UseMainCanvasWidgetsOptions) {
     return width / contentWidth;
   };
 
+  // Helper to normalize widgets with defaults
+  const normalizeWidgets = useCallback((widgetList: WidgetInstance[]) => {
+    return widgetList.map((w: WidgetInstance) => ({
+      ...w,
+      canvasId,
+      position: w.position || { x: 100, y: 100 },
+      width: w.width || 300,
+      height: w.height || 200,
+      scaleMode: w.scaleMode || 'contain',
+      resizeMode: normalizeResizeMode(w.resizeMode),
+      contentSize: w.contentSize || { width: w.width || 300, height: w.height || 200 },
+      scale: deriveScale(
+        w.width || 300,
+        (w.contentSize?.width ?? w.width ?? 300),
+        w.scale
+      ),
+    }));
+  }, [canvasId]);
+
   // Load widgets from localStorage or initial prop
+  // CRITICAL: Only re-run when widget IDs actually change, not just array reference
+  // This prevents flickering in fullscreen preview mode where initialWidgets is
+  // passed as a prop that gets recreated on each render
   useEffect(() => {
     if (initialWidgets && initialWidgets.length > 0) {
-      setWidgets(initialWidgets.map((w: WidgetInstance) => ({
-        ...w,
-        canvasId,
-        position: w.position || { x: 100, y: 100 },
-        width: w.width || 300,
-        height: w.height || 200,
-        scaleMode: w.scaleMode || 'contain',
-        resizeMode: normalizeResizeMode(w.resizeMode),
-        contentSize: w.contentSize || { width: w.width || 300, height: w.height || 200 },
-        scale: deriveScale(
-          w.width || 300,
-          (w.contentSize?.width ?? w.width ?? 300),
-          w.scale
-        ),
-      })));
+      // Create a stable key from widget IDs to compare
+      const widgetIdsKey = initialWidgets.map(w => w.id).sort().join(',');
+
+      // Skip if we've already loaded these exact widgets
+      if (lastLoadedWidgetIdsRef.current === widgetIdsKey) {
+        return;
+      }
+
+      lastLoadedWidgetIdsRef.current = widgetIdsKey;
+      hasLoadedInitialRef.current = true;
+      setWidgets(normalizeWidgets(initialWidgets));
+      return;
+    }
+
+    // Only load from localStorage if we haven't loaded initial widgets
+    // and haven't already loaded from storage for this canvas
+    if (hasLoadedInitialRef.current) {
       return;
     }
 
@@ -68,27 +97,14 @@ export function useMainCanvasWidgets(options: UseMainCanvasWidgetsOptions) {
       try {
         const data = JSON.parse(stored);
         if (data.widgets) {
-          setWidgets(data.widgets.map((w: WidgetInstance) => ({
-            ...w,
-            canvasId,
-            position: w.position || { x: 100, y: 100 },
-            width: w.width || 300,
-            height: w.height || 200,
-            scaleMode: w.scaleMode || 'contain',
-            resizeMode: normalizeResizeMode(w.resizeMode),
-            contentSize: w.contentSize || { width: w.width || 300, height: w.height || 200 },
-            scale: deriveScale(
-              w.width || 300,
-              (w.contentSize?.width ?? w.width ?? 300),
-              w.scale
-            ),
-          })));
+          hasLoadedInitialRef.current = true;
+          setWidgets(normalizeWidgets(data.widgets));
         }
       } catch (e) {
         console.error('[useMainCanvasWidgets] Failed to load:', e);
       }
     }
-  }, [canvasId, initialWidgets]);
+  }, [canvasId, initialWidgets, normalizeWidgets]);
 
   // Save function
   const saveCanvas = useCallback(async (properties?: Record<string, unknown>) => {
