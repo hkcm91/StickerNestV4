@@ -165,6 +165,13 @@ export const useCanvasStore = create<CanvasStore>()(
             console.warn('[CanvasStore] addWidget skipped - store not hydrated');
             return;
           }
+
+          // Skip if widget already exists to prevent unnecessary re-renders
+          if (currentWidgets.has(widget.id)) {
+            console.log('[CanvasStore] addWidget skipped - widget already exists:', widget.id);
+            return;
+          }
+
           const widgets = new Map(currentWidgets);
           const widgetWithContentSize: WidgetInstance = widget.contentSize
             ? widget

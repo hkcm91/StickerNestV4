@@ -149,6 +149,10 @@ export function useWidgetSync({ runtime }: UseWidgetSyncOptions): UseWidgetSyncR
   }, [syncFromRuntime]);
 
   // Subscribe to runtime events
+  // NOTE: We use a ref to track widget count for polling to avoid effect re-runs
+  const widgetCountRef = useRef(widgets.length);
+  widgetCountRef.current = widgets.length;
+
   useEffect(() => {
     // Initial sync - immediate
     syncFromRuntime(true);
@@ -185,10 +189,11 @@ export function useWidgetSync({ runtime }: UseWidgetSyncOptions): UseWidgetSyncR
       syncFromRuntime(true);
     };
 
-    // Subscribe to all relevant events
+    // Subscribe to canonical events only
+    // NOTE: We deliberately exclude 'context:widgetAdded' because 'widget:added' is emitted
+    // right after it by CanvasRuntime. Listening to both would cause duplicate syncs.
+    // Similarly for 'context:widgetRemoved' and 'widget:removed'.
     const unsubs = [
-      runtime.eventBus.on('context:widgetAdded', handleWidgetAdded),
-      runtime.eventBus.on('context:widgetRemoved', handleWidgetRemoved),
       runtime.eventBus.on('context:widgetUpdated', handleWidgetUpdated),
       runtime.eventBus.on('widget:update', handleWidgetUpdated),
       runtime.eventBus.on('widget:added', handleWidgetAdded),
@@ -200,8 +205,8 @@ export function useWidgetSync({ runtime }: UseWidgetSyncOptions): UseWidgetSyncR
     // This is a safety net, not the primary sync mechanism
     const pollInterval = setInterval(() => {
       const currentWidgetCount = runtime.widgetInstances.length;
-      const stateWidgetCount = widgets.length;
-      
+      const stateWidgetCount = widgetCountRef.current;
+
       // Only sync if counts differ (indicates missed event)
       if (currentWidgetCount !== stateWidgetCount) {
         console.log('[useWidgetSync] Poll detected mismatch, syncing...');
@@ -212,16 +217,16 @@ export function useWidgetSync({ runtime }: UseWidgetSyncOptions): UseWidgetSyncR
     return () => {
       // Clean up subscriptions
       unsubs.forEach(unsub => unsub());
-      
+
       // Clean up poll interval
       clearInterval(pollInterval);
-      
+
       // Clean up debounce timer
       if (debounceTimerRef.current) {
         clearTimeout(debounceTimerRef.current);
       }
     };
-  }, [runtime, syncFromRuntime, widgets.length]);
+  }, [runtime, syncFromRuntime]);
 
   // Get widget by ID
   const getWidget = useCallback((id: string): WidgetInstance | undefined => {

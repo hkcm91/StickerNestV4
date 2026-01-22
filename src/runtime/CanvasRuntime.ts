@@ -669,13 +669,17 @@ export class CanvasRuntime {
       if (!widgetDefId) return;
 
       // Deduplication: prevent React StrictMode double-invocation from adding duplicate widgets
-      const addRequestKey = `${widgetDefId}:${position?.x ?? positionOffset?.x ?? 0}:${position?.y ?? positionOffset?.y ?? 0}:${Math.floor(Date.now() / 100)}`;
+      // Round positions to 50px grid to catch nearly-identical positions
+      const posX = Math.round((position?.x ?? positionOffset?.x ?? 0) / 50) * 50;
+      const posY = Math.round((position?.y ?? positionOffset?.y ?? 0) / 50) * 50;
+      // Use 500ms time window for more robust deduplication
+      const addRequestKey = `${widgetDefId}:${posX}:${posY}:${Math.floor(Date.now() / 500)}`;
       if (this.recentAddRequests.has(addRequestKey)) {
         console.log('[CanvasRuntime] Ignoring duplicate widget:add-request:', addRequestKey);
         return;
       }
       this.recentAddRequests.add(addRequestKey);
-      setTimeout(() => this.recentAddRequests.delete(addRequestKey), 200);
+      setTimeout(() => this.recentAddRequests.delete(addRequestKey), 600);
 
       try {
         // Get manifest - either from generatedContent or fetch from local widgets
