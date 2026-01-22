@@ -435,8 +435,8 @@ export const DefaultLayout: React.FC<DefaultLayoutProps> = ({ children, activeTa
                     opacity: 1,
                 }}
             >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    {/* Hamburger for tablet */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1, overflow: 'hidden' }}>
+                    {/* Hamburger for tablet/mobile */}
                     {showCompactSidebar && (
                         <SNIconButton
                             icon="menu"
@@ -462,8 +462,8 @@ export const DefaultLayout: React.FC<DefaultLayoutProps> = ({ children, activeTa
                         Alpha
                     </span>
                     
-                    {/* Canvas Title and Size - shown when on canvas tab */}
-                    {activeTab === 'canvas' && (
+                    {/* Canvas Title and Size - shown when on canvas tab, hidden on mobile */}
+                    {activeTab === 'canvas' && !isMobile && (
                         <>
                             <div
                                 style={{
@@ -517,33 +517,37 @@ export const DefaultLayout: React.FC<DefaultLayoutProps> = ({ children, activeTa
                 </div>
 
                 {/* Header actions - quick access buttons */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    {/* Quick nav icons for key pages */}
-                    <SNIconButton
-                        icon="user"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => navigate('/profile')}
-                        tooltip="My Profile"
-                        aria-label="My Profile"
-                    />
-                    <SNIconButton
-                        icon="compass"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => navigate('/explore')}
-                        tooltip="Explore"
-                        aria-label="Explore"
-                    />
-                    <SNIconButton
-                        icon="heart"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => navigate('/favorites')}
-                        tooltip="Favorites"
-                        aria-label="Favorites"
-                    />
-                    <div style={{ width: 1, height: 20, background: 'var(--sn-border-primary)', margin: '0 4px' }} />
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                    {/* Quick nav icons for key pages - hidden on mobile to save space */}
+                    {!isMobile && (
+                        <>
+                            <SNIconButton
+                                icon="user"
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => navigate('/profile')}
+                                tooltip="My Profile"
+                                aria-label="My Profile"
+                            />
+                            <SNIconButton
+                                icon="compass"
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => navigate('/explore')}
+                                tooltip="Explore"
+                                aria-label="Explore"
+                            />
+                            <SNIconButton
+                                icon="heart"
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => navigate('/favorites')}
+                                tooltip="Favorites"
+                                aria-label="Favorites"
+                            />
+                            <div style={{ width: 1, height: 20, background: 'var(--sn-border-primary)', margin: '0 4px' }} />
+                        </>
+                    )}
                     <ProfileButton size="sm" />
                 </div>
             </header>
