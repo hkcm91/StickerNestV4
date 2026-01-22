@@ -93,3 +93,10 @@ export class AIGenerationError extends AppError {
 }
 
 export const ForbiddenError = AuthorizationError;
+
+export class BadRequestError extends AppError {
+    constructor(message: string, details?: Record<string, unknown>) {
+        super(message, 400, 'BAD_REQUEST', details);
+        this.name = 'BadRequestError';
+    }
+}

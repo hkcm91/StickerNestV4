@@ -641,56 +641,64 @@ export default defineConfig(({ command, mode }) => ({
             // Proxy API requests to the backend server
             // Excludes routes handled by apiMiddleware (openai, anthropic, google, replicate)
             '/api/auth': {
-                target: 'http://localhost:3010',
+                target: 'http://localhost:3001',
                 changeOrigin: true,
             },
             '/api/canvas': {
-                target: 'http://localhost:3010',
+                target: 'http://localhost:3001',
                 changeOrigin: true,
             },
             '/api/marketplace': {
-                target: 'http://localhost:3010',
+                target: 'http://localhost:3001',
                 changeOrigin: true,
             },
             '/api/ai': {
-                target: 'http://localhost:3010',
+                target: 'http://localhost:3001',
                 changeOrigin: true,
             },
             '/api/upload': {
-                target: 'http://localhost:3010',
+                target: 'http://localhost:3001',
                 changeOrigin: true,
             },
             '/api/events': {
-                target: 'http://localhost:3010',
+                target: 'http://localhost:3001',
                 changeOrigin: true,
             },
             '/api/jobs': {
-                target: 'http://localhost:3010',
+                target: 'http://localhost:3001',
                 changeOrigin: true,
             },
             '/api/payments': {
-                target: 'http://localhost:3010',
+                target: 'http://localhost:3001',
                 changeOrigin: true,
             },
             '/api/embed': {
-                target: 'http://localhost:3010',
+                target: 'http://localhost:3001',
                 changeOrigin: true,
             },
             '/api/user': {
-                target: 'http://localhost:3010',
+                target: 'http://localhost:3001',
                 changeOrigin: true,
             },
             '/api/health': {
-                target: 'http://localhost:3010',
+                target: 'http://localhost:3001',
                 changeOrigin: true,
             },
             '/api/docs': {
-                target: 'http://localhost:3010',
+                target: 'http://localhost:3001',
+                changeOrigin: true,
+            },
+            '/api/social': {
+                target: 'http://localhost:3001',
+                changeOrigin: true,
+            },
+            '/api/search': {
+                target: 'http://localhost:3001',
                 changeOrigin: true,
             },
             // WebSocket proxy
             '/ws': {
-                target: 'ws://localhost:3010',
+                target: 'ws://localhost:3001',
                 ws: true,
             },
         },
