@@ -9,6 +9,8 @@ import type { EventBus } from '../runtime/EventBus';
 import type { RuntimeContext } from '../runtime/RuntimeContext';
 import type { WidgetInstance } from '../types/domain';
 import { useCanvasStore } from '../state/useCanvasStore';
+import { useCanvasEntityStore } from '../state/useCanvasEntityStore';
+import type { CanvasEntity, CanvasTextEntity, CanvasVectorEntity, CanvasImageEntity } from '../types/canvasEntity';
 
 interface UseDesignToolEventsOptions {
   eventBus: EventBus;
@@ -63,6 +65,73 @@ interface StyleChangedPayload {
   targetType: 'text' | 'shape' | 'image';
   targetId?: string;
   styles: TextStylePayload | ShapeStylePayload | ImageStylePayload;
+}
+
+/**
+ * Maps widget-emitted style properties to canvas entity properties.
+ * This bridges the gap between widget state and CanvasEntity types.
+ */
+function mapStylesToEntityUpdates(
+  entity: CanvasEntity,
+  styles: TextStylePayload | ShapeStylePayload | ImageStylePayload,
+  targetType: 'text' | 'shape' | 'image'
+): Partial<CanvasEntity> {
+  const updates: Partial<CanvasEntity> = {};
+
+  if (targetType === 'text' && entity.type === 'text') {
+    const textStyles = styles as TextStylePayload;
+    const textUpdates: Partial<CanvasTextEntity> = {};
+
+    // Map text-specific properties
+    if (textStyles.content !== undefined) textUpdates.content = textStyles.content;
+    if (textStyles.fontFamily !== undefined) textUpdates.fontFamily = textStyles.fontFamily;
+    if (textStyles.fontSize !== undefined) textUpdates.fontSize = textStyles.fontSize;
+    if (textStyles.fontWeight !== undefined) textUpdates.fontWeight = textStyles.fontWeight;
+    if (textStyles.color !== undefined) textUpdates.color = textStyles.color;
+    if (textStyles.letterSpacing !== undefined) textUpdates.letterSpacing = textStyles.letterSpacing;
+    if (textStyles.lineHeight !== undefined) textUpdates.lineHeight = textStyles.lineHeight;
+    if (textStyles.textAlign !== undefined) textUpdates.textAlign = textStyles.textAlign;
+    if (textStyles.textTransform !== undefined) textUpdates.textTransform = textStyles.textTransform as CanvasTextEntity['textTransform'];
+    if (textStyles.fontStyle !== undefined) textUpdates.fontStyle = textStyles.fontStyle as CanvasTextEntity['fontStyle'];
+    if (textStyles.textDecoration !== undefined) textUpdates.textDecoration = textStyles.textDecoration as CanvasTextEntity['textDecoration'];
+
+    return textUpdates as Partial<CanvasEntity>;
+  }
+
+  if (targetType === 'shape' && entity.type === 'vector') {
+    const shapeStyles = styles as ShapeStylePayload;
+    const shapeUpdates: Partial<CanvasVectorEntity> = {};
+
+    // Map shape-specific properties
+    if (shapeStyles.fill?.enabled !== undefined && shapeStyles.fill.color) {
+      shapeUpdates.fill = shapeStyles.fill.enabled ? shapeStyles.fill.color : 'transparent';
+    }
+    if (shapeStyles.stroke?.enabled !== undefined) {
+      shapeUpdates.stroke = shapeStyles.stroke.enabled ? (shapeStyles.stroke.color || '#000000') : 'transparent';
+      if (shapeStyles.stroke.width !== undefined) shapeUpdates.strokeWidth = shapeStyles.stroke.width;
+    }
+    if (shapeStyles.cornerRadius !== undefined) shapeUpdates.cornerRadius = shapeStyles.cornerRadius;
+    if (shapeStyles.opacity !== undefined) shapeUpdates.opacity = shapeStyles.opacity / 100;
+
+    return shapeUpdates as Partial<CanvasEntity>;
+  }
+
+  if (targetType === 'image' && entity.type === 'image') {
+    const imageStyles = styles as ImageStylePayload;
+    const imageUpdates: Partial<CanvasImageEntity> = {};
+
+    // Map image-specific properties
+    if (imageStyles.src !== undefined) imageUpdates.src = imageStyles.src;
+    if (imageStyles.objectFit !== undefined) imageUpdates.objectFit = imageStyles.objectFit as CanvasImageEntity['objectFit'];
+    if (imageStyles.opacity !== undefined) imageUpdates.opacity = imageStyles.opacity / 100;
+    if (imageStyles.borderRadius !== undefined) imageUpdates.borderRadius = imageStyles.borderRadius;
+    if (imageStyles.mask !== undefined) imageUpdates.mask = imageStyles.mask as CanvasImageEntity['mask'];
+    if (imageStyles.filters !== undefined) imageUpdates.filters = imageStyles.filters;
+
+    return imageUpdates as Partial<CanvasEntity>;
+  }
+
+  return updates;
 }
 
 export function useDesignToolEvents({
@@ -463,19 +532,50 @@ export function useDesignToolEvents({
     return id;
   }, [addWidget, runtime, canvasId, eventBus, generateId, getCenterPosition]);
 
-  // Handle style changes to selected widgets
+  // Handle style changes to selected widgets AND canvas entities
   const handleStyleChange = useCallback((payload: StyleChangedPayload) => {
     const selectedWidgets = getSelectedWidgets();
+    const entityStore = useCanvasEntityStore.getState();
 
-    // If targeting a specific widget, update only that one
+    // If targeting a specific entity/widget by ID
     if (payload.targetId) {
+      // First, try to update as a canvas entity in the entity store
+      const entity = entityStore.getEntity(payload.targetId);
+      if (entity) {
+        // Map style properties to entity properties based on entity type
+        const entityUpdates = mapStylesToEntityUpdates(entity, payload.styles, payload.targetType);
+        if (Object.keys(entityUpdates).length > 0) {
+          entityStore.updateEntity(payload.targetId, entityUpdates);
+          console.log('[DesignToolEvents] Updated canvas entity:', payload.targetId, entityUpdates);
+        }
+      }
+
+      // Also try to update as a widget (for backwards compatibility)
       updateWidget(payload.targetId, {
         state: { ...payload.styles, entityType: payload.targetType },
       });
       return;
     }
 
-    // Otherwise, update all selected widgets of matching type
+    // Update selected canvas entities of matching type
+    // Note: payload.targetType uses 'shape' but entity.type uses 'vector'
+    const entityTypeMap: Record<string, string> = { 'text': 'text', 'shape': 'vector', 'image': 'image' };
+    const mappedEntityType = entityTypeMap[payload.targetType] || payload.targetType;
+
+    const selectedEntityIds = entityStore.selection?.selectedIds;
+    if (selectedEntityIds && selectedEntityIds.size > 0) {
+      selectedEntityIds.forEach(entityId => {
+        const entity = entityStore.getEntity(entityId);
+        if (entity && entity.type === mappedEntityType) {
+          const entityUpdates = mapStylesToEntityUpdates(entity, payload.styles, payload.targetType);
+          if (Object.keys(entityUpdates).length > 0) {
+            entityStore.updateEntity(entityId, entityUpdates);
+          }
+        }
+      });
+    }
+
+    // Also update all selected widgets of matching type (for backwards compatibility)
     selectedWidgets.forEach(widget => {
       const widgetEntityType = widget.state?.entityType;
       if (widgetEntityType === payload.targetType) {
