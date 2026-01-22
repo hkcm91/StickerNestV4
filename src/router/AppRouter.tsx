@@ -14,6 +14,7 @@ import {
 } from 'react-router-dom';
 import { CommandPaletteProvider } from '../shared-ui';
 import { lazyWithRetry, lazyWithRetryNamed } from '../utils/lazyWithRetry';
+import { RequireAuth } from '../components/auth';
 
 // Lazy load pages for code splitting with automatic retry on chunk load failure
 const MainApp = lazyWithRetry(() => import('../App'));
@@ -40,6 +41,8 @@ const MessagesPage = lazyWithRetry(() => import('../pages/MessagesPage'));
 const LearningDashboardPage = lazyWithRetry(() => import('../pages/LearningDashboardPage'));
 const WorkflowEditorPage = lazyWithRetry(() => import('../pages/WorkflowEditorPage'));
 const DevDashboardPage = lazyWithRetry(() => import('../pages/DevDashboardPage'));
+const PrivacyPolicyPage = lazyWithRetry(() => import('../pages/public/PrivacyPolicyPage'));
+const TermsOfUsePage = lazyWithRetry(() => import('../pages/public/TermsOfUsePage'));
 
 // Loading component
 const LoadingSpinner: React.FC = () => (
@@ -129,10 +132,14 @@ const router = createBrowserRouter([
         path: 'u/:username',
         element: <UserProfilePage />,
       },
-      // Own profile (no username = current user)
+      // Own profile (no username = current user) - requires auth
       {
         path: 'profile',
-        element: <UserProfilePage />,
+        element: (
+          <RequireAuth>
+            <UserProfilePage />
+          </RequireAuth>
+        ),
       },
       // Legacy gallery routes - redirect to profile
       {
@@ -149,15 +156,23 @@ const router = createBrowserRouter([
         path: 'profile/:username',
         element: <UserProfilePage />,
       },
-      // Favorites - saved canvases
+      // Favorites - saved canvases (requires auth)
       {
         path: 'favorites',
-        element: <FavoritesPage />,
+        element: (
+          <RequireAuth>
+            <FavoritesPage />
+          </RequireAuth>
+        ),
       },
-      // Shared with me - canvases shared by others
+      // Shared with me - canvases shared by others (requires auth)
       {
         path: 'shared',
-        element: <SharedWithMePage />,
+        element: (
+          <RequireAuth>
+            <SharedWithMePage />
+          </RequireAuth>
+        ),
       },
       // Invite acceptance page
       {
@@ -169,10 +184,14 @@ const router = createBrowserRouter([
         path: 'dashboard',
         element: <Navigate to="/app" replace />,
       },
-      // Main app (canvas workspace)
+      // Main app (canvas workspace) - requires auth
       {
         path: 'app',
-        element: <MainApp />,
+        element: (
+          <RequireAuth>
+            <MainApp />
+          </RequireAuth>
+        ),
       },
       // Explore / Discover public canvases
       {
@@ -192,12 +211,20 @@ const router = createBrowserRouter([
       // Settings (authenticated)
       {
         path: 'settings',
-        element: <SettingsPage />,
+        element: (
+          <RequireAuth>
+            <SettingsPage />
+          </RequireAuth>
+        ),
       },
       // Messages (authenticated)
       {
         path: 'messages',
-        element: <MessagesPage />,
+        element: (
+          <RequireAuth>
+            <MessagesPage />
+          </RequireAuth>
+        ),
       },
       // AI Learning Dashboard (authenticated)
       {
@@ -232,7 +259,11 @@ const router = createBrowserRouter([
       // Canvas by ID (for authenticated users) - Main canvas editing entry point
       {
         path: 'canvas/:canvasId',
-        element: <MainApp />,
+        element: (
+          <RequireAuth>
+            <MainApp />
+          </RequireAuth>
+        ),
       },
       // Shared canvas by slug (public access)
       {
@@ -268,6 +299,16 @@ const router = createBrowserRouter([
       {
         path: 'dev',
         element: <DevDashboardPage />,
+      },
+      // Privacy Policy - Required for public integrations (Notion, etc.)
+      {
+        path: 'privacy',
+        element: <PrivacyPolicyPage />,
+      },
+      // Terms of Use - Required for public integrations (Notion, etc.)
+      {
+        path: 'terms',
+        element: <TermsOfUsePage />,
       },
       // Fallback redirect
       {
