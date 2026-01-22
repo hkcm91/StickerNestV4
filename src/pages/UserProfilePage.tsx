@@ -229,10 +229,14 @@ const UserProfilePage: React.FC = () => {
       if (profileResponse.success && profileResponse.data) {
         const apiProfile = profileResponse.data.profile;
 
+        // Determine if this is the user's own profile
+        const isViewingOwnProfile = user && apiProfile.id === user.id;
+
         const publicProfile: PublicProfile = {
           id: apiProfile.id,
           username: apiProfile.username,
-          email: apiProfile.email,
+          // Only include email for own profile (security: never expose email to other users)
+          ...(isViewingOwnProfile && apiProfile.email ? { email: apiProfile.email } : {}),
           displayName: apiProfile.displayName || apiProfile.username,
           avatarUrl: apiProfile.avatarUrl,
           bannerUrl: undefined,

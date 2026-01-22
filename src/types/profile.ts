@@ -62,7 +62,8 @@ export interface PublicProfile {
   // Core identity
   id: string;
   username: string;
-  email?: string; // Only for own profile
+  /** Email is ONLY populated when viewing your own profile. Never exposed to other users. */
+  email?: string;
 
   // Display info
   displayName: string;
