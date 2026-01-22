@@ -3,7 +3,7 @@
  * Subscribes to realtime DM updates via Supabase
  */
 
-import { useEffect, useRef, useCallback } from 'react';
+import React, { useEffect, useRef, useCallback } from 'react';
 import { supabaseClient, isLocalDevMode } from '../services/supabaseClient';
 import { useDirectMessageStore, DMMessage } from '../state/useDirectMessageStore';
 import type { RealtimeChannel, RealtimePostgresChangesPayload } from '@supabase/supabase-js';
@@ -229,9 +229,6 @@ export function useMyDMUpdates(
     userId,
   });
 }
-
-// Need React import for the convenience hook
-import React from 'react';
 
 // ============================================
 // Typing Indicator Hook

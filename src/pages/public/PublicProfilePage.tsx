@@ -53,9 +53,10 @@ export const PublicProfilePage: React.FC = () => {
     if (username) {
       // Remove @ prefix if present
       const cleanUsername = username.startsWith('@') ? username.slice(1) : username;
-      fetchProfile(cleanUsername);
+      // Pass current user ID to enable follow status check
+      fetchProfile(cleanUsername, user?.id);
     }
-  }, [username, fetchProfile]);
+  }, [username, fetchProfile, user?.id]);
 
   // Fetch tab data when tab changes
   useEffect(() => {

@@ -108,63 +108,61 @@ export const usePublicProfileStore = create<PublicProfileState & PublicProfileAc
 
       fetchProfile: async (username, currentUserId) => {
         set({ isLoading: true, error: null }, false, 'fetchProfile:start');
+        console.log('[Profile] Fetching profile for:', username, 'currentUserId:', currentUserId);
 
         try {
-          if (!isLocalDevMode) {
-            // Fetch profile from API
-            const response = await userApi.getProfileByUsername(username);
-            if (response.success && response.data) {
-              const apiProfile = response.data.profile;
-              const profile: PublicProfile = {
-                id: apiProfile.id,
-                username: apiProfile.username,
-                displayName: apiProfile.displayName || apiProfile.username,
-                avatarUrl: apiProfile.avatarUrl,
-                bannerUrl: undefined, // Not in API yet
-                bio: apiProfile.bio,
-                website: apiProfile.website,
-                location: apiProfile.location,
-                socialLinks: apiProfile.socialLinks || {},
-                role: apiProfile.role || 'user',
-                isVerified: apiProfile.isVerified || false,
-                isCreator: apiProfile.isCreator || false,
-                profileSettings: {
-                  themeColor: '#8b5cf6',
-                  layoutPreference: 'grid',
-                  showStats: true,
-                  showFollowers: true,
-                },
-                stats: {
-                  publicCanvases: apiProfile.stats?.publicCanvases || 0,
-                  followers: apiProfile.stats?.followers || 0,
-                  following: apiProfile.stats?.following || 0,
-                  totalViews: apiProfile.stats?.totalViews || 0,
-                  totalLikes: 0, // Computed client-side
-                },
-                createdAt: apiProfile.createdAt,
-                joinedAt: apiProfile.createdAt,
-              };
+          // Always try API call - server should be running
+          const response = await userApi.getProfileByUsername(username);
+          if (response.success && response.data) {
+            const apiProfile = response.data.profile;
+            const profile: PublicProfile = {
+              id: apiProfile.id,
+              username: apiProfile.username,
+              displayName: apiProfile.displayName || apiProfile.username,
+              avatarUrl: apiProfile.avatarUrl,
+              bannerUrl: undefined, // Not in API yet
+              bio: apiProfile.bio,
+              website: apiProfile.website,
+              location: apiProfile.location,
+              socialLinks: apiProfile.socialLinks || {},
+              role: apiProfile.role || 'user',
+              isVerified: apiProfile.isVerified || false,
+              isCreator: apiProfile.isCreator || false,
+              profileSettings: {
+                themeColor: '#8b5cf6',
+                layoutPreference: 'grid',
+                showStats: true,
+                showFollowers: true,
+              },
+              stats: {
+                publicCanvases: apiProfile.stats?.publicCanvases || 0,
+                followers: apiProfile.stats?.followers || 0,
+                following: apiProfile.stats?.following || 0,
+                totalViews: apiProfile.stats?.totalViews || 0,
+                totalLikes: 0, // Computed client-side
+              },
+              createdAt: apiProfile.createdAt,
+              joinedAt: apiProfile.createdAt,
+            };
 
-              const isOwn = currentUserId === profile.id;
-              set({
-                profile,
-                isOwnProfile: isOwn,
-                isLoading: false,
-              }, false, 'fetchProfile:success');
+            const isOwn = currentUserId === profile.id;
+            set({
+              profile,
+              isOwnProfile: isOwn,
+              isLoading: false,
+            }, false, 'fetchProfile:success');
+            console.log('[Profile] Loaded profile:', profile.username, 'isOwn:', isOwn);
 
-              // Also fetch canvases and check follow status
-              get().fetchCanvases(profile.id);
-              if (!isOwn && currentUserId) {
-                get().checkFollowStatus(profile.id);
-              }
-              return;
+            // Also fetch canvases and check follow status
+            get().fetchCanvases(profile.id);
+            if (!isOwn && currentUserId) {
+              get().checkFollowStatus(profile.id);
             }
-            throw new Error(response.error?.message || 'Failed to load profile');
+            return;
           }
-
-          // Local dev mode - no API available
-          throw new Error('Profile API not available in local dev mode');
+          throw new Error(response.error?.message || 'Failed to load profile');
         } catch (error) {
+          console.error('[Profile] Failed to load profile:', error);
           set({
             error: error instanceof Error ? error.message : 'Failed to load profile',
             isLoading: false,
@@ -176,31 +174,30 @@ export const usePublicProfileStore = create<PublicProfileState & PublicProfileAc
         set({ isLoadingCanvases: true }, false, 'fetchCanvases:start');
 
         try {
-          if (!isLocalDevMode) {
-            // Use search API to find user's public canvases
-            const response = await searchApi.searchCanvases(`user:${userId}`, 1, 12);
-            if (response.success && response.data) {
-              const canvases: CanvasPreview[] = response.data.items.map(mapCanvasToPreview);
-              set({
-                canvases,
-                totalCanvases: response.data.total || canvases.length,
-                hasMoreCanvases: response.data.page < response.data.totalPages,
-                canvasPage: 1,
-                isLoadingCanvases: false,
-              }, false, 'fetchCanvases:success');
-              return;
-            }
+          // Use search API to find user's public canvases
+          const response = await searchApi.searchCanvases(`user:${userId}`, 1, 12);
+          if (response.success && response.data) {
+            const canvases: CanvasPreview[] = response.data.items.map(mapCanvasToPreview);
+            set({
+              canvases,
+              totalCanvases: response.data.total || canvases.length,
+              hasMoreCanvases: response.data.page < response.data.totalPages,
+              canvasPage: 1,
+              isLoadingCanvases: false,
+            }, false, 'fetchCanvases:success');
+            return;
           }
 
-          // Local dev mode - no canvases available
+          // API returned no data
           set({
             canvases: [],
             totalCanvases: 0,
             hasMoreCanvases: false,
             canvasPage: 1,
             isLoadingCanvases: false,
-          }, false, 'fetchCanvases:localdev');
+          }, false, 'fetchCanvases:empty');
         } catch (error) {
+          console.error('[Profile] Failed to fetch canvases:', error);
           set({ isLoadingCanvases: false }, false, 'fetchCanvases:error');
         }
       },
@@ -283,7 +280,14 @@ export const usePublicProfileStore = create<PublicProfileState & PublicProfileAc
       toggleFollow: async () => {
         const { profile, isFollowing, followLoading } = get();
 
-        if (!profile || followLoading) return;
+        if (!profile) {
+          console.error('[Follow] Cannot toggle follow: profile not loaded');
+          return;
+        }
+        if (followLoading) {
+          console.warn('[Follow] Follow action already in progress');
+          return;
+        }
 
         set({ followLoading: true }, false, 'toggleFollow:start');
 
@@ -301,29 +305,29 @@ export const usePublicProfileStore = create<PublicProfileState & PublicProfileAc
         }), false, 'toggleFollow:optimistic');
 
         try {
-          if (!isLocalDevMode) {
-            if (isFollowing) {
-              const response = await followApi.unfollow(profile.id);
-              if (!response.success) {
-                throw new Error(response.error?.message || 'Failed to unfollow');
-              }
-            } else {
-              const response = await followApi.follow(profile.id);
-              if (!response.success) {
-                throw new Error(response.error?.message || 'Failed to follow');
-              }
+          // Always make API call - local dev mode still needs to call the server
+          if (isFollowing) {
+            const response = await followApi.unfollow(profile.id);
+            if (!response.success) {
+              throw new Error(response.error?.message || 'Failed to unfollow');
             }
+            console.log('[Follow] Successfully unfollowed', profile.username);
           } else {
-            // Simulate API delay in local dev mode
-            await new Promise(resolve => setTimeout(resolve, 300));
+            const response = await followApi.follow(profile.id);
+            if (!response.success) {
+              throw new Error(response.error?.message || 'Failed to follow');
+            }
+            console.log('[Follow] Successfully followed', profile.username);
           }
 
           set({ followLoading: false }, false, isFollowing ? 'unfollow:success' : 'follow:success');
         } catch (error) {
+          console.error('[Follow] API call failed:', error);
           // Revert optimistic update
           set((state) => ({
             isFollowing,
             followLoading: false,
+            error: error instanceof Error ? error.message : 'Follow action failed',
             profile: state.profile ? {
               ...state.profile,
               stats: {
@@ -336,15 +340,16 @@ export const usePublicProfileStore = create<PublicProfileState & PublicProfileAc
       },
 
       checkFollowStatus: async (userId: string) => {
-        if (!isLocalDevMode) {
-          try {
-            const response = await followApi.isFollowing(userId);
-            if (response.success && response.data) {
-              set({ isFollowing: response.data.isFollowing }, false, 'checkFollowStatus:success');
-            }
-          } catch (error) {
-            console.error('Failed to check follow status:', error);
+        try {
+          const response = await followApi.isFollowing(userId);
+          if (response.success && response.data) {
+            set({ isFollowing: response.data.isFollowing }, false, 'checkFollowStatus:success');
+            console.log('[Follow] Checked follow status:', response.data.isFollowing);
+          } else if (!response.success) {
+            console.warn('[Follow] Could not check follow status:', response.error?.message);
           }
+        } catch (error) {
+          console.error('[Follow] Failed to check follow status:', error);
         }
       },
 

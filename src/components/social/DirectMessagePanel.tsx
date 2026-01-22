@@ -20,6 +20,7 @@ import {
   DMMessage,
 } from '../../state/useDirectMessageStore';
 import { useTypingIndicator } from '../../hooks/useDirectMessageRealtime';
+import { useToast } from '../../shared-ui/SNToast';
 import { format, isToday, isYesterday, isSameDay } from 'date-fns';
 import { isLocalDevMode, supabaseClient } from '../../services/supabaseClient';
 
@@ -281,6 +282,8 @@ export function DirectMessagePanel({
   const isSending = useIsSending();
   const isLoading = useDirectMessageStore((s) => s.isLoadingMessages);
   const sendMessage = useDirectMessageStore((s) => s.sendMessage);
+  const dmError = useDirectMessageStore((s) => s.error);
+  const toast = useToast();
 
   const [inputValue, setInputValue] = useState('');
   const [isInputFocused, setIsInputFocused] = useState(false);
@@ -326,6 +329,13 @@ export function DirectMessagePanel({
     sendTypingIndicator();
   };
 
+  // Show toast when DM error occurs
+  useEffect(() => {
+    if (dmError) {
+      toast.error(dmError, { title: 'Message Failed' });
+    }
+  }, [dmError, toast]);
+
   // Handle send message
   const handleSend = useCallback(async () => {
     if (!inputValue.trim() || isSending) return;
@@ -334,6 +344,9 @@ export function DirectMessagePanel({
     if (success) {
       setInputValue('');
       inputRef.current?.focus();
+    } else {
+      // Error will be shown via the dmError effect above
+      console.warn('[DM] Message send failed');
     }
   }, [inputValue, isSending, sendMessage]);
 
