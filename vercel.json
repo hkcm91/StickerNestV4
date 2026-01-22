@@ -1,7 +1,10 @@
 {
+  "installCommand": "npm install --prefix .",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
   "rewrites": [
     {
-      "source": "/((?!assets|test-widgets|favicon|.*\\..*).*)",
+      "source": "/((?!api|assets|test-widgets|favicon|.*\\..*).*)",
       "destination": "/index.html"
     }
   ],

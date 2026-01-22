@@ -70,7 +70,7 @@ export interface StorybookEntity {
   /** Z-index within the panel or page */
   zIndex: number;
   /** Entity type for rendering */
-  type: 'image' | 'text' | 'sticker' | 'widget' | 'shape';
+  type: 'image' | 'text' | 'sticker' | 'widget' | 'shape' | 'lottie';
   /** Entity content based on type */
   content: EntityContent;
   /** Whether entity is locked */
@@ -79,6 +79,10 @@ export interface StorybookEntity {
   visible: boolean;
   /** Optional entity name */
   name?: string;
+  /** Whether entity spans both pages in spread mode */
+  isFullSpread?: boolean;
+  /** Which page pair this entity belongs to (for full-spread entities) */
+  spreadPageIndices?: [number, number];
 }
 
 /** Entity content based on type */
@@ -87,7 +91,8 @@ export type EntityContent =
   | TextEntityContent
   | StickerEntityContent
   | WidgetEntityContent
-  | ShapeEntityContent;
+  | ShapeEntityContent
+  | LottieEntityContent;
 
 export interface ImageEntityContent {
   type: 'image';
@@ -135,6 +140,15 @@ export interface ShapeEntityContent {
   height: number;
 }
 
+export interface LottieEntityContent {
+  type: 'lottie';
+  src: string;
+  width: number;
+  height: number;
+  loop?: boolean;
+  autoplay?: boolean;
+}
+
 /**
  * Storybook Page - A single page in the storybook
  * containing panels and entities
@@ -163,6 +177,9 @@ export interface StorybookPage {
 export const DEFAULT_PAGE_WIDTH = 800;
 export const DEFAULT_PAGE_HEIGHT = 1200;
 
+/** Display mode for the storybook */
+export type DisplayMode = 'single' | 'spread';
+
 /**
  * Full Storybook Widget State
  */
@@ -180,6 +197,10 @@ export interface StorybookWidgetState {
   showPageNumbers: boolean;
   /** Last saved timestamp */
   lastSaved?: number;
+  /** Display mode: single page or two-page spread */
+  displayMode: DisplayMode;
+  /** Whether page turn animations are enabled */
+  animationsEnabled: boolean;
 }
 
 /**
@@ -227,5 +248,7 @@ export function createDefaultStorybookState(): StorybookWidgetState {
     pageHeight: DEFAULT_PAGE_HEIGHT,
     title: 'My Storybook',
     showPageNumbers: true,
+    displayMode: 'single',
+    animationsEnabled: true,
   };
 }
