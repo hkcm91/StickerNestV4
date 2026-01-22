@@ -19,6 +19,8 @@
     "db:studio": "prisma studio --schema=db/prisma/schema.prisma",
     "db:seed": "tsx db/seed.ts",
     "db:seed:commerce": "tsx db/seed-commerce.ts",
+    "db:seed:storefront": "tsx db/seed-storefront.ts",
+    "db:seed:all": "tsx db/seed.ts && tsx db/seed-commerce.ts && tsx db/seed-storefront.ts",
     "lint": "eslint . --ext .ts",
     "typecheck": "tsc --noEmit",
     "postinstall": "prisma generate --schema=db/prisma/schema.prisma"
