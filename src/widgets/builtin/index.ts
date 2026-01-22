@@ -204,6 +204,9 @@ import {
   Win98MediaPlayerWidget,
 } from './win98';
 
+// Storybook Widget (Page-Based Graphic Novel Container)
+import { StorybookWidget } from './storybook';
+
 // Advanced Widgets
 import { FormFlowWidget } from '../FormFlow';
 import formFlowManifest from '../FormFlow/formflow.manifest.json';
@@ -397,6 +400,9 @@ export const BUILTIN_WIDGETS: Record<string, BuiltinWidget> = {
 
   // Windows 98 Theme Widgets (Retro Desktop Experience)
   ...WIN98_WIDGETS,
+
+  // Storybook Widget (Page-Based Graphic Novel Container)
+  'stickernest.storybook': StorybookWidget,
 };
 
 /**
@@ -574,9 +580,11 @@ export {
   // Spatial Widgets
   ParrotWidget,
   AquariumWidget,
+  // Storybook Widget
+  StorybookWidget,
 };
 
-// Re-export automation, wizard, signin, halo, grocery, myspace, win98, and spatial modules
+// Re-export automation, wizard, signin, halo, grocery, myspace, win98, spatial, and storybook modules
 export * from './automation';
 export * from './wizards';
 export * from './signin';
@@ -585,3 +593,4 @@ export * from './grocery';
 export * from './myspace';
 export * from './win98';
 export * from './spatial';
+export * from './storybook';
