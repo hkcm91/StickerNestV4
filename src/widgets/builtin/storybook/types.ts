@@ -158,11 +158,6 @@ export interface StorybookPage {
 }
 
 /**
- * Storybook Widget Mode
- */
-export type StorybookMode = 'edit' | 'preview';
-
-/**
  * Default page dimensions (comic-book style)
  */
 export const DEFAULT_PAGE_WIDTH = 800;
@@ -174,8 +169,6 @@ export const DEFAULT_PAGE_HEIGHT = 1200;
 export interface StorybookWidgetState {
   /** Current page index (0-indexed) */
   currentPageIndex: number;
-  /** Current mode */
-  mode: StorybookMode;
   /** All pages in the storybook */
   pages: StorybookPage[];
   /** Page dimensions */
@@ -183,10 +176,8 @@ export interface StorybookWidgetState {
   pageHeight: number;
   /** Storybook title */
   title: string;
-  /** Show page numbers in preview mode */
+  /** Show page numbers */
   showPageNumbers: boolean;
-  /** Auto-save enabled */
-  autoSave: boolean;
   /** Last saved timestamp */
   lastSaved?: number;
 }
@@ -231,12 +222,10 @@ export function createDefaultStorybookState(): StorybookWidgetState {
   const firstPage = createDefaultPage('page-1', 1);
   return {
     currentPageIndex: 0,
-    mode: 'edit',
     pages: [firstPage],
     pageWidth: DEFAULT_PAGE_WIDTH,
     pageHeight: DEFAULT_PAGE_HEIGHT,
     title: 'My Storybook',
     showPageNumbers: true,
-    autoSave: true,
   };
 }

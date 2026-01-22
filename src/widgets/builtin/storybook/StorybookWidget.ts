@@ -17,7 +17,6 @@ export const StorybookWidgetManifest: WidgetManifest = {
   description: 'A page-based graphic novel / storybook container for creating sequential visual narratives with panels and entities',
   author: 'StickerNest',
   tags: ['storybook', 'comic', 'graphic-novel', 'pages', 'panels', 'container', 'narrative', 'storytelling'],
-  category: 'creative',
   inputs: {
     'story.load': {
       type: 'object',
@@ -35,10 +34,6 @@ export const StorybookWidgetManifest: WidgetManifest = {
       type: 'boolean',
       description: 'Go to previous page',
     },
-    'mode.set': {
-      type: 'string',
-      description: 'Set mode: "edit" or "preview"',
-    },
     'entity.add': {
       type: 'object',
       description: 'Add an entity to the current page',
@@ -52,10 +47,6 @@ export const StorybookWidgetManifest: WidgetManifest = {
     'page.changed': {
       type: 'object',
       description: 'Emitted when page changes: { pageIndex, pageNumber, totalPages }',
-    },
-    'mode.changed': {
-      type: 'string',
-      description: 'Emitted when mode changes: "edit" or "preview"',
     },
     'entity.placed': {
       type: 'object',
@@ -90,7 +81,6 @@ export const StorybookWidgetManifest: WidgetManifest = {
   events: {
     emits: [
       'storybook:page-changed',
-      'storybook:mode-changed',
       'storybook:entity-placed',
       'storybook:panel-created',
     ],
@@ -107,13 +97,6 @@ export const StorybookWidgetManifest: WidgetManifest = {
     minHeight: 300,
     scaleMode: 'contain',
   },
-  contentTypes: [
-    {
-      type: 'storybook',
-      capabilities: ['view', 'edit', 'create'],
-      displayName: 'Storybook',
-    },
-  ],
 };
 
 export const StorybookWidgetHTML = `
@@ -165,34 +148,6 @@ export const StorybookWidgetHTML = `
       text-overflow: ellipsis;
     }
 
-    .mode-toggle {
-      display: flex;
-      background: rgba(255,255,255,0.05);
-      border-radius: 6px;
-      overflow: hidden;
-    }
-
-    .mode-btn {
-      padding: 6px 12px;
-      font-size: 11px;
-      font-weight: 500;
-      color: rgba(255,255,255,0.5);
-      background: transparent;
-      border: none;
-      cursor: pointer;
-      transition: all 0.2s;
-    }
-
-    .mode-btn.active {
-      background: rgba(139, 92, 246, 0.3);
-      color: white;
-    }
-
-    .mode-btn:hover:not(.active) {
-      background: rgba(255,255,255,0.1);
-      color: rgba(255,255,255,0.8);
-    }
-
     .toolbar-btn {
       width: 32px;
       height: 32px;
@@ -211,11 +166,6 @@ export const StorybookWidgetHTML = `
     .toolbar-btn:hover {
       background: rgba(255,255,255,0.15);
       color: white;
-    }
-
-    .toolbar-btn:disabled {
-      opacity: 0.3;
-      cursor: not-allowed;
     }
 
     /* Page Viewport */
@@ -284,14 +234,6 @@ export const StorybookWidgetHTML = `
       opacity: 1;
     }
 
-    .preview-mode .panel-resize-handle {
-      display: none;
-    }
-
-    .preview-mode .panel {
-      cursor: default;
-    }
-
     /* Entity */
     .entity {
       position: absolute;
@@ -305,10 +247,6 @@ export const StorybookWidgetHTML = `
     }
 
     .entity.locked {
-      cursor: default;
-    }
-
-    .preview-mode .entity {
       cursor: default;
     }
 
@@ -394,7 +332,7 @@ export const StorybookWidgetHTML = `
       color: white;
     }
 
-    /* Panel Toolbar (Edit Mode) */
+    /* Panel Toolbar */
     .panel-toolbar {
       position: absolute;
       top: -32px;
@@ -430,10 +368,6 @@ export const StorybookWidgetHTML = `
       color: white;
     }
 
-    .preview-mode .panel-toolbar {
-      display: none;
-    }
-
     /* Add Panel Button */
     .add-panel-btn {
       position: absolute;
@@ -459,31 +393,6 @@ export const StorybookWidgetHTML = `
       color: rgba(139, 92, 246, 0.8);
     }
 
-    .preview-mode .add-panel-btn {
-      display: none;
-    }
-
-    /* Empty State */
-    .empty-state {
-      position: absolute;
-      top: 50%;
-      left: 50%;
-      transform: translate(-50%, -50%);
-      text-align: center;
-      color: rgba(255,255,255,0.4);
-    }
-
-    .empty-state-icon {
-      font-size: 48px;
-      margin-bottom: 12px;
-      opacity: 0.5;
-    }
-
-    .empty-state-text {
-      font-size: 14px;
-      line-height: 1.5;
-    }
-
     /* Scrollbar */
     .page-viewport::-webkit-scrollbar {
       width: 8px;
@@ -506,18 +415,12 @@ export const StorybookWidgetHTML = `
     <!-- Header -->
     <div class="storybook-header">
       <span class="storybook-title" id="title">My Storybook</span>
-      <div class="mode-toggle">
-        <button class="mode-btn active" id="editModeBtn" data-mode="edit">Edit</button>
-        <button class="mode-btn" id="previewModeBtn" data-mode="preview">Preview</button>
-      </div>
       <button class="toolbar-btn" id="addPanelHeaderBtn" title="Add Panel">+</button>
-      <button class="toolbar-btn" id="settingsBtn" title="Settings">...</button>
     </div>
 
     <!-- Page Viewport -->
     <div class="page-viewport" id="viewport">
       <div class="page-container" id="pageContainer">
-        <!-- Panels and entities render here -->
         <div class="drop-zone" id="dropZone">
           <span class="drop-zone-text">Drop here</span>
         </div>
@@ -544,8 +447,6 @@ export const StorybookWidgetHTML = `
       const viewport = document.getElementById('viewport');
       const pageContainer = document.getElementById('pageContainer');
       const dropZone = document.getElementById('dropZone');
-      const editModeBtn = document.getElementById('editModeBtn');
-      const previewModeBtn = document.getElementById('previewModeBtn');
       const addPanelBtn = document.getElementById('addPanelBtn');
       const addPanelHeaderBtn = document.getElementById('addPanelHeaderBtn');
       const prevPageBtn = document.getElementById('prevPageBtn');
@@ -556,7 +457,6 @@ export const StorybookWidgetHTML = `
       // State
       let state = {
         currentPageIndex: 0,
-        mode: 'edit',
         pages: [{
           id: 'page-1',
           pageNumber: 1,
@@ -568,8 +468,7 @@ export const StorybookWidgetHTML = `
         pageWidth: 800,
         pageHeight: 600,
         title: 'My Storybook',
-        showPageNumbers: true,
-        autoSave: true
+        showPageNumbers: true
       };
 
       let selectedPanelId = null;
@@ -578,7 +477,6 @@ export const StorybookWidgetHTML = `
       let panelIdCounter = 0;
       let entityIdCounter = 0;
 
-      // Generate unique IDs
       function generatePanelId() {
         return 'panel-' + (++panelIdCounter) + '-' + Date.now();
       }
@@ -587,27 +485,22 @@ export const StorybookWidgetHTML = `
         return 'entity-' + (++entityIdCounter) + '-' + Date.now();
       }
 
-      // Get current page
       function getCurrentPage() {
         return state.pages[state.currentPageIndex] || state.pages[0];
       }
 
-      // Update page dimensions
       function updatePageDimensions() {
         pageContainer.style.width = state.pageWidth + 'px';
         pageContainer.style.height = state.pageHeight + 'px';
       }
 
-      // Render current page
       function renderPage() {
         const page = getCurrentPage();
         if (!page) return;
 
         // Clear existing panels and entities
-        const existingPanels = pageContainer.querySelectorAll('.panel');
-        existingPanels.forEach(p => p.remove());
-        const existingEntities = pageContainer.querySelectorAll('.entity');
-        existingEntities.forEach(e => e.remove());
+        pageContainer.querySelectorAll('.panel').forEach(p => p.remove());
+        pageContainer.querySelectorAll('.entity').forEach(e => e.remove());
 
         // Set page background
         pageContainer.style.backgroundColor = page.backgroundColor || '#1a1a2e';
@@ -619,14 +512,10 @@ export const StorybookWidgetHTML = `
         }
 
         // Render panels
-        page.panels.forEach(panel => {
-          renderPanel(panel);
-        });
+        page.panels.forEach(panel => renderPanel(panel));
 
-        // Render entities (both in panels and on page root)
-        page.entities.forEach(entity => {
-          renderEntity(entity);
-        });
+        // Render entities
+        page.entities.forEach(entity => renderEntity(entity));
 
         // Update page indicator
         pageIndicator.textContent = 'Page ' + (state.currentPageIndex + 1) + ' of ' + state.pages.length;
@@ -634,16 +523,8 @@ export const StorybookWidgetHTML = `
         // Update navigation buttons
         prevPageBtn.disabled = state.currentPageIndex === 0;
         nextPageBtn.disabled = state.currentPageIndex === state.pages.length - 1;
-
-        // Update mode class
-        if (state.mode === 'preview') {
-          pageContainer.classList.add('preview-mode');
-        } else {
-          pageContainer.classList.remove('preview-mode');
-        }
       }
 
-      // Render a panel
       function renderPanel(panel) {
         const panelEl = document.createElement('div');
         panelEl.className = 'panel' + (panel.locked ? ' locked' : '');
@@ -659,21 +540,16 @@ export const StorybookWidgetHTML = `
         panelEl.style.borderWidth = panel.borderWidth + 'px';
         panelEl.style.zIndex = panel.zIndex;
 
-        if (!panel.visible) {
-          panelEl.style.display = 'none';
-        }
+        if (!panel.visible) panelEl.style.display = 'none';
 
-        // Panel content area
         const contentEl = document.createElement('div');
         contentEl.className = 'panel-content';
         panelEl.appendChild(contentEl);
 
-        // Resize handle (edit mode only)
         const resizeHandle = document.createElement('div');
         resizeHandle.className = 'panel-resize-handle';
         panelEl.appendChild(resizeHandle);
 
-        // Panel toolbar (edit mode only)
         const toolbar = document.createElement('div');
         toolbar.className = 'panel-toolbar';
 
@@ -681,26 +557,19 @@ export const StorybookWidgetHTML = `
         lockBtn.className = 'panel-toolbar-btn';
         lockBtn.textContent = panel.locked ? '...' : '...';
         lockBtn.title = panel.locked ? 'Unlock' : 'Lock';
-        lockBtn.onclick = (e) => {
-          e.stopPropagation();
-          togglePanelLock(panel.id);
-        };
+        lockBtn.onclick = (e) => { e.stopPropagation(); togglePanelLock(panel.id); };
 
         const deleteBtn = document.createElement('button');
         deleteBtn.className = 'panel-toolbar-btn';
         deleteBtn.textContent = 'x';
         deleteBtn.title = 'Delete Panel';
-        deleteBtn.onclick = (e) => {
-          e.stopPropagation();
-          deletePanel(panel.id);
-        };
+        deleteBtn.onclick = (e) => { e.stopPropagation(); deletePanel(panel.id); };
 
         toolbar.appendChild(lockBtn);
         toolbar.appendChild(deleteBtn);
         panelEl.appendChild(toolbar);
 
-        // Event handlers
-        if (!panel.locked && state.mode === 'edit') {
+        if (!panel.locked) {
           panelEl.addEventListener('mousedown', (e) => {
             if (e.target === resizeHandle) {
               startPanelResize(e, panel.id);
@@ -711,18 +580,13 @@ export const StorybookWidgetHTML = `
           });
         }
 
-        // Drop zone for entities
         panelEl.addEventListener('dragover', (e) => {
-          if (state.mode === 'edit') {
-            e.preventDefault();
-            panelEl.classList.add('selected');
-          }
+          e.preventDefault();
+          panelEl.classList.add('selected');
         });
 
         panelEl.addEventListener('dragleave', () => {
-          if (selectedPanelId !== panel.id) {
-            panelEl.classList.remove('selected');
-          }
+          if (selectedPanelId !== panel.id) panelEl.classList.remove('selected');
         });
 
         panelEl.addEventListener('drop', (e) => {
@@ -734,58 +598,20 @@ export const StorybookWidgetHTML = `
         pageContainer.appendChild(panelEl);
       }
 
-      // Render an entity
       function renderEntity(entity) {
         const entityEl = document.createElement('div');
         entityEl.className = 'entity' + (entity.locked ? ' locked' : '');
         entityEl.dataset.entityId = entity.id;
-
-        // Calculate position
-        let parentEl = pageContainer;
-        if (entity.panelId) {
-          const panelEl = pageContainer.querySelector('[data-panel-id="' + entity.panelId + '"] .panel-content');
-          if (panelEl) {
-            parentEl = panelEl;
-          }
-        }
 
         entityEl.style.left = entity.position.x + 'px';
         entityEl.style.top = entity.position.y + 'px';
         entityEl.style.transform = 'scale(' + entity.scale + ') rotate(' + entity.rotation + 'deg)';
         entityEl.style.zIndex = entity.zIndex;
 
-        if (!entity.visible) {
-          entityEl.style.display = 'none';
-        }
+        if (!entity.visible) entityEl.style.display = 'none';
 
-        // Render content based on type
         const content = entity.content;
-        if (content.type === 'image') {
-          const img = document.createElement('img');
-          img.src = content.src;
-          img.alt = content.alt || '';
-          img.style.width = content.width + 'px';
-          img.style.height = content.height + 'px';
-          img.style.pointerEvents = 'none';
-          img.draggable = false;
-          entityEl.appendChild(img);
-        } else if (content.type === 'text') {
-          const textEl = document.createElement('div');
-          textEl.textContent = content.text;
-          textEl.style.fontSize = content.fontSize + 'px';
-          textEl.style.fontFamily = content.fontFamily;
-          textEl.style.color = content.color;
-          if (content.backgroundColor) {
-            textEl.style.backgroundColor = content.backgroundColor;
-          }
-          if (content.padding) {
-            textEl.style.padding = content.padding + 'px';
-          }
-          if (content.borderRadius) {
-            textEl.style.borderRadius = content.borderRadius + 'px';
-          }
-          entityEl.appendChild(textEl);
-        } else if (content.type === 'sticker') {
+        if (content.type === 'image' || content.type === 'sticker') {
           const img = document.createElement('img');
           img.src = content.src;
           img.style.width = content.width + 'px';
@@ -795,8 +621,7 @@ export const StorybookWidgetHTML = `
           entityEl.appendChild(img);
         }
 
-        // Drag handling
-        if (!entity.locked && state.mode === 'edit') {
+        if (!entity.locked) {
           entityEl.addEventListener('mousedown', (e) => {
             e.stopPropagation();
             selectEntity(entity.id);
@@ -816,7 +641,6 @@ export const StorybookWidgetHTML = `
         }
       }
 
-      // Panel operations
       function addPanel(x, y) {
         const page = getCurrentPage();
         const panelId = generatePanelId();
@@ -848,7 +672,6 @@ export const StorybookWidgetHTML = `
         const panelIndex = page.panels.findIndex(p => p.id === panelId);
 
         if (panelIndex !== -1) {
-          // Move entities from panel to page root
           page.entities.forEach(entity => {
             if (entity.panelId === panelId) {
               const panel = page.panels[panelIndex];
@@ -880,8 +703,6 @@ export const StorybookWidgetHTML = `
       function selectPanel(panelId) {
         selectedPanelId = panelId;
         selectedEntityId = null;
-
-        // Update visual selection
         pageContainer.querySelectorAll('.panel').forEach(p => {
           p.classList.toggle('selected', p.dataset.panelId === panelId);
         });
@@ -890,20 +711,13 @@ export const StorybookWidgetHTML = `
       function selectEntity(entityId) {
         selectedEntityId = entityId;
         selectedPanelId = null;
-
-        // Update visual selection
         pageContainer.querySelectorAll('.entity').forEach(e => {
           e.classList.toggle('selected', e.dataset.entityId === entityId);
         });
-        pageContainer.querySelectorAll('.panel').forEach(p => {
-          p.classList.remove('selected');
-        });
+        pageContainer.querySelectorAll('.panel').forEach(p => p.classList.remove('selected'));
       }
 
-      // Drag operations
       function startPanelDrag(e, panelId) {
-        if (state.mode !== 'edit') return;
-
         const page = getCurrentPage();
         const panel = page.panels.find(p => p.id === panelId);
         if (!panel || panel.locked) return;
@@ -922,9 +736,7 @@ export const StorybookWidgetHTML = `
       }
 
       function startPanelResize(e, panelId) {
-        if (state.mode !== 'edit') return;
         e.stopPropagation();
-
         const page = getCurrentPage();
         const panel = page.panels.find(p => p.id === panelId);
         if (!panel || panel.locked) return;
@@ -943,8 +755,6 @@ export const StorybookWidgetHTML = `
       }
 
       function startEntityDrag(e, entityId) {
-        if (state.mode !== 'edit') return;
-
         const page = getCurrentPage();
         const entity = page.entities.find(en => en.id === entityId);
         if (!entity || entity.locked) return;
@@ -974,7 +784,6 @@ export const StorybookWidgetHTML = `
           if (panel) {
             panel.position.x = Math.max(0, dragState.originalX + dx);
             panel.position.y = Math.max(0, dragState.originalY + dy);
-
             const panelEl = pageContainer.querySelector('[data-panel-id="' + panel.id + '"]');
             if (panelEl) {
               panelEl.style.left = panel.position.x + 'px';
@@ -986,7 +795,6 @@ export const StorybookWidgetHTML = `
           if (panel) {
             panel.size.width = Math.max(100, dragState.originalWidth + dx);
             panel.size.height = Math.max(80, dragState.originalHeight + dy);
-
             const panelEl = pageContainer.querySelector('[data-panel-id="' + panel.id + '"]');
             if (panelEl) {
               panelEl.style.width = panel.size.width + 'px';
@@ -998,7 +806,6 @@ export const StorybookWidgetHTML = `
           if (entity) {
             entity.position.x = dragState.originalX + dx;
             entity.position.y = dragState.originalY + dy;
-
             const entityEl = pageContainer.querySelector('[data-entity-id="' + entity.id + '"]');
             if (entityEl) {
               entityEl.style.left = entity.position.x + 'px';
@@ -1017,10 +824,7 @@ export const StorybookWidgetHTML = `
         document.removeEventListener('mouseup', endDrag);
       }
 
-      // Entity drop handling
       function handleEntityDrop(e, targetPanelId) {
-        if (state.mode !== 'edit') return;
-
         try {
           const data = e.dataTransfer.getData('application/json');
           if (data) {
@@ -1036,7 +840,6 @@ export const StorybookWidgetHTML = `
         const page = getCurrentPage();
         const entityId = generateEntityId();
 
-        // Calculate position relative to panel or page
         const rect = panelId
           ? pageContainer.querySelector('[data-panel-id="' + panelId + '"]').getBoundingClientRect()
           : pageContainer.getBoundingClientRect();
@@ -1067,15 +870,10 @@ export const StorybookWidgetHTML = `
         saveState();
         renderPage();
 
-        API.emitOutput('entity.placed', {
-          entityId: entity.id,
-          panelId: panelId,
-          position: entity.position
-        });
+        API.emitOutput('entity.placed', { entityId: entity.id, panelId: panelId, position: entity.position });
         API.emit('storybook:entity-placed', { entityId: entity.id });
       }
 
-      // Page operations
       function addPage() {
         const newPageNumber = state.pages.length + 1;
         const newPage = {
@@ -1117,27 +915,6 @@ export const StorybookWidgetHTML = `
         });
       }
 
-      // Mode operations
-      function setMode(newMode) {
-        state.mode = newMode;
-
-        editModeBtn.classList.toggle('active', newMode === 'edit');
-        previewModeBtn.classList.toggle('active', newMode === 'preview');
-
-        if (newMode === 'preview') {
-          pageContainer.classList.add('preview-mode');
-          addPanelHeaderBtn.disabled = true;
-        } else {
-          pageContainer.classList.remove('preview-mode');
-          addPanelHeaderBtn.disabled = false;
-        }
-
-        saveState();
-        API.emitOutput('mode.changed', newMode);
-        API.emit('storybook:mode-changed', { mode: newMode });
-      }
-
-      // State management
       function saveState() {
         state.lastSaved = Date.now();
         API.setState(state);
@@ -1146,109 +923,55 @@ export const StorybookWidgetHTML = `
 
       function loadState(newState) {
         if (newState) {
-          state = {
-            ...state,
-            ...newState,
-            pages: newState.pages || state.pages
-          };
-
+          state = { ...state, ...newState, pages: newState.pages || state.pages };
           titleEl.textContent = state.title || 'My Storybook';
           updatePageDimensions();
-          setMode(state.mode || 'edit');
           renderPage();
         }
       }
 
       // Event listeners
-      editModeBtn.addEventListener('click', () => setMode('edit'));
-      previewModeBtn.addEventListener('click', () => setMode('preview'));
-
       addPanelBtn.addEventListener('click', () => addPanel());
       addPanelHeaderBtn.addEventListener('click', () => addPanel());
-
       prevPageBtn.addEventListener('click', () => goToPage(state.currentPageIndex - 1));
       nextPageBtn.addEventListener('click', () => goToPage(state.currentPageIndex + 1));
       addPageBtn.addEventListener('click', () => addPage());
 
-      // Page container drop zone
       pageContainer.addEventListener('dragover', (e) => {
-        if (state.mode === 'edit') {
-          e.preventDefault();
-          dropZone.classList.add('active');
-        }
+        e.preventDefault();
+        dropZone.classList.add('active');
       });
 
       pageContainer.addEventListener('dragleave', (e) => {
-        if (!pageContainer.contains(e.relatedTarget)) {
-          dropZone.classList.remove('active');
-        }
+        if (!pageContainer.contains(e.relatedTarget)) dropZone.classList.remove('active');
       });
 
       pageContainer.addEventListener('drop', (e) => {
         e.preventDefault();
         dropZone.classList.remove('active');
-
-        // Only handle if not dropped on a panel
-        if (!e.target.closest('.panel')) {
-          handleEntityDrop(e, null);
-        }
+        if (!e.target.closest('.panel')) handleEntityDrop(e, null);
       });
 
-      // Click to deselect
       pageContainer.addEventListener('click', (e) => {
         if (e.target === pageContainer || e.target === dropZone) {
           selectedPanelId = null;
           selectedEntityId = null;
-          pageContainer.querySelectorAll('.panel.selected, .entity.selected').forEach(el => {
-            el.classList.remove('selected');
-          });
+          pageContainer.querySelectorAll('.panel.selected, .entity.selected').forEach(el => el.classList.remove('selected'));
         }
       });
 
       // API Input handlers
-      API.onInput('story.load', (data) => {
-        if (data && data.pages) {
-          loadState(data);
-        }
-      });
+      API.onInput('story.load', (data) => { if (data && data.pages) loadState(data); });
+      API.onInput('page.goto', (pageNum) => goToPage(pageNum - 1));
+      API.onInput('page.next', () => goToPage(state.currentPageIndex + 1));
+      API.onInput('page.previous', () => goToPage(state.currentPageIndex - 1));
+      API.onInput('entity.add', (entityData) => addEntityFromDrop(entityData, null, { clientX: 100, clientY: 100 }));
+      API.onInput('panel.add', (panelData) => addPanel(panelData?.x, panelData?.y));
+      API.onInput('state.set', (newState) => loadState(newState));
+      API.onStateChange((newState) => loadState(newState));
 
-      API.onInput('page.goto', (pageNum) => {
-        goToPage(pageNum - 1); // Convert to 0-indexed
-      });
-
-      API.onInput('page.next', () => {
-        goToPage(state.currentPageIndex + 1);
-      });
-
-      API.onInput('page.previous', () => {
-        goToPage(state.currentPageIndex - 1);
-      });
-
-      API.onInput('mode.set', (mode) => {
-        if (mode === 'edit' || mode === 'preview') {
-          setMode(mode);
-        }
-      });
-
-      API.onInput('entity.add', (entityData) => {
-        addEntityFromDrop(entityData, null, { clientX: 100, clientY: 100 });
-      });
-
-      API.onInput('panel.add', (panelData) => {
-        addPanel(panelData?.x, panelData?.y);
-      });
-
-      API.onInput('state.set', (newState) => {
-        loadState(newState);
-      });
-
-      API.onStateChange((newState) => {
-        loadState(newState);
-      });
-
-      // Listen for external entity drops
       API.onEvent('sticker:dropped', (event) => {
-        if (state.mode === 'edit' && event.payload) {
+        if (event.payload) {
           addEntityFromDrop({
             type: 'sticker',
             content: {
@@ -1263,7 +986,6 @@ export const StorybookWidgetHTML = `
         }
       });
 
-      // Initialize
       API.onMount(function(context) {
         const initialState = context.state;
         if (initialState && initialState.pages) {
