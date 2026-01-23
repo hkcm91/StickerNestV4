@@ -93,8 +93,10 @@ export const LandingControlsBar: React.FC<LandingControlsBarProps> = ({
   const { isAuthenticated, profile, signInWithOAuth, signInAsDev, signOut } = useAuth();
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [isSignInMenuOpen, setIsSignInMenuOpen] = useState(false);
+  const [signInDropdownPos, setSignInDropdownPos] = useState<{ top: number; right: number } | null>(null);
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const signInMenuRef = useRef<HTMLDivElement>(null);
+  const signInButtonRef = useRef<HTMLButtonElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const createImage = useCanvasEntityStore((state) => state.createImage);
   const [isHoveringNavBar, setIsHoveringNavBar] = useState(false);
@@ -152,26 +154,52 @@ export const LandingControlsBar: React.FC<LandingControlsBarProps> = ({
     event.target.value = '';
   }, [createImage]);
 
-  // Close profile menu when clicking outside
+  // Close profile menu when clicking/touching outside
   useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (profileMenuRef.current && !profileMenuRef.current.contains(event.target as Node)) {
+    const handleClickOutside = (event: MouseEvent | TouchEvent) => {
+      const target = event.target as Node;
+      if (profileMenuRef.current && !profileMenuRef.current.contains(target)) {
         setIsProfileMenuOpen(false);
       }
-      if (signInMenuRef.current && !signInMenuRef.current.contains(event.target as Node)) {
+      if (signInMenuRef.current && !signInMenuRef.current.contains(target)) {
         setIsSignInMenuOpen(false);
       }
     };
     if (isProfileMenuOpen || isSignInMenuOpen) {
+      // Use mousedown for desktop, touchstart for mobile
       document.addEventListener('mousedown', handleClickOutside);
+      document.addEventListener('touchstart', handleClickOutside, { passive: true });
     }
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('touchstart', handleClickOutside);
+    };
   }, [isProfileMenuOpen, isSignInMenuOpen]);
 
   const handleSignOut = async () => {
     setIsProfileMenuOpen(false);
     await signOut();
   };
+
+  // Calculate dropdown position based on button location
+  const openSignInMenu = useCallback(() => {
+    if (signInButtonRef.current) {
+      const rect = signInButtonRef.current.getBoundingClientRect();
+      setSignInDropdownPos({
+        top: rect.bottom + 8,
+        right: window.innerWidth - rect.right,
+      });
+    }
+    setIsSignInMenuOpen(true);
+  }, []);
+
+  const toggleSignInMenu = useCallback(() => {
+    if (isSignInMenuOpen) {
+      setIsSignInMenuOpen(false);
+    } else {
+      openSignInMenu();
+    }
+  }, [isSignInMenuOpen, openSignInMenu]);
 
   return (
     <>
@@ -362,11 +390,20 @@ export const LandingControlsBar: React.FC<LandingControlsBarProps> = ({
         {!isAuthenticated ? (
           <div ref={signInMenuRef} style={{ position: 'relative' }}>
             <button
-              onClick={() => setIsSignInMenuOpen(!isSignInMenuOpen)}
+              ref={signInButtonRef}
+              onClick={toggleSignInMenu}
+              onTouchEnd={(e) => {
+                // Prevent ghost click on mobile
+                e.preventDefault();
+                toggleSignInMenu();
+              }}
               style={{
                 ...styles.iconButton,
                 background: 'rgba(255, 255, 255, 0.06)',
                 border: '1px solid rgba(255, 255, 255, 0.1)',
+                // Mobile-friendly touch target (minimum 44x44)
+                minWidth: 44,
+                minHeight: 44,
               }}
               className="sn-sign-in"
               aria-label="Sign in options"
@@ -375,21 +412,22 @@ export const LandingControlsBar: React.FC<LandingControlsBarProps> = ({
               <User size={18} />
             </button>
 
-            {/* Sign In Dropdown */}
-            {isSignInMenuOpen && (
+            {/* Sign In Dropdown - positioned to avoid overflow clipping on mobile */}
+            {isSignInMenuOpen && signInDropdownPos && (
               <div
                 style={{
-                  position: 'absolute',
-                  top: 'calc(100% + 8px)',
-                  right: 0,
+                  position: 'fixed',
+                  top: signInDropdownPos.top,
+                  right: signInDropdownPos.right,
                   minWidth: 220,
+                  maxWidth: 'calc(100vw - 32px)',
                   background: 'linear-gradient(180deg, rgba(15, 15, 36, 0.95) 0%, rgba(15, 15, 36, 0.98) 100%)',
                   backdropFilter: 'blur(24px) saturate(1.2)',
                   WebkitBackdropFilter: 'blur(24px) saturate(1.2)',
                   borderRadius: 14,
                   border: '1px solid rgba(139, 92, 246, 0.2)',
                   boxShadow: '0 12px 40px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.05)',
-                  zIndex: 100,
+                  zIndex: 9999,
                   overflow: 'hidden',
                   padding: 8,
                 }}
@@ -408,46 +446,64 @@ export const LandingControlsBar: React.FC<LandingControlsBarProps> = ({
                 {/* Google Sign In */}
                 <button
                   onClick={() => { signInWithOAuth('google'); setIsSignInMenuOpen(false); }}
+                  onTouchEnd={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    signInWithOAuth('google');
+                    setIsSignInMenuOpen(false);
+                  }}
                   style={{
                     display: 'flex',
                     alignItems: 'center',
                     gap: 10,
                     width: '100%',
-                    padding: '10px 12px',
-                    borderRadius: 8,
+                    padding: '12px 14px',
+                    minHeight: 48,
+                    borderRadius: 10,
                     background: '#ffffff',
                     border: 'none',
                     color: '#333',
-                    fontSize: 13,
+                    fontSize: 14,
                     fontWeight: 500,
                     cursor: 'pointer',
                     marginBottom: 8,
+                    touchAction: 'manipulation',
+                    WebkitTapHighlightColor: 'transparent',
                   }}
                 >
-                  <GoogleIcon size={18} />
+                  <GoogleIcon size={20} />
                   Continue with Google
                 </button>
 
                 {/* GitHub Sign In */}
                 <button
                   onClick={() => { signInWithOAuth('github'); setIsSignInMenuOpen(false); }}
+                  onTouchEnd={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    signInWithOAuth('github');
+                    setIsSignInMenuOpen(false);
+                  }}
                   style={{
                     display: 'flex',
                     alignItems: 'center',
                     gap: 10,
                     width: '100%',
-                    padding: '10px 12px',
-                    borderRadius: 8,
+                    padding: '12px 14px',
+                    minHeight: 48,
+                    borderRadius: 10,
                     background: '#24292e',
                     border: 'none',
                     color: '#fff',
-                    fontSize: 13,
+                    fontSize: 14,
                     fontWeight: 500,
                     cursor: 'pointer',
                     marginBottom: 8,
+                    touchAction: 'manipulation',
+                    WebkitTapHighlightColor: 'transparent',
                   }}
                 >
-                  <GitHubIcon size={18} />
+                  <GitHubIcon size={20} />
                   Continue with GitHub
                 </button>
 
@@ -464,22 +520,31 @@ export const LandingControlsBar: React.FC<LandingControlsBarProps> = ({
                         await signInAsDev();
                         setIsSignInMenuOpen(false);
                       }}
+                      onTouchEnd={async (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        await signInAsDev();
+                        setIsSignInMenuOpen(false);
+                      }}
                       style={{
                         display: 'flex',
                         alignItems: 'center',
                         gap: 10,
                         width: '100%',
-                        padding: '10px 12px',
-                        borderRadius: 8,
+                        padding: '12px 14px',
+                        minHeight: 48,
+                        borderRadius: 10,
                         background: 'rgba(34, 197, 94, 0.1)',
                         border: '1px solid rgba(34, 197, 94, 0.3)',
                         color: '#22c55e',
-                        fontSize: 13,
+                        fontSize: 14,
                         fontWeight: 500,
                         cursor: 'pointer',
+                        touchAction: 'manipulation',
+                        WebkitTapHighlightColor: 'transparent',
                       }}
                     >
-                      <DevIcon size={18} />
+                      <DevIcon size={20} />
                       <div style={{ textAlign: 'left' }}>
                         <div>Dev Mode</div>
                         <div style={{ fontSize: 10, opacity: 0.8 }}>{DEV_USER_EMAIL}</div>
