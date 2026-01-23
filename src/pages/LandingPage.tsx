@@ -1177,7 +1177,19 @@ const LandingPage: React.FC = () => {
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             {!isAuthenticated ? (
               <button
-                onClick={() => { haptic('light'); signInWithOAuth('google'); }}
+                onClick={async () => {
+                  haptic('light');
+                  try {
+                    const result = await signInWithOAuth('google');
+                    if (result.error) {
+                      console.error('[MobileHeader] Sign in error:', result.error);
+                      alert(`Sign in failed: ${result.error.message}`);
+                    }
+                  } catch (err) {
+                    console.error('[MobileHeader] Sign in exception:', err);
+                    alert(`Sign in failed: ${err instanceof Error ? err.message : 'Unknown error'}`);
+                  }
+                }}
                 style={{
                   display: 'flex',
                   alignItems: 'center',
@@ -1471,7 +1483,19 @@ const LandingPage: React.FC = () => {
             {/* Sign In / Profile Button - Always visible on mobile */}
             {!isAuthenticated ? (
               <button
-                onClick={() => { haptic('light'); signInWithOAuth('google'); }}
+                onClick={async () => {
+                  haptic('light');
+                  try {
+                    const result = await signInWithOAuth('google');
+                    if (result.error) {
+                      console.error('[MobileToolbar] Sign in error:', result.error);
+                      alert(`Sign in failed: ${result.error.message}`);
+                    }
+                  } catch (err) {
+                    console.error('[MobileToolbar] Sign in exception:', err);
+                    alert(`Sign in failed: ${err instanceof Error ? err.message : 'Unknown error'}`);
+                  }
+                }}
                 style={{
                   display: 'flex',
                   alignItems: 'center',
