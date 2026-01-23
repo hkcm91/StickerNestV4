@@ -6,6 +6,7 @@
  */
 
 import Stripe from 'stripe';
+import crypto from 'crypto';
 import { db } from '../db/client.js';
 import { log } from '../utils/logger.js';
 import type {
@@ -522,8 +523,225 @@ export async function createTransfer(
 }
 
 // ============================================================================
+// PIPELINE PURCHASES
+// ============================================================================
+
+/**
+ * Create a Stripe product for a pipeline
+ */
+export async function createPipelineProduct(
+  pipelineId: string,
+  name: string,
+  description: string,
+  creatorConnectId?: string
+): Promise<Stripe.Product> {
+  return requireStripe().products.create({
+    name,
+    description,
+    metadata: {
+      pipelineId,
+      type: 'pipeline',
+      creatorConnectId: creatorConnectId || '',
+    },
+  });
+}
+
+/**
+ * Create a price for a pipeline product
+ */
+export async function createPipelinePrice(
+  productId: string,
+  priceInCents: number
+): Promise<Stripe.Price> {
+  return requireStripe().prices.create({
+    product: productId,
+    unit_amount: priceInCents,
+    currency: 'usd',
+  });
+}
+
+/**
+ * Create checkout session for pipeline purchase
+ */
+export async function createPipelinePurchaseCheckout(
+  customerId: string,
+  pipelineId: string,
+  pipelineName: string,
+  priceAmount: number,
+  creatorConnectId: string | null,
+  successUrl: string = `${APP_URL}/pipelines/purchase/success`,
+  cancelUrl: string = `${APP_URL}/pipelines/purchase/cancel`
+): Promise<CheckoutSessionResponse> {
+  const stripeClient = requireStripe();
+
+  // Calculate platform fee (15%)
+  const platformFee = Math.round(priceAmount * (DEFAULT_PLATFORM_FEE_PERCENT / 100));
+
+  // Create a one-time payment session
+  const sessionParams: Stripe.Checkout.SessionCreateParams = {
+    customer: customerId,
+    mode: 'payment',
+    payment_method_types: ['card'],
+    line_items: [
+      {
+        price_data: {
+          currency: 'usd',
+          unit_amount: priceAmount,
+          product_data: {
+            name: pipelineName,
+            metadata: {
+              pipelineId,
+              type: 'pipeline',
+            },
+          },
+        },
+        quantity: 1,
+      },
+    ],
+    success_url: `${successUrl}?session_id={CHECKOUT_SESSION_ID}&pipeline=${pipelineId}`,
+    cancel_url: cancelUrl,
+    metadata: {
+      pipelineId,
+      type: 'pipeline',
+      creatorConnectId: creatorConnectId || '',
+    },
+  };
+
+  // If creator has a Connect account, set up split payment
+  if (creatorConnectId) {
+    sessionParams.payment_intent_data = {
+      application_fee_amount: platformFee,
+      transfer_data: {
+        destination: creatorConnectId,
+      },
+    };
+  }
+
+  const session = await stripeClient.checkout.sessions.create(sessionParams);
+
+  return {
+    sessionId: session.id,
+    url: session.url || '',
+  };
+}
+
+// ============================================================================
 // WEBHOOK HANDLING
 // ============================================================================
+
+/**
+ * Generate a unique license key for pipeline purchase
+ */
+function generatePipelineLicenseKey(): string {
+  const segments = [];
+  for (let i = 0; i < 4; i++) {
+    segments.push(crypto.randomBytes(4).toString('hex').toUpperCase().slice(0, 4));
+  }
+  return segments.join('-');
+}
+
+/**
+ * Handle pipeline purchase completion from Stripe webhook
+ */
+async function handlePipelinePurchaseComplete(session: Stripe.Checkout.Session): Promise<void> {
+  const pipelineId = session.metadata?.pipelineId;
+  const creatorConnectId = session.metadata?.creatorConnectId;
+
+  if (!pipelineId) {
+    log.warn('[Webhook] Pipeline purchase missing pipelineId', { sessionId: session.id });
+    return;
+  }
+
+  // Get user from Stripe customer
+  const customer = await requireStripe().customers.retrieve(session.customer as string);
+  if ((customer as Stripe.DeletedCustomer).deleted) {
+    log.warn('[Webhook] Customer deleted', { customerId: session.customer });
+    return;
+  }
+
+  const userId = (customer as Stripe.Customer).metadata?.userId;
+  if (!userId) {
+    log.warn('[Webhook] No userId in customer metadata', { customerId: session.customer });
+    return;
+  }
+
+  // Get pipeline product
+  const pipeline = await db.pipelineProduct.findUnique({
+    where: { id: pipelineId }
+  });
+
+  if (!pipeline) {
+    log.warn('[Webhook] Pipeline product not found', { pipelineId });
+    return;
+  }
+
+  // Calculate fees (15% platform fee)
+  const priceAmount = session.amount_total || pipeline.oneTimePrice || 0;
+  const platformFee = Math.round(priceAmount * (DEFAULT_PLATFORM_FEE_PERCENT / 100));
+  const creatorEarnings = priceAmount - platformFee;
+
+  // Create or update purchase record
+  const purchase = await db.pipelinePurchase.upsert({
+    where: {
+      productId_userId: {
+        productId: pipelineId,
+        userId
+      }
+    },
+    create: {
+      productId: pipelineId,
+      userId,
+      purchaseType: 'one_time',
+      status: 'active',
+      priceAmount,
+      stripePaymentIntentId: session.payment_intent as string || null,
+      stripeCheckoutSessionId: session.id,
+      creatorId: pipeline.creatorId,
+      creatorEarnings,
+      platformFee,
+      licenseKey: generatePipelineLicenseKey(),
+    },
+    update: {
+      status: 'active',
+      priceAmount,
+      stripePaymentIntentId: session.payment_intent as string || null,
+      stripeCheckoutSessionId: session.id,
+      creatorEarnings,
+      platformFee,
+    }
+  });
+
+  // Update pipeline purchase count
+  await db.pipelineProduct.update({
+    where: { id: pipelineId },
+    data: { purchaseCount: { increment: 1 } }
+  });
+
+  // Update creator account earnings if they have a connect account
+  if (creatorConnectId) {
+    const creatorAccount = await db.creatorAccount.findUnique({
+      where: { stripeAccountId: creatorConnectId }
+    });
+
+    if (creatorAccount) {
+      await db.creatorAccount.update({
+        where: { id: creatorAccount.id },
+        data: {
+          totalEarnings: { increment: creatorEarnings },
+          pendingPayout: { increment: creatorEarnings },
+          totalSalesCount: { increment: 1 },
+        }
+      });
+    }
+  }
+
+  log.info('[Webhook] Pipeline purchase completed', {
+    userId,
+    pipelineId,
+    amount: priceAmount,
+    purchaseId: purchase.id
+  });
+}
 
 /**
  * Verify and parse a Stripe webhook event
@@ -767,6 +985,13 @@ export const webhookHandlers: Record<string, WebhookHandler> = {
   'checkout.session.completed': async (event) => {
     const session = event.data.object as Stripe.Checkout.Session;
     log.info('[Webhook] Checkout completed:', { sessionId: session.id });
+
+    // Check if this is a pipeline purchase
+    const pipelineId = session.metadata?.pipelineId;
+    if (pipelineId && session.metadata?.type === 'pipeline') {
+      await handlePipelinePurchaseComplete(session);
+      return;
+    }
 
     // Check if this is a marketplace item purchase (new system)
     const itemId = session.metadata?.itemId;

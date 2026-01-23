@@ -12,6 +12,11 @@ import { authenticate, optionalAuth } from '../middleware/auth.middleware.js';
 import { NotFoundError, AuthorizationError, ValidationError } from '../utils/AppErrors.js';
 import { log } from '../utils/logger.js';
 import type { Prisma } from '@prisma/client';
+import {
+  getOrCreateCustomer,
+  createPipelinePurchaseCheckout,
+  isStripeConfigured
+} from '../payments/stripe.js';
 
 const router = Router();
 
@@ -1306,16 +1311,60 @@ router.post('/:id/checkout', authenticate, async (req: Request, res: Response) =
       });
     }
 
-    // For now, return a placeholder - Stripe integration would go here
-    // In production, you would create a Stripe checkout session
+    // Check if Stripe is configured
+    if (!isStripeConfigured) {
+      return res.status(503).json({
+        success: false,
+        error: 'Payment system is not configured. Please contact support.'
+      });
+    }
 
-    const checkoutSessionId = `checkout_${crypto.randomBytes(16).toString('hex')}`;
+    // Get user info for Stripe customer
+    const user = await db.user.findUnique({
+      where: { id: userId },
+      select: { id: true, email: true, displayName: true }
+    });
+
+    if (!user) {
+      return res.status(401).json({
+        success: false,
+        error: 'User not found'
+      });
+    }
+
+    // Get or create Stripe customer
+    const customer = await getOrCreateCustomer(
+      userId,
+      user.email,
+      user.displayName || undefined
+    );
+
+    // Get creator's Stripe Connect account if they have one
+    const creatorAccount = await db.creatorAccount.findUnique({
+      where: { userId: product.creatorId },
+      select: { stripeAccountId: true, chargesEnabled: true }
+    });
+
+    // Only use Connect if the creator is fully onboarded
+    const creatorConnectId = creatorAccount?.chargesEnabled
+      ? creatorAccount.stripeAccountId
+      : null;
+
+    // Create the Stripe checkout session
+    const checkoutSession = await createPipelinePurchaseCheckout(
+      customer.id,
+      product.id,
+      product.name,
+      product.oneTimePrice,
+      creatorConnectId,
+      successUrl,
+      cancelUrl
+    );
 
     res.json({
       success: true,
-      checkoutUrl: `${process.env.APP_URL}/checkout/${checkoutSessionId}?pipeline=${id}`,
-      checkoutSessionId,
-      message: 'Stripe checkout integration placeholder - implement with real Stripe in production'
+      checkoutUrl: checkoutSession.url,
+      checkoutSessionId: checkoutSession.sessionId
     });
 
   } catch (error) {

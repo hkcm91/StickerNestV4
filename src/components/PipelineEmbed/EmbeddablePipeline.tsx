@@ -10,8 +10,13 @@
  * - Purchase prompts when needed
  */
 
-import React, { useEffect, useState, useCallback, useRef } from 'react';
+import React, { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { usePipelineProductStore } from '../../state/usePipelineProductStore';
+import { WidgetLoader } from '../../runtime/WidgetLoader';
+import { WidgetSandboxHost } from '../../runtime/WidgetSandboxHost';
+import { EventBus } from '../../runtime/EventBus';
+import type { WidgetInstance } from '../../types/domain';
+import type { WidgetManifest } from '../../types/manifest';
 import type {
   PipelineProduct,
   PipelineProductDefinition,
@@ -347,65 +352,228 @@ const PipelineWidget: React.FC<PipelineWidgetProps> = ({
       data-widget-id={template.templateId}
       data-widget-def={template.widgetDefId}
     >
-      {/* Widget content would be rendered here via widget runtime */}
-      <div className="pipeline-widget__content">
-        <WidgetPlaceholder
-          name={template.name || template.widgetDefId}
+      {/* Widget content rendered via widget runtime */}
+      <div className="pipeline-widget__content" style={{ width: '100%', height: '100%' }}>
+        <PipelineWidgetHost
+          templateId={template.templateId}
           widgetDefId={template.widgetDefId}
+          name={template.name || template.widgetDefId}
           state={state}
           onStateChange={onStateChange}
           onInteraction={onInteraction}
           theme={theme}
+          width={template.width}
+          height={template.height}
         />
       </div>
     </div>
   );
 };
 
-interface WidgetPlaceholderProps {
-  name: string;
+interface PipelineWidgetHostProps {
+  templateId: string;
   widgetDefId: string;
+  name: string;
   state: Record<string, unknown>;
   onStateChange: (newState: Record<string, unknown>) => void;
   onInteraction: (action: string) => void;
   theme: 'light' | 'dark';
+  width?: number;
+  height?: number;
 }
 
-const WidgetPlaceholder: React.FC<WidgetPlaceholderProps> = ({
-  name,
+/**
+ * Host component that renders actual widgets using the widget runtime.
+ * Manages iframe sandbox lifecycle and message passing.
+ */
+const PipelineWidgetHost: React.FC<PipelineWidgetHostProps> = ({
+  templateId,
   widgetDefId,
+  name,
   state,
   onStateChange,
   onInteraction,
   theme,
+  width,
+  height,
 }) => {
-  // This is a placeholder - in production, this would load the actual widget
-  // via the widget runtime system
+  const containerRef = useRef<HTMLDivElement>(null);
+  const sandboxHostRef = useRef<WidgetSandboxHost | null>(null);
+  const eventBusRef = useRef<EventBus | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [isReady, setIsReady] = useState(false);
 
+  // Create EventBus once
+  useEffect(() => {
+    eventBusRef.current = new EventBus();
+    return () => {
+      eventBusRef.current = null;
+    };
+  }, []);
+
+  // Mount widget sandbox
+  useEffect(() => {
+    const container = containerRef.current;
+    const eventBus = eventBusRef.current;
+
+    if (!container || !eventBus) return;
+
+    let mounted = true;
+
+    async function loadAndMountWidget() {
+      try {
+        setIsLoading(true);
+        setLoadError(null);
+
+        // Create a widget loader
+        const storageBaseUrl = '/api/storage';
+        const widgetLoader = new WidgetLoader(storageBaseUrl);
+
+        // Create a minimal widget instance for the loader
+        const widgetInstance: WidgetInstance = {
+          id: templateId,
+          widgetDefId,
+          canvasId: `pipeline-${templateId}`,
+          position: { x: 0, y: 0 },
+          width: width || 300,
+          height: height || 200,
+          sizePreset: 'custom',
+          zIndex: 1,
+          rotation: 0,
+          state: state,
+          metadata: {},
+        };
+
+        // Load widget manifest and create sandbox
+        const sandboxHost = await widgetLoader.createSandbox(
+          widgetInstance,
+          'anonymous', // userId for anonymous embed context
+          eventBus,
+          false // debug disabled
+        );
+
+        if (!mounted) {
+          return;
+        }
+
+        sandboxHostRef.current = sandboxHost;
+
+        // Mount the sandbox into the container
+        await sandboxHost.mount(container);
+
+        setIsLoading(false);
+        setIsReady(true);
+
+        // Subscribe to widget events
+        const unsubStateChange = eventBus.on('widget:stateChanged', (event) => {
+          if (event.sourceWidgetId === templateId && event.payload?.state) {
+            onStateChange(event.payload.state as Record<string, unknown>);
+          }
+        });
+
+        // Listen for widget output events (interactions)
+        const unsubInteraction = eventBus.on('widget:output', (event) => {
+          if (event.sourceWidgetId === templateId) {
+            onInteraction('output');
+          }
+        });
+
+        // Also listen for generic events from the widget
+        const unsubEvent = eventBus.on('*', (event) => {
+          if (event.sourceWidgetId === templateId && event.type !== 'widget:stateChanged') {
+            onInteraction(event.type);
+          }
+        });
+
+        // Return cleanup for subscriptions
+        return () => {
+          unsubStateChange();
+          unsubInteraction();
+          unsubEvent();
+        };
+      } catch (error) {
+        if (mounted) {
+          console.error('[PipelineWidgetHost] Failed to load widget:', error);
+          setLoadError(error instanceof Error ? error.message : 'Failed to load widget');
+          setIsLoading(false);
+        }
+      }
+    }
+
+    const cleanupPromise = loadAndMountWidget();
+
+    return () => {
+      mounted = false;
+
+      // Cleanup sandbox host
+      if (sandboxHostRef.current) {
+        sandboxHostRef.current.unmount();
+        sandboxHostRef.current = null;
+      }
+
+      // Cleanup event subscriptions
+      cleanupPromise.then((cleanup) => cleanup?.());
+    };
+  }, [templateId, widgetDefId, width, height]); // Don't include state to avoid remounting on state changes
+
+  // Send state updates to widget when state changes externally
+  useEffect(() => {
+    if (sandboxHostRef.current && isReady) {
+      sandboxHostRef.current.setState(state);
+    }
+  }, [state, isReady]);
+
+  // Loading state
+  if (isLoading) {
+    return (
+      <div
+        className="pipeline-widget-host pipeline-widget-host--loading"
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: 16,
+          color: theme === 'dark' ? '#888' : '#666',
+        }}
+      >
+        <div className="pipeline-embed__spinner" style={{ width: 20, height: 20 }} />
+      </div>
+    );
+  }
+
+  // Error state - show fallback placeholder
+  if (loadError) {
+    return (
+      <div
+        className="pipeline-widget-host pipeline-widget-host--error"
+        style={{
+          padding: 16,
+          textAlign: 'center',
+          color: theme === 'dark' ? '#888' : '#666',
+        }}
+      >
+        <div style={{ fontSize: 24, marginBottom: 8, opacity: 0.5 }}>[ ]</div>
+        <div style={{ fontWeight: 500 }}>{name}</div>
+        <div style={{ fontSize: 12, opacity: 0.7, marginTop: 4 }}>{widgetDefId}</div>
+        <div style={{ fontSize: 11, color: '#dc2626', marginTop: 8 }}>
+          Widget unavailable
+        </div>
+      </div>
+    );
+  }
+
+  // Widget container
   return (
     <div
-      className="widget-placeholder"
+      ref={containerRef}
+      className="pipeline-widget-host"
       style={{
-        padding: 16,
-        textAlign: 'center',
-        color: theme === 'dark' ? '#888' : '#666',
+        width: '100%',
+        height: '100%',
+        minHeight: 100,
       }}
-    >
-      <div className="widget-placeholder__icon" style={{ fontSize: 32, marginBottom: 8 }}>
-        [ ]
-      </div>
-      <div className="widget-placeholder__name" style={{ fontWeight: 500 }}>
-        {name}
-      </div>
-      <div className="widget-placeholder__id" style={{ fontSize: 12, opacity: 0.7 }}>
-        {widgetDefId}
-      </div>
-      {Object.keys(state).length > 0 && (
-        <div className="widget-placeholder__state" style={{ marginTop: 8, fontSize: 11 }}>
-          State: {JSON.stringify(state).slice(0, 50)}...
-        </div>
-      )}
-    </div>
+    />
   );
 };
 
