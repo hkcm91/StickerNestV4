@@ -5,16 +5,19 @@
 
 import React, { useState, useEffect } from 'react';
 import { StateInspector } from './StateInspector';
+import { EnhancedStateInspector } from './EnhancedStateInspector';
 import { MessageLogger } from './MessageLogger';
 import { FeatureFlagsPanel } from './FeatureFlagsPanel';
 import { ComponentHighlighter } from './ComponentHighlighter';
 import { DemoCanvasManager } from './DemoCanvasManager';
 import { AIDebugAssistant } from './AIDebugAssistant';
+import { StoreRelationshipGraph } from './StoreRelationshipGraph';
+import { TestGenerator } from './TestGenerator';
 import { debug } from '../../utils/debug';
 import { useDraggableButton } from '../../hooks/useDraggableButton';
 import { useDevStore } from '../../state/useDevStore';
 
-type Tool = 'state' | 'messages' | 'flags' | 'highlight' | 'console' | 'demo' | 'ai';
+type Tool = 'state' | 'state-enhanced' | 'graph' | 'messages' | 'flags' | 'highlight' | 'console' | 'demo' | 'ai' | 'tests' | 'reports';
 
 interface ToolConfig {
   id: Tool;
@@ -25,6 +28,10 @@ interface ToolConfig {
 
 const tools: ToolConfig[] = [
   { id: 'ai', icon: '🤖', label: 'AI Debug Assistant', shortcut: 'A' },
+  { id: 'tests', icon: '🧪', label: 'Test Generator', shortcut: 'P' },
+  { id: 'reports', icon: '📊', label: 'Test Reports', shortcut: 'R' },
+  { id: 'state-enhanced', icon: '⏱️', label: 'Time-Travel Debug', shortcut: 'T' },
+  { id: 'graph', icon: '🕸️', label: 'Store Graph', shortcut: 'G' },
   { id: 'state', icon: '🔍', label: 'State Inspector', shortcut: 'S' },
   { id: 'messages', icon: '📨', label: 'Message Logger', shortcut: 'M' },
   { id: 'flags', icon: '🚩', label: 'Feature Flags', shortcut: 'F' },
@@ -70,6 +77,11 @@ export const DevToolbar: React.FC = () => {
   const toggleTool = (tool: Tool) => {
     if (tool === 'console') {
       copyDebugInfo();
+      return;
+    }
+
+    if (tool === 'reports') {
+      window.open('/dev/reports', '_blank');
       return;
     }
 
@@ -384,6 +396,134 @@ export const DevToolbar: React.FC = () => {
         isOpen={activeTools.has('ai')}
         onClose={() => toggleTool('ai')}
       />
+
+      <EnhancedStateInspector
+        isOpen={activeTools.has('state-enhanced')}
+        onClose={() => toggleTool('state-enhanced')}
+      />
+
+      {/* Test Generator Modal */}
+      {activeTools.has('tests') && (
+        <div
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            background: 'rgba(0, 0, 0, 0.8)',
+            zIndex: 99996,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+          onClick={() => toggleTool('tests')}
+        >
+          <div
+            style={{
+              width: '90vw',
+              maxWidth: 900,
+              borderRadius: 12,
+              overflow: 'hidden',
+              border: '1px solid rgba(59, 130, 246, 0.3)',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div
+              style={{
+                padding: '12px 16px',
+                background: 'rgba(15, 15, 25, 0.98)',
+                borderBottom: '1px solid rgba(59, 130, 246, 0.2)',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#3b82f6', fontWeight: 600 }}>
+                <span>🧪</span>
+                AI Test Generator
+              </div>
+              <button
+                onClick={() => toggleTool('tests')}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: '#64748b',
+                  cursor: 'pointer',
+                  fontSize: 16,
+                }}
+              >
+                ✕
+              </button>
+            </div>
+            <TestGenerator />
+          </div>
+        </div>
+      )}
+
+      {/* Store Graph Modal */}
+      {activeTools.has('graph') && (
+        <div
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            background: 'rgba(0, 0, 0, 0.8)',
+            zIndex: 99996,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+          onClick={() => toggleTool('graph')}
+        >
+          <div
+            style={{
+              width: '90vw',
+              height: '80vh',
+              maxWidth: 1200,
+              maxHeight: 800,
+              borderRadius: 12,
+              overflow: 'hidden',
+              border: '1px solid rgba(139, 92, 246, 0.3)',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div
+              style={{
+                padding: '12px 16px',
+                background: 'rgba(15, 15, 25, 0.98)',
+                borderBottom: '1px solid rgba(139, 92, 246, 0.2)',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#8b5cf6', fontWeight: 600 }}>
+                <span>🕸️</span>
+                Store Relationship Graph
+              </div>
+              <button
+                onClick={() => toggleTool('graph')}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: '#64748b',
+                  cursor: 'pointer',
+                  fontSize: 16,
+                }}
+              >
+                ✕
+              </button>
+            </div>
+            <StoreRelationshipGraph
+              width={Math.min(window.innerWidth * 0.9, 1200)}
+              height={Math.min(window.innerHeight * 0.8 - 50, 750)}
+            />
+          </div>
+        </div>
+      )}
     </>
   );
 };

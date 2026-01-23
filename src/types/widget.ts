@@ -7,6 +7,7 @@
  * VERSION: 1.0.0
  */
 
+import type { CSSProperties } from 'react';
 import type { WidgetManifest, WidgetSizeConfig, WidgetInputSchema, WidgetOutputSchema } from './manifest';
 import type { Event, EventScope, EventHandler, UnsubscribeFn, DebugMessage } from './runtime';
 import type { CapabilityId, WidgetCapabilityDeclaration } from './capabilities';
@@ -383,6 +384,164 @@ export interface CanvasRequest {
 }
 
 // ============================================================================
+// CANVAS APPEARANCE TYPES
+// ============================================================================
+
+/**
+ * Canvas appearance capability levels for widgets
+ */
+export type CanvasAppearanceCapability =
+  | 'canvas:read'        // Can read canvas appearance state
+  | 'canvas:background'  // Can modify background
+  | 'canvas:glass'       // Can modify glassmorphism
+  | 'canvas:border'      // Can modify border
+  | 'canvas:grid'        // Can modify grid
+  | 'canvas:mask'        // Can modify mask overlay
+  | 'canvas:colors'      // Can modify accent/background colors
+  | 'canvas:full';       // Full access
+
+/**
+ * Canvas grid type
+ */
+export type CanvasGridType = 'regular' | 'isometric';
+
+/**
+ * Canvas border style
+ */
+export type CanvasBorderStyle = 'solid' | 'dashed' | 'dotted';
+
+/**
+ * Glassmorphism settings
+ */
+export interface CanvasGlassmorphismSettings {
+  enabled: boolean;
+  blur: number;        // 0-40px
+  opacity: number;     // 0-100
+  tint: string;        // rgba color
+  saturation: number;  // 100-200%
+}
+
+/**
+ * Border settings
+ */
+export interface CanvasBorderSettings {
+  enabled: boolean;
+  width: number;       // 0-8px
+  color: string;
+  style: CanvasBorderStyle;
+  radius: number;      // 0-32px
+}
+
+/**
+ * Grid settings
+ */
+export interface CanvasGridSettings {
+  showGrid: boolean;
+  gridType: CanvasGridType;
+  gridSize: number;        // 5-100px
+  gridColor: string;
+  gridOpacity: number;     // 0-100
+  gridLineWidth: number;   // 0.5-6px
+  snapToGrid: boolean;
+  snapToCenter: boolean;
+  showCenterGuides: boolean;
+}
+
+/**
+ * Background type
+ */
+export type CanvasBackgroundType = 'color' | 'image' | 'gradient';
+
+/**
+ * Background settings
+ */
+export interface CanvasBackgroundSettings {
+  type: CanvasBackgroundType;
+  color: string;
+  imageUrl?: string;
+  imageOpacity: number;    // 0-100
+  imageBlur: number;       // 0-20px
+  imageFixed: boolean;
+  gradientStart?: string;
+  gradientEnd?: string;
+  gradientAngle?: number;
+}
+
+/**
+ * Color settings
+ */
+export interface CanvasColorSettings {
+  accentColor: string;
+  backgroundColor: string;
+}
+
+/**
+ * Mask overlay settings
+ */
+export interface CanvasMaskSettings {
+  enabled: boolean;
+  color: string;
+  opacity: number;   // 0-100
+  blur: number;      // 0-20px
+}
+
+/**
+ * Complete canvas appearance state
+ */
+export interface CanvasAppearanceState {
+  glass: CanvasGlassmorphismSettings;
+  border: CanvasBorderSettings;
+  grid: CanvasGridSettings;
+  background: CanvasBackgroundSettings;
+  colors: CanvasColorSettings;
+  mask: CanvasMaskSettings;
+}
+
+/**
+ * Canvas appearance protocol message types
+ */
+export type CanvasAppearanceMessageType =
+  | 'canvas:get'
+  | 'canvas:set'
+  | 'canvas:style'
+  | 'canvas:reset'
+  | 'canvas:background'
+  | 'canvas:background:color'
+  | 'canvas:background:image'
+  | 'canvas:background:gradient'
+  | 'canvas:glass'
+  | 'canvas:glass:toggle'
+  | 'canvas:glass:blur'
+  | 'canvas:border'
+  | 'canvas:border:toggle'
+  | 'canvas:border:radius'
+  | 'canvas:grid'
+  | 'canvas:grid:toggle'
+  | 'canvas:grid:snap'
+  | 'canvas:grid:type'
+  | 'canvas:mask'
+  | 'canvas:mask:toggle'
+  | 'canvas:colors'
+  | 'canvas:colors:accent';
+
+/**
+ * Canvas appearance protocol request
+ */
+export interface CanvasAppearanceRequest {
+  type: CanvasAppearanceMessageType;
+  payload?: unknown;
+}
+
+/**
+ * Canvas appearance protocol response
+ */
+export interface CanvasAppearanceResponse {
+  success: boolean;
+  data?: unknown;
+  error?: string;
+}
+
+// ============================================================================
 // WIDGET VALIDATION TYPES
 // ============================================================================
 
@@ -632,4 +791,47 @@ export interface CanvasAPIContract {
   getZoom(): number;
   getTheme(): string;
   onModeChange(handler: (mode: string) => void): UnsubscribeFn;
+}
+
+/**
+ * Canvas appearance API contract for widgets
+ */
+export interface CanvasAppearanceAPIContract {
+  // Read operations
+  getAppearance(): Promise<CanvasAppearanceState>;
+  getProperty<K extends keyof CanvasAppearanceState>(property: K): Promise<CanvasAppearanceState[K]>;
+  getStyle(): Promise<CSSProperties>;
+
+  // Background operations
+  setBackgroundColor(color: string): Promise<void>;
+  setBackgroundImage(url: string | undefined, options?: { opacity?: number; blur?: number; fixed?: boolean }): Promise<void>;
+  setBackgroundGradient(startColor: string, endColor: string, angle?: number): Promise<void>;
+  setBackground(settings: Partial<CanvasBackgroundSettings>): Promise<void>;
+
+  // Glass operations
+  setGlass(settings: Partial<CanvasGlassmorphismSettings>): Promise<void>;
+  toggleGlass(): Promise<{ enabled: boolean }>;
+  setGlassBlur(blur: number): Promise<void>;
+
+  // Border operations
+  setBorder(settings: Partial<CanvasBorderSettings>): Promise<void>;
+  toggleBorder(): Promise<{ enabled: boolean }>;
+  setBorderRadius(radius: number): Promise<void>;
+
+  // Grid operations
+  setGrid(settings: Partial<CanvasGridSettings>): Promise<void>;
+  toggleGrid(): Promise<{ visible: boolean }>;
+  toggleSnap(): Promise<{ snapEnabled: boolean }>;
+  setGridType(type: CanvasGridType): Promise<void>;
+
+  // Mask operations
+  setMask(settings: Partial<CanvasMaskSettings>): Promise<void>;
+  toggleMask(): Promise<{ enabled: boolean }>;
+
+  // Color operations
+  setAccentColor(color: string): Promise<void>;
+
+  // Bulk operations (requires canvas:full capability)
+  setAppearance(settings: Partial<CanvasAppearanceState>): Promise<void>;
+  reset(): Promise<void>;
 }

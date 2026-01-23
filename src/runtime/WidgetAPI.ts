@@ -403,6 +403,194 @@ export function generateWidgetSDKScript(instanceId: string, assetBaseUrl: string
       postToParent('CANVAS_REQUEST', { action: 'close' });
     },
 
+    // ========== Canvas Appearance API ==========
+    // These methods allow widgets to read and modify the canvas appearance
+    // Requires appropriate canvas capabilities in widget manifest
+
+    /**
+     * Get the current canvas appearance state
+     * @returns Promise resolving to the canvas appearance state
+     */
+    getCanvasAppearance: function() {
+      return window.WidgetAPI.request('canvas:get', {});
+    },
+
+    /**
+     * Get a specific canvas appearance property
+     * @param property - 'glass' | 'border' | 'grid' | 'background' | 'colors' | 'mask'
+     */
+    getCanvasProperty: function(property) {
+      return window.WidgetAPI.request('canvas:get', { property: property });
+    },
+
+    /**
+     * Get the computed canvas style (CSS properties)
+     */
+    getCanvasStyle: function() {
+      return window.WidgetAPI.request('canvas:style', {});
+    },
+
+    /**
+     * Set canvas background color
+     * @param color - CSS color string (e.g., '#ff0000', 'rgba(255,0,0,0.5)')
+     */
+    setCanvasBackgroundColor: function(color) {
+      return window.WidgetAPI.request('canvas:background:color', { color: color });
+    },
+
+    /**
+     * Set canvas background image
+     * @param url - Image URL (or null/undefined to remove)
+     * @param options - { opacity?: number, blur?: number, fixed?: boolean }
+     */
+    setCanvasBackgroundImage: function(url, options) {
+      var opts = options || {};
+      return window.WidgetAPI.request('canvas:background:image', {
+        url: url,
+        opacity: opts.opacity,
+        blur: opts.blur,
+        fixed: opts.fixed
+      });
+    },
+
+    /**
+     * Set canvas background gradient
+     * @param startColor - Gradient start color
+     * @param endColor - Gradient end color
+     * @param angle - Gradient angle in degrees (default: 135)
+     */
+    setCanvasBackgroundGradient: function(startColor, endColor, angle) {
+      return window.WidgetAPI.request('canvas:background:gradient', {
+        start: startColor,
+        end: endColor,
+        angle: angle
+      });
+    },
+
+    /**
+     * Set canvas background settings (bulk)
+     * @param settings - Partial BackgroundSettings object
+     */
+    setCanvasBackground: function(settings) {
+      return window.WidgetAPI.request('canvas:background', settings);
+    },
+
+    /**
+     * Set glassmorphism settings
+     * @param settings - { enabled?: boolean, blur?: number, opacity?: number, tint?: string, saturation?: number }
+     */
+    setCanvasGlass: function(settings) {
+      return window.WidgetAPI.request('canvas:glass', settings);
+    },
+
+    /**
+     * Toggle glassmorphism effect
+     */
+    toggleCanvasGlass: function() {
+      return window.WidgetAPI.request('canvas:glass:toggle', {});
+    },
+
+    /**
+     * Set glassmorphism blur level
+     * @param blur - Blur amount in pixels (0-40)
+     */
+    setCanvasGlassBlur: function(blur) {
+      return window.WidgetAPI.request('canvas:glass:blur', { blur: blur });
+    },
+
+    /**
+     * Set canvas border settings
+     * @param settings - { enabled?: boolean, width?: number, color?: string, style?: string, radius?: number }
+     */
+    setCanvasBorder: function(settings) {
+      return window.WidgetAPI.request('canvas:border', settings);
+    },
+
+    /**
+     * Toggle canvas border
+     */
+    toggleCanvasBorder: function() {
+      return window.WidgetAPI.request('canvas:border:toggle', {});
+    },
+
+    /**
+     * Set canvas border radius
+     * @param radius - Border radius in pixels
+     */
+    setCanvasBorderRadius: function(radius) {
+      return window.WidgetAPI.request('canvas:border:radius', { radius: radius });
+    },
+
+    /**
+     * Set canvas grid settings
+     * @param settings - { showGrid?: boolean, gridType?: string, gridSize?: number, etc. }
+     */
+    setCanvasGrid: function(settings) {
+      return window.WidgetAPI.request('canvas:grid', settings);
+    },
+
+    /**
+     * Toggle canvas grid visibility
+     */
+    toggleCanvasGrid: function() {
+      return window.WidgetAPI.request('canvas:grid:toggle', {});
+    },
+
+    /**
+     * Toggle snap-to-grid
+     */
+    toggleCanvasSnap: function() {
+      return window.WidgetAPI.request('canvas:grid:snap', {});
+    },
+
+    /**
+     * Set grid type
+     * @param type - 'regular' | 'isometric'
+     */
+    setCanvasGridType: function(type) {
+      return window.WidgetAPI.request('canvas:grid:type', { type: type });
+    },
+
+    /**
+     * Set canvas mask overlay settings
+     * @param settings - { enabled?: boolean, color?: string, opacity?: number, blur?: number }
+     */
+    setCanvasMask: function(settings) {
+      return window.WidgetAPI.request('canvas:mask', settings);
+    },
+
+    /**
+     * Toggle canvas mask overlay
+     */
+    toggleCanvasMask: function() {
+      return window.WidgetAPI.request('canvas:mask:toggle', {});
+    },
+
+    /**
+     * Set accent color
+     * @param color - CSS color string
+     */
+    setCanvasAccentColor: function(color) {
+      return window.WidgetAPI.request('canvas:colors:accent', { color: color });
+    },
+
+    /**
+     * Set multiple canvas appearance properties at once (requires canvas:full capability)
+     * @param settings - { glass?: ..., border?: ..., grid?: ..., background?: ..., colors?: ..., mask?: ... }
+     */
+    setCanvasAppearance: function(settings) {
+      return window.WidgetAPI.request('canvas:set', settings);
+    },
+
+    /**
+     * Reset canvas appearance to defaults (requires canvas:full capability)
+     */
+    resetCanvasAppearance: function() {
+      return window.WidgetAPI.request('canvas:reset', {});
+    },
+
+    // ========== End Canvas Appearance API ==========
+
     reportContentSize: function(width, height) {
       postToParent('CONTENT_SIZE', { width: width, height: height });
     },

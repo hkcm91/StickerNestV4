@@ -41,6 +41,7 @@ const MessagesPage = lazyWithRetry(() => import('../pages/MessagesPage'));
 const LearningDashboardPage = lazyWithRetry(() => import('../pages/LearningDashboardPage'));
 const WorkflowEditorPage = lazyWithRetry(() => import('../pages/WorkflowEditorPage'));
 const DevDashboardPage = lazyWithRetry(() => import('../pages/DevDashboardPage'));
+const TestReportsPage = lazyWithRetry(() => import('../pages/dev/TestReports'));
 const PrivacyPolicyPage = lazyWithRetry(() => import('../pages/public/PrivacyPolicyPage'));
 const TermsOfUsePage = lazyWithRetry(() => import('../pages/public/TermsOfUsePage'));
 
@@ -299,6 +300,11 @@ const router = createBrowserRouter([
       {
         path: 'dev',
         element: <DevDashboardPage />,
+      },
+      // Dev Test Reports - Playwright test analysis dashboard
+      {
+        path: 'dev/reports',
+        element: <TestReportsPage />,
       },
       // Privacy Policy - Required for public integrations (Notion, etc.)
       {

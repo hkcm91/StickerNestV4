@@ -393,6 +393,269 @@ function apiMiddleware(): Plugin {
             });
 
             // ============================================
+            // AI Image Generation Proxy (for AI Image Studio Widget)
+            // ============================================
+            server.middlewares.use('/api/image-generation', (req: any, res: any, next: any) => {
+                // Handle preflight
+                if (req.method === 'OPTIONS') {
+                    res.setHeader('Access-Control-Allow-Origin', '*');
+                    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+                    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+                    res.statusCode = 200;
+                    res.end();
+                    return;
+                }
+
+                if (req.method !== 'POST') return next();
+
+                res.setHeader('Access-Control-Allow-Origin', '*');
+
+                let body = '';
+                req.on('data', (chunk: any) => { body += chunk; });
+                req.on('end', async () => {
+                    try {
+                        const { provider, model, prompt, width, height, steps, guidance, seed, quality, apiKey } = JSON.parse(body);
+
+                        console.log('[Image Generation] Request:', { provider, model, hasApiKey: !!apiKey, hasEnvKey: provider === 'openai' ? !!openaiKey : !!replicateKey });
+
+                        if (!provider) {
+                            res.statusCode = 400;
+                            res.setHeader('Content-Type', 'application/json');
+                            res.end(JSON.stringify({ error: 'Provider is required' }));
+                            return;
+                        }
+
+                        if (!prompt) {
+                            res.statusCode = 400;
+                            res.setHeader('Content-Type', 'application/json');
+                            res.end(JSON.stringify({ error: 'Prompt is required' }));
+                            return;
+                        }
+
+                        if (provider === 'openai') {
+                            const key = apiKey || openaiKey;
+                            if (!key) {
+                                console.log('[Image Generation] No OpenAI key: userKey=' + !!apiKey + ', envKey=' + !!openaiKey);
+                                res.statusCode = 401;
+                                res.setHeader('Content-Type', 'application/json');
+                                res.end(JSON.stringify({ error: 'No OpenAI API key. Enter your key in Settings (gear icon) or add VITE_OPENAI_API_KEY to .env' }));
+                                return;
+                            }
+
+                            const modelToUse = model || 'dall-e-3';
+                            let size = '1024x1024';
+                            if (modelToUse === 'dall-e-3') {
+                                if (width && height) {
+                                    if (width === height) size = '1024x1024';
+                                    else if (width > height) size = '1792x1024';
+                                    else size = '1024x1792';
+                                }
+                            }
+
+                            const requestBody: Record<string, any> = {
+                                model: modelToUse,
+                                prompt,
+                                n: 1,
+                                size,
+                            };
+                            if (modelToUse === 'dall-e-3') {
+                                requestBody.quality = quality || 'standard';
+                            }
+
+                            const response = await fetch('https://api.openai.com/v1/images/generations', {
+                                method: 'POST',
+                                headers: {
+                                    'Authorization': `Bearer ${key}`,
+                                    'Content-Type': 'application/json',
+                                },
+                                body: JSON.stringify(requestBody),
+                            });
+
+                            if (!response.ok) {
+                                const errData: any = await response.json().catch(() => ({}));
+                                res.statusCode = response.status;
+                                res.setHeader('Content-Type', 'application/json');
+                                res.end(JSON.stringify({ error: errData.error?.message || 'OpenAI API error' }));
+                                return;
+                            }
+
+                            const data: any = await response.json();
+                            res.statusCode = 200;
+                            res.setHeader('Content-Type', 'application/json');
+                            res.end(JSON.stringify({
+                                success: true,
+                                imageUrl: data.data[0].url,
+                                revisedPrompt: data.data[0].revised_prompt,
+                                provider: 'openai',
+                                model: modelToUse,
+                            }));
+                        } else if (provider === 'replicate') {
+                            const key = apiKey || replicateKey;
+                            if (!key) {
+                                console.log('[Image Generation] No Replicate key: userKey=' + !!apiKey + ', envKey=' + !!replicateKey);
+                                res.statusCode = 401;
+                                res.setHeader('Content-Type', 'application/json');
+                                res.end(JSON.stringify({ error: 'No Replicate API token. Enter your key in Settings (gear icon) or add VITE_REPLICATE_API_TOKEN to .env' }));
+                                return;
+                            }
+
+                            const modelToUse = model || 'black-forest-labs/flux-schnell';
+                            const input: Record<string, any> = {
+                                prompt,
+                                width: width || 1024,
+                                height: height || 1024,
+                            };
+                            if (steps) input.num_inference_steps = steps;
+                            if (guidance) input.guidance_scale = guidance;
+                            if (seed) input.seed = seed;
+
+                            // Create prediction
+                            const predResponse = await fetch('https://api.replicate.com/v1/predictions', {
+                                method: 'POST',
+                                headers: {
+                                    'Authorization': `Bearer ${key}`,
+                                    'Content-Type': 'application/json',
+                                },
+                                body: JSON.stringify({ model: modelToUse, input }),
+                            });
+
+                            if (!predResponse.ok) {
+                                const errData: any = await predResponse.json().catch(() => ({}));
+                                res.statusCode = predResponse.status;
+                                res.setHeader('Content-Type', 'application/json');
+                                res.end(JSON.stringify({ error: errData.detail || 'Replicate API error' }));
+                                return;
+                            }
+
+                            let prediction: any = await predResponse.json();
+
+                            // Poll for completion
+                            let attempts = 0;
+                            while (prediction.status !== 'succeeded' && prediction.status !== 'failed' && attempts < 120) {
+                                await new Promise(r => setTimeout(r, 1000));
+                                const pollResp = await fetch(`https://api.replicate.com/v1/predictions/${prediction.id}`, {
+                                    headers: { 'Authorization': `Bearer ${key}` },
+                                });
+                                prediction = await pollResp.json();
+                                attempts++;
+                            }
+
+                            if (prediction.status === 'failed') {
+                                res.statusCode = 500;
+                                res.setHeader('Content-Type', 'application/json');
+                                res.end(JSON.stringify({ error: prediction.error || 'Generation failed' }));
+                                return;
+                            }
+
+                            const imageUrl = Array.isArray(prediction.output) ? prediction.output[0] : prediction.output;
+                            res.statusCode = 200;
+                            res.setHeader('Content-Type', 'application/json');
+                            res.end(JSON.stringify({
+                                success: true,
+                                imageUrl,
+                                seed,
+                                provider: 'replicate',
+                                model: modelToUse,
+                            }));
+                        } else {
+                            res.statusCode = 400;
+                            res.setHeader('Content-Type', 'application/json');
+                            res.end(JSON.stringify({ error: 'Invalid provider' }));
+                        }
+                    } catch (error: any) {
+                        console.error('[Image Generation] Error:', error.message);
+                        res.statusCode = 500;
+                        res.setHeader('Content-Type', 'application/json');
+                        res.end(JSON.stringify({ error: error.message }));
+                    }
+                });
+            });
+
+            // ============================================
+            // API Key Validation Proxy (for AI Image Studio Widget)
+            // ============================================
+            server.middlewares.use('/api/validate-api-key', (req: any, res: any, next: any) => {
+                // Handle preflight
+                if (req.method === 'OPTIONS') {
+                    res.setHeader('Access-Control-Allow-Origin', '*');
+                    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+                    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+                    res.statusCode = 200;
+                    res.end();
+                    return;
+                }
+
+                if (req.method !== 'POST') return next();
+
+                res.setHeader('Access-Control-Allow-Origin', '*');
+
+                let body = '';
+                req.on('data', (chunk: any) => { body += chunk; });
+                req.on('end', async () => {
+                    try {
+                        const { provider, apiKey } = JSON.parse(body);
+
+                        if (!provider || !apiKey) {
+                            res.statusCode = 400;
+                            res.setHeader('Content-Type', 'application/json');
+                            res.end(JSON.stringify({ error: 'Provider and apiKey are required' }));
+                            return;
+                        }
+
+                        let isValid = false;
+                        let message = '';
+
+                        if (provider === 'openai') {
+                            const response = await fetch('https://api.openai.com/v1/models', {
+                                headers: { 'Authorization': `Bearer ${apiKey}` },
+                            });
+                            isValid = response.ok;
+                            if (!isValid) {
+                                const data: any = await response.json().catch(() => ({}));
+                                message = data.error?.message || 'Invalid API key';
+                            }
+                        } else if (provider === 'replicate') {
+                            const response = await fetch('https://api.replicate.com/v1/account', {
+                                headers: { 'Authorization': `Bearer ${apiKey}` },
+                            });
+                            isValid = response.ok;
+                            if (!isValid) message = 'Invalid API token';
+                        } else if (provider === 'anthropic') {
+                            const response = await fetch('https://api.anthropic.com/v1/models', {
+                                headers: {
+                                    'x-api-key': apiKey,
+                                    'anthropic-version': '2023-06-01',
+                                },
+                            });
+                            isValid = response.ok;
+                            if (!isValid) {
+                                const data: any = await response.json().catch(() => ({}));
+                                message = data.error?.message || 'Invalid API key';
+                            }
+                        } else {
+                            res.statusCode = 400;
+                            res.setHeader('Content-Type', 'application/json');
+                            res.end(JSON.stringify({ error: 'Invalid provider' }));
+                            return;
+                        }
+
+                        res.statusCode = 200;
+                        res.setHeader('Content-Type', 'application/json');
+                        res.end(JSON.stringify({
+                            valid: isValid,
+                            provider,
+                            message: isValid ? 'API key is valid' : message,
+                        }));
+                    } catch (error: any) {
+                        console.error('[API Key Validation] Error:', error.message);
+                        res.statusCode = 500;
+                        res.setHeader('Content-Type', 'application/json');
+                        res.end(JSON.stringify({ error: error.message }));
+                    }
+                });
+            });
+
+            // ============================================
             // Notion API Proxy & Auth Handler
             // ============================================
             server.middlewares.use('/api/notion/token', async (req: any, res: any, next: any) => {

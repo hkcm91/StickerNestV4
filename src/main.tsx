@@ -12,6 +12,9 @@ import { DevToolbar } from './components/dev'
 import AppRouter from './router/AppRouter'
 import './index.css'
 
+// Initialize VacuumService for bucket widget entity collection
+import './services/VacuumService'
+
 // Defer demo canvas initialization to after app render (improves initial load time)
 // Uses requestIdleCallback with setTimeout fallback for broader browser support
 const initDemoCanvases = () => {

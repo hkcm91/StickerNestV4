@@ -16,6 +16,7 @@ import {
   type ApiHandlerContext
 } from './SandboxApiHandlers';
 import { DataAPIService, getDataAPIService } from '../services/DataAPIService';
+import { handleCanvasMessage, FULL_CANVAS_CAPABILITIES, type CanvasCapability } from '../services/protocol/handlers/canvasHandlers';
 
 import { getWidgetIOBridge } from './WidgetIOBridge';
 import { WIDGET_API_VERSION } from './WidgetAPI';
@@ -24,6 +25,7 @@ import {
   setWidgetState,
   hasWidgetState,
 } from '../state/useWidgetStateStore';
+import { eventBus as globalEventBus } from '../services/eventBus';
 
 // Import from extracted modules
 import {
@@ -566,6 +568,15 @@ export class WidgetSandboxHost {
     console.log(`[WidgetSandbox] 📤 Emitting to EventBus ${this.eventBus.id}:`, event.type);
     this.eventBus.emit(enrichedEvent);
 
+    // Bridge vacuum:mode events to global eventBus for VacuumService
+    if (event.type === 'vacuum:mode') {
+      globalEventBus.emit('vacuum:mode', {
+        ...event.payload,
+        sourceWidgetId: this.widgetInstance.id,
+      });
+      console.log(`[WidgetSandbox] 📤 Bridged vacuum:mode to global eventBus:`, event.payload);
+    }
+
     // DEBUG: Confirm social events are being emitted to EventBus
     if (event.type.startsWith('social:')) {
       console.log(`[WidgetSandbox] 📤 Emitted social event to EventBus:`, {
@@ -760,18 +771,27 @@ export class WidgetSandboxHost {
 
     console.log(`[WidgetSandbox] 📤 Pipeline OUTPUT from ${this.manifest.name}: ${portName}`, value);
 
+    const outputPayload = {
+      widgetInstanceId: this.widgetInstance.id,
+      portName,
+      value,
+      sourceWidgetId: this.widgetInstance.id,
+    };
+
     // Emit standardized widget:output event for PipelineRuntime
     this.eventBus.emit({
       type: 'widget:output',
       scope: 'canvas',
-      payload: {
-        widgetInstanceId: this.widgetInstance.id,
-        portName,
-        value
-      },
+      payload: outputPayload,
       sourceWidgetId: this.widgetInstance.id,
       timestamp: Date.now()
     });
+
+    // Bridge vacuum-related outputs to global eventBus for VacuumService
+    if (portName === 'vacuum-mode-changed') {
+      globalEventBus.emit('widget:output', outputPayload);
+      console.log(`[WidgetSandbox] 📤 Bridged vacuum-mode-changed to global eventBus:`, value);
+    }
 
     if (this.debugEnabled) {
       this.debugLog('info', `Emitted pipeline output: ${portName}`, { value });
@@ -844,6 +864,8 @@ export class WidgetSandboxHost {
         result = this.handleStorageCapability(action.replace('storage:', ''), data);
       } else if (action.startsWith('document:')) {
         result = await this.handleDocumentApiRequest(action, data);
+      } else if (action.startsWith('canvas:')) {
+        result = this.handleCanvasAppearanceRequest(action, data);
       } else {
         throw new Error(`Unknown API action: ${action}`);
       }
@@ -891,6 +913,142 @@ export class WidgetSandboxHost {
    */
   private async handleDocumentApiRequest(action: string, data: any): Promise<any> {
     return handleDocumentApiRequest(action, data, this.getApiHandlerContext());
+  }
+
+  /**
+   * Handle canvas appearance API requests
+   * Allows widgets to read and modify canvas appearance settings (background, glass, border, grid, etc.)
+   */
+  private handleCanvasAppearanceRequest(action: string, data: any): any {
+    // Determine widget capabilities for canvas access
+    // By default, trusted widgets that declare canvas capabilities get full access
+    const manifestCapabilities = (this.manifest as any).capabilities?.canvas;
+
+    // Grant full capabilities if:
+    // 1. Manifest explicitly declares canvas capabilities
+    // 2. Widget has 'canvas:appearance' or similar in events.emits
+    const canvasCapabilities: CanvasCapability[] = this.getCanvasCapabilities(manifestCapabilities);
+
+    console.log(`[WidgetSandbox] 🎨 Canvas appearance request from ${this.manifest.name}:`, {
+      action,
+      data,
+      capabilities: canvasCapabilities
+    });
+
+    // Delegate to the canvas protocol handler
+    const response = handleCanvasMessage(
+      { type: action, payload: data },
+      canvasCapabilities
+    );
+
+    if (!response.success) {
+      console.warn(`[WidgetSandbox] Canvas request failed:`, response.error);
+      throw new Error(response.error || 'Canvas request failed');
+    }
+
+    // Emit EventBus events for successful write operations so other widgets can listen
+    // Read operations (canvas:get, canvas:style) don't trigger events
+    if (this.eventBus && action !== 'canvas:get' && action !== 'canvas:style') {
+      this.emitCanvasAppearanceEvent(action, data, response.data);
+    }
+
+    return response.data;
+  }
+
+  /**
+   * Emit canvas appearance change events to EventBus
+   * This allows other widgets and components to react to appearance changes
+   */
+  private emitCanvasAppearanceEvent(action: string, requestData: any, responseData: any): void {
+    if (!this.eventBus) return;
+
+    // Map action to EventBus event type
+    const eventTypeMap: Record<string, string> = {
+      'canvas:background:color': 'canvas:set-background-color',
+      'canvas:background:image': 'canvas:set-background-image',
+      'canvas:background:gradient': 'canvas:set-background',
+      'canvas:background': 'canvas:set-background',
+      'canvas:glass': 'canvas:appearance-changed',
+      'canvas:glass:toggle': 'canvas:appearance-changed',
+      'canvas:glass:blur': 'canvas:appearance-changed',
+      'canvas:border': 'canvas:appearance-changed',
+      'canvas:border:toggle': 'canvas:appearance-changed',
+      'canvas:border:radius': 'canvas:set-border-radius',
+      'canvas:grid': 'canvas:set-grid',
+      'canvas:grid:toggle': 'canvas:set-grid',
+      'canvas:grid:snap': 'canvas:set-grid',
+      'canvas:grid:type': 'canvas:set-grid',
+      'canvas:mask': 'canvas:appearance-changed',
+      'canvas:mask:toggle': 'canvas:appearance-changed',
+      'canvas:colors': 'canvas:appearance-changed',
+      'canvas:colors:accent': 'canvas:appearance-changed',
+      'canvas:set': 'canvas:appearance-changed',
+      'canvas:reset': 'canvas:appearance-changed',
+    };
+
+    const eventType = eventTypeMap[action] || 'canvas:appearance-changed';
+
+    // Build appropriate payload based on the action
+    let payload: Record<string, unknown> = {
+      action,
+      sourceWidgetId: this.widgetInstance.id,
+      sourceWidgetName: this.manifest.name,
+    };
+
+    // Add specific payload data based on action type
+    if (action === 'canvas:background:color' && requestData?.color) {
+      payload.color = requestData.color;
+    } else if (action === 'canvas:background:image') {
+      payload.url = requestData?.url;
+      payload.opacity = requestData?.opacity;
+      payload.blur = requestData?.blur;
+    } else if (action === 'canvas:border:radius' && requestData?.radius !== undefined) {
+      payload.radius = requestData.radius;
+    } else if (responseData !== undefined) {
+      payload.data = responseData;
+    }
+
+    // Include the request data for generic events
+    if (requestData) {
+      payload = { ...payload, ...requestData };
+    }
+
+    console.log(`[WidgetSandbox] 📤 Emitting canvas appearance event:`, eventType, payload);
+
+    this.eventBus.emit({
+      type: eventType,
+      scope: 'canvas',
+      sourceWidgetId: this.widgetInstance.id,
+      payload,
+    });
+  }
+
+  /**
+   * Get canvas capabilities for the widget based on manifest
+   */
+  private getCanvasCapabilities(manifestCapabilities: any): CanvasCapability[] {
+    // Check if widget has declared canvas control capabilities in its events
+    const emitsEvents = (this.manifest as any).events?.emits || [];
+    const hasCanvasEvents = emitsEvents.some((e: string) => e.startsWith('canvas:'));
+
+    // If widget emits canvas events, grant it appropriate capabilities
+    if (hasCanvasEvents || manifestCapabilities === 'full') {
+      return FULL_CANVAS_CAPABILITIES;
+    }
+
+    // Widgets with specific canvas capabilities in manifest
+    if (typeof manifestCapabilities === 'string') {
+      // Single capability string like 'background' or 'read'
+      return ['canvas:read', `canvas:${manifestCapabilities}` as CanvasCapability];
+    }
+
+    if (Array.isArray(manifestCapabilities)) {
+      // Array of capabilities
+      return ['canvas:read', ...manifestCapabilities.map((c: string) => `canvas:${c}` as CanvasCapability)];
+    }
+
+    // Default: read-only access
+    return ['canvas:read'];
   }
 
   /**

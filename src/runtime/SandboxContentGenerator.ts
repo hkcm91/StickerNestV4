@@ -15,9 +15,9 @@ import { generateWidgetSDKScript } from './WidgetAPI';
 const WIDGET_CSP = `
   default-src 'self' 'unsafe-inline' 'unsafe-eval' blob: data:;
   script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:;
-  style-src 'self' 'unsafe-inline';
+  style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;
   img-src 'self' data: blob: https:;
-  font-src 'self' data: https://fonts.gstatic.com;
+  font-src 'self' data: https://fonts.gstatic.com https://fonts.googleapis.com;
   connect-src 'self' https: wss:;
   frame-src 'none';
   object-src 'none';

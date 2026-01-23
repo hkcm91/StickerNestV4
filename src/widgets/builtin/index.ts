@@ -75,6 +75,7 @@ import { BubbleHunterWidget } from './BubbleHunterWidget';
 import { SpeechBubbleWidget } from './SpeechBubbleWidget';
 import { AIBrainWidget } from './AIBrainWidget';
 import { ShelfWidget } from './ShelfWidget';
+import { BucketWidget } from './BucketWidget';
 
 // AI Self-Improvement Widgets
 import { SelfImprovingDashboardWidget } from './SelfImprovingDashboardWidget';
@@ -308,6 +309,7 @@ export const BUILTIN_WIDGETS: Record<string, BuiltinWidget> = {
   'stickernest.speech-bubble': SpeechBubbleWidget,
   'stickernest.ai-brain': AIBrainWidget,
   'stickernest.shelf': ShelfWidget,
+  'stickernest.bucket': BucketWidget,
 
   // AI Self-Improvement Widgets
   'stickernest.self-improving-dashboard': SelfImprovingDashboardWidget,
@@ -497,6 +499,7 @@ export {
   SpeechBubbleWidget,
   AIBrainWidget,
   ShelfWidget,
+  BucketWidget,
   // Advanced Widgets
   FormFlowWidget,
   BusinessCardLayoutWidget,

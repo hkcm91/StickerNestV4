@@ -963,9 +963,12 @@ export const StorybookWidgetHTML = `
           }
         }
 
-        // Handle sticker drops from sticker library
-        const stickerId = e.dataTransfer.getData('text/sticker-library-id');
-        if (stickerId) {
+        // Handle sticker drops from sticker library (multiple MIME type formats)
+        const stickerLibraryId = e.dataTransfer.getData('text/sticker-library-id');
+        const stickerId = e.dataTransfer.getData('text/sticker-id');
+        const stickerUrl = e.dataTransfer.getData('text/sticker-url');
+        const resolvedStickerId = stickerLibraryId || stickerId;
+        if (resolvedStickerId) {
           const entity = {
             id: generateId('entity'),
             panelId: null,
@@ -976,8 +979,8 @@ export const StorybookWidgetHTML = `
             type: 'sticker',
             content: {
               type: 'sticker',
-              stickerId: stickerId,
-              src: e.dataTransfer.getData('text/sticker-media-src'),
+              stickerId: resolvedStickerId,
+              src: e.dataTransfer.getData('text/sticker-media-src') || stickerUrl || '',
               width: parseInt(e.dataTransfer.getData('text/sticker-width')) || 100,
               height: parseInt(e.dataTransfer.getData('text/sticker-height')) || 100
             },
@@ -988,6 +991,7 @@ export const StorybookWidgetHTML = `
           saveState();
           renderPages();
           API.emitOutput('entity.dropped', { type: 'sticker', entityId: entity.id });
+          API.log('Sticker dropped on storybook:', resolvedStickerId);
           return;
         }
 
@@ -1150,11 +1154,12 @@ export const StorybookWidgetHTML = `
       API.onStateChange((newState) => loadState(newState));
 
       // Listen for Auto Page Turner events
-      API.onEvent('autoturn:page-turn', (event) => {
-        API.log('Received autoturn:page-turn event', event);
-        if (event && event.payload) {
-          const pageNum = event.payload.page;
-          if (event.payload.looped) {
+      // Note: onEvent callback receives (payload, fullEvent) - first arg IS the payload
+      API.onEvent('autoturn:page-turn', (payload, fullEvent) => {
+        API.log('Received autoturn:page-turn event', payload);
+        if (payload) {
+          const pageNum = payload.page;
+          if (payload.looped) {
             // Looped back to page 1
             goToPage(0, true);
           } else if (typeof pageNum === 'number') {
@@ -1164,31 +1169,35 @@ export const StorybookWidgetHTML = `
       });
 
       // Listen for template:applied events from GraphicNovelTemplatesWidget
-      API.onEvent('template:applied', (event) => {
-        API.log('Received template:applied event', event);
-        if (event && event.payload && event.payload.panels) {
+      // Note: onEvent callback receives (payload, fullEvent) - first arg IS the payload
+      API.onEvent('template:applied', (payload, fullEvent) => {
+        API.log('Received template:applied event', payload);
+        if (payload && payload.panels) {
           const page = state.pages[state.currentPageIndex];
           if (page) {
-            page.panels = event.payload.panels.map(p => ({
+            page.panels = payload.panels.map(p => ({
               ...p,
               id: generateId('panel')
             }));
             saveState();
             renderPages();
             API.emitOutput('panel.created', {
-              templateId: event.payload.templateId,
+              templateId: payload.templateId,
               pageIndex: state.currentPageIndex,
-              panelCount: event.payload.panels.length
+              panelCount: payload.panels.length
             });
-            API.log('Applied template from event:', event.payload.templateId);
+            API.log('Applied template from event:', payload.templateId);
           }
         }
       });
 
       // Listen for widget:output events from other widgets (for pipeline-free communication)
-      API.onEvent('widget:output', (event) => {
-        if (event && event.payload) {
-          const { portName, value } = event.payload;
+      // Note: onEvent callback receives (payload, fullEvent) - first arg IS the payload
+      // For widget:output, payload has: { widgetInstanceId, portName, value }
+      API.onEvent('widget:output', (payload, fullEvent) => {
+        if (payload && payload.portName !== undefined) {
+          const { portName, value } = payload;
+          API.log('Received widget:output event', { portName, value });
           if (portName === 'page.next' && value) {
             navigatePages('next');
           } else if (portName === 'page.goto' && typeof value === 'number') {

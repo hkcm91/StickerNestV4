@@ -11,7 +11,7 @@
 
 import React from 'react';
 import type { CanvasMode, CanvasProperties } from '../MainCanvas';
-import { useCanvasAppearanceStore } from '../../state/useCanvasAppearanceStore';
+import { useCanvasAppearanceStore, useBackgroundSettings, useGlassSettings, useBorderSettings } from '../../state/useCanvasAppearanceStore';
 
 export interface Viewport {
   panX: number;
@@ -67,8 +67,11 @@ export const CanvasBackground: React.FC<CanvasBackgroundProps> = ({
   isPanning,
   isCanvasResizeMode,
 }) => {
-  // Get grid settings from appearance store (primary source for toolbar buttons)
+  // Get settings from appearance store (primary source - updated by widgets via WidgetAPI)
   const appearanceGrid = useCanvasAppearanceStore((s) => s.grid);
+  const appearanceBackground = useBackgroundSettings();
+  const appearanceGlass = useGlassSettings();
+  const appearanceBorder = useBorderSettings();
 
   // Extract grid settings from backgroundStyle or fall back to appearance store, then properties
   const gridSettings = backgroundStyle?.gridSettings;
@@ -84,10 +87,39 @@ export const CanvasBackground: React.FC<CanvasBackgroundProps> = ({
   const hasBackgroundImage = !!imageSettings?.imageUrl;
 
   // Calculate background styles
+  // PRIMARY SOURCE: useCanvasAppearanceStore (updated via WidgetAPI.setCanvasBackgroundColor, etc.)
+  // FALLBACK: canvasController (EventBus events), backgroundStyle (props)
   const getBackgroundStyles = (): React.CSSProperties => {
     const controllerBg = canvasController.canvasStyles.background;
 
-    // 1. Background image from appearance store (highest priority)
+    // ===== PRIORITY 1: useCanvasAppearanceStore (WidgetAPI) =====
+    // This is the primary source - widgets use WidgetAPI which updates this store
+
+    // 1a. Image background from appearance store
+    if (appearanceBackground.type === 'image' && appearanceBackground.imageUrl) {
+      return {
+        backgroundImage: `url(${appearanceBackground.imageUrl})`,
+        backgroundSize: 'cover',
+        backgroundPosition: 'center',
+        backgroundRepeat: 'no-repeat',
+      };
+    }
+
+    // 1b. Gradient background from appearance store
+    if (appearanceBackground.type === 'gradient' && appearanceBackground.gradientStart && appearanceBackground.gradientEnd) {
+      const angle = appearanceBackground.gradientAngle ?? 135;
+      return {
+        background: `linear-gradient(${angle}deg, ${appearanceBackground.gradientStart}, ${appearanceBackground.gradientEnd})`,
+      };
+    }
+
+    // 1c. Color background from appearance store (type === 'color')
+    // Always use the appearance store color as it's updated by WidgetAPI
+    if (appearanceBackground.type === 'color' && appearanceBackground.color) {
+      return { background: appearanceBackground.color };
+    }
+
+    // ===== PRIORITY 2: Legacy backgroundStyle prop =====
     if (hasBackgroundImage && imageSettings?.imageUrl) {
       return {
         backgroundImage: `url(${imageSettings.imageUrl})`,
@@ -97,7 +129,7 @@ export const CanvasBackground: React.FC<CanvasBackgroundProps> = ({
       };
     }
 
-    // 2. Widget image/pattern backgrounds (from events)
+    // ===== PRIORITY 3: EventBus canvasController (for backwards compatibility) =====
     if (controllerBg.backgroundImage) {
       return {
         backgroundImage: `linear-gradient(rgba(15, 15, 25, 0.3), rgba(15, 15, 25, 0.3)), ${controllerBg.backgroundImage}`,
@@ -107,7 +139,6 @@ export const CanvasBackground: React.FC<CanvasBackgroundProps> = ({
       };
     }
 
-    // 3. Props background from appearance store (solid color/tint)
     if (backgroundStyle?.background) {
       return { background: backgroundStyle.background };
     }
@@ -116,17 +147,15 @@ export const CanvasBackground: React.FC<CanvasBackgroundProps> = ({
       return { backgroundColor: backgroundStyle.backgroundColor };
     }
 
-    // 4. Widget gradient/complex backgrounds
     if (controllerBg.background) {
       return { background: controllerBg.background };
     }
 
-    // 5. Widget solid color (only if explicitly changed from default)
     if (controllerBg.backgroundColor && controllerBg.backgroundColor !== '#f0f0f0') {
       return { backgroundColor: controllerBg.backgroundColor };
     }
 
-    // 6. Default fallback
+    // ===== PRIORITY 4: Default fallback =====
     return { background: 'rgba(15, 15, 25, 0.25)' };
   };
 
@@ -242,6 +271,16 @@ export const CanvasBackground: React.FC<CanvasBackgroundProps> = ({
     );
   };
 
+  // Compute glass effect styles from appearance store
+  const glassFilter = appearanceGlass.enabled
+    ? `blur(${appearanceGlass.blur}px) saturate(${appearanceGlass.saturation}%)`
+    : undefined;
+
+  // Compute border styles from appearance store
+  const borderStyle = appearanceBorder.enabled && appearanceBorder.width > 0
+    ? `${appearanceBorder.width}px ${appearanceBorder.style} ${appearanceBorder.color}`
+    : 'none';
+
   return (
     <div
       data-canvas-background
@@ -251,23 +290,24 @@ export const CanvasBackground: React.FC<CanvasBackgroundProps> = ({
         top: viewport.panY,
         width: canvasSize.width * viewport.zoom,
         height: canvasSize.height * viewport.zoom,
-        // Glass effect - from appearance store or defaults
+        // Glass effect - use appearance store settings (primary) or fallback to props
         backdropFilter: backgroundStyle?.backdropFilter !== undefined
           ? backgroundStyle.backdropFilter
-          : 'blur(24px) saturate(180%)',
+          : glassFilter ?? 'blur(24px) saturate(180%)',
         WebkitBackdropFilter: backgroundStyle?.WebkitBackdropFilter !== undefined
           ? backgroundStyle.WebkitBackdropFilter
-          : 'blur(24px) saturate(180%)',
+          : glassFilter ?? 'blur(24px) saturate(180%)',
+        // Border - use appearance store settings (primary) or fallback to props
         border: backgroundStyle?.border !== undefined
           ? backgroundStyle.border
-          : '1px solid rgba(255, 255, 255, 0.18)',
+          : borderStyle !== 'none' ? borderStyle : '1px solid rgba(255, 255, 255, 0.18)',
         borderRadius: backgroundStyle?.borderRadius !== undefined
           ? backgroundStyle.borderRadius
-          : (canvasController.canvasStyles.borderRadius ?? 16),
+          : appearanceBorder.radius ?? (canvasController.canvasStyles.borderRadius ?? 16),
         boxShadow: backgroundStyle?.boxShadow !== undefined
           ? backgroundStyle.boxShadow
-          : '0 8px 32px rgba(0, 0, 0, 0.12)',
-        // Background
+          : (appearanceGlass.enabled ? '0 8px 32px rgba(0, 0, 0, 0.12)' : undefined),
+        // Background - from getBackgroundStyles() which uses appearance store as primary
         ...getBackgroundStyles(),
         // Filter
         filter: canvasController.canvasStyles.filter !== 'none'

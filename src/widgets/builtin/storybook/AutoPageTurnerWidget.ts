@@ -487,10 +487,11 @@ export const AutoPageTurnerHTML = `
       });
 
       // Listen for storybook page changes
-      API.onEvent('storybook:page-changed', (event) => {
-        if (event.payload) {
-          currentPage = event.payload.pageIndex || 0;
-          totalPages = event.payload.totalPages || 1;
+      // Note: onEvent callback receives (payload, fullEvent) - first arg IS the payload
+      API.onEvent('storybook:page-changed', (payload, fullEvent) => {
+        if (payload) {
+          currentPage = payload.pageIndex || 0;
+          totalPages = payload.totalPages || 1;
           remaining = interval; // Reset timer on manual page change
           updateDisplay();
           updatePageInfo();
