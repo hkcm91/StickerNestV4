@@ -396,7 +396,8 @@ export const landingStyles: Record<string, React.CSSProperties> = {
   controlsBar: {
     display: 'flex',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-start', // Changed from space-between to allow overflow
+    gap: 8, // Add gap for consistent spacing
     padding: '12px 20px',
     margin: '12px 16px 0',
     // Glassmorphism background
@@ -419,13 +420,20 @@ export const landingStyles: Record<string, React.CSSProperties> = {
     minHeight: 56,
     position: 'relative',
     zIndex: 10,
+    // Enable horizontal scrolling when content overflows (for desktop-mode on mobile)
+    overflowX: 'auto',
+    overflowY: 'hidden',
+    WebkitOverflowScrolling: 'touch',
+    scrollbarWidth: 'none', // Firefox
+    msOverflowStyle: 'none', // IE/Edge
+    flexWrap: 'nowrap', // Prevent wrapping
   },
-  controlsLeft: { 
-    display: 'flex', 
-    alignItems: 'center', 
-    gap: 16, 
-    flex: 1, 
-    minWidth: 0 
+  controlsLeft: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 16,
+    flex: '0 0 auto', // Don't grow or shrink, use auto width
+    minWidth: 0,
   },
   demoLabel: { 
     fontSize: 12, 
@@ -433,10 +441,12 @@ export const landingStyles: Record<string, React.CSSProperties> = {
     color: 'var(--sn-text-muted)',
     letterSpacing: '0.01em',
   },
-  controlsRight: { 
-    display: 'flex', 
-    alignItems: 'center', 
+  controlsRight: {
+    display: 'flex',
+    alignItems: 'center',
     gap: 8,
+    flexShrink: 0, // Prevent shrinking to ensure all buttons remain accessible
+    marginLeft: 'auto', // Push to the right side
   },
   
   // Icon button - glassmorphism with lighter icons
@@ -746,6 +756,19 @@ export const landingAnimationsCSS = `
   .sn-orb-float { animation: float 25s ease-in-out infinite; }
   .sn-orb-float-delayed { animation: float 30s ease-in-out infinite; animation-delay: -10s; }
   .sn-orb-pulse { animation: pulse 8s ease-in-out infinite; }
+
+  /* Hide scrollbar for controls bar while keeping it scrollable */
+  .sn-controls-bar::-webkit-scrollbar {
+    display: none;
+  }
+  .sn-controls-bar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  /* Ensure controls bar children don't shrink */
+  .sn-controls-bar > * {
+    flex-shrink: 0;
+  }
 
   /* Hover - Glass morphism effects for control bar buttons */
   .sn-controls-bar button:hover:not(:disabled) {
