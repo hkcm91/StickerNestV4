@@ -1,18 +1,11 @@
 {
     "version": 2,
-    "builds": [
-        {
-            "src": "api/index.ts",
-            "use": "@vercel/node",
-            "config": {
-                "includeFiles": ["**/*.ts", "**/*.json", "db/prisma/**/*"]
-            }
-        }
-    ],
+    "installCommand": "npm install --ignore-scripts",
+    "buildCommand": "",
     "rewrites": [
         {
             "source": "/(.*)",
-            "destination": "/api/index"
+            "destination": "/api"
         }
     ]
 }

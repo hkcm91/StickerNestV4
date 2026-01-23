@@ -153,7 +153,10 @@
       "Bash(xxd:*)",
       "Bash(unix2dos:*)",
       "Bash(dos2unix:*)",
-      "Bash(cut:*)"
+      "Bash(cut:*)",
+      "mcp__vercel__get_deployment_build_logs",
+      "Bash(vercel inspect:*)",
+      "Bash(vercel:*)"
     ],
     "deny": [],
     "ask": []
