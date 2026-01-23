@@ -1156,8 +1156,57 @@ const LandingPage: React.FC = () => {
         </div>
       )}
 
-      {/* Left Panel - Slideout */}
-      <LandingSlideoutContainer
+      {/* Mobile Header - simplified header for mobile */}
+      {isMobile && (
+        <header style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          padding: '12px 16px',
+          background: 'rgba(15, 15, 25, 0.95)',
+          backdropFilter: 'blur(16px)',
+          WebkitBackdropFilter: 'blur(16px)',
+          borderBottom: '1px solid rgba(139, 92, 246, 0.2)',
+          position: 'relative',
+          zIndex: 100,
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span style={{ fontSize: 18, fontWeight: 600, color: 'var(--sn-cozy-lavender, #c4b5fd)' }}>StickerNest</span>
+            <svg width="20" height="20" viewBox="0 0 32 32" fill="none"><defs><linearGradient id="nestGradMobile" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stopColor="#92704A" /><stop offset="100%" stopColor="#5D4037" /></linearGradient><radialGradient id="eggShineMobile" cx="30%" cy="25%" r="60%"><stop offset="0%" stopColor="#FFFFFF" /><stop offset="100%" stopColor="#FEF3C7" /></radialGradient></defs><ellipse cx="16" cy="19" rx="10" ry="5.5" fill="url(#nestGradMobile)" /><ellipse cx="16" cy="19" rx="7" ry="3" fill="#4A3728" /><ellipse cx="12" cy="16.5" rx="2.8" ry="3.5" fill="url(#eggShineMobile)" /><ellipse cx="16" cy="15.5" rx="3" ry="3.8" fill="url(#eggShineMobile)" /><ellipse cx="20" cy="16.5" rx="2.6" ry="3.3" fill="url(#eggShineMobile)" /></svg>
+          </div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <Link to="/gallery" style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 4,
+              padding: '8px 12px',
+              fontSize: 13,
+              fontWeight: 600,
+              color: 'var(--sn-cozy-lavender)',
+              textDecoration: 'none',
+              background: 'rgba(139, 92, 246, 0.15)',
+              border: '1px solid rgba(139, 92, 246, 0.3)',
+              borderRadius: 8,
+            }}>Gallery</Link>
+            <button onClick={() => { togglePanel(); if (!isPanelOpen) handleModeChange('edit'); }} style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 4,
+              padding: '8px 12px',
+              fontSize: 13,
+              fontWeight: 600,
+              color: 'var(--sn-cozy-peach)',
+              background: 'rgba(251, 146, 60, 0.15)',
+              border: '1px solid rgba(251, 146, 60, 0.3)',
+              borderRadius: 8,
+              cursor: 'pointer',
+            }}>Widgets +</button>
+          </div>
+        </header>
+      )}
+
+      {/* Left Panel - Slideout (Desktop only) */}
+      {!isMobile && <LandingSlideoutContainer
         position="left"
         isPanelOpen={isLandingPanelOpen}
         panelWidth={landingPanelWidth}
@@ -1260,18 +1309,11 @@ const LandingPage: React.FC = () => {
             </div>
           )}
 
-          {isMobile && (
-            <div className="sn-mobile-actions" style={styles.mobileActions}>
-              <Link to="/gallery" className="sn-mobile-gallery-btn" style={styles.mobileGalleryBtn}>Gallery<span style={{ marginLeft: 4 }}>→</span></Link>
-              <button className="sn-mobile-widgets-btn" onClick={() => { togglePanel(); if (!isPanelOpen) handleModeChange('edit'); }} style={styles.mobileWidgetsBtn}>Widgets<span style={{ marginLeft: 4 }}>+</span></button>
-            </div>
-          )}
-
           <div style={styles.navSection} className="sn-nav-section">
             <Link to="/gallery" style={styles.galleryLink}>Open Gallery<span style={styles.linkArrow}>→</span></Link>
           </div>
         </aside>
-      </LandingSlideoutContainer>
+      </LandingSlideoutContainer>}
 
       {/* Main Canvas Area */}
       <main className="sn-main-area" style={{ ...styles.mainArea, opacity: isLoaded ? 1 : 0, position: 'relative' }}>
@@ -1300,8 +1342,8 @@ const LandingPage: React.FC = () => {
           onSizeChange={handleSizeChange}
         />
 
-        {/* More Tools Expandable Toolbar - Show on ALL devices */}
-        <ExpandableToolbar
+        {/* More Tools Expandable Toolbar - Desktop only, mobile uses bottom toolbar */}
+        {!isMobile && <ExpandableToolbar
           isExpanded={isToolbarExpanded}
           onToggle={() => setIsToolbarExpanded(!isToolbarExpanded)}
           onCollapseControls={() => {
@@ -1323,7 +1365,7 @@ const LandingPage: React.FC = () => {
           isPerformanceOpen={isPerformanceOpen}
           isHierarchyOpen={showHierarchyPanel}
           isDataSourcesOpen={useDatabaseManagerStore.getState().isOpen}
-        />
+        />}
 
         <div
           ref={canvasContainerRef}
