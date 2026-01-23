@@ -555,8 +555,20 @@ function createNoiseBuffer(ctx: AudioContext, duration: number): AudioBuffer {
 export function initGameAudio(): void {
   // Pre-warm the audio context
   const ctx = getAudioContext();
+
+  // Only resume if context exists, is suspended, and we have user activation (gesture)
+  // This prevents "AudioContext was not allowed to start" warnings in console
   if (ctx && ctx.state === 'suspended') {
-    ctx.resume().catch(() => { });
+    // Check for user activation if supported (Chrome 72+)
+    if (typeof navigator !== 'undefined' && 'userActivation' in navigator) {
+      const activation = (navigator as any).userActivation;
+      if (!activation.isActive) {
+        // Not currently handling a user gesture - skip resume to avoid warning
+        return;
+      }
+    }
+
+    ctx.resume().catch(() => { /* Ignore errors */ });
   }
 }
 

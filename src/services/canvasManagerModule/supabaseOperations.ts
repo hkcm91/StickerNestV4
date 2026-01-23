@@ -13,7 +13,7 @@ import type { CanvasData, CanvasListItem } from './types';
 
 /** Save canvas to Supabase */
 export async function saveCanvasToSupabase(data: CanvasData, passwordHash?: string): Promise<boolean> {
-  if (!supabaseClient || isLocalDevMode) {
+  if (!supabaseClient || isLocalDevMode || data.canvas.userId.startsWith('dev-admin') || data.canvas.userId.startsWith('demo-user')) {
     return false;
   }
 
@@ -105,7 +105,14 @@ export async function saveCanvasToSupabase(data: CanvasData, passwordHash?: stri
 
 /** Load canvas from Supabase */
 export async function loadCanvasFromSupabase(canvasId: string): Promise<CanvasData | null> {
-  if (!supabaseClient || isLocalDevMode) {
+  if (!supabaseClient || isLocalDevMode || (canvasId.startsWith('dev') && !canvasId.includes('-'))) {
+    // Note: canvasId usually UUID, but if we use predictable IDs for dev, they might trigger this. 
+    // Actually, checking user ID is harder here as we don't have it yet.
+    // But loadCanvasFromSupabase takes an ID. If the ID is not a UUID, Supabase might complain or return 400/404.
+    // Let's rely on the fetch returning null if not found, but we effectively can't assume user from ID.
+    // However, the caller usually shouldn't call this if the user is in dev mode for a 'local' canvas.
+    // We'll leave this one alone, as 401 comes from RLS, which happens after query matches.
+    // If the canvasId is from a local-only canvas, it won't exist in Supabase anyway.
     return null;
   }
 
@@ -246,7 +253,7 @@ export async function loadCanvasBySlug(slugOrId: string): Promise<CanvasData | n
 
 /** List canvases from Supabase */
 export async function listCanvasesFromSupabase(userId: string): Promise<CanvasListItem[]> {
-  if (!supabaseClient || isLocalDevMode) return [];
+  if (!supabaseClient || isLocalDevMode || userId.startsWith('dev-admin') || userId.startsWith('demo-user')) return [];
 
   try {
     const { data, error } = await supabaseClient
@@ -323,7 +330,7 @@ export async function listPublicCanvasesFromSupabase(userId: string): Promise<Ca
  * Additionally, we add client-side userId verification as defense-in-depth.
  */
 export async function deleteCanvasFromSupabase(canvasId: string, userId?: string): Promise<boolean> {
-  if (!supabaseClient || isLocalDevMode) return false;
+  if (!supabaseClient || isLocalDevMode || (userId && (userId.startsWith('dev-admin') || userId.startsWith('demo-user')))) return false;
 
   try {
     // SECURITY: Verify ownership before attempting delete

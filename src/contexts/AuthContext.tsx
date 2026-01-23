@@ -464,15 +464,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           console.log('[Auth] Polling status:', { attempts, completionFlag, isComplete });
         }
 
-        // Also try popup.closed as backup (may be blocked by COOP)
-        let popupClosed = false;
-        try {
-          popupClosed = popup.closed;
-        } catch {
-          // COOP blocked - ignore
-        }
 
-        if (isComplete || popupClosed) {
+        if (isComplete) {
           clearInterval(pollTimer);
           localStorage.removeItem('stickernest:oauth-complete');
           console.log('[Auth] OAuth complete detected, checking for session...');
@@ -641,6 +634,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isLoading: false,
         isAuthenticated: true,
       });
+      setAccessToken('stickernest-dev-token-bypass');
       syncIdentity(devUser);
 
       return { error: null };

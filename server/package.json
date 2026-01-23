@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "tsx watch --clear-screen=false index.ts",
     "build": "tsc || exit 0",
-    "vercel-build": "esbuild src/vercel-handler.ts --bundle --platform=node --target=node20 --outfile=api/index.mjs --format=esm --packages=external",
+    "build:vercel": "npm run db:generate && esbuild src/vercel-app.ts --bundle --platform=node --target=node20 --outfile=dist/vercel-app.js --format=esm --external:@prisma/client --external:bcrypt --external:sharp",
     "start": "node dist/index.js",
     "test": "vitest run",
     "test:watch": "vitest",

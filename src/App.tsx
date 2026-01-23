@@ -31,6 +31,7 @@ import { useCanvasManager } from './services/canvasManager';
 import { useSocialStore } from './state/useSocialStore';
 import { initializeHaloDocumentStore } from './state/useHaloDocumentStore';
 import { DatabaseManagerSlideout } from './components/DatabaseManager';
+import { initGameAudio } from './utils/gameAudio';
 import './App.css';
 
 // WebSocket server URL - defaults to same host with /ws path
@@ -231,9 +232,9 @@ const App: React.FC = () => {
   // Initialize audio on first user interaction to comply with browser autoplay policy
   useEffect(() => {
     const handleInteraction = () => {
-      import('./utils/gameAudio').then(({ initGameAudio }) => {
-        initGameAudio();
-      });
+      // Initialize audio system
+      initGameAudio();
+
       window.removeEventListener('click', handleInteraction);
       window.removeEventListener('keydown', handleInteraction);
     };
