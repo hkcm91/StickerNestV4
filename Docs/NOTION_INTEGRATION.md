@@ -18,19 +18,19 @@ NOTION_CLIENT_SECRET=secret_HGZP2Fnjm1YcPBZuvoWdoAyOBBLzWiKyL8nCGPLsUEj
 
 | Field | Value |
 |-------|-------|
-| Website | https://stickernest.vercel.app |
+| Website | https://stickernest-frontend.vercel.app |
 | Tagline | Interactive canvas and widget platform - sync your Notion databases to create dynamic dashboards |
-| Privacy Policy | https://stickernest.vercel.app/privacy |
-| Terms of Use | https://stickernest.vercel.app/terms |
+| Privacy Policy | https://stickernest-frontend.vercel.app/privacy |
+| Terms of Use | https://stickernest-frontend.vercel.app/terms |
 | Support Email | support@stickernest.com |
-| Redirect URI | https://stickernest.vercel.app/auth/callback |
+| Redirect URI | https://stickernest-frontend.vercel.app/auth/callback |
 
 ## Authorization URL
 
 Use this URL to initiate the OAuth flow:
 
 ```
-https://api.notion.com/v1/oauth/authorize?client_id=2f0d872b-594c-8052-a463-003782fb6a65&response_type=code&owner=user&redirect_uri=https%3A%2F%2Fstickernest.vercel.app%2Fauth%2Fcallback
+https://api.notion.com/v1/oauth/authorize?client_id=2f0d872b-594c-8052-a463-003782fb6a65&response_type=code&owner=user&redirect_uri=https%3A%2F%2Fstickernest-frontend.vercel.app%2Fauth%2Fcallback
 ```
 
 ## Integration Dashboard

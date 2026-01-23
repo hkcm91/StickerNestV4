@@ -148,32 +148,26 @@
     </div>
 
     <script>
-        // Emit event to parent
-        function emit(eventType, payload) {
-            window.parent.postMessage({
-                type: 'widget:emit',
-                payload: {
-                    type: eventType,
-                    payload: payload
-                }
-            }, '*');
-        }
-
-        // Also emit as broadcast for direct canvas listening
-        function broadcast(eventType, payload) {
-            window.parent.postMessage({
-                type: 'widget:broadcast',
-                payload: {
-                    type: eventType,
-                    payload: payload
-                }
-            }, '*');
-        }
+        // Use the WidgetAPI for canvas appearance changes
+        // The API is injected by the sandbox host and provides direct access to canvas settings
 
         function setColor(color) {
-            // Emit both to pipeline system and broadcast directly
-            emit('canvas:set-background-color', { color: color });
-            broadcast('canvas:set-background-color', { color: color });
+            // Use the new WidgetAPI method to set canvas background color
+            if (window.WidgetAPI && window.WidgetAPI.setCanvasBackgroundColor) {
+                window.WidgetAPI.setCanvasBackgroundColor(color)
+                    .then(() => console.log('[CanvasBgColor] Background color set to:', color))
+                    .catch((err) => console.error('[CanvasBgColor] Failed to set color:', err));
+            } else {
+                // Fallback to legacy broadcast method
+                console.warn('[CanvasBgColor] WidgetAPI not available, using legacy broadcast');
+                window.parent.postMessage({
+                    type: 'widget:broadcast',
+                    payload: {
+                        type: 'canvas:set-background-color',
+                        payload: { color: color }
+                    }
+                }, '*');
+            }
 
             // Update picker to match
             document.getElementById('colorPicker').value = color;
@@ -181,8 +175,34 @@
         }
 
         function setGradient(gradient) {
-            emit('canvas:set-background', { type: 'gradient', gradient: gradient });
-            broadcast('canvas:set-background', { type: 'gradient', gradient: gradient });
+            // Parse gradient string to extract colors and angle
+            // Format: linear-gradient(135deg, #667eea 0%, #764ba2 100%)
+            const match = gradient.match(/linear-gradient\((\d+)deg,\s*(#[0-9A-Fa-f]{6})\s*\d+%,\s*(#[0-9A-Fa-f]{6})\s*\d+%\)/);
+
+            if (window.WidgetAPI && window.WidgetAPI.setCanvasBackgroundGradient && match) {
+                const angle = parseInt(match[1]);
+                const startColor = match[2];
+                const endColor = match[3];
+
+                window.WidgetAPI.setCanvasBackgroundGradient(startColor, endColor, angle)
+                    .then(() => console.log('[CanvasBgColor] Background gradient set'))
+                    .catch((err) => console.error('[CanvasBgColor] Failed to set gradient:', err));
+            } else if (window.WidgetAPI && window.WidgetAPI.setCanvasBackground) {
+                // Fallback: set as full background object
+                window.WidgetAPI.setCanvasBackground({ type: 'gradient', gradientStart: match?.[2], gradientEnd: match?.[3], gradientAngle: match?.[1] ? parseInt(match[1]) : 135 })
+                    .then(() => console.log('[CanvasBgColor] Background set via setCanvasBackground'))
+                    .catch((err) => console.error('[CanvasBgColor] Failed:', err));
+            } else {
+                // Legacy fallback
+                console.warn('[CanvasBgColor] WidgetAPI not available, using legacy broadcast');
+                window.parent.postMessage({
+                    type: 'widget:broadcast',
+                    payload: {
+                        type: 'canvas:set-background',
+                        payload: { type: 'gradient', gradient: gradient }
+                    }
+                }, '*');
+            }
         }
 
         function updateInput() {
@@ -202,8 +222,13 @@
             if (e.key === 'Enter') applyCustomColor();
         });
 
-        // Signal ready
+        // Signal ready - WidgetAPI will be available after INIT message
         window.parent.postMessage({ type: 'READY' }, '*');
+
+        // Log when API is available
+        if (window.WidgetAPI) {
+            console.log('[CanvasBgColor] WidgetAPI available:', Object.keys(window.WidgetAPI));
+        }
     </script>
 </body>
 </html>

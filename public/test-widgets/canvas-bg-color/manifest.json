@@ -1,12 +1,13 @@
 {
     "id": "canvas-bg-color",
     "name": "Canvas Background Color",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "kind": "2d",
     "entry": "index.html",
     "capabilities": {
         "draggable": true,
-        "resizable": true
+        "resizable": true,
+        "canvas": ["background"]
     },
     "size": {
         "width": 280,
@@ -16,7 +17,7 @@
         "scaleMode": "contain"
     },
     "events": {
-        "emits": ["canvas:set-background-color"],
+        "emits": ["canvas:set-background-color", "canvas:set-background"],
         "listens": []
     },
     "io": {
@@ -26,6 +27,11 @@
                 "id": "canvas:set-background-color",
                 "type": "object",
                 "description": "Sets the canvas background color"
+            },
+            {
+                "id": "canvas:set-background",
+                "type": "object",
+                "description": "Sets the canvas background (color, image, or gradient)"
             }
         ]
     }
