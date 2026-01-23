@@ -190,15 +190,47 @@ export async function loadCanvasBySlug(slugOrId: string): Promise<CanvasData | n
   if (!supabaseClient) return null;
 
   try {
+    // First, fetch canvas metadata to check visibility and password status
     const { data: canvas } = await supabaseClient
       .from('canvases')
-      .select('id, visibility, slug')
+      .select('id, visibility, slug, password_hash, user_id, name')
       .eq('slug', slugOrId)
       .maybeSingle();
 
     if (!canvas) {
       // Try loading by ID
       return loadCanvasFromSupabase(slugOrId);
+    }
+
+    // SECURITY: For password-protected canvases, return minimal metadata only
+    // The full canvas data should only be returned after password verification
+    if (canvas.password_hash) {
+      return {
+        canvas: {
+          id: canvas.id,
+          userId: canvas.user_id,
+          name: canvas.name,
+          visibility: canvas.visibility,
+          slug: canvas.slug,
+          createdAt: '',
+          width: 0,
+          height: 0,
+          hasPassword: true,
+        },
+        widgets: [],
+        pipelines: [],
+        entities: [],
+      };
+    }
+
+    // SECURITY: For private canvases, don't return data via slug access
+    // (Owner access should go through loadCanvasFromSupabase with proper RLS)
+    if (canvas.visibility === 'private') {
+      console.warn('[CanvasManager] SECURITY: Blocked slug access to private canvas', {
+        canvasId: canvas.id,
+        slug: slugOrId,
+      });
+      return null;
     }
 
     return loadCanvasFromSupabase(canvas.id);
@@ -285,11 +317,34 @@ export async function listPublicCanvasesFromSupabase(userId: string): Promise<Ca
 // Delete Operations
 // ==================
 
-/** Delete canvas from Supabase */
-export async function deleteCanvasFromSupabase(canvasId: string): Promise<boolean> {
+/** Delete canvas from Supabase
+ * SECURITY: This function relies on Supabase RLS policies to ensure only the owner can delete.
+ * The RLS policy on the canvases table should enforce: user_id = auth.uid()
+ * Additionally, we add client-side userId verification as defense-in-depth.
+ */
+export async function deleteCanvasFromSupabase(canvasId: string, userId?: string): Promise<boolean> {
   if (!supabaseClient || isLocalDevMode) return false;
 
   try {
+    // SECURITY: Verify ownership before attempting delete
+    // This is defense-in-depth; RLS should also enforce this
+    if (userId) {
+      const { data: canvas } = await supabaseClient
+        .from('canvases')
+        .select('user_id')
+        .eq('id', canvasId)
+        .maybeSingle();
+
+      if (canvas && canvas.user_id !== userId) {
+        console.warn('[CanvasManager] SECURITY: Delete blocked - not the owner', {
+          canvasId,
+          canvasUserId: canvas.user_id,
+          requestingUserId: userId,
+        });
+        return false;
+      }
+    }
+
     const { error } = await supabaseClient
       .from('canvases')
       .delete()

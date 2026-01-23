@@ -149,7 +149,11 @@
       "Bash(vercel link:*)",
       "Bash(vercel --yes:*)",
       "Bash(vercel env add:*)",
-      "Bash(vercel env:*)"
+      "Bash(vercel env:*)",
+      "Bash(xxd:*)",
+      "Bash(unix2dos:*)",
+      "Bash(dos2unix:*)",
+      "Bash(cut:*)"
     ],
     "deny": [],
     "ask": []

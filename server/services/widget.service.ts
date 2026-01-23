@@ -9,8 +9,10 @@ import type {
   WidgetResponse,
 } from '../schemas/widget.schema.js';
 
-// JSON type alias for Prisma JSON fields
-type JsonValue = unknown;
+import type { Prisma } from '@prisma/client';
+
+// JSON type for Prisma JSON fields
+type JsonValue = Prisma.InputJsonValue;
 
 /**
  * Widget service - handles widget instance CRUD on canvases

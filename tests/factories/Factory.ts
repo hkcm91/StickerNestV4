@@ -30,12 +30,96 @@ import type {
 } from './types';
 
 // ============================================
-// Sequence Counter
+// Sequence Counter (Named Sequences)
 // ============================================
 
-let sequence = 0;
-const getSequence = () => ++sequence;
-const resetSequence = () => { sequence = 0; };
+type SequenceCallback<T> = (n: number) => T;
+
+const sequences: Map<string, number> = new Map();
+let globalSequence = 0;
+
+/**
+ * Get the next value in a named sequence
+ * @param name - The sequence name (defaults to 'default')
+ */
+const getSequence = (name: string = 'default'): number => {
+  const current = sequences.get(name) ?? 0;
+  const next = current + 1;
+  sequences.set(name, next);
+  return next;
+};
+
+/**
+ * Reset a specific sequence or all sequences
+ * @param name - If provided, reset only that sequence. Otherwise reset all.
+ */
+const resetSequence = (name?: string): void => {
+  if (name) {
+    sequences.delete(name);
+  } else {
+    sequences.clear();
+    globalSequence = 0;
+  }
+};
+
+/**
+ * Peek at the current value of a sequence without incrementing
+ * @param name - The sequence name
+ */
+const peekSequence = (name: string = 'default'): number => {
+  return sequences.get(name) ?? 0;
+};
+
+/**
+ * Create a sequence generator function for deterministic data
+ * @param name - The sequence name
+ * @param callback - Function that receives sequence number and returns data
+ * @example
+ * const userEmail = Factory.sequence('user-email', (n) => `user${n}@test.com`);
+ * userEmail(); // 'user1@test.com'
+ * userEmail(); // 'user2@test.com'
+ */
+function createSequence<T>(name: string, callback: SequenceCallback<T>): () => T {
+  return () => {
+    const n = getSequence(name);
+    return callback(n);
+  };
+}
+
+/**
+ * Built-in sequence generators for common patterns
+ */
+const builtInSequences = {
+  /** Generates user1@test.com, user2@test.com, etc. */
+  email: createSequence('email', (n) => `user${n}@test.com`),
+
+  /** Generates User 1, User 2, etc. */
+  displayName: createSequence('displayName', (n) => `User ${n}`),
+
+  /** Generates user1, user2, etc. */
+  username: createSequence('username', (n) => `user${n}`),
+
+  /** Generates Canvas 1, Canvas 2, etc. */
+  canvasName: createSequence('canvasName', (n) => `Canvas ${n}`),
+
+  /** Generates canvas-1, canvas-2, etc. */
+  canvasSlug: createSequence('canvasSlug', (n) => `canvas-${n}`),
+
+  /** Generates widget-1, widget-2, etc. */
+  widgetId: createSequence('widgetId', (n) => `widget-${n}`),
+
+  /** Generates deterministic UUIDs based on sequence */
+  uuid: createSequence('uuid', (n) => {
+    const hex = n.toString(16).padStart(8, '0');
+    return `00000000-0000-4000-8000-${hex.padStart(12, '0')}`;
+  }),
+
+  /** Generates test-spec-1.ts, test-spec-2.ts, etc. */
+  testFile: createSequence('testFile', (n) => `test-spec-${n}.ts`),
+
+  /** Generates Should work correctly 1, Should work correctly 2, etc. */
+  testTitle: createSequence('testTitle', (n) => `Should work correctly ${n}`),
+};
 
 // ============================================
 // Base Entity Generators
@@ -436,6 +520,204 @@ function generateTestReport(overrides?: Partial<FactoryTestReport>): FactoryTest
 }
 
 // ============================================
+// Relationship Builders
+// ============================================
+
+interface UserWithCanvasesResult {
+  user: FactoryUser;
+  canvases: FactoryCanvas[];
+}
+
+interface CanvasWithWidgetsResult {
+  canvas: FactoryCanvas;
+  widgets: FactoryWidget[];
+  stickers: FactorySticker[];
+}
+
+interface UserWithFullProfileResult {
+  user: FactoryUser;
+  canvases: FactoryCanvas[];
+  preferences: FactoryUserPreferences;
+  recentActivity: {
+    lastLogin: Date;
+    lastCanvasEdit: Date;
+  };
+}
+
+interface FullTestRunResult {
+  report: FactoryTestReport;
+  sessions: FactoryTestSession[];
+  summary: {
+    totalTests: number;
+    totalPassed: number;
+    totalFailed: number;
+    averageDuration: number;
+    flakyTests: string[];
+  };
+}
+
+/**
+ * Build a user with their owned canvases
+ */
+function buildUserWithCanvases(
+  canvasCount: number = 3,
+  userOverrides?: Partial<FactoryUser>,
+  canvasOverrides?: Partial<FactoryCanvas>
+): UserWithCanvasesResult {
+  const user = generateUser(userOverrides);
+  const canvases = Array.from({ length: canvasCount }, () =>
+    generateCanvas({ ownerId: user.id, ...canvasOverrides })
+  );
+
+  return { user, canvases };
+}
+
+/**
+ * Build a canvas with fully populated widgets and stickers
+ */
+function buildCanvasWithWidgets(
+  widgetCount: number = 5,
+  stickerCount: number = 3,
+  canvasOverrides?: Partial<FactoryCanvas>
+): CanvasWithWidgetsResult {
+  const canvasId = canvasOverrides?.id || faker.string.uuid();
+  const ownerId = canvasOverrides?.ownerId || faker.string.uuid();
+
+  // Generate diverse widget types
+  const widgetTypes = ['note', 'image', 'clock', 'weather', 'todo'] as const;
+  const widgetGenerators = {
+    note: generateNoteWidget,
+    image: generateImageWidget,
+    clock: generateClockWidget,
+    weather: generateWeatherWidget,
+    todo: generateTodoWidget,
+  };
+
+  const widgets: FactoryWidget[] = [];
+  for (let i = 0; i < widgetCount; i++) {
+    const type = widgetTypes[i % widgetTypes.length];
+    widgets.push(widgetGenerators[type](canvasId));
+  }
+
+  const stickers = Array.from({ length: stickerCount }, () =>
+    generateSticker(canvasId)
+  );
+
+  const canvas = generateCanvas({
+    id: canvasId,
+    ownerId,
+    widgets,
+    stickers,
+    ...canvasOverrides,
+  });
+
+  return { canvas, widgets, stickers };
+}
+
+/**
+ * Build a user with complete profile data for testing profile pages
+ */
+function buildUserWithFullProfile(
+  canvasCount: number = 2
+): UserWithFullProfileResult {
+  const { user, canvases } = buildUserWithCanvases(canvasCount);
+
+  return {
+    user,
+    canvases,
+    preferences: user.preferences,
+    recentActivity: {
+      lastLogin: faker.date.recent(1),
+      lastCanvasEdit: faker.date.recent(3),
+    },
+  };
+}
+
+/**
+ * Build a complete test run with report, sessions, and computed summary
+ */
+function buildFullTestRun(
+  suiteCount: number = 4,
+  sessionCount: number = 3
+): FullTestRunResult {
+  const report = generateTestReport();
+  const sessions = Array.from({ length: sessionCount }, () =>
+    generateTestSession()
+  );
+
+  // Calculate summary
+  const allTests = report.suites.flatMap(function flattenSuite(
+    s: FactoryTestSuite
+  ): FactoryTestResult[] {
+    return [...s.tests, ...s.suites.flatMap(flattenSuite)];
+  });
+
+  const flakyTests = allTests
+    .filter((t) => t.retries > 0 && t.status === 'passed')
+    .map((t) => t.title);
+
+  return {
+    report,
+    sessions,
+    summary: {
+      totalTests: allTests.length,
+      totalPassed: allTests.filter((t) => t.status === 'passed').length,
+      totalFailed: allTests.filter((t) => t.status === 'failed').length,
+      averageDuration:
+        allTests.reduce((sum, t) => sum + t.duration, 0) / allTests.length,
+      flakyTests,
+    },
+  };
+}
+
+/**
+ * Build a workspace scenario with multiple users and shared canvases
+ */
+interface WorkspaceScenarioResult {
+  owner: FactoryUser;
+  members: FactoryUser[];
+  canvases: FactoryCanvas[];
+  sharedCanvases: FactoryCanvas[];
+  privateCanvases: FactoryCanvas[];
+}
+
+function buildWorkspaceScenario(
+  memberCount: number = 3,
+  canvasesPerUser: number = 2
+): WorkspaceScenarioResult {
+  const owner = generateUser({ role: 'admin' });
+  const members = Array.from({ length: memberCount }, () => generateUser());
+
+  // Owner's canvases
+  const ownerCanvases = Array.from({ length: canvasesPerUser }, (_, i) =>
+    generateCanvas({
+      ownerId: owner.id,
+      isPublic: i === 0, // First one is public
+    })
+  );
+
+  // Member canvases
+  const memberCanvases = members.flatMap((member) =>
+    Array.from({ length: canvasesPerUser }, (_, i) =>
+      generateCanvas({
+        ownerId: member.id,
+        isPublic: i === 0,
+      })
+    )
+  );
+
+  const allCanvases = [...ownerCanvases, ...memberCanvases];
+
+  return {
+    owner,
+    members,
+    canvases: allCanvases,
+    sharedCanvases: allCanvases.filter((c) => c.isPublic),
+    privateCanvases: allCanvases.filter((c) => !c.isPublic),
+  };
+}
+
+// ============================================
 // API Response Generators
 // ============================================
 
@@ -477,8 +759,50 @@ function generateApiError(overrides?: Partial<FactoryApiError>): FactoryApiError
 // ============================================
 
 export const Factory = {
-  // Reset
+  // ============================================
+  // Sequence Utilities
+  // ============================================
+
+  /**
+   * Reset all sequences (call in beforeEach/afterEach)
+   * @param name - Optional: reset only a specific sequence
+   */
   reset: resetSequence,
+
+  /**
+   * Create a custom sequence generator
+   * @example
+   * const orderNumber = Factory.sequence('order', (n) => `ORD-${n.toString().padStart(6, '0')}`);
+   * orderNumber(); // 'ORD-000001'
+   * orderNumber(); // 'ORD-000002'
+   */
+  sequence: createSequence,
+
+  /**
+   * Get the next value in a named sequence
+   * @example
+   * Factory.nextSequence('user'); // 1
+   * Factory.nextSequence('user'); // 2
+   */
+  nextSequence: getSequence,
+
+  /**
+   * Peek at current sequence value without incrementing
+   */
+  peekSequence: peekSequence,
+
+  /**
+   * Built-in deterministic sequences for common patterns
+   * @example
+   * Factory.sequences.email();       // 'user1@test.com'
+   * Factory.sequences.username();    // 'user1'
+   * Factory.sequences.uuid();        // '00000000-0000-4000-8000-000000000001'
+   */
+  sequences: builtInSequences,
+
+  // ============================================
+  // Entity Generators
+  // ============================================
 
   // User
   user: (overrides?: Partial<FactoryUser>) => generateUser(overrides),
@@ -537,6 +861,59 @@ export const Factory = {
     generateApiResponse(data, overrides),
   apiError: (overrides?: Partial<FactoryApiError>) =>
     generateApiError(overrides),
+
+  // ============================================
+  // Relationship Builders
+  // ============================================
+
+  /**
+   * Build related entities together for realistic test scenarios
+   */
+  build: {
+    /**
+     * Create a user with their owned canvases
+     * @example
+     * const { user, canvases } = Factory.build.userWithCanvases(3);
+     */
+    userWithCanvases: buildUserWithCanvases,
+
+    /**
+     * Create a canvas with diverse widgets and stickers
+     * @example
+     * const { canvas, widgets, stickers } = Factory.build.canvasWithWidgets(5, 3);
+     */
+    canvasWithWidgets: buildCanvasWithWidgets,
+
+    /**
+     * Create a user with complete profile for profile page testing
+     * @example
+     * const { user, canvases, preferences, recentActivity } = Factory.build.userWithFullProfile();
+     */
+    userWithFullProfile: buildUserWithFullProfile,
+
+    /**
+     * Create a complete test run with report, sessions, and summary
+     * @example
+     * const { report, sessions, summary } = Factory.build.fullTestRun();
+     */
+    fullTestRun: buildFullTestRun,
+
+    /**
+     * Create a workspace scenario with owner, members, and canvases
+     * @example
+     * const { owner, members, canvases, sharedCanvases } = Factory.build.workspaceScenario(3, 2);
+     */
+    workspaceScenario: buildWorkspaceScenario,
+  },
+};
+
+// Export result types for consumers
+export type {
+  UserWithCanvasesResult,
+  CanvasWithWidgetsResult,
+  UserWithFullProfileResult,
+  FullTestRunResult,
+  WorkspaceScenarioResult,
 };
 
 export default Factory;

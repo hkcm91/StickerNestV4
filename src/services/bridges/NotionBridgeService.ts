@@ -830,11 +830,16 @@ export class NotionBridgeService implements DatabaseBridgeService {
  *
  * @param userId - Optional user ID to include in state for callback identification.
  *                 If not provided, callback will need to get user from session.
+ * @throws BridgeError if NOTION_CLIENT_ID is not configured
  */
 export function initiateNotionOAuth(userId?: string): void {
   if (!NOTION_CLIENT_ID) {
     console.error('[NotionBridge] VITE_NOTION_CLIENT_ID not configured');
-    return;
+    throw new BridgeError(
+      'Notion integration not configured. Please contact the administrator.',
+      'API_ERROR',
+      'notion'
+    );
   }
 
   const randomState = generateSecureState();

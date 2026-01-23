@@ -7,6 +7,8 @@
 
 import type { WidgetManifest } from '../../../types/manifest';
 import type { BuiltinWidget } from '../types';
+import { COLORS, SIZES, TIMING, CSS, KEYFRAMES, MEDIA_QUERIES, SHADOWS, PERSPECTIVE } from './constants';
+import { GENERATE_ID_JS } from './utils/helpers';
 
 export const StorybookWidgetManifest: WidgetManifest = {
   id: 'stickernest.storybook',
@@ -46,19 +48,14 @@ export const StorybookWidgetManifest: WidgetManifest = {
   size: { width: 900, height: 650, minWidth: 400, minHeight: 300, scaleMode: 'contain' },
 };
 
-export const StorybookWidgetHTML = `
-<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <style>
+// CSS built using shared constants
+const STORYBOOK_STYLES = `
     * { margin: 0; padding: 0; box-sizing: border-box; }
     html, body {
       width: 100%;
       height: 100%;
       overflow: hidden;
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-family: ${CSS.fontFamily};
       background: transparent;
     }
 
@@ -76,8 +73,8 @@ export const StorybookWidgetHTML = `
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 16px;
-      perspective: 2000px;
+      padding: ${SIZES.padding.xl}px;
+      perspective: ${PERSPECTIVE.book}px;
     }
 
     .book-container {
@@ -86,7 +83,7 @@ export const StorybookWidgetHTML = `
       justify-content: center;
       align-items: center;
       transform-style: preserve-3d;
-      transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+      transition: ${CSS.transitionSmooth};
     }
 
     /* Single Page Mode */
@@ -95,11 +92,8 @@ export const StorybookWidgetHTML = `
     }
 
     .book-container.single-mode .page-wrapper {
-      border-radius: 8px;
-      box-shadow:
-        0 25px 50px rgba(0,0,0,0.4),
-        0 10px 20px rgba(0,0,0,0.3),
-        inset 0 1px 0 rgba(255,255,255,0.1);
+      border-radius: ${SIZES.borderRadius.lg}px;
+      box-shadow: ${SHADOWS.singlePage};
     }
 
     /* Spread Mode */
@@ -116,9 +110,9 @@ export const StorybookWidgetHTML = `
       width: 4px;
       height: 100%;
       background: linear-gradient(to right,
-        rgba(0,0,0,0.4),
-        rgba(0,0,0,0.15),
-        rgba(0,0,0,0.4));
+        ${COLORS.black.light},
+        ${COLORS.black.faint},
+        ${COLORS.black.light});
       z-index: 50;
       border-radius: 2px;
     }
@@ -126,25 +120,21 @@ export const StorybookWidgetHTML = `
     /* Page Wrappers */
     .page-wrapper {
       position: relative;
-      background: #1a1a2e;
+      background: ${COLORS.background.page};
       overflow: hidden;
       backface-visibility: hidden;
       transform-style: preserve-3d;
-      transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+      transition: ${CSS.transitionSmooth};
     }
 
     .page-wrapper.left {
-      border-radius: 8px 0 0 8px;
-      box-shadow:
-        -15px 15px 40px rgba(0,0,0,0.35),
-        inset -20px 0 40px rgba(0,0,0,0.1);
+      border-radius: ${SIZES.borderRadius.lg}px 0 0 ${SIZES.borderRadius.lg}px;
+      box-shadow: ${SHADOWS.leftPage};
     }
 
     .page-wrapper.right {
-      border-radius: 0 8px 8px 0;
-      box-shadow:
-        15px 15px 40px rgba(0,0,0,0.35),
-        inset 20px 0 40px rgba(0,0,0,0.1);
+      border-radius: 0 ${SIZES.borderRadius.lg}px ${SIZES.borderRadius.lg}px 0;
+      box-shadow: ${SHADOWS.rightPage};
     }
 
     .page-content {
@@ -187,47 +177,40 @@ export const StorybookWidgetHTML = `
       width: 100%;
       height: 100%;
       backface-visibility: hidden;
-      background: #1a1a2e;
+      background: ${COLORS.background.page};
     }
 
     .page-flipper.right .page-front,
     .page-flipper.right .page-back {
-      border-radius: 0 8px 8px 0;
+      border-radius: 0 ${SIZES.borderRadius.lg}px ${SIZES.borderRadius.lg}px 0;
     }
 
     .page-flipper.left .page-front,
     .page-flipper.left .page-back {
-      border-radius: 8px 0 0 8px;
+      border-radius: ${SIZES.borderRadius.lg}px 0 0 ${SIZES.borderRadius.lg}px;
     }
 
     .page-flipper .page-front {
-      box-shadow: -8px 0 30px rgba(0,0,0,0.4);
+      box-shadow: ${SHADOWS.pageFront};
     }
 
     .page-flipper .page-back {
       transform: rotateY(180deg);
-      box-shadow: 8px 0 30px rgba(0,0,0,0.4);
+      box-shadow: ${SHADOWS.pageBack};
     }
 
-    @keyframes pageFlipForward {
-      0% { transform: rotateY(0deg); }
-      100% { transform: rotateY(-180deg); }
-    }
-
-    @keyframes pageFlipBackward {
-      0% { transform: rotateY(0deg); }
-      100% { transform: rotateY(180deg); }
-    }
+    ${KEYFRAMES.pageFlipForward}
+    ${KEYFRAMES.pageFlipBackward}
 
     .page-flipper.flip-forward {
-      animation: pageFlipForward 0.6s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+      animation: pageFlipForward ${TIMING.transition.pageFlip}s ${TIMING.easing.smooth} forwards;
     }
 
     .page-flipper.flip-backward {
-      animation: pageFlipBackward 0.6s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+      animation: pageFlipBackward ${TIMING.transition.pageFlip}s ${TIMING.easing.smooth} forwards;
     }
 
-    @media (prefers-reduced-motion: reduce) {
+    ${MEDIA_QUERIES.reducedMotion} {
       .page-flipper { animation: none !important; opacity: 0 !important; }
       .book-container, .page-wrapper { transition: none !important; }
     }
@@ -235,15 +218,15 @@ export const StorybookWidgetHTML = `
     /* Panels */
     .panel {
       position: absolute;
-      background: rgba(255,255,255,0.03);
-      border: 2px solid rgba(255,255,255,0.15);
-      border-radius: 4px;
+      background: ${COLORS.white.panelLight};
+      border: 2px solid ${COLORS.white.border};
+      border-radius: ${SIZES.borderRadius.sm}px;
       cursor: move;
-      transition: box-shadow 0.2s;
+      transition: box-shadow ${TIMING.transition.normal}s;
     }
 
-    .panel:hover { box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.3); }
-    .panel.selected { box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.6); }
+    .panel:hover { box-shadow: ${SHADOWS.cardHover}; }
+    .panel.selected { box-shadow: ${SHADOWS.cardSelected}; }
     .panel.locked { cursor: default; }
 
     .panel-content {
@@ -255,15 +238,15 @@ export const StorybookWidgetHTML = `
 
     .panel-resize-handle {
       position: absolute;
-      width: 12px;
-      height: 12px;
-      background: rgba(139, 92, 246, 0.6);
+      width: ${SIZES.panel.resizeHandleSize}px;
+      height: ${SIZES.panel.resizeHandleSize}px;
+      background: ${COLORS.accent.medium};
       border-radius: 2px;
       cursor: nwse-resize;
       bottom: -6px;
       right: -6px;
       opacity: 0;
-      transition: opacity 0.2s;
+      transition: opacity ${TIMING.transition.normal}s;
     }
 
     .panel:hover .panel-resize-handle,
@@ -279,7 +262,7 @@ export const StorybookWidgetHTML = `
     }
 
     .entity.selected {
-      outline: 2px solid rgba(139, 92, 246, 0.8);
+      outline: 2px solid ${COLORS.accent.light};
       outline-offset: 2px;
     }
 
@@ -290,25 +273,59 @@ export const StorybookWidgetHTML = `
       position: absolute;
       top: 0; left: 0; right: 0; bottom: 0;
       display: flex;
+      flex-direction: column;
       align-items: center;
       justify-content: center;
+      gap: ${SIZES.gap.md}px;
       pointer-events: none;
       opacity: 0;
-      transition: opacity 0.2s;
+      transition: opacity ${TIMING.transition.normal}s, background ${TIMING.transition.normal}s;
       z-index: 50;
+      border-radius: ${SIZES.borderRadius.md}px;
     }
 
     .drop-zone.active {
       opacity: 1;
       pointer-events: auto;
-      background: rgba(139, 92, 246, 0.1);
-      border: 2px dashed rgba(139, 92, 246, 0.5);
+      background: ${COLORS.accent.ghost};
+      border: 3px dashed ${COLORS.accent.medium};
+      animation: dropzone-pulse 1.5s ease-in-out infinite;
+    }
+
+    @keyframes dropzone-pulse {
+      0%, 100% {
+        background: ${COLORS.accent.ghost};
+        border-color: ${COLORS.accent.medium};
+      }
+      50% {
+        background: ${COLORS.accent.subtle};
+        border-color: ${COLORS.accent.light};
+      }
+    }
+
+    .drop-zone-icon {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      background: ${COLORS.accent.subtle};
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+      color: ${COLORS.accent.base};
     }
 
     .drop-zone-text {
-      color: rgba(139, 92, 246, 0.8);
-      font-size: 14px;
-      font-weight: 500;
+      color: ${COLORS.accent.light};
+      font-size: ${SIZES.fontSize.lg}px;
+      font-weight: 600;
+      text-align: center;
+    }
+
+    .drop-zone-hint {
+      color: ${COLORS.white.muted};
+      font-size: ${SIZES.fontSize.sm}px;
+      font-weight: 400;
     }
 
     /* Navigation Footer */
@@ -316,28 +333,28 @@ export const StorybookWidgetHTML = `
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 12px 16px;
-      background: rgba(20, 20, 30, 0.9);
-      gap: 16px;
+      padding: ${SIZES.padding.lg}px ${SIZES.padding.xl}px;
+      background: ${COLORS.background.footer};
+      gap: ${SIZES.gap.lg}px;
     }
 
     .nav-btn {
-      width: 40px;
-      height: 40px;
+      width: ${SIZES.button.large}px;
+      height: ${SIZES.button.large}px;
       border: none;
-      background: rgba(255,255,255,0.08);
-      color: rgba(255,255,255,0.8);
-      font-size: 18px;
-      border-radius: 8px;
+      background: ${COLORS.white.ghostLight};
+      color: ${COLORS.white.secondary};
+      font-size: ${SIZES.fontSize.xl}px;
+      border-radius: ${SIZES.borderRadius.lg}px;
       cursor: pointer;
       display: flex;
       align-items: center;
       justify-content: center;
-      transition: all 0.2s;
+      transition: ${CSS.transitionNormal};
     }
 
     .nav-btn:hover:not(:disabled) {
-      background: rgba(139, 92, 246, 0.4);
+      background: ${COLORS.accent.medium};
       color: white;
     }
 
@@ -347,24 +364,24 @@ export const StorybookWidgetHTML = `
     }
 
     .nav-btn.active {
-      background: rgba(139, 92, 246, 0.3);
-      color: rgba(139, 92, 246, 1);
+      background: ${COLORS.accent.subtle};
+      color: ${COLORS.accent.base};
     }
 
     .page-indicator {
-      font-size: 14px;
-      color: rgba(255,255,255,0.7);
+      font-size: ${SIZES.fontSize.lg}px;
+      color: ${COLORS.white.tertiary};
       min-width: 120px;
       text-align: center;
     }
 
     .add-page-btn {
-      background: rgba(139, 92, 246, 0.2);
-      color: rgba(139, 92, 246, 0.9);
+      background: ${COLORS.accent.faint};
+      color: ${COLORS.accent.light};
     }
 
     .add-page-btn:hover {
-      background: rgba(139, 92, 246, 0.4);
+      background: ${COLORS.accent.medium};
       color: white;
     }
 
@@ -374,9 +391,9 @@ export const StorybookWidgetHTML = `
       top: -32px;
       left: 0;
       display: flex;
-      gap: 4px;
+      gap: ${SIZES.gap.xs}px;
       opacity: 0;
-      transition: opacity 0.2s;
+      transition: opacity ${TIMING.transition.normal}s;
       z-index: 100;
     }
 
@@ -386,13 +403,13 @@ export const StorybookWidgetHTML = `
     }
 
     .panel-toolbar-btn {
-      width: 24px;
-      height: 24px;
+      width: ${SIZES.button.small}px;
+      height: ${SIZES.button.small}px;
       border: none;
-      background: rgba(0,0,0,0.8);
-      color: rgba(255,255,255,0.8);
-      font-size: 12px;
-      border-radius: 4px;
+      background: ${COLORS.black.heavy};
+      color: ${COLORS.white.secondary};
+      font-size: ${SIZES.fontSize.sm}px;
+      border-radius: ${SIZES.borderRadius.sm}px;
       cursor: pointer;
       display: flex;
       align-items: center;
@@ -400,75 +417,39 @@ export const StorybookWidgetHTML = `
     }
 
     .panel-toolbar-btn:hover {
-      background: rgba(139, 92, 246, 0.8);
+      background: ${COLORS.accent.light};
       color: white;
     }
 
     /* Add Panel Button */
     .add-panel-btn {
       position: absolute;
-      bottom: 12px;
-      right: 12px;
-      width: 36px;
-      height: 36px;
-      border: 2px dashed rgba(255,255,255,0.2);
-      background: rgba(255,255,255,0.05);
-      color: rgba(255,255,255,0.5);
-      font-size: 18px;
-      border-radius: 8px;
+      bottom: ${SIZES.padding.lg}px;
+      right: ${SIZES.padding.lg}px;
+      width: ${SIZES.button.medium}px;
+      height: ${SIZES.button.medium}px;
+      border: 2px dashed ${COLORS.white.borderLight};
+      background: ${COLORS.white.panel};
+      color: ${COLORS.white.subtle};
+      font-size: ${SIZES.fontSize.xl}px;
+      border-radius: ${SIZES.borderRadius.lg}px;
       cursor: pointer;
       display: flex;
       align-items: center;
       justify-content: center;
-      transition: all 0.2s;
+      transition: ${CSS.transitionNormal};
       z-index: 20;
     }
 
     .add-panel-btn:hover {
-      border-color: rgba(139, 92, 246, 0.5);
-      background: rgba(139, 92, 246, 0.1);
-      color: rgba(139, 92, 246, 0.8);
+      border-color: ${COLORS.accent.medium};
+      background: ${COLORS.accent.ghost};
+      color: ${COLORS.accent.light};
     }
-  </style>
-</head>
-<body>
-  <div class="storybook-container" id="container">
-    <div class="book-viewport" id="bookViewport">
-      <div class="book-container spread-mode" id="bookContainer">
-        <!-- Left page (verso) -->
-        <div class="page-wrapper left" id="leftPageWrapper">
-          <div class="page-content" id="leftPage">
-            <div class="drop-zone"><span class="drop-zone-text">Drop here</span></div>
-            <button class="add-panel-btn" id="addPanelBtnLeft" title="Add Panel">+</button>
-          </div>
-        </div>
+`;
 
-        <!-- Right page (recto) -->
-        <div class="page-wrapper right" id="rightPageWrapper">
-          <div class="page-content" id="rightPage">
-            <div class="drop-zone"><span class="drop-zone-text">Drop here</span></div>
-            <button class="add-panel-btn" id="addPanelBtnRight" title="Add Panel">+</button>
-          </div>
-        </div>
-
-        <!-- Page flipper -->
-        <div class="page-flipper right" id="pageFlipper">
-          <div class="page-front" id="flipperFront"></div>
-          <div class="page-back" id="flipperBack"></div>
-        </div>
-      </div>
-    </div>
-
-    <div class="storybook-footer">
-      <button class="nav-btn active" id="displayModeBtn" title="Toggle display mode">2</button>
-      <button class="nav-btn" id="prevPageBtn" title="Previous">&lt;</button>
-      <span class="page-indicator" id="pageIndicator">Page 1 of 1</span>
-      <button class="nav-btn" id="nextPageBtn" title="Next">&gt;</button>
-      <button class="nav-btn add-page-btn" id="addPageBtn" title="Add Page">+</button>
-    </div>
-  </div>
-
-  <script>
+// JavaScript code with shared generateId function
+const STORYBOOK_SCRIPT = `
     (function() {
       const API = window.WidgetAPI;
 
@@ -489,19 +470,22 @@ export const StorybookWidgetHTML = `
       const addPanelBtnLeft = document.getElementById('addPanelBtnLeft');
       const addPanelBtnRight = document.getElementById('addPanelBtnRight');
 
+      // Shared utility function
+      ${GENERATE_ID_JS}
+
       // State
       let state = {
         currentPageIndex: 0,
         pages: [{
           id: 'page-1',
           pageNumber: 1,
-          backgroundColor: '#1a1a2e',
+          backgroundColor: '${COLORS.background.page}',
           panels: [],
           entities: [],
           panelsEnabled: true
         }],
-        pageWidth: 320,
-        pageHeight: 450,
+        pageWidth: ${SIZES.page.defaultWidth},
+        pageHeight: ${SIZES.page.defaultHeight},
         displayMode: 'spread',
         animationsEnabled: true
       };
@@ -511,10 +495,6 @@ export const StorybookWidgetHTML = `
       let isAnimating = false;
       let panelIdCounter = 0;
       let entityIdCounter = 0;
-
-      function generateId(prefix) {
-        return prefix + '-' + Date.now() + '-' + Math.random().toString(36).substr(2, 9);
-      }
 
       function getVisiblePages(currentIndex, totalPages, displayMode) {
         if (displayMode === 'single') return [currentIndex];
@@ -583,7 +563,7 @@ export const StorybookWidgetHTML = `
       }
 
       function renderPageContent(page, container) {
-        container.style.backgroundColor = page.backgroundColor || '#1a1a2e';
+        container.style.backgroundColor = page.backgroundColor || '${COLORS.background.page}';
         if (page.backgroundImage) {
           container.style.backgroundImage = 'url(' + page.backgroundImage + ')';
           container.style.backgroundSize = 'cover';
@@ -601,9 +581,9 @@ export const StorybookWidgetHTML = `
         panelEl.id = panel.id;
         panelEl.style.cssText = 'left:' + panel.position.x + 'px;top:' + panel.position.y + 'px;' +
           'width:' + panel.size.width + 'px;height:' + panel.size.height + 'px;' +
-          'background:' + (panel.backgroundColor || 'rgba(255,255,255,0.03)') + ';' +
-          'border-color:' + (panel.borderColor || 'rgba(255,255,255,0.15)') + ';' +
-          'border-radius:' + (panel.borderRadius || 4) + 'px;z-index:' + (panel.zIndex || 1) + ';';
+          'background:' + (panel.backgroundColor || '${COLORS.white.panelLight}') + ';' +
+          'border-color:' + (panel.borderColor || '${COLORS.white.border}') + ';' +
+          'border-radius:' + (panel.borderRadius || ${SIZES.panel.defaultBorderRadius}) + 'px;z-index:' + (panel.zIndex || 1) + ';';
 
         panelEl.innerHTML = '<div class="panel-content"></div><div class="panel-resize-handle"></div>' +
           '<div class="panel-toolbar"><button class="panel-toolbar-btn" data-action="delete">×</button></div>';
@@ -703,8 +683,8 @@ export const StorybookWidgetHTML = `
 
         document.addEventListener('mousemove', (e) => {
           if (!isResizing) return;
-          panel.size.width = Math.max(50, origW + (e.clientX - startX));
-          panel.size.height = Math.max(50, origH + (e.clientY - startY));
+          panel.size.width = Math.max(${SIZES.panel.minWidth}, origW + (e.clientX - startX));
+          panel.size.height = Math.max(${SIZES.panel.minHeight}, origH + (e.clientY - startY));
           element.style.width = panel.size.width + 'px';
           element.style.height = panel.size.height + 'px';
         });
@@ -753,12 +733,12 @@ export const StorybookWidgetHTML = `
         const panel = {
           id: generateId('panel'),
           position: { x: x || 50, y: y || 50 },
-          size: { width: 200, height: 150 },
-          padding: 8,
-          borderRadius: 4,
-          backgroundColor: 'rgba(255,255,255,0.03)',
-          borderColor: 'rgba(255,255,255,0.15)',
-          borderWidth: 2,
+          size: { width: ${SIZES.panel.defaultWidth}, height: ${SIZES.panel.defaultHeight} },
+          padding: ${SIZES.panel.defaultPadding},
+          borderRadius: ${SIZES.panel.defaultBorderRadius},
+          backgroundColor: '${COLORS.white.panelLight}',
+          borderColor: '${COLORS.white.border}',
+          borderWidth: ${SIZES.panel.defaultBorderWidth},
           zIndex: page.panels.length + 1,
           locked: false,
           visible: true
@@ -783,7 +763,7 @@ export const StorybookWidgetHTML = `
         const newPage = {
           id: generateId('page'),
           pageNumber: state.pages.length + 1,
-          backgroundColor: '#1a1a2e',
+          backgroundColor: '${COLORS.background.page}',
           panels: [],
           entities: [],
           panelsEnabled: true
@@ -832,7 +812,7 @@ export const StorybookWidgetHTML = `
           pageFlipper.className = 'page-flipper right';
           isAnimating = false;
           callback();
-        }, 600);
+        }, ${TIMING.transition.pageFlip * 1000});
       }
 
       function goToPage(index, animate) {
@@ -963,6 +943,53 @@ export const StorybookWidgetHTML = `
           }
         }
 
+        // Handle rich JSON payload from canvas (DragEntityData format)
+        const widgetSource = e.dataTransfer.getData('text/widget-source');
+        if (widgetSource === 'canvas') {
+          const jsonPayload = e.dataTransfer.getData('application/json');
+          if (jsonPayload) {
+            try {
+              const entityData = JSON.parse(jsonPayload);
+              // Handle single or batch entity drops
+              const entities = Array.isArray(entityData) ? entityData : [entityData];
+              entities.forEach((data, idx) => {
+                const entity = {
+                  id: generateId('entity'),
+                  panelId: null,
+                  position: { x: x + (idx * 20), y: y + (idx * 20) },
+                  scale: data.scale || 1,
+                  rotation: data.rotation || 0,
+                  zIndex: page.entities.length + idx + 1,
+                  type: data.type || 'widget',
+                  content: {
+                    type: data.type || 'widget',
+                    widgetId: data.widgetDefId || data.id,
+                    name: data.name,
+                    width: data.width || ${SIZES.panel.defaultWidth},
+                    height: data.height || ${SIZES.panel.defaultHeight},
+                    stickerId: data.stickerId,
+                    src: data.mediaSrc
+                  },
+                  locked: false,
+                  visible: true
+                };
+                page.entities.push(entity);
+              });
+              saveState();
+              renderPages();
+              API.emitOutput('entity.dropped', {
+                type: 'canvas-batch',
+                count: entities.length,
+                entityIds: page.entities.slice(-entities.length).map(e => e.id)
+              });
+              API.log('Canvas entities dropped:', entities.length);
+              return;
+            } catch (err) {
+              API.log('Error parsing canvas entity data:', err);
+            }
+          }
+        }
+
         // Handle sticker drops from sticker library (multiple MIME type formats)
         const stickerLibraryId = e.dataTransfer.getData('text/sticker-library-id');
         const stickerId = e.dataTransfer.getData('text/sticker-id');
@@ -1011,8 +1038,8 @@ export const StorybookWidgetHTML = `
               type: 'widget',
               widgetId: widgetId,
               name: widgetName,
-              width: 200,
-              height: 150
+              width: ${SIZES.panel.defaultWidth},
+              height: ${SIZES.panel.defaultHeight}
             },
             locked: false,
             visible: true
@@ -1038,8 +1065,8 @@ export const StorybookWidgetHTML = `
             content: {
               type: 'image',
               src: imageUrl,
-              width: 200,
-              height: 200
+              width: ${SIZES.panel.defaultWidth},
+              height: ${SIZES.panel.defaultWidth}
             },
             locked: false,
             visible: true
@@ -1058,6 +1085,87 @@ export const StorybookWidgetHTML = `
           selectedPanelId = null;
           selectedEntityId = null;
           document.querySelectorAll('.panel.selected, .entity.selected').forEach(el => el.classList.remove('selected'));
+        }
+      });
+
+      // Paste handler (Ctrl+V / Cmd+V) - reads from localStorage clipboard
+      document.addEventListener('keydown', (e) => {
+        const hasModifier = e.ctrlKey || e.metaKey;
+        const key = e.key.toLowerCase();
+
+        // Only handle Ctrl+V / Cmd+V
+        if (!hasModifier || key !== 'v') return;
+
+        // Don't intercept if typing in an input
+        const target = e.target;
+        if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
+          return;
+        }
+
+        // Try to read from localStorage (parent window writes here)
+        const storedData = localStorage.getItem('stickernest-clipboard');
+        if (!storedData) return;
+
+        try {
+          const data = JSON.parse(storedData);
+          let entities = [];
+
+          // Parse clipboard format
+          if (data.type === 'stickernest-entities' && Array.isArray(data.entities)) {
+            entities = data.entities;
+          } else if (Array.isArray(data) && data.length > 0 && data[0].type) {
+            entities = data;
+          } else if (data.type && data.id) {
+            entities = [data];
+          }
+
+          if (entities.length === 0) return;
+
+          e.preventDefault();
+
+          const page = state.pages[state.currentPageIndex];
+          if (!page) return;
+
+          // Add each entity to the current page
+          let offsetX = 0;
+          let offsetY = 0;
+          entities.forEach((entityData, index) => {
+            const entity = {
+              id: generateId('entity'),
+              panelId: null,
+              position: { x: 100 + offsetX, y: 100 + offsetY },
+              scale: entityData.scale || 1,
+              rotation: entityData.rotation || 0,
+              zIndex: page.entities.length + 1 + index,
+              type: entityData.type || 'widget',
+              content: {
+                type: entityData.type || 'widget',
+                widgetDefId: entityData.widgetDefId,
+                name: entityData.name || 'Pasted Widget',
+                width: entityData.width || ${SIZES.panel.defaultWidth},
+                height: entityData.height || ${SIZES.panel.defaultHeight},
+                canvasId: entityData.id,
+                opacity: entityData.opacity
+              },
+              locked: false,
+              visible: true
+            };
+            page.entities.push(entity);
+
+            // Offset subsequent entities to avoid stacking
+            offsetX += 20;
+            offsetY += 20;
+          });
+
+          saveState();
+          renderPages();
+          API.emitOutput('entity.pasted', {
+            count: entities.length,
+            source: 'clipboard'
+          });
+          API.log('Pasted', entities.length, 'entity(ies) from clipboard');
+        } catch (err) {
+          API.log('Failed to parse clipboard data:', err);
         }
       });
 
@@ -1110,12 +1218,12 @@ export const StorybookWidgetHTML = `
           const panel = {
             id: panelData.id || generateId('panel'),
             position: panelData.position || { x: 50, y: 50 },
-            size: panelData.size || { width: 200, height: 150 },
-            padding: panelData.padding || 8,
-            borderRadius: panelData.borderRadius || 4,
-            backgroundColor: panelData.backgroundColor || 'rgba(255,255,255,0.03)',
-            borderColor: panelData.borderColor || 'rgba(255,255,255,0.15)',
-            borderWidth: panelData.borderWidth || 2,
+            size: panelData.size || { width: ${SIZES.panel.defaultWidth}, height: ${SIZES.panel.defaultHeight} },
+            padding: panelData.padding || ${SIZES.panel.defaultPadding},
+            borderRadius: panelData.borderRadius || ${SIZES.panel.defaultBorderRadius},
+            backgroundColor: panelData.backgroundColor || '${COLORS.white.panelLight}',
+            borderColor: panelData.borderColor || '${COLORS.white.border}',
+            borderWidth: panelData.borderWidth || ${SIZES.panel.defaultBorderWidth},
             zIndex: page.panels.length + 1,
             locked: false,
             visible: true
@@ -1237,13 +1345,72 @@ export const StorybookWidgetHTML = `
             totalPages: state.pages.length,
             displayMode: state.displayMode
           });
-        }, 100);
+        }, ${TIMING.interval.debounce});
       });
 
       API.onDestroy(function() {
         API.log('StorybookWidget destroyed');
       });
     })();
+`;
+
+export const StorybookWidgetHTML = `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+${STORYBOOK_STYLES}
+  </style>
+</head>
+<body>
+  <div class="storybook-container" id="container">
+    <div class="book-viewport" id="bookViewport">
+      <div class="book-container spread-mode" id="bookContainer">
+        <!-- Left page (verso) -->
+        <div class="page-wrapper left" id="leftPageWrapper">
+          <div class="page-content" id="leftPage">
+            <div class="drop-zone">
+              <div class="drop-zone-icon">+</div>
+              <span class="drop-zone-text">Drop to add</span>
+              <span class="drop-zone-hint">Widgets, stickers, or images</span>
+            </div>
+            <button class="add-panel-btn" id="addPanelBtnLeft" title="Add Panel">+</button>
+          </div>
+        </div>
+
+        <!-- Right page (recto) -->
+        <div class="page-wrapper right" id="rightPageWrapper">
+          <div class="page-content" id="rightPage">
+            <div class="drop-zone">
+              <div class="drop-zone-icon">+</div>
+              <span class="drop-zone-text">Drop to add</span>
+              <span class="drop-zone-hint">Widgets, stickers, or images</span>
+            </div>
+            <button class="add-panel-btn" id="addPanelBtnRight" title="Add Panel">+</button>
+          </div>
+        </div>
+
+        <!-- Page flipper -->
+        <div class="page-flipper right" id="pageFlipper">
+          <div class="page-front" id="flipperFront"></div>
+          <div class="page-back" id="flipperBack"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="storybook-footer">
+      <button class="nav-btn active" id="displayModeBtn" title="Toggle display mode">2</button>
+      <button class="nav-btn" id="prevPageBtn" title="Previous">&lt;</button>
+      <span class="page-indicator" id="pageIndicator">Page 1 of 1</span>
+      <button class="nav-btn" id="nextPageBtn" title="Next">&gt;</button>
+      <button class="nav-btn add-page-btn" id="addPageBtn" title="Add Page">+</button>
+    </div>
+  </div>
+
+  <script>
+${STORYBOOK_SCRIPT}
   </script>
 </body>
 </html>

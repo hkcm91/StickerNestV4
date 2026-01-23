@@ -442,21 +442,8 @@ export function SpatialCanvas({ active, className, style }: SpatialCanvasProps) 
   // The canvas will only mount if the user explicitly enters VR/AR mode.
   const onHeadset = isHeadsetBrowser();
   if (onHeadset && !active && sessionState !== 'active' && sessionState !== 'requesting') {
-    console.log('[SpatialCanvas] Headset browser detected, skipping WebGL canvas for 2D browsing');
     return null;
   }
-
-  // Debug logging for VR black screen issues
-  console.log('[SpatialCanvas] Visibility state:', {
-    active,
-    spatialMode,
-    sessionState,
-    targetMode,
-    isXRActive,
-    isTransitioningToXR,
-    shouldShowCanvas,
-    frameloop: shouldShowCanvas ? 'always' : 'never',
-  });
 
   return (
     <CanvasErrorBoundary>

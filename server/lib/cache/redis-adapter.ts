@@ -47,7 +47,7 @@ export class RedisCacheAdapter implements CacheAdapter {
     try {
       const data = await this.client.get(this.key(key));
 
-      if (!data) {
+      if (!data || typeof data !== 'string') {
         this.stats.misses++;
         return null;
       }
@@ -106,7 +106,8 @@ export class RedisCacheAdapter implements CacheAdapter {
     try {
       const fullPattern = this.key(pattern);
       let count = 0;
-      let cursor = 0;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      let cursor: any = 0;
 
       do {
         const result = await this.client.scan(cursor, {
@@ -151,7 +152,7 @@ export class RedisCacheAdapter implements CacheAdapter {
 
       for (let i = 0; i < keys.length; i++) {
         const value = values[i];
-        if (value) {
+        if (value && typeof value === 'string') {
           this.stats.hits++;
           results.set(keys[i], JSON.parse(value) as T);
         } else {

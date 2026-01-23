@@ -44,6 +44,7 @@ export function useMainCanvasStickers(options: UseMainCanvasStickersOptions) {
   const moveSticker = useStickerStore(state => state.moveSticker);
   const resizeSticker = useStickerStore(state => state.resizeSticker);
   const rotateSticker = useStickerStore(state => state.rotateSticker);
+  const addSticker = useStickerStore(state => state.addSticker);
   const removeSticker = useStickerStore(state => state.removeSticker);
   const setWidgetVisible = useStickerStore(state => state.setWidgetVisible);
   const setLinkedWidgetInstance = useStickerStore(state => state.setLinkedWidgetInstance);
@@ -274,6 +275,20 @@ export function useMainCanvasStickers(options: UseMainCanvasStickersOptions) {
     selectSticker(null);
   }, [removeSticker, selectSticker]);
 
+  // Batch add stickers (for paste/duplicate operations)
+  const addStickers = useCallback((newStickers: StickerInstance[]) => {
+    newStickers.forEach(sticker => addSticker(sticker));
+  }, [addSticker]);
+
+  // Batch remove stickers (for delete/cut operations)
+  const removeStickers = useCallback((stickerIds: string[]) => {
+    stickerIds.forEach(id => removeSticker(id));
+    // Clear selection if selected sticker was removed
+    if (selectedStickerId && stickerIds.includes(selectedStickerId)) {
+      selectSticker(null);
+    }
+  }, [removeSticker, selectedStickerId, selectSticker]);
+
   // Handle opening sticker properties panel
   const handleStickerOpenProperties = useCallback((sticker: StickerInstance) => {
     if (mode !== 'edit') return;
@@ -310,6 +325,10 @@ export function useMainCanvasStickers(options: UseMainCanvasStickersOptions) {
 
     // Selection
     selectSticker,
+
+    // Batch operations (for clipboard/keyboard shortcuts)
+    addStickers,
+    removeStickers,
 
     // Handlers
     handleStickerSelect,

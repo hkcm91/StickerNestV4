@@ -1,5 +1,5 @@
-import { createApp } from '../index.js';
-import { connectDatabase } from '../db/client.js';
+import { createApp } from '../index';
+import { connectDatabase } from '../db/client';
 
 // Initialize the app
 const app = createApp();

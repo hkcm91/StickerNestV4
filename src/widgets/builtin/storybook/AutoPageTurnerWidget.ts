@@ -7,6 +7,7 @@
 
 import type { WidgetManifest } from '../../../types/manifest';
 import type { BuiltinWidget } from '../types';
+import { COLORS, SIZES, TIMING, CSS } from './constants';
 
 export const AutoPageTurnerManifest: WidgetManifest = {
   id: 'stickernest.auto-page-turner',
@@ -43,21 +44,16 @@ export const AutoPageTurnerManifest: WidgetManifest = {
   size: { width: 280, height: 200, minWidth: 240, minHeight: 180, scaleMode: 'contain' },
 };
 
-export const AutoPageTurnerHTML = `
-<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <style>
+// CSS built using shared constants
+const AUTO_TURNER_STYLES = `
     * { margin: 0; padding: 0; box-sizing: border-box; }
     html, body {
       width: 100%;
       height: 100%;
       overflow: hidden;
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      background: rgba(20, 20, 30, 0.95);
-      color: rgba(255,255,255,0.9);
+      font-family: ${CSS.fontFamily};
+      background: ${COLORS.background.dark};
+      color: ${COLORS.white.primary};
     }
 
     .turner-container {
@@ -65,18 +61,18 @@ export const AutoPageTurnerHTML = `
       height: 100%;
       display: flex;
       flex-direction: column;
-      padding: 16px;
+      padding: ${SIZES.padding.xl}px;
     }
 
     .turner-header {
       text-align: center;
-      margin-bottom: 16px;
+      margin-bottom: ${SIZES.padding.xl}px;
     }
 
     .turner-header h3 {
-      font-size: 14px;
+      font-size: ${SIZES.fontSize.md}px;
       font-weight: 600;
-      color: rgba(255,255,255,0.8);
+      color: ${COLORS.white.secondary};
     }
 
     .timer-display {
@@ -103,17 +99,17 @@ export const AutoPageTurnerHTML = `
     }
 
     .countdown-ring .bg {
-      stroke: rgba(255,255,255,0.1);
+      stroke: ${COLORS.white.ghost};
     }
 
     .countdown-ring .progress {
-      stroke: rgba(139, 92, 246, 0.8);
+      stroke: ${COLORS.accent.strong};
       stroke-linecap: round;
       transition: stroke-dashoffset 0.1s linear;
     }
 
     .countdown-ring.paused .progress {
-      stroke: rgba(255,255,255,0.3);
+      stroke: ${COLORS.white.muted};
     }
 
     .countdown-text {
@@ -121,105 +117,107 @@ export const AutoPageTurnerHTML = `
       top: 50%;
       left: 50%;
       transform: translate(-50%, -50%);
-      font-size: 24px;
+      font-size: ${SIZES.fontSize.xxl}px;
       font-weight: 600;
       font-variant-numeric: tabular-nums;
     }
 
     .page-info {
-      font-size: 12px;
-      color: rgba(255,255,255,0.5);
-      margin-top: 8px;
+      font-size: ${SIZES.fontSize.sm}px;
+      color: ${COLORS.white.tertiary};
+      margin-top: ${SIZES.gap.sm}px;
     }
 
     .controls {
       display: flex;
-      gap: 12px;
+      gap: ${SIZES.gap.md}px;
       justify-content: center;
-      margin-top: 16px;
+      margin-top: ${SIZES.padding.xl}px;
     }
 
     .control-btn {
-      width: 44px;
-      height: 44px;
+      width: ${SIZES.button.xlarge}px;
+      height: ${SIZES.button.xlarge}px;
       border: none;
       border-radius: 50%;
       cursor: pointer;
       display: flex;
       align-items: center;
       justify-content: center;
-      transition: all 0.2s;
+      transition: ${CSS.transitionNormal};
     }
 
     .play-btn {
-      background: rgba(139, 92, 246, 0.3);
-      color: rgba(139, 92, 246, 1);
+      background: ${COLORS.accent.subtle};
+      color: ${COLORS.accent.base};
     }
 
     .play-btn:hover {
-      background: rgba(139, 92, 246, 0.5);
+      background: ${COLORS.accent.medium};
       color: white;
     }
 
     .play-btn.playing {
-      background: rgba(239, 68, 68, 0.3);
-      color: rgba(239, 68, 68, 1);
+      background: ${COLORS.danger.subtle};
+      color: ${COLORS.danger.base};
     }
 
     .play-btn.playing:hover {
-      background: rgba(239, 68, 68, 0.5);
+      background: ${COLORS.danger.medium};
       color: white;
     }
 
     .skip-btn {
-      background: rgba(255,255,255,0.08);
-      color: rgba(255,255,255,0.7);
+      background: ${COLORS.white.ghostLight};
+      color: ${COLORS.white.tertiary};
+      display: flex;
+      align-items: center;
     }
 
     .skip-btn:hover {
-      background: rgba(255,255,255,0.15);
+      background: ${COLORS.white.border};
       color: white;
     }
 
     .settings {
-      margin-top: 16px;
-      padding-top: 16px;
-      border-top: 1px solid rgba(255,255,255,0.1);
+      margin-top: ${SIZES.padding.xl}px;
+      padding-top: ${SIZES.padding.xl}px;
+      border-top: 1px solid ${COLORS.white.ghost};
     }
 
     .setting-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      font-size: 12px;
+      font-size: ${SIZES.fontSize.sm}px;
     }
 
     .setting-label {
-      color: rgba(255,255,255,0.6);
+      color: ${COLORS.white.muted};
     }
 
     .interval-control {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: ${SIZES.gap.sm}px;
     }
 
     .interval-btn {
-      width: 24px;
-      height: 24px;
+      width: ${SIZES.button.small}px;
+      height: ${SIZES.button.small}px;
       border: none;
-      background: rgba(255,255,255,0.08);
-      color: rgba(255,255,255,0.7);
-      border-radius: 4px;
+      background: ${COLORS.white.ghostLight};
+      color: ${COLORS.white.tertiary};
+      border-radius: ${SIZES.borderRadius.sm}px;
       cursor: pointer;
-      font-size: 14px;
+      font-size: ${SIZES.fontSize.md}px;
       display: flex;
       align-items: center;
       justify-content: center;
     }
 
     .interval-btn:hover {
-      background: rgba(255,255,255,0.15);
+      background: ${COLORS.white.border};
       color: white;
     }
 
@@ -269,71 +267,21 @@ export const AutoPageTurnerHTML = `
       margin-left: 2px;
     }
 
-    .skip-btn {
-      display: flex;
-      align-items: center;
-    }
-
     .loop-toggle {
       display: flex;
       align-items: center;
-      gap: 8px;
-      margin-top: 12px;
-      font-size: 12px;
+      gap: ${SIZES.gap.sm}px;
+      margin-top: ${SIZES.gap.md}px;
+      font-size: ${SIZES.fontSize.sm}px;
     }
 
     .loop-toggle input {
-      accent-color: rgba(139, 92, 246, 1);
+      accent-color: ${COLORS.accent.base};
     }
-  </style>
-</head>
-<body>
-  <div class="turner-container">
-    <div class="turner-header">
-      <h3>Auto Page Turner</h3>
-    </div>
+`;
 
-    <div class="timer-display">
-      <div class="countdown-ring" id="countdownRing">
-        <svg width="100" height="100">
-          <circle class="bg" cx="50" cy="50" r="44"></circle>
-          <circle class="progress" id="progressCircle" cx="50" cy="50" r="44"
-                  stroke-dasharray="276.46" stroke-dashoffset="0"></circle>
-        </svg>
-        <div class="countdown-text" id="countdownText">5s</div>
-      </div>
-      <div class="page-info" id="pageInfo">Connect to Storybook</div>
-    </div>
-
-    <div class="controls">
-      <button class="control-btn skip-btn" id="skipBackBtn" title="Previous Page">
-        <span class="icon-skip" style="transform: rotate(180deg);"></span>
-      </button>
-      <button class="control-btn play-btn" id="playBtn" title="Start">
-        <span class="icon-play" id="playIcon"></span>
-      </button>
-      <button class="control-btn skip-btn" id="skipNextBtn" title="Next Page">
-        <span class="icon-skip"></span>
-      </button>
-    </div>
-
-    <div class="settings">
-      <div class="setting-row">
-        <span class="setting-label">Interval</span>
-        <div class="interval-control">
-          <button class="interval-btn" id="decreaseBtn">-</button>
-          <span class="interval-value" id="intervalValue">5s</span>
-          <button class="interval-btn" id="increaseBtn">+</button>
-        </div>
-      </div>
-      <div class="loop-toggle">
-        <input type="checkbox" id="loopToggle" checked>
-        <label for="loopToggle">Loop when finished</label>
-      </div>
-    </div>
-  </div>
-
-  <script>
+// JavaScript code
+const AUTO_TURNER_SCRIPT = `
     (function() {
       const API = window.WidgetAPI;
 
@@ -351,7 +299,7 @@ export const AutoPageTurnerHTML = `
       const loopToggle = document.getElementById('loopToggle');
 
       const circumference = 2 * Math.PI * 44; // 276.46
-      let interval = 5; // seconds
+      let interval = ${TIMING.timer.default}; // seconds
       let remaining = interval;
       let isPlaying = false;
       let timerInterval = null;
@@ -437,7 +385,7 @@ export const AutoPageTurnerHTML = `
       }
 
       function setInterval_(seconds) {
-        interval = Math.max(1, Math.min(60, seconds));
+        interval = Math.max(${TIMING.timer.min}, Math.min(${TIMING.timer.max}, seconds));
         remaining = Math.min(remaining, interval);
         updateDisplay();
       }
@@ -500,7 +448,7 @@ export const AutoPageTurnerHTML = `
 
       API.onMount(function(context) {
         if (context.state) {
-          interval = context.state.interval || 5;
+          interval = context.state.interval || ${TIMING.timer.default};
           loop = context.state.loop !== false;
           loopToggle.checked = loop;
         }
@@ -514,6 +462,66 @@ export const AutoPageTurnerHTML = `
         API.log('AutoPageTurnerWidget destroyed');
       });
     })();
+`;
+
+export const AutoPageTurnerHTML = `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+${AUTO_TURNER_STYLES}
+  </style>
+</head>
+<body>
+  <div class="turner-container">
+    <div class="turner-header">
+      <h3>Auto Page Turner</h3>
+    </div>
+
+    <div class="timer-display">
+      <div class="countdown-ring" id="countdownRing">
+        <svg width="100" height="100">
+          <circle class="bg" cx="50" cy="50" r="44"></circle>
+          <circle class="progress" id="progressCircle" cx="50" cy="50" r="44"
+                  stroke-dasharray="276.46" stroke-dashoffset="0"></circle>
+        </svg>
+        <div class="countdown-text" id="countdownText">${TIMING.timer.default}s</div>
+      </div>
+      <div class="page-info" id="pageInfo">Connect to Storybook</div>
+    </div>
+
+    <div class="controls">
+      <button class="control-btn skip-btn" id="skipBackBtn" title="Previous Page">
+        <span class="icon-skip" style="transform: rotate(180deg);"></span>
+      </button>
+      <button class="control-btn play-btn" id="playBtn" title="Start">
+        <span class="icon-play" id="playIcon"></span>
+      </button>
+      <button class="control-btn skip-btn" id="skipNextBtn" title="Next Page">
+        <span class="icon-skip"></span>
+      </button>
+    </div>
+
+    <div class="settings">
+      <div class="setting-row">
+        <span class="setting-label">Interval</span>
+        <div class="interval-control">
+          <button class="interval-btn" id="decreaseBtn">-</button>
+          <span class="interval-value" id="intervalValue">${TIMING.timer.default}s</span>
+          <button class="interval-btn" id="increaseBtn">+</button>
+        </div>
+      </div>
+      <div class="loop-toggle">
+        <input type="checkbox" id="loopToggle" checked>
+        <label for="loopToggle">Loop when finished</label>
+      </div>
+    </div>
+  </div>
+
+  <script>
+${AUTO_TURNER_SCRIPT}
   </script>
 </body>
 </html>

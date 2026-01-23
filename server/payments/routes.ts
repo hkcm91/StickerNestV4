@@ -213,11 +213,11 @@ router.get('/usage', requireAuth(), async (req: AuthenticatedRequest, res: Respo
       },
       publishedWidgets: {
         used: usage.publishedWidgetCount,
-        limit: limits.maxPublishedWidgets,
+        limit: limits.canPublishWidgets ? Infinity : 0,
       },
       storage: {
         used: usage.storageUsedBytes,
-        limit: limits.storageGB * 1024 * 1024 * 1024,
+        limit: limits.maxStorageBytes,
       },
       aiCredits: {
         used: usage.aiCreditsUsed,
@@ -225,7 +225,7 @@ router.get('/usage', requireAuth(), async (req: AuthenticatedRequest, res: Respo
       },
       bandwidth: {
         used: usage.bandwidthUsedBytes,
-        limit: limits.bandwidthGB * 1024 * 1024 * 1024,
+        limit: Infinity, // No bandwidth limit defined
       },
     });
   } catch (error) {
@@ -270,11 +270,9 @@ router.get('/usage/check', requireAuth(), async (req: AuthenticatedRequest, res:
         return usage.aiCreditsUsed < limits.aiCreditsPerMonth;
       },
       'publish-widget': async () => {
-        const usageService = getUsageService();
-        const usage = await usageService.getUserUsage(req.user!.id);
         const tier = req.user?.subscription?.tier || 'free';
         const limits = getTierLimits(tier);
-        return usage.publishedWidgetCount < limits.maxPublishedWidgets;
+        return limits.canPublishWidgets;
       },
     };
 

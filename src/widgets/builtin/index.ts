@@ -208,6 +208,9 @@ import {
 // Storybook Widget (Page-Based Graphic Novel Container)
 import { StorybookWidget, GraphicNovelTemplatesWidget, AutoPageTurnerWidget } from './storybook';
 
+// Game Map Widget (Interactive Grid-Based Map Builder)
+import { GameMapBuiltinWidget } from './gamemap';
+
 // Imaging Widgets (AI Image Generation)
 import { IMAGING_WIDGETS } from './imaging';
 import { AIImageStudioWidget } from './imaging';
@@ -412,6 +415,9 @@ export const BUILTIN_WIDGETS: Record<string, BuiltinWidget> = {
   'stickernest.graphic-novel-templates': GraphicNovelTemplatesWidget,
   'stickernest.auto-page-turner': AutoPageTurnerWidget,
 
+  // Game Map Widget (Interactive Grid-Based Map Builder)
+  'stickernest.game-map': GameMapBuiltinWidget,
+
   // Imaging Widgets (AI Image Generation)
   ...IMAGING_WIDGETS,
 };
@@ -596,11 +602,13 @@ export {
   StorybookWidget,
   GraphicNovelTemplatesWidget,
   AutoPageTurnerWidget,
+  // Game Map Widget
+  GameMapBuiltinWidget,
   // Imaging Widgets
   AIImageStudioWidget,
 };
 
-// Re-export automation, wizard, signin, halo, grocery, myspace, win98, spatial, storybook, and imaging modules
+// Re-export automation, wizard, signin, halo, grocery, myspace, win98, spatial, storybook, gamemap, and imaging modules
 export * from './automation';
 export * from './wizards';
 export * from './signin';
@@ -610,4 +618,5 @@ export * from './myspace';
 export * from './win98';
 export * from './spatial';
 export * from './storybook';
+export * from './gamemap';
 export * from './imaging';

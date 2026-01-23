@@ -5,9 +5,9 @@
  * Updated with new design system: SNIcon, SNIconButton, glass effects
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import type { CanvasVisibility, CanvasShareSettings } from '../types/domain';
-import { generateShareUrl, generateEmbedCode } from '../router/AppRouter';
+import { generateShareUrl, generateCanvasEmbedCode } from '../router/AppRouter';
 import { SNIcon } from '../shared-ui/SNIcon';
 import { SNIconButton } from '../shared-ui/SNIconButton';
 import { SNButton } from '../shared-ui/SNButton';
@@ -35,6 +35,12 @@ export const ShareDialog: React.FC<ShareDialogProps> = ({
   const [embedCode, setEmbedCode] = useState<string | null>(null);
   const [copied, setCopied] = useState<'url' | 'embed' | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // Embed customization options
+  const [embedWidth, setEmbedWidth] = useState(800);
+  const [embedHeight, setEmbedHeight] = useState(600);
+  const [embedResponsive, setEmbedResponsive] = useState(false);
+  const [showEmbedOptions, setShowEmbedOptions] = useState(false);
 
   // Generate a random slug
   const generateRandomSlug = useCallback(() => {
@@ -96,7 +102,11 @@ export const ShareDialog: React.FC<ShareDialogProps> = ({
 
       if (result.success && result.data) {
         setShareUrl(result.data.url);
-        setEmbedCode(generateEmbedCode(result.data.slug));
+        setEmbedCode(generateCanvasEmbedCode(result.data.slug, {
+          width: embedWidth,
+          height: embedHeight,
+          responsive: embedResponsive,
+        }));
       } else {
         setError(result.error || 'Failed to update sharing settings');
       }
@@ -262,19 +272,86 @@ export const ShareDialog: React.FC<ShareDialogProps> = ({
               </div>
 
               {/* Embed code */}
-              <label style={{ ...styles.label, marginTop: 16 }}>Embed Code</label>
-              <div style={styles.resultBox}>
-                <textarea
-                  value={embedCode || ''}
-                  readOnly
-                  style={styles.embedTextarea}
-                />
-                <button
-                  onClick={() => embedCode && copyToClipboard(embedCode, 'embed')}
-                  style={styles.copyButton}
-                >
-                  {copied === 'embed' ? 'Copied!' : 'Copy'}
-                </button>
+              <div style={{ marginTop: 16 }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+                  <label style={{ ...styles.label, marginBottom: 0 }}>Embed Code</label>
+                  <button
+                    onClick={() => setShowEmbedOptions(!showEmbedOptions)}
+                    style={styles.optionsToggle}
+                  >
+                    <SNIcon name="settings" size="sm" />
+                    {showEmbedOptions ? 'Hide Options' : 'Customize'}
+                  </button>
+                </div>
+
+                {/* Embed customization options */}
+                {showEmbedOptions && (
+                  <div style={styles.embedOptions}>
+                    <div style={styles.embedSizeRow}>
+                      <div style={styles.embedSizeField}>
+                        <label style={styles.embedSizeLabel}>Width</label>
+                        <input
+                          type="number"
+                          value={embedWidth}
+                          onChange={(e) => setEmbedWidth(parseInt(e.target.value, 10) || 400)}
+                          min={200}
+                          max={1920}
+                          style={styles.embedSizeInput}
+                        />
+                      </div>
+                      <span style={styles.embedSizeSeparator}>×</span>
+                      <div style={styles.embedSizeField}>
+                        <label style={styles.embedSizeLabel}>Height</label>
+                        <input
+                          type="number"
+                          value={embedHeight}
+                          onChange={(e) => setEmbedHeight(parseInt(e.target.value, 10) || 300)}
+                          min={150}
+                          max={1080}
+                          style={styles.embedSizeInput}
+                        />
+                      </div>
+                    </div>
+                    <label style={styles.embedCheckboxLabel}>
+                      <input
+                        type="checkbox"
+                        checked={embedResponsive}
+                        onChange={(e) => setEmbedResponsive(e.target.checked)}
+                        style={styles.checkbox}
+                      />
+                      Responsive (auto-adjust to container)
+                    </label>
+                    <button
+                      onClick={() => {
+                        const slug = shareUrl?.split('/c/')[1];
+                        if (slug) {
+                          setEmbedCode(generateCanvasEmbedCode(slug, {
+                            width: embedWidth,
+                            height: embedHeight,
+                            responsive: embedResponsive,
+                          }));
+                        }
+                      }}
+                      style={styles.regenerateEmbedButton}
+                    >
+                      Update Embed Code
+                    </button>
+                  </div>
+                )}
+
+                <div style={styles.resultBox}>
+                  <textarea
+                    value={embedCode || ''}
+                    readOnly
+                    style={styles.embedTextarea}
+                  />
+                  <button
+                    onClick={() => embedCode && copyToClipboard(embedCode, 'embed')}
+                    style={styles.copyButton}
+                  >
+                    {copied === 'embed' ? 'Copied!' : 'Copy'}
+                  </button>
+                </div>
               </div>
             </div>
           )}
@@ -529,6 +606,79 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: 14,
     fontWeight: 600,
     cursor: 'pointer',
+  },
+  optionsToggle: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 6,
+    background: 'transparent',
+    border: 'none',
+    color: '#10b981',
+    fontSize: 11,
+    fontWeight: 500,
+    cursor: 'pointer',
+    padding: '4px 8px',
+    borderRadius: 4,
+    transition: 'background 0.2s',
+  },
+  embedOptions: {
+    background: 'rgba(0, 0, 0, 0.2)',
+    borderRadius: 8,
+    padding: 12,
+    marginBottom: 12,
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 12,
+  },
+  embedSizeRow: {
+    display: 'flex',
+    alignItems: 'flex-end',
+    gap: 8,
+  },
+  embedSizeField: {
+    flex: 1,
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 4,
+  },
+  embedSizeLabel: {
+    color: '#64748b',
+    fontSize: 10,
+    fontWeight: 500,
+  },
+  embedSizeInput: {
+    width: '100%',
+    background: 'rgba(0, 0, 0, 0.3)',
+    border: '1px solid rgba(16, 185, 129, 0.2)',
+    borderRadius: 6,
+    padding: '8px 10px',
+    color: '#e2e8f0',
+    fontSize: 12,
+    outline: 'none',
+  },
+  embedSizeSeparator: {
+    color: '#64748b',
+    fontSize: 14,
+    paddingBottom: 8,
+  },
+  embedCheckboxLabel: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 8,
+    color: '#94a3b8',
+    fontSize: 11,
+    cursor: 'pointer',
+  },
+  regenerateEmbedButton: {
+    background: 'rgba(16, 185, 129, 0.15)',
+    border: '1px solid rgba(16, 185, 129, 0.3)',
+    borderRadius: 6,
+    padding: '8px 12px',
+    color: '#10b981',
+    fontSize: 11,
+    fontWeight: 500,
+    cursor: 'pointer',
+    alignSelf: 'flex-start',
   },
 };
 

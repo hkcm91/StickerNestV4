@@ -921,15 +921,6 @@ const LandingPage: React.FC = () => {
   const renderWidget = useCallback((widget: WidgetInstance) => {
     const mounted = mountedWidgets.get(widget.id);
 
-    // DEBUG: Log render state
-    console.log(`[renderWidget] ${widget.widgetDefId} (${widget.id.slice(-6)}):`, {
-      hasMounted: !!mounted,
-      isPending: pendingMountsRef.current.has(widget.id),
-      position: widget.position,
-      visible: widget.visible,
-      mountedWidgetsCount: mountedWidgets.size,
-    });
-
     if (mounted) {
       // Widget is mounted - the iframe is inside mounted.element
       // ALWAYS append - React creates new elements on re-render
@@ -939,26 +930,15 @@ const LandingPage: React.FC = () => {
           ref={(el) => {
             if (!el) return;
 
-            const hasIframe = !!mounted.element?.querySelector('iframe');
-            console.log(`[renderWidget] Ref callback ${widget.id.slice(-6)}:`, {
-              hasEl: true,
-              hasContainer: !!mounted.element,
-              hasIframe,
-              containerChildren: mounted.element?.childNodes?.length,
-              elChildren: el.childNodes.length,
-            });
-
             // Always ensure the container is a child of this element
             if (mounted.element && mounted.element.parentElement !== el) {
-              console.log(`[renderWidget] APPENDING container for ${widget.id.slice(-6)}`);
               el.appendChild(mounted.element);
 
-              // CRITICAL FIX: Send resize after DOM attachment
+              // Send resize after DOM attachment
               // When the sandbox was mounted, the container wasn't in the DOM,
               // so iframe dimensions may have been 0. Now that it's in the DOM,
               // signal the correct size to ensure proper rendering.
               if (mounted.sandbox && widget.width > 0 && widget.height > 0) {
-                console.log(`[renderWidget] Sending resize to sandbox: ${widget.width}x${widget.height}`);
                 mounted.sandbox.sendResize(widget.width, widget.height);
               }
             }
@@ -1003,7 +983,6 @@ const LandingPage: React.FC = () => {
           localAssets = new Map();
           const entry = installedWidget.manifest.entry || 'main.js';
           localAssets.set(entry, installedWidget.bundleCode);
-          console.log(`[LandingPage] Loaded local bundle for widget ${widget.widgetDefId}`);
         }
       } catch (e) {
         console.error(`[LandingPage] Failed to load installed widget code for ${widget.widgetDefId}`, e);
@@ -1020,18 +999,9 @@ const LandingPage: React.FC = () => {
       const sandbox = WidgetSandboxHost.fromConfig(config, eventBusRef.current);
 
       // Mount after configuration is ready - MUST await to ensure iframe content loads
-      console.log(`[LandingPage] Mounting sandbox for ${widget.widgetDefId} (${widget.id.slice(-6)})`);
       await sandbox.mount(containerElement);
-      console.log(`[LandingPage] Mount complete for ${widget.widgetDefId} (${widget.id.slice(-6)}):`, {
-        hasIframe: !!containerElement.querySelector('iframe'),
-        containerChildren: containerElement.childNodes.length,
-        iframeSrcdocLength: containerElement.querySelector('iframe')?.srcdoc?.length || 0,
-      });
       pendingMountsRef.current.delete(widget.id);
-      setMountedWidgets(prev => {
-        console.log(`[LandingPage] Updating mountedWidgets, adding ${widget.id.slice(-6)}, total will be ${prev.size + 1}`);
-        return new Map(prev).set(widget.id, { sandbox, element: containerElement });
-      });
+      setMountedWidgets(prev => new Map(prev).set(widget.id, { sandbox, element: containerElement }));
     })();
 
     return <div style={styles.widgetLoading}>Loading {manifest.name}...</div>;
@@ -1066,7 +1036,6 @@ const LandingPage: React.FC = () => {
         removedWidgetIds.forEach(id => {
           const mounted = next.get(id);
           if (mounted) {
-            console.log(`[LandingPage] Cleaning up removed widget: ${id}`);
             mounted.sandbox.destroy();
             next.delete(id);
           }
@@ -1086,6 +1055,27 @@ const LandingPage: React.FC = () => {
     boxShadow: glassSettings.enabled ? '0 8px 32px rgba(0,0,0,0.12)' : '0 4px 20px rgba(0, 0, 0, 0.3)',
     ...(backgroundSettings.imageUrl && { backgroundImage: `url(${backgroundSettings.imageUrl})`, backgroundSize: 'cover', backgroundPosition: 'center' }),
   };
+
+  // Memoized render function for fullscreen preview to prevent widget flickering
+  // This prevents re-creating the MainCanvas component on every FullscreenPreview re-render
+  const fullscreenRenderCanvas = useCallback((deviceWidth: number, deviceHeight: number) => (
+    <MainCanvas
+      canvasId={activeCanvasId}
+      mode="view"
+      width={deviceWidth}
+      height={deviceHeight}
+      renderWidget={renderWidget}
+      externalWidgetManifests={widgetManifests}
+      showModeToggle={false}
+      showZoomControls={false}
+      showMinimap={false}
+      showNavigator={false}
+      accentColor={accentColor}
+      constrainToCanvas={true}
+      initialWidgets={fullscreenWidgets}
+      backgroundStyle={backgroundStyle}
+    />
+  ), [activeCanvasId, renderWidget, widgetManifests, accentColor, fullscreenWidgets, backgroundStyle]);
 
   // ==========================================================================
   // Render
@@ -1474,24 +1464,7 @@ const LandingPage: React.FC = () => {
         onResetView={() => canvasRef.current?.fitToView()}
         canvasWidth={canvasSize.width}
         canvasHeight={canvasSize.height}
-        renderCanvas={(deviceWidth, deviceHeight) => (
-          <MainCanvas
-            canvasId={activeCanvasId}
-            mode="view"
-            width={deviceWidth}
-            height={deviceHeight}
-            renderWidget={renderWidget}
-            externalWidgetManifests={widgetManifests}
-            showModeToggle={false}
-            showZoomControls={false}
-            showMinimap={false}
-            showNavigator={false}
-            accentColor={accentColor}
-            constrainToCanvas={true}
-            initialWidgets={fullscreenWidgets}
-            backgroundStyle={backgroundStyle}
-          />
-        )}
+        renderCanvas={fullscreenRenderCanvas}
       >
         <MainCanvas
           canvasId={activeCanvasId}

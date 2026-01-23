@@ -1,9 +1,16 @@
 /**
  * StickerNest v2 - Embed Canvas Page
  * Minimal view for embedding canvases in iframes
+ *
+ * Query params:
+ * - p: Password for protected canvases
+ * - theme: 'dark' | 'light' (default: 'dark')
+ * - branding: 'show' | 'hide' (default: 'show')
+ * - controls: 'show' | 'hide' (default: 'hide') - zoom controls
+ * - autoplay: 'true' | 'false' (default: 'true') - auto-start animations
  */
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { CanvasRenderer } from '../components/CanvasRenderer';
 import { RuntimeContext } from '../runtime/RuntimeContext';
@@ -29,7 +36,28 @@ const EmbedCanvasPage: React.FC = () => {
   const [runtime, setRuntime] = useState<RuntimeContext | null>(null);
   const [canvasRuntime, setCanvasRuntime] = useState<CanvasRuntime | null>(null);
 
+  // Parse query params for customization
   const urlPassword = searchParams.get('p') || undefined;
+  const theme = (searchParams.get('theme') || 'dark') as 'dark' | 'light';
+  const showBranding = searchParams.get('branding') !== 'hide';
+  const showControls = searchParams.get('controls') === 'show';
+  const autoplay = searchParams.get('autoplay') !== 'false';
+
+  // Theme-based styles
+  const themeStyles = useMemo(() => {
+    if (theme === 'light') {
+      return {
+        background: '#ffffff',
+        color: '#1a1a2e',
+        borderColor: 'rgba(0, 0, 0, 0.1)',
+      };
+    }
+    return {
+      background: '#0f0f19',
+      color: '#f0f4f8',
+      borderColor: 'rgba(255, 255, 255, 0.1)',
+    };
+  }, [theme]);
 
   const { isLoading: isAuthLoading } = useAuth();
 
@@ -97,7 +125,7 @@ const EmbedCanvasPage: React.FC = () => {
   // Loading
   if (isLoading) {
     return (
-      <div style={styles.container}>
+      <div style={{ ...styles.container, background: themeStyles.background }}>
         <div style={styles.spinner} />
       </div>
     );
@@ -106,7 +134,7 @@ const EmbedCanvasPage: React.FC = () => {
   // Password required
   if (requiresPassword) {
     return (
-      <div style={styles.container}>
+      <div style={{ ...styles.container, background: themeStyles.background }}>
         <form onSubmit={handlePasswordSubmit} style={styles.passwordForm}>
           <span style={styles.lockIcon}>🔒</span>
           <input
@@ -114,7 +142,7 @@ const EmbedCanvasPage: React.FC = () => {
             value={passwordInput}
             onChange={(e) => setPasswordInput(e.target.value)}
             placeholder="Enter password"
-            style={styles.passwordInput}
+            style={{ ...styles.passwordInput, color: themeStyles.color }}
             autoFocus
           />
           <button type="submit" style={styles.passwordButton}>
@@ -128,7 +156,7 @@ const EmbedCanvasPage: React.FC = () => {
   // Error
   if (error) {
     return (
-      <div style={styles.container}>
+      <div style={{ ...styles.container, background: themeStyles.background }}>
         <div style={styles.errorText}>{error}</div>
       </div>
     );
@@ -179,7 +207,7 @@ const EmbedCanvasPage: React.FC = () => {
   })();
 
   return (
-    <div ref={containerRef} style={{ ...styles.embedContainer, ...previewOverflow }}>
+    <div ref={containerRef} style={{ ...styles.embedContainer, ...previewOverflow, background: themeStyles.background }}>
       <CanvasRenderer
         runtime={runtime}
         canvasRuntime={canvasRuntime}
@@ -187,16 +215,23 @@ const EmbedCanvasPage: React.FC = () => {
         canvasWidth={canvasSize.width}
         canvasHeight={canvasSize.height}
         settings={canvasSettings}
+        showDebuggerButton={showControls}
       />
-      {/* Subtle branding */}
-      <a
-        href={`${window.location.origin}/c/${slug}`}
-        target="_blank"
-        rel="noopener noreferrer"
-        style={styles.watermark}
-      >
-        Made with StickerNest
-      </a>
+      {/* Subtle branding (conditional) */}
+      {showBranding && (
+        <a
+          href={`${window.location.origin}/c/${slug}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          style={{
+            ...styles.watermark,
+            background: theme === 'light' ? 'rgba(255, 255, 255, 0.7)' : 'rgba(0, 0, 0, 0.3)',
+            color: theme === 'light' ? 'rgba(0, 0, 0, 0.5)' : 'rgba(148, 163, 184, 0.5)',
+          }}
+        >
+          Made with StickerNest
+        </a>
+      )}
     </div>
   );
 };

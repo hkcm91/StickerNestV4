@@ -116,12 +116,19 @@ export function useNotionBridge(): UseNotionBridgeReturn {
   /**
    * Initiate OAuth connection to Notion.
    */
-
   const connect = useCallback(() => {
-    if (service) {
-      service.connect();
-    } else if (user?.id) {
-      initiateNotionOAuth(user.id);
+    setError(null);
+    try {
+      if (service) {
+        service.connect();
+      } else if (user?.id) {
+        initiateNotionOAuth(user.id);
+      } else {
+        setError('Please sign in to connect to Notion');
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to initiate Notion connection';
+      setError(message);
     }
   }, [service, user?.id]);
 
@@ -235,15 +242,27 @@ export function useNotionBridge(): UseNotionBridgeReturn {
     }
   }, [isConnected, databases.length, listDatabases]);
 
-  // Check for OAuth callback success
+  // Check for OAuth callback success/error
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get('notion') === 'connected') {
-      // Clear the URL parameter
+
+    // Handle successful connection (callback sets notion_connected=true)
+    if (params.get('notion_connected') === 'true') {
+      // Clear the URL parameters
       const newUrl = window.location.pathname;
       window.history.replaceState({}, '', newUrl);
       // Refresh status to pick up new connection
       refreshStatus();
+    }
+
+    // Handle OAuth errors from callback
+    const notionError = params.get('notion_error');
+    if (notionError) {
+      const errorDescription = params.get('notion_error_description') || 'Connection failed';
+      setError(`Notion OAuth error: ${errorDescription}`);
+      // Clear the URL parameters
+      const newUrl = window.location.pathname;
+      window.history.replaceState({}, '', newUrl);
     }
   }, [refreshStatus]);
 

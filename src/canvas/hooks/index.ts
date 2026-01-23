@@ -14,3 +14,6 @@ export type { UseMainCanvasNavigationOptions, Viewport as NavigationViewport } f
 
 export { useMainCanvasDragResize } from './useMainCanvasDragResize';
 export type { UseMainCanvasDragResizeOptions } from './useMainCanvasDragResize';
+
+export { useCanvasKeyboardShortcuts } from './useCanvasKeyboardShortcuts';
+export type { CanvasKeyboardShortcutsProps, CanvasKeyboardShortcutsResult } from './useCanvasKeyboardShortcuts';

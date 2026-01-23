@@ -180,6 +180,25 @@ export function useMainCanvasWidgets(options: UseMainCanvasWidgetsOptions) {
     return id;
   }, [canvasId, onWidgetAdd]);
 
+  /**
+   * Add a widget with a specific ID (for paste/duplicate operations).
+   * Unlike addWidget, this preserves the widget's existing ID.
+   */
+  const addWidgetWithId = useCallback((widget: WidgetInstance): string => {
+    const contentSize = widget.contentSize || { width: widget.width, height: widget.height };
+    const normalizedWidget: WidgetInstance = {
+      ...widget,
+      canvasId,
+      scaleMode: widget.scaleMode || 'contain',
+      resizeMode: normalizeResizeMode(widget.resizeMode),
+      contentSize,
+      scale: deriveScale(widget.width, contentSize.width, widget.scale),
+    };
+    setWidgets(prev => [...prev, normalizedWidget]);
+    onWidgetAdd?.(normalizedWidget);
+    return widget.id;
+  }, [canvasId, onWidgetAdd]);
+
   const removeWidget = useCallback((widgetId: string) => {
     setWidgets(prev => prev.filter(w => w.id !== widgetId));
     setSelectedIds(prev => { const n = new Set(prev); n.delete(widgetId); return n; });
@@ -208,6 +227,53 @@ export function useMainCanvasWidgets(options: UseMainCanvasWidgetsOptions) {
     setSelectedIds(new Set(ids));
   }, []);
 
+  /**
+   * Send entity data to a widget's input port via the standard widget:input mechanism.
+   * This is the generic way to send data to any widget that declares an input port.
+   *
+   * @param targetWidgetId - The instance ID of the target widget
+   * @param portName - The input port name (e.g., 'entity.add')
+   * @param value - The data to send to the port
+   */
+  const sendToWidgetInput = useCallback((
+    targetWidgetId: string,
+    portName: string,
+    value: unknown
+  ) => {
+    if (!eventBus) {
+      console.warn('[useMainCanvasWidgets] No eventBus available for sendToWidgetInput');
+      return;
+    }
+
+    eventBus.emit({
+      type: 'widget:input',
+      scope: 'canvas',
+      payload: {
+        targetWidgetId,
+        portName,
+        value,
+      },
+    });
+
+    console.log(`[useMainCanvasWidgets] Sent to ${targetWidgetId}:${portName}`, value);
+  }, [eventBus]);
+
+  /**
+   * Convert a widget instance to entity data format for sending to other widgets.
+   */
+  const widgetToEntityData = useCallback((widget: WidgetInstance) => ({
+    type: 'widget' as const,
+    id: widget.id,
+    widgetDefId: widget.widgetDefId,
+    name: widget.name || widget.widgetDefId.split('.').pop() || 'Widget',
+    width: widget.width,
+    height: widget.height,
+    position: { x: widget.position.x, y: widget.position.y },
+    rotation: widget.rotation,
+    opacity: widget.opacity,
+    source: 'canvas' as const,
+  }), []);
+
   return {
     widgets,
     setWidgets,
@@ -215,11 +281,14 @@ export function useMainCanvasWidgets(options: UseMainCanvasWidgetsOptions) {
     setSelectedIds,
     hasUnsavedChanges,
     addWidget,
+    addWidgetWithId,
     removeWidget,
     updateWidget,
     handleSelect,
     deselectAll,
     selectMultiple,
     saveCanvas,
+    sendToWidgetInput,
+    widgetToEntityData,
   };
 }

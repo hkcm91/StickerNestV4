@@ -13,8 +13,10 @@ import { NotFoundError, UploadError, AuthorizationError } from '../utils/AppErro
 import { log } from '../utils/logger.js';
 import type { AssetQuery, AssetResponse, SignedUrlRequest } from '../schemas/upload.schema.js';
 
-// JSON type alias for Prisma JSON fields
-type JsonValue = unknown;
+import type { Prisma } from '@prisma/client';
+
+// JSON type alias for Prisma JSON fields - use NullableJsonNullValueInput for optional fields
+type JsonValue = Prisma.InputJsonValue | Prisma.NullableJsonNullValueInput;
 
 /**
  * Storage service - handles S3/R2 operations

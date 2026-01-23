@@ -20,6 +20,7 @@ interface AuthRequest extends Request {
   user?: {
     userId: string;
     username: string;
+    id: string;
   };
 }
 

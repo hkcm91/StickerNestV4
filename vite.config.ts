@@ -510,10 +510,11 @@ function apiMiddleware(): Plugin {
                             if (seed) input.seed = seed;
 
                             // Create prediction
+                            console.log('[Image Generation] Creating Replicate prediction for model:', modelToUse);
                             const predResponse = await fetch('https://api.replicate.com/v1/predictions', {
                                 method: 'POST',
                                 headers: {
-                                    'Authorization': `Bearer ${key}`,
+                                    'Authorization': `Token ${key}`,
                                     'Content-Type': 'application/json',
                                 },
                                 body: JSON.stringify({ model: modelToUse, input }),
@@ -521,23 +522,26 @@ function apiMiddleware(): Plugin {
 
                             if (!predResponse.ok) {
                                 const errData: any = await predResponse.json().catch(() => ({}));
+                                console.log('[Image Generation] Replicate error:', predResponse.status, errData);
                                 res.statusCode = predResponse.status;
                                 res.setHeader('Content-Type', 'application/json');
-                                res.end(JSON.stringify({ error: errData.detail || 'Replicate API error' }));
+                                res.end(JSON.stringify({ error: errData.detail || errData.error || 'Replicate API error' }));
                                 return;
                             }
 
                             let prediction: any = await predResponse.json();
+                            console.log('[Image Generation] Prediction created:', prediction.id, prediction.status);
 
                             // Poll for completion
                             let attempts = 0;
                             while (prediction.status !== 'succeeded' && prediction.status !== 'failed' && attempts < 120) {
                                 await new Promise(r => setTimeout(r, 1000));
                                 const pollResp = await fetch(`https://api.replicate.com/v1/predictions/${prediction.id}`, {
-                                    headers: { 'Authorization': `Bearer ${key}` },
+                                    headers: { 'Authorization': `Token ${key}` },
                                 });
                                 prediction = await pollResp.json();
                                 attempts++;
+                                if (attempts % 5 === 0) console.log('[Image Generation] Polling attempt', attempts, '- status:', prediction.status);
                             }
 
                             if (prediction.status === 'failed') {
@@ -615,11 +619,17 @@ function apiMiddleware(): Plugin {
                                 message = data.error?.message || 'Invalid API key';
                             }
                         } else if (provider === 'replicate') {
+                            console.log('[API Validation] Validating Replicate key starting with:', apiKey.substring(0, 5) + '...');
                             const response = await fetch('https://api.replicate.com/v1/account', {
-                                headers: { 'Authorization': `Bearer ${apiKey}` },
+                                headers: { 'Authorization': `Token ${apiKey}` },
                             });
+                            console.log('[API Validation] Replicate response:', response.status);
                             isValid = response.ok;
-                            if (!isValid) message = 'Invalid API token';
+                            if (!isValid) {
+                                const errBody = await response.text().catch(() => '');
+                                console.log('[API Validation] Replicate error body:', errBody);
+                                message = 'Invalid API token (status: ' + response.status + ')';
+                            }
                         } else if (provider === 'anthropic') {
                             const response = await fetch('https://api.anthropic.com/v1/models', {
                                 headers: {

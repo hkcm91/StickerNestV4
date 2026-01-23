@@ -47,6 +47,7 @@ import {
   useMainCanvasStickers,
   useMainCanvasNavigation,
   useMainCanvasDragResize,
+  useCanvasKeyboardShortcuts,
 } from './hooks';
 import { CanvasBackground } from './components/CanvasBackground';
 import { CanvasResizeHandles } from './components/CanvasResizeHandles';
@@ -79,6 +80,7 @@ export type { CanvasMode, CanvasProperties, MainCanvasProps, MainCanvasRef };
 export const MainCanvas = memo(forwardRef<MainCanvasRef, MainCanvasProps>(function MainCanvas(
   {
     canvasId,
+    canvasSlug,
     mode: initialMode = 'view',
     width = 1920,
     height = 1080,
@@ -490,38 +492,70 @@ export const MainCanvas = memo(forwardRef<MainCanvasRef, MainCanvasProps>(functi
     }
   }, [viewportMode, containerDimensions.measured, containerDimensions.width, containerDimensions.height, effectiveWidth, effectiveHeight, isMobile]);
 
-  // Keyboard shortcuts for undo/redo
+  // Comprehensive keyboard shortcuts for copy/paste/cut/delete/group/ungroup
+  useCanvasKeyboardShortcuts({
+    canvasId,
+    mode,
+    widgets,
+    stickers: stickerHook.stickers,
+    selectedWidgetIds: selectedIds,
+    selectedStickerId: stickerHook.selectedStickerId,
+    addWidgets: (newWidgets) => {
+      console.log('[MainCanvas] addWidgets called with', newWidgets.length, 'widgets');
+      newWidgets.forEach(w => {
+        console.log('[MainCanvas] Adding widget:', w.id, w.widgetDefId);
+        widgetHook.addWidgetWithId(w);
+      });
+    },
+    removeWidgets: (widgetIds) => {
+      console.log('[MainCanvas] removeWidgets called with', widgetIds.length, 'ids');
+      widgetIds.forEach(id => widgetHook.removeWidget(id));
+    },
+    updateWidget: widgetHook.updateWidget,
+    addStickers: stickerHook.addStickers,
+    removeStickers: stickerHook.removeStickers,
+    setSelectedWidgetIds: setSelectedIds,
+    setSelectedStickerId: stickerHook.selectSticker,
+    viewport: gestures.viewport,
+    containerRef,
+    enabled: mode === 'edit',
+  });
+
+  // Keyboard shortcuts for undo/redo (kept separate for clarity)
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
+    const handleUndoRedo = (e: KeyboardEvent) => {
       // Only handle when not typing in an input
       const target = e.target as HTMLElement | null;
       if (
-        target
-        && (target instanceof HTMLInputElement
-          || target instanceof HTMLTextAreaElement
-          || target instanceof HTMLSelectElement
-          || target.isContentEditable)
+        target &&
+        (target instanceof HTMLInputElement ||
+          target instanceof HTMLTextAreaElement ||
+          target instanceof HTMLSelectElement ||
+          target.isContentEditable)
       ) {
         return;
       }
 
       const key = e.key.toLowerCase();
+      const hasModifier = e.ctrlKey || e.metaKey;
 
       // Ctrl+Z or Cmd+Z for undo
-      if ((e.ctrlKey || e.metaKey) && key === 'z' && !e.shiftKey) {
+      if (hasModifier && key === 'z' && !e.shiftKey) {
         e.preventDefault();
         undo();
+        return;
       }
 
       // Ctrl+Y or Cmd+Shift+Z for redo
-      if ((e.ctrlKey || e.metaKey) && (key === 'y' || (key === 'z' && e.shiftKey))) {
+      if (hasModifier && (key === 'y' || (key === 'z' && e.shiftKey))) {
         e.preventDefault();
         redo();
+        return;
       }
     };
 
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleUndoRedo);
+    return () => window.removeEventListener('keydown', handleUndoRedo);
   }, [undo, redo]);
 
   // Selection handler
@@ -689,6 +723,7 @@ export const MainCanvas = memo(forwardRef<MainCanvasRef, MainCanvasProps>(functi
               isSelected={selectedIds.has(widget.id)}
               isEditMode={mode === 'edit'}
               accentColor={accentColor}
+              canvasSlug={canvasSlug}
               onSelect={handleSelect}
               onDragStart={dragResizeHook.handleDragStart}
               onDragMove={dragResizeHook.handleDragMove}

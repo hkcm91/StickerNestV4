@@ -12,6 +12,7 @@ import { db } from '../db/client.js';
 import { authenticate, optionalAuth } from '../middleware/auth.middleware.js';
 import { NotFoundError, AuthorizationError } from '../utils/AppErrors.js';
 import { log } from '../utils/logger.js';
+import type { Prisma } from '@prisma/client';
 
 const router = Router();
 
@@ -594,7 +595,7 @@ router.post('/track', async (req: Request, res: Response) => {
           origin: req.get('origin') || null,
           userAgent: req.get('user-agent') || null,
           ...data
-        } as Record<string, unknown>
+        } as Prisma.InputJsonValue
       }
     });
 

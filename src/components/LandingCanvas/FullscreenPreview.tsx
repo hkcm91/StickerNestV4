@@ -128,6 +128,26 @@ export const FullscreenPreview = memo(function FullscreenPreview({
     return { background: '#0a0a1a' };
   }, [background, appBackground]);
 
+  // Memoize the rendered canvas to prevent unnecessary re-renders
+  // This fixes widget flickering caused by ResizeObserver triggering re-renders
+  // that cascade down to iframe re-parenting
+
+  // For device preview mode - uses device dimensions (mobile/tablet frame)
+  const memoizedDeviceContent = useMemo(() => {
+    if (renderCanvas) {
+      return renderCanvas(deviceDimensions.width, deviceDimensions.height);
+    }
+    return children;
+  }, [renderCanvas, deviceDimensions.width, deviceDimensions.height, children]);
+
+  // For normal fullscreen mode - uses full canvas dimensions
+  const memoizedFullscreenContent = useMemo(() => {
+    if (renderCanvas) {
+      return renderCanvas(canvasWidth, canvasHeight);
+    }
+    return children;
+  }, [renderCanvas, canvasWidth, canvasHeight, children]);
+
   // Handle escape key
   useEffect(() => {
     if (!isOpen) return;
@@ -278,14 +298,14 @@ export const FullscreenPreview = memo(function FullscreenPreview({
                   position: 'relative',
                 }}
               >
-                {renderCanvas
-                  ? renderCanvas(deviceDimensions.width, deviceDimensions.height)
-                  : children}
+                {memoizedDeviceContent}
               </div>
             </DeviceFrame>
           </div>
         ) : (
           // Normal Preview Mode
+          // Use memoizedFullscreenContent to prevent iframe flickering
+          // caused by ResizeObserver and animation state changes triggering re-renders
           <div
             style={{
               width: '100%',
@@ -294,7 +314,7 @@ export const FullscreenPreview = memo(function FullscreenPreview({
               overflow: 'hidden',
             }}
           >
-            {children}
+            {memoizedFullscreenContent}
           </div>
         )}
 

@@ -16,7 +16,9 @@ import { SUBSCRIPTION_TIERS, getTierConfig } from '../../src/payments/tiers';
 export interface AuthenticatedRequest extends Request {
   user?: {
     id: string;
-    email: string;
+    userId: string;
+    username: string;
+    email?: string;
     subscription?: UserSubscription;
   };
 }
@@ -194,11 +196,11 @@ export async function checkLimit(
       break;
     case 'published_widget':
       current = usage.publishedWidgetCount;
-      limit = limits.maxPublishedWidgets;
+      limit = limits.canPublishWidgets ? Infinity : 0;
       break;
     case 'storage':
       current = usage.storageUsedBytes;
-      limit = limits.storageGB * 1024 * 1024 * 1024; // Convert GB to bytes
+      limit = limits.maxStorageBytes;
       break;
     case 'ai_credits':
       current = usage.aiCreditsUsed;
@@ -206,7 +208,7 @@ export async function checkLimit(
       break;
     case 'bandwidth':
       current = usage.bandwidthUsedBytes;
-      limit = limits.bandwidthGB * 1024 * 1024 * 1024; // Convert GB to bytes
+      limit = Infinity; // No bandwidth limit defined in TierLimits
       break;
     default:
       return { allowed: true, limit: Infinity, current: 0, remaining: Infinity };
@@ -414,15 +416,15 @@ export function trackBandwidth() {
 /**
  * Check if a feature is available for a tier
  */
-export function hasFeature(tier: SubscriptionTier, feature: keyof TierLimits['features']): boolean {
-  const limits = getTierLimits(tier);
-  return limits.features[feature] ?? false;
+export function hasFeature(tier: SubscriptionTier, feature: string): boolean {
+  const config = getTierConfig(tier);
+  return config?.features?.includes(feature) ?? false;
 }
 
 /**
  * Middleware to require a specific feature
  */
-export function requireFeature(feature: keyof TierLimits['features']) {
+export function requireFeature(feature: string) {
   return (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     if (!req.user) {
       return res.status(401).json({

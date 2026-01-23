@@ -7,6 +7,7 @@
 
 import type { WidgetManifest } from '../../../types/manifest';
 import type { BuiltinWidget } from '../types';
+import { COLORS, SIZES, TIMING, CSS, SCROLLBAR_CSS } from './constants';
 
 export const GraphicNovelTemplatesManifest: WidgetManifest = {
   id: 'stickernest.graphic-novel-templates',
@@ -38,21 +39,16 @@ export const GraphicNovelTemplatesManifest: WidgetManifest = {
   size: { width: 320, height: 500, minWidth: 280, minHeight: 400, scaleMode: 'contain' },
 };
 
-export const GraphicNovelTemplatesHTML = `
-<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <style>
+// CSS built using shared constants
+const TEMPLATES_STYLES = `
     * { margin: 0; padding: 0; box-sizing: border-box; }
     html, body {
       width: 100%;
       height: 100%;
       overflow: hidden;
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      background: rgba(20, 20, 30, 0.95);
-      color: rgba(255,255,255,0.9);
+      font-family: ${CSS.fontFamily};
+      background: ${COLORS.background.dark};
+      color: ${COLORS.white.primary};
     }
 
     .templates-container {
@@ -63,73 +59,73 @@ export const GraphicNovelTemplatesHTML = `
     }
 
     .templates-header {
-      padding: 12px 16px;
-      background: rgba(0,0,0,0.3);
-      border-bottom: 1px solid rgba(255,255,255,0.1);
+      padding: ${SIZES.padding.lg}px ${SIZES.padding.xl}px;
+      background: ${COLORS.background.darker};
+      border-bottom: 1px solid ${COLORS.white.ghost};
     }
 
     .templates-header h3 {
-      font-size: 14px;
+      font-size: ${SIZES.fontSize.lg}px;
       font-weight: 600;
-      margin-bottom: 8px;
+      margin-bottom: ${SIZES.gap.sm}px;
     }
 
     .category-tabs {
       display: flex;
-      gap: 8px;
+      gap: ${SIZES.gap.sm}px;
     }
 
     .category-tab {
-      padding: 6px 12px;
-      font-size: 12px;
-      background: rgba(255,255,255,0.05);
+      padding: ${SIZES.padding.sm}px ${SIZES.padding.lg}px;
+      font-size: ${SIZES.fontSize.sm}px;
+      background: ${COLORS.white.panel};
       border: none;
-      color: rgba(255,255,255,0.6);
-      border-radius: 6px;
+      color: ${COLORS.white.muted};
+      border-radius: ${SIZES.borderRadius.md}px;
       cursor: pointer;
-      transition: all 0.2s;
+      transition: ${CSS.transitionNormal};
     }
 
     .category-tab:hover {
-      background: rgba(255,255,255,0.1);
-      color: rgba(255,255,255,0.8);
+      background: ${COLORS.white.ghost};
+      color: ${COLORS.white.secondary};
     }
 
     .category-tab.active {
-      background: rgba(139, 92, 246, 0.3);
-      color: rgba(139, 92, 246, 1);
+      background: ${COLORS.accent.subtle};
+      color: ${COLORS.accent.base};
     }
 
     .templates-grid {
       flex: 1;
       overflow-y: auto;
-      padding: 12px;
+      padding: ${SIZES.padding.lg}px;
       display: grid;
       grid-template-columns: repeat(2, 1fr);
-      gap: 12px;
+      gap: ${SIZES.gap.md}px;
       align-content: start;
     }
 
     .template-card {
       aspect-ratio: 2/3;
-      background: rgba(255,255,255,0.05);
-      border: 2px solid rgba(255,255,255,0.1);
-      border-radius: 8px;
+      background: ${COLORS.white.panel};
+      border: 2px solid ${COLORS.white.ghost};
+      border-radius: ${SIZES.borderRadius.lg}px;
       cursor: grab;
       position: relative;
       overflow: hidden;
-      transition: all 0.2s;
+      transition: ${CSS.transitionNormal};
     }
 
     .template-card:hover {
-      border-color: rgba(139, 92, 246, 0.5);
-      background: rgba(139, 92, 246, 0.1);
+      border-color: ${COLORS.accent.medium};
+      background: ${COLORS.accent.ghost};
       transform: translateY(-2px);
     }
 
     .template-card.selected {
-      border-color: rgba(139, 92, 246, 0.8);
-      box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.3);
+      border-color: ${COLORS.accent.light};
+      box-shadow: 0 0 0 2px ${COLORS.accent.subtle};
     }
 
     .template-card:active {
@@ -139,21 +135,21 @@ export const GraphicNovelTemplatesHTML = `
     .template-preview {
       width: 100%;
       height: calc(100% - 28px);
-      padding: 8px;
+      padding: ${SIZES.padding.md}px;
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: ${SIZES.gap.xs}px;
     }
 
     .template-row {
       display: flex;
-      gap: 4px;
+      gap: ${SIZES.gap.xs}px;
       flex: 1;
     }
 
     .template-panel {
-      background: rgba(139, 92, 246, 0.2);
-      border: 1px solid rgba(139, 92, 246, 0.4);
+      background: ${COLORS.accent.faint};
+      border: 1px solid ${COLORS.accent.medium};
       border-radius: 2px;
       flex: 1;
     }
@@ -163,36 +159,36 @@ export const GraphicNovelTemplatesHTML = `
       bottom: 0;
       left: 0;
       right: 0;
-      padding: 6px;
-      font-size: 10px;
+      padding: ${SIZES.padding.sm}px;
+      font-size: ${SIZES.fontSize.xs}px;
       text-align: center;
-      background: rgba(0,0,0,0.5);
-      color: rgba(255,255,255,0.8);
+      background: ${COLORS.black.medium};
+      color: ${COLORS.white.secondary};
     }
 
     .templates-footer {
-      padding: 12px;
-      background: rgba(0,0,0,0.3);
-      border-top: 1px solid rgba(255,255,255,0.1);
+      padding: ${SIZES.padding.lg}px;
+      background: ${COLORS.background.darker};
+      border-top: 1px solid ${COLORS.white.ghost};
       display: flex;
-      gap: 8px;
+      gap: ${SIZES.gap.sm}px;
     }
 
     .apply-btn {
       flex: 1;
       padding: 10px;
-      font-size: 13px;
+      font-size: ${SIZES.fontSize.md}px;
       font-weight: 500;
-      background: rgba(139, 92, 246, 0.3);
+      background: ${COLORS.accent.subtle};
       border: none;
-      color: rgba(139, 92, 246, 1);
-      border-radius: 8px;
+      color: ${COLORS.accent.base};
+      border-radius: ${SIZES.borderRadius.lg}px;
       cursor: pointer;
-      transition: all 0.2s;
+      transition: ${CSS.transitionNormal};
     }
 
     .apply-btn:hover:not(:disabled) {
-      background: rgba(139, 92, 246, 0.5);
+      background: ${COLORS.accent.medium};
       color: white;
     }
 
@@ -201,37 +197,11 @@ export const GraphicNovelTemplatesHTML = `
       cursor: not-allowed;
     }
 
-    .templates-grid::-webkit-scrollbar {
-      width: 6px;
-    }
-    .templates-grid::-webkit-scrollbar-track {
-      background: rgba(0,0,0,0.1);
-    }
-    .templates-grid::-webkit-scrollbar-thumb {
-      background: rgba(255,255,255,0.1);
-      border-radius: 3px;
-    }
-  </style>
-</head>
-<body>
-  <div class="templates-container">
-    <div class="templates-header">
-      <h3>Panel Templates</h3>
-      <div class="category-tabs">
-        <button class="category-tab active" data-category="basic">Basic</button>
-        <button class="category-tab" data-category="action">Action</button>
-        <button class="category-tab" data-category="manga">Manga</button>
-      </div>
-    </div>
+    ${SCROLLBAR_CSS.replace('::-webkit-scrollbar', '.templates-grid::-webkit-scrollbar').replace('::-webkit-scrollbar-track', '.templates-grid::-webkit-scrollbar-track').replace('::-webkit-scrollbar-thumb', '.templates-grid::-webkit-scrollbar-thumb')}
+`;
 
-    <div class="templates-grid" id="templatesGrid"></div>
-
-    <div class="templates-footer">
-      <button class="apply-btn" id="applyBtn" disabled>Select a Template</button>
-    </div>
-  </div>
-
-  <script>
+// JavaScript code
+const TEMPLATES_SCRIPT = `
     (function() {
       const API = window.WidgetAPI;
 
@@ -240,8 +210,8 @@ export const GraphicNovelTemplatesHTML = `
       const categoryTabs = document.querySelectorAll('.category-tab');
 
       let selectedTemplate = null;
-      let pageWidth = 320;
-      let pageHeight = 450;
+      let pageWidth = ${SIZES.page.defaultWidth};
+      let pageHeight = ${SIZES.page.defaultHeight};
 
       // Template definitions - panels are defined as percentages
       const templates = {
@@ -417,8 +387,8 @@ export const GraphicNovelTemplatesHTML = `
 
       function generatePanels(template) {
         const panels = [];
-        const padding = 12;
-        const gap = 8;
+        const padding = ${SIZES.padding.lg};
+        const gap = ${SIZES.gap.sm};
         const usableWidth = pageWidth - (padding * 2);
         const usableHeight = pageHeight - (padding * 2);
 
@@ -440,11 +410,11 @@ export const GraphicNovelTemplatesHTML = `
               id: 'panel-' + Date.now() + '-' + Math.random().toString(36).substr(2, 9),
               position: { x: Math.round(currentX), y: Math.round(currentY) },
               size: { width: Math.round(panelWidth), height: Math.round(rowHeight) },
-              padding: 8,
-              borderRadius: 4,
-              backgroundColor: 'rgba(255,255,255,0.03)',
-              borderColor: 'rgba(255,255,255,0.15)',
-              borderWidth: 2,
+              padding: ${SIZES.panel.defaultPadding},
+              borderRadius: ${SIZES.panel.defaultBorderRadius},
+              backgroundColor: '${COLORS.white.panelLight}',
+              borderColor: '${COLORS.white.border}',
+              borderWidth: ${SIZES.panel.defaultBorderWidth},
               zIndex: panels.length + 1,
               locked: false,
               visible: true
@@ -510,6 +480,38 @@ export const GraphicNovelTemplatesHTML = `
         API.log('GraphicNovelTemplatesWidget mounted');
       });
     })();
+`;
+
+export const GraphicNovelTemplatesHTML = `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+${TEMPLATES_STYLES}
+  </style>
+</head>
+<body>
+  <div class="templates-container">
+    <div class="templates-header">
+      <h3>Panel Templates</h3>
+      <div class="category-tabs">
+        <button class="category-tab active" data-category="basic">Basic</button>
+        <button class="category-tab" data-category="action">Action</button>
+        <button class="category-tab" data-category="manga">Manga</button>
+      </div>
+    </div>
+
+    <div class="templates-grid" id="templatesGrid"></div>
+
+    <div class="templates-footer">
+      <button class="apply-btn" id="applyBtn" disabled>Select a Template</button>
+    </div>
+  </div>
+
+  <script>
+${TEMPLATES_SCRIPT}
   </script>
 </body>
 </html>

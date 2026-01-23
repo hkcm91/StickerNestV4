@@ -30,7 +30,7 @@ let stripe: Stripe | null = null;
 
 if (isStripeConfigured) {
   stripe = new Stripe(STRIPE_SECRET_KEY!, {
-    apiVersion: '2023-10-16',
+    apiVersion: '2024-11-20.acacia' as Stripe.LatestApiVersion,
     typescript: true,
   });
 }

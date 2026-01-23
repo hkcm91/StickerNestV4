@@ -355,10 +355,27 @@ export class CanvasManager {
 
   /**
    * Delete a canvas
+   *
+   * SECURITY: Validates ownership before deletion.
    */
   async deleteCanvas(canvasId: string): Promise<CanvasResult> {
+    // SECURITY: Verify ownership before deleting
+    let data = await loadCanvasFromSupabase(canvasId);
+    if (!data) {
+      data = loadCanvasFromLocal(canvasId);
+    }
+
+    if (data && data.canvas.userId !== this.userId) {
+      console.warn('[CanvasManager] SECURITY: Delete blocked - not the owner', {
+        canvasId,
+        canvasUserId: data.canvas.userId,
+        requestingUserId: this.userId,
+      });
+      return { success: false, error: 'Access denied: You do not own this canvas' };
+    }
+
     deleteCanvasFromLocal(canvasId);
-    await deleteCanvasFromSupabase(canvasId);
+    await deleteCanvasFromSupabase(canvasId, this.userId);
 
     // Clear from store if it's the current canvas
     if (this.currentCanvasId === canvasId) {
@@ -431,6 +448,8 @@ export class CanvasManager {
 
   /**
    * Update canvas metadata (name, visibility, etc.)
+   *
+   * SECURITY: Validates ownership before updating.
    */
   async updateCanvasMetadata(canvasId: string, updates: Partial<Canvas>): Promise<CanvasResult> {
     let data = await loadCanvasFromSupabase(canvasId);
@@ -440,6 +459,16 @@ export class CanvasManager {
 
     if (!data) {
       return { success: false, error: 'Canvas not found' };
+    }
+
+    // SECURITY: Verify ownership before updating
+    if (data.canvas.userId !== this.userId) {
+      console.warn('[CanvasManager] SECURITY: Metadata update blocked - not the owner', {
+        canvasId,
+        canvasUserId: data.canvas.userId,
+        requestingUserId: this.userId,
+      });
+      return { success: false, error: 'Access denied: You do not own this canvas' };
     }
 
     data.canvas = { ...data.canvas, ...updates };
@@ -452,6 +481,8 @@ export class CanvasManager {
 
   /**
    * Update canvas sharing settings
+   *
+   * SECURITY: Validates ownership before updating share settings.
    */
   async updateShareSettings(canvasId: string, settings: CanvasShareSettings): Promise<CanvasResult<ShareUrlResult>> {
     let data = await loadCanvasFromSupabase(canvasId);
@@ -461,6 +492,16 @@ export class CanvasManager {
 
     if (!data) {
       return { success: false, error: 'Canvas not found' };
+    }
+
+    // SECURITY: Verify ownership before updating share settings
+    if (data.canvas.userId !== this.userId) {
+      console.warn('[CanvasManager] SECURITY: Share settings update blocked - not the owner', {
+        canvasId,
+        canvasUserId: data.canvas.userId,
+        requestingUserId: this.userId,
+      });
+      return { success: false, error: 'Access denied: You do not own this canvas' };
     }
 
     // Update canvas with new settings
@@ -503,6 +544,8 @@ export class CanvasManager {
 
   /**
    * Resize canvas
+   *
+   * SECURITY: Validates ownership before resizing.
    */
   async resizeCanvas(canvasId: string, width: number, height: number, scaleWidgets = false): Promise<CanvasResult> {
     let data = await loadCanvasFromSupabase(canvasId);
@@ -512,6 +555,16 @@ export class CanvasManager {
 
     if (!data) {
       return { success: false, error: 'Canvas not found' };
+    }
+
+    // SECURITY: Verify ownership before resizing
+    if (data.canvas.userId !== this.userId) {
+      console.warn('[CanvasManager] SECURITY: Resize blocked - not the owner', {
+        canvasId,
+        canvasUserId: data.canvas.userId,
+        requestingUserId: this.userId,
+      });
+      return { success: false, error: 'Access denied: You do not own this canvas' };
     }
 
     const oldWidth = data.canvas.width || 1920;

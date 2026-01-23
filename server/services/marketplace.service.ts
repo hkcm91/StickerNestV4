@@ -10,8 +10,10 @@ import type {
   CreateWidgetListingInput,
 } from '../schemas/marketplace.schema.js';
 
-// JSON type alias for Prisma JSON fields
-type JsonValue = unknown;
+import type { Prisma } from '@prisma/client';
+
+// JSON type alias for Prisma JSON fields - use InputJsonValue for proper type safety
+type JsonValue = Prisma.InputJsonValue;
 
 /**
  * Marketplace service - handles widget publishing and discovery

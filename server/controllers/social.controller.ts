@@ -682,7 +682,7 @@ export async function getChatRooms(req: Request, res: Response): Promise<void> {
           avatarUrl: room.avatarUrl || (otherMembers[0]?.user.profile?.avatarUrl),
           roomType: room.roomType,
           members: otherMembers.map((m) => ({
-            id: m.user.userId,
+            id: m.user.id,
             username: m.user.username,
             displayName: m.user.profile?.displayName,
             avatarUrl: m.user.profile?.avatarUrl,

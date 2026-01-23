@@ -165,7 +165,8 @@ export const WidgetCardV3: React.FC<WidgetCardV3Props> = memo(({
   const resolvedEmoji = iconEmoji || DEFAULT_EMOJI_BY_TYPE[resolvedType];
 
   // Handle click to add
-  const handleClick = useCallback(() => {
+  const handleClick = useCallback((e?: React.MouseEvent) => {
+    e?.stopPropagation(); // Prevent double-fire when clicking overlay button
     if (source === 'marketplace' && !isInstalled) {
       onInstall?.(widgetId);
     } else {

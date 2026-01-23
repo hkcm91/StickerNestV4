@@ -5,7 +5,7 @@
  */
 
 import React, { memo } from 'react';
-import { RotateIcon, CropIcon, LockIcon, UnlockIcon, DeleteIcon } from './WidgetIcons';
+import { RotateIcon, CropIcon, LockIcon, UnlockIcon, DeleteIcon, EmbedIcon } from './WidgetIcons';
 
 export interface WidgetToolbarProps {
   isLocked: boolean;
@@ -20,6 +20,7 @@ export interface WidgetToolbarProps {
   onResetCrop: (e: React.MouseEvent) => void;
   onToggleLock: (e: React.MouseEvent) => void;
   onDelete: (e: React.MouseEvent) => void;
+  onEmbed?: (e: React.MouseEvent) => void;
 }
 
 export const WidgetToolbar = memo(function WidgetToolbar({
@@ -35,6 +36,7 @@ export const WidgetToolbar = memo(function WidgetToolbar({
   onResetCrop,
   onToggleLock,
   onDelete,
+  onEmbed,
 }: WidgetToolbarProps) {
   // Button styles - larger for VR controllers (44px vs 28px)
   const buttonSize = hasVRController ? 44 : 28;
@@ -135,6 +137,23 @@ export const WidgetToolbar = memo(function WidgetToolbar({
               }}
             >
               Reset
+            </button>
+          )}
+
+          {/* Embed button */}
+          {onEmbed && (
+            <button
+              onClick={onEmbed}
+              onPointerDown={stopPropagation}
+              onMouseDown={stopPropagation}
+              title="Embed widget"
+              style={{
+                ...buttonBase,
+                background: '#0ea5e9',
+                borderColor: '#0ea5e9',
+              }}
+            >
+              <EmbedIcon size={iconSize} />
             </button>
           )}
         </>

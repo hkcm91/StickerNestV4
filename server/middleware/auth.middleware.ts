@@ -32,6 +32,8 @@ export interface RefreshTokenPayload {
 export interface AuthUser {
   userId: string;
   username: string;
+  /** Alias for userId - used by commerce controllers */
+  id: string;
 }
 
 /**
@@ -82,6 +84,7 @@ export function authenticate(
     req.user = {
       userId: payload.userId,
       username: payload.username,
+      id: payload.userId,
     };
 
     next();
@@ -119,6 +122,7 @@ export function optionalAuth(
       req.user = {
         userId: payload.userId,
         username: payload.username,
+        id: payload.userId,
       };
     }
 

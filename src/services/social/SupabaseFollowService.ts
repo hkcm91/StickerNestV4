@@ -4,10 +4,110 @@
  * Manages follow relationships directly via Supabase when configured.
  * Uses the public.follows and public.profiles tables from migration 003.
  * Falls back to backend API when Supabase is not configured.
+ *
+ * ## Features
+ * - Follow/unfollow users
+ * - Activity logging (creates feed entries)
+ * - Notification creation (notifies followed user)
+ * - Realtime support via postgres_changes (see useFollowRealtime hook)
  */
 
 import { supabaseClient, isLocalDevMode } from '../supabaseClient';
 import { followApi } from '../api';
+
+// ==================
+// Activity & Notification Helpers
+// ==================
+
+/**
+ * Create an activity entry for the feed.
+ * Activities are used to show "X followed Y" in the global/user feed.
+ */
+async function createFollowActivity(
+  actorId: string,
+  targetUserId: string
+): Promise<void> {
+  if (!supabaseClient) return;
+
+  try {
+    const { error } = await supabaseClient
+      .from('activities')
+      .insert({
+        actor_id: actorId,
+        verb: 'follow',
+        object_type: 'user',
+        object_id: targetUserId,
+        metadata: {},
+      });
+
+    if (error) {
+      console.error('[SupabaseFollow] Failed to create activity:', error);
+    } else {
+      console.log('[SupabaseFollow] Activity created for follow');
+    }
+  } catch (err) {
+    console.error('[SupabaseFollow] Activity creation error:', err);
+  }
+}
+
+/**
+ * Create a notification for the followed user.
+ * This notifies them that someone started following them.
+ */
+async function createFollowNotification(
+  actorId: string,
+  recipientId: string
+): Promise<void> {
+  if (!supabaseClient) return;
+
+  try {
+    const { error } = await supabaseClient
+      .from('notifications')
+      .insert({
+        recipient_id: recipientId,
+        actor_id: actorId,
+        type: 'follow',
+        metadata: {},
+      });
+
+    if (error) {
+      console.error('[SupabaseFollow] Failed to create notification:', error);
+    } else {
+      console.log('[SupabaseFollow] Notification created for follow');
+    }
+  } catch (err) {
+    console.error('[SupabaseFollow] Notification creation error:', err);
+  }
+}
+
+/**
+ * Create an activity entry for unfollow action.
+ * This is optional - unfollows are typically less important for feeds.
+ */
+async function createUnfollowActivity(
+  actorId: string,
+  targetUserId: string
+): Promise<void> {
+  if (!supabaseClient) return;
+
+  try {
+    const { error } = await supabaseClient
+      .from('activities')
+      .insert({
+        actor_id: actorId,
+        verb: 'unfollow',
+        object_type: 'user',
+        object_id: targetUserId,
+        metadata: {},
+      });
+
+    if (error) {
+      console.error('[SupabaseFollow] Failed to create unfollow activity:', error);
+    }
+  } catch (err) {
+    console.error('[SupabaseFollow] Unfollow activity creation error:', err);
+  }
+}
 
 export interface FollowUser {
   id: string;
@@ -78,6 +178,15 @@ export const SupabaseFollowService = {
         return { success: false, error: error.message };
       }
 
+      // Create activity and notification in parallel (fire-and-forget)
+      // These are non-critical operations that shouldn't block the follow action
+      Promise.all([
+        createFollowActivity(user.id, targetUserId),
+        createFollowNotification(user.id, targetUserId),
+      ]).catch((err) => {
+        console.error('[SupabaseFollow] Side effects error:', err);
+      });
+
       console.log('[SupabaseFollow] Successfully followed user:', targetUserId);
       return { success: true };
     } catch (err) {
@@ -117,6 +226,12 @@ export const SupabaseFollowService = {
         console.error('[SupabaseFollow] Delete error:', error);
         return { success: false, error: error.message };
       }
+
+      // Create activity for unfollow (fire-and-forget)
+      // Note: We don't create a notification for unfollow - that could be seen as rude
+      createUnfollowActivity(user.id, targetUserId).catch((err) => {
+        console.error('[SupabaseFollow] Unfollow activity error:', err);
+      });
 
       console.log('[SupabaseFollow] Successfully unfollowed user:', targetUserId);
       return { success: true };

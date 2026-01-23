@@ -589,6 +589,30 @@ export function generateWidgetSDKScript(instanceId: string, assetBaseUrl: string
       return window.WidgetAPI.request('canvas:reset', {});
     },
 
+    /**
+     * Set canvas opacity settings
+     * @param settings - { canvasOpacity?: number, contentOpacity?: number } (0-100)
+     */
+    setCanvasOpacity: function(settings) {
+      return window.WidgetAPI.request('canvas:opacity', settings);
+    },
+
+    /**
+     * Set the overall canvas opacity
+     * @param opacity - Opacity value (0-100)
+     */
+    setCanvasBackgroundOpacity: function(opacity) {
+      return window.WidgetAPI.request('canvas:opacity:canvas', { opacity: opacity });
+    },
+
+    /**
+     * Set the opacity of content/widgets on the canvas
+     * @param opacity - Opacity value (0-100)
+     */
+    setCanvasContentOpacity: function(opacity) {
+      return window.WidgetAPI.request('canvas:opacity:content', { opacity: opacity });
+    },
+
     // ========== End Canvas Appearance API ==========
 
     reportContentSize: function(width, height) {

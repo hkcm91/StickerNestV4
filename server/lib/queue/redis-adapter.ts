@@ -120,7 +120,7 @@ export class RedisQueueAdapter implements QueueAdapter {
       if (!results) return;
 
       const jobJson = results.value;
-      if (!jobJson) return;
+      if (!jobJson || typeof jobJson !== 'string') return;
 
       const job: QueueJob<T> = JSON.parse(jobJson);
       this.processing.set(queueName, currentProcessing + 1);
@@ -219,7 +219,7 @@ export class RedisQueueAdapter implements QueueAdapter {
     if (!this.ready) return null;
 
     const jobJson = await this.client.get(this.key(queueName, `job:${jobId}`));
-    return jobJson ? JSON.parse(jobJson) : null;
+    return (jobJson && typeof jobJson === 'string') ? JSON.parse(jobJson) : null;
   }
 
   async getJobs(queueName: string, status: JobStatus, limit: number = 100): Promise<QueueJob[]> {

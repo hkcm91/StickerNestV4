@@ -65,6 +65,11 @@ export interface MaskSettings {
   blur: number; // 0-20px blur on the mask edge
 }
 
+export interface OpacitySettings {
+  canvasOpacity: number; // 0-100 overall canvas opacity
+  contentOpacity: number; // 0-100 opacity for widgets/content on canvas
+}
+
 // ==================
 // Store State
 // ==================
@@ -76,6 +81,7 @@ export interface CanvasAppearanceState {
   background: BackgroundSettings;
   colors: ColorSettings;
   mask: MaskSettings;
+  opacity: OpacitySettings;
 }
 
 // ==================
@@ -111,6 +117,11 @@ export interface CanvasAppearanceActions {
   // Mask
   setMask: (settings: Partial<MaskSettings>) => void;
   toggleMask: () => void;
+
+  // Opacity
+  setOpacity: (settings: Partial<OpacitySettings>) => void;
+  setCanvasOpacity: (opacity: number) => void;
+  setContentOpacity: (opacity: number) => void;
 
   // Reset
   reset: () => void;
@@ -169,6 +180,10 @@ const initialState: CanvasAppearanceState = {
     color: '#0a0a0f',
     opacity: 95,
     blur: 0,
+  },
+  opacity: {
+    canvasOpacity: 100, // Full opacity by default
+    contentOpacity: 100, // Full opacity by default
   },
 };
 
@@ -290,6 +305,25 @@ export const useCanvasAppearanceStore = create<CanvasAppearanceState & CanvasApp
         }));
       },
 
+      // Opacity actions
+      setOpacity: (settings) => {
+        set((state) => ({
+          opacity: { ...state.opacity, ...settings },
+        }));
+      },
+
+      setCanvasOpacity: (canvasOpacity) => {
+        set((state) => ({
+          opacity: { ...state.opacity, canvasOpacity: Math.max(0, Math.min(100, canvasOpacity)) },
+        }));
+      },
+
+      setContentOpacity: (contentOpacity) => {
+        set((state) => ({
+          opacity: { ...state.opacity, contentOpacity: Math.max(0, Math.min(100, contentOpacity)) },
+        }));
+      },
+
       // Reset
       reset: () => {
         set(initialState);
@@ -297,7 +331,7 @@ export const useCanvasAppearanceStore = create<CanvasAppearanceState & CanvasApp
 
       // Computed canvas style
       getCanvasStyle: () => {
-        const { glass, border, background, colors } = get();
+        const { glass, border, background, colors, opacity } = get();
 
         const style: React.CSSProperties = {
           borderRadius: border.radius,
@@ -335,6 +369,11 @@ export const useCanvasAppearanceStore = create<CanvasAppearanceState & CanvasApp
           style.boxShadow = '0 8px 32px rgba(0, 0, 0, 0.12)';
         }
 
+        // Canvas opacity
+        if (opacity.canvasOpacity < 100) {
+          style.opacity = opacity.canvasOpacity / 100;
+        }
+
         return style;
       },
     }),
@@ -349,6 +388,7 @@ export const useCanvasAppearanceStore = create<CanvasAppearanceState & CanvasApp
         background: state.background,
         colors: state.colors,
         mask: state.mask,
+        opacity: state.opacity,
       }),
       migrate: (persistedState) => {
         if (!persistedState || typeof persistedState !== 'object') return persistedState;
@@ -375,6 +415,7 @@ export const useGridSettings = () => useCanvasAppearanceStore((s) => s.grid);
 export const useBackgroundSettings = () => useCanvasAppearanceStore((s) => s.background);
 export const useColorSettings = () => useCanvasAppearanceStore((s) => s.colors);
 export const useMaskSettings = () => useCanvasAppearanceStore((s) => s.mask);
+export const useOpacitySettings = () => useCanvasAppearanceStore((s) => s.opacity);
 export const useCanvasStyle = () => useCanvasAppearanceStore((s) => s.getCanvasStyle());
 
 export default useCanvasAppearanceStore;

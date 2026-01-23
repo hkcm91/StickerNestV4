@@ -32,10 +32,10 @@ const APP_URL = process.env.APP_URL || 'http://localhost:3000';
 const isStripeConfigured = Boolean(STRIPE_SECRET_KEY && STRIPE_SECRET_KEY.startsWith('sk_'));
 
 // Only initialize Stripe if properly configured
-let stripe: Stripe | null = null;
+export let stripe: Stripe | null = null;
 if (isStripeConfigured) {
   stripe = new Stripe(STRIPE_SECRET_KEY!, {
-    apiVersion: '2023-10-16',
+    apiVersion: '2024-11-20.acacia' as Stripe.LatestApiVersion,
     typescript: true,
   });
   log.info('Stripe initialized successfully');

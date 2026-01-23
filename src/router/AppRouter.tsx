@@ -20,6 +20,7 @@ import { RequireAuth } from '../components/auth';
 const MainApp = lazyWithRetry(() => import('../App'));
 const SharedCanvasPage = lazyWithRetry(() => import('../pages/SharedCanvasPage'));
 const EmbedCanvasPage = lazyWithRetry(() => import('../pages/EmbedCanvasPage'));
+const EmbedWidgetPage = lazyWithRetry(() => import('../pages/EmbedWidgetPage'));
 const LoginPage = lazyWithRetry(() => import('../pages/LoginPage'));
 const SignupPage = lazyWithRetry(() => import('../pages/SignupPage'));
 const UserProfilePage = lazyWithRetry(() => import('../pages/UserProfilePage'));
@@ -276,6 +277,16 @@ const router = createBrowserRouter([
         path: 'embed/:slug',
         element: <EmbedCanvasPage />,
       },
+      // Embed individual widget - builtin widget by definition ID
+      {
+        path: 'embed/widget/builtin/:widgetDefId',
+        element: <EmbedWidgetPage />,
+      },
+      // Embed individual widget - widget instance from canvas
+      {
+        path: 'embed/widget/:canvasId/:widgetId',
+        element: <EmbedWidgetPage />,
+      },
       // Business Card Demo
       {
         path: 'demo/business-card',
@@ -372,4 +383,120 @@ export function generateShareUrl(slug: string, options?: { embed?: boolean; pass
 export function generateEmbedCode(slug: string, width = 800, height = 600): string {
   const embedUrl = generateShareUrl(slug, { embed: true });
   return `<iframe src="${embedUrl}" width="${width}" height="${height}" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>`;
+}
+
+// ==================
+// Widget Embed Helpers
+// ==================
+
+export interface WidgetEmbedOptions {
+  width?: number;
+  height?: number;
+  theme?: 'dark' | 'light';
+  showBranding?: boolean;
+  initialState?: Record<string, any>;
+}
+
+/**
+ * Generate embed URL for a builtin widget
+ */
+export function generateBuiltinWidgetEmbedUrl(
+  widgetDefId: string,
+  options?: WidgetEmbedOptions
+): string {
+  const baseUrl = window.location.origin;
+  const encodedDefId = encodeURIComponent(widgetDefId);
+  let url = `${baseUrl}/embed/widget/builtin/${encodedDefId}`;
+
+  const params = new URLSearchParams();
+  if (options?.width) params.set('width', String(options.width));
+  if (options?.height) params.set('height', String(options.height));
+  if (options?.theme) params.set('theme', options.theme);
+  if (options?.showBranding === false) params.set('branding', 'hide');
+  if (options?.initialState) {
+    params.set('state', btoa(JSON.stringify(options.initialState)));
+  }
+
+  const queryString = params.toString();
+  if (queryString) {
+    url += `?${queryString}`;
+  }
+
+  return url;
+}
+
+/**
+ * Generate embed URL for a widget instance from a canvas
+ */
+export function generateWidgetInstanceEmbedUrl(
+  canvasIdOrSlug: string,
+  widgetId: string,
+  options?: WidgetEmbedOptions
+): string {
+  const baseUrl = window.location.origin;
+  let url = `${baseUrl}/embed/widget/${encodeURIComponent(canvasIdOrSlug)}/${encodeURIComponent(widgetId)}`;
+
+  const params = new URLSearchParams();
+  if (options?.width) params.set('width', String(options.width));
+  if (options?.height) params.set('height', String(options.height));
+  if (options?.theme) params.set('theme', options.theme);
+  if (options?.showBranding === false) params.set('branding', 'hide');
+
+  const queryString = params.toString();
+  if (queryString) {
+    url += `?${queryString}`;
+  }
+
+  return url;
+}
+
+/**
+ * Generate embed code for a builtin widget
+ */
+export function generateBuiltinWidgetEmbedCode(
+  widgetDefId: string,
+  options?: WidgetEmbedOptions
+): string {
+  const embedUrl = generateBuiltinWidgetEmbedUrl(widgetDefId, options);
+  const width = options?.width || 400;
+  const height = options?.height || 300;
+  return `<iframe src="${embedUrl}" width="${width}" height="${height}" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media" style="border-radius: 8px;"></iframe>`;
+}
+
+/**
+ * Generate embed code for a widget instance
+ */
+export function generateWidgetInstanceEmbedCode(
+  canvasIdOrSlug: string,
+  widgetId: string,
+  options?: WidgetEmbedOptions
+): string {
+  const embedUrl = generateWidgetInstanceEmbedUrl(canvasIdOrSlug, widgetId, options);
+  const width = options?.width || 400;
+  const height = options?.height || 300;
+  return `<iframe src="${embedUrl}" width="${width}" height="${height}" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media" style="border-radius: 8px;"></iframe>`;
+}
+
+/**
+ * Generate embed code for a canvas with extended options
+ */
+export function generateCanvasEmbedCode(
+  slug: string,
+  options?: {
+    width?: number;
+    height?: number;
+    responsive?: boolean;
+  }
+): string {
+  const embedUrl = generateShareUrl(slug, { embed: true });
+  const width = options?.width || 800;
+  const height = options?.height || 600;
+
+  if (options?.responsive) {
+    return `<div style="position: relative; padding-bottom: ${(height / width) * 100}%; height: 0; overflow: hidden;">
+  <iframe src="${embedUrl}" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: none; border-radius: 8px;" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+</div>`;
+  }
+
+  return `<iframe src="${embedUrl}" width="${width}" height="${height}" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen style="border-radius: 8px;"></iframe>`;
 }

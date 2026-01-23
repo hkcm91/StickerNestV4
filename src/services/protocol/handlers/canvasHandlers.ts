@@ -19,6 +19,9 @@
  * - canvas:border - Modify border settings
  * - canvas:grid - Modify grid settings
  * - canvas:mask - Modify mask overlay
+ * - canvas:opacity - Modify opacity settings
+ * - canvas:opacity:canvas - Set canvas opacity (0-100)
+ * - canvas:opacity:content - Set content opacity (0-100)
  * - canvas:reset - Reset to defaults
  */
 
@@ -31,6 +34,7 @@ import {
   type BackgroundSettings,
   type MaskSettings,
   type ColorSettings,
+  type OpacitySettings,
 } from '../../../state/useCanvasAppearanceStore';
 
 export interface CanvasRequest {
@@ -53,6 +57,7 @@ export type CanvasCapability =
   | 'canvas:grid'        // Can modify grid
   | 'canvas:mask'        // Can modify mask overlay
   | 'canvas:colors'      // Can modify accent/background colors
+  | 'canvas:opacity'     // Can modify canvas/content opacity
   | 'canvas:full';       // Full access
 
 /**
@@ -104,6 +109,7 @@ export function handleCanvasMessage(
           background: store.background,
           colors: store.colors,
           mask: store.mask,
+          opacity: store.opacity,
         },
       };
     }
@@ -350,6 +356,46 @@ export function handleCanvasMessage(
       return { success: true };
     }
 
+    // ========== Opacity Operations ==========
+
+    case 'canvas:opacity': {
+      if (!hasCapability(widgetCapabilities, 'canvas:opacity')) {
+        return { success: false, error: 'Permission denied: canvas:opacity required' };
+      }
+
+      const { payload } = message as { payload?: Partial<OpacitySettings> };
+      if (!payload) {
+        return { success: false, error: 'Missing opacity configuration' };
+      }
+
+      store.setOpacity(payload);
+      return { success: true };
+    }
+
+    case 'canvas:opacity:canvas': {
+      if (!hasCapability(widgetCapabilities, 'canvas:opacity')) {
+        return { success: false, error: 'Permission denied' };
+      }
+
+      const { payload } = message as { payload?: { opacity: number } };
+      if (payload?.opacity !== undefined) {
+        store.setCanvasOpacity(payload.opacity);
+      }
+      return { success: true };
+    }
+
+    case 'canvas:opacity:content': {
+      if (!hasCapability(widgetCapabilities, 'canvas:opacity')) {
+        return { success: false, error: 'Permission denied' };
+      }
+
+      const { payload } = message as { payload?: { opacity: number } };
+      if (payload?.opacity !== undefined) {
+        store.setContentOpacity(payload.opacity);
+      }
+      return { success: true };
+    }
+
     // ========== Bulk Update ==========
 
     case 'canvas:set': {
@@ -366,6 +412,7 @@ export function handleCanvasMessage(
         if (payload.background) store.setBackground(payload.background);
         if (payload.colors) store.setColors(payload.colors);
         if (payload.mask) store.setMask(payload.mask);
+        if (payload.opacity) store.setOpacity(payload.opacity);
       }
       return { success: true };
     }
@@ -471,6 +518,20 @@ export const CanvasMessages = {
     payload: { color },
   }),
 
+  // Opacity
+  setOpacity: (settings: Partial<OpacitySettings>) => ({
+    type: 'canvas:opacity',
+    payload: settings,
+  }),
+  setCanvasOpacity: (opacity: number) => ({
+    type: 'canvas:opacity:canvas',
+    payload: { opacity },
+  }),
+  setContentOpacity: (opacity: number) => ({
+    type: 'canvas:opacity:content',
+    payload: { opacity },
+  }),
+
   // Reset
   reset: () => ({ type: 'canvas:reset' }),
 
@@ -495,5 +556,6 @@ export const FULL_CANVAS_CAPABILITIES: CanvasCapability[] = [
   'canvas:grid',
   'canvas:mask',
   'canvas:colors',
+  'canvas:opacity',
   'canvas:full',
 ];

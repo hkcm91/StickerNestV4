@@ -11,7 +11,7 @@
 
 import React from 'react';
 import type { CanvasMode, CanvasProperties } from '../MainCanvas';
-import { useCanvasAppearanceStore, useBackgroundSettings, useGlassSettings, useBorderSettings } from '../../state/useCanvasAppearanceStore';
+import { useCanvasAppearanceStore, useBackgroundSettings, useGlassSettings, useBorderSettings, useOpacitySettings } from '../../state/useCanvasAppearanceStore';
 
 export interface Viewport {
   panX: number;
@@ -72,6 +72,7 @@ export const CanvasBackground: React.FC<CanvasBackgroundProps> = ({
   const appearanceBackground = useBackgroundSettings();
   const appearanceGlass = useGlassSettings();
   const appearanceBorder = useBorderSettings();
+  const appearanceOpacity = useOpacitySettings();
 
   // Extract grid settings from backgroundStyle or fall back to appearance store, then properties
   const gridSettings = backgroundStyle?.gridSettings;
@@ -317,10 +318,12 @@ export const CanvasBackground: React.FC<CanvasBackgroundProps> = ({
             : (hasBackgroundImage && imageSettings?.imageBlur
               ? `blur(${imageSettings.imageBlur}px)`
               : undefined),
-        // Opacity - image opacity or default
-        opacity: hasBackgroundImage && imageSettings
-          ? imageSettings.imageOpacity / 100
-          : (canvasController.canvasStyles.background.opacity ?? properties.opacity),
+        // Opacity - appearance store (primary) > image settings > controller > properties
+        opacity: appearanceOpacity.canvasOpacity < 100
+          ? appearanceOpacity.canvasOpacity / 100
+          : (hasBackgroundImage && imageSettings
+              ? imageSettings.imageOpacity / 100
+              : (canvasController.canvasStyles.background.opacity ?? properties.opacity)),
         transition: 'background 0.3s, filter 0.3s, border-radius 0.3s',
         cursor: isPanning ? 'grabbing' : mode === 'edit' ? 'default' : 'grab',
         zIndex: 1,

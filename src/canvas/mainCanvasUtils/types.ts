@@ -24,6 +24,8 @@ export interface CanvasProperties {
 
 export interface MainCanvasProps {
   canvasId: string;
+  /** Optional slug for generating embed URLs (falls back to canvasId if not provided) */
+  canvasSlug?: string;
   mode?: CanvasMode;
   width?: number;
   height?: number;

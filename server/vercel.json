@@ -1,5 +1,14 @@
 {
     "version": 2,
+    "builds": [
+        {
+            "src": "api/index.ts",
+            "use": "@vercel/node",
+            "config": {
+                "includeFiles": ["**/*.ts", "**/*.json", "db/prisma/**/*"]
+            }
+        }
+    ],
     "rewrites": [
         {
             "source": "/(.*)",
