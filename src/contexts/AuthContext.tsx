@@ -342,7 +342,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [syncIdentity]);
 
-  // Sign in with OAuth provider (Google, GitHub) using popup to bypass cached sessions
+  // Sign in with OAuth provider (Google, GitHub) using popup on desktop, redirect on mobile
   const signInWithOAuth = useCallback(async (provider: 'google' | 'github') => {
     console.log('[Auth] signInWithOAuth called for:', provider);
     console.log('[Auth] supabaseClient value:', supabaseClient);
@@ -354,38 +354,45 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!supabaseClient) {
       console.error('[Auth] supabaseClient is null - OAuth not available');
       console.error('[Auth] This should not happen if isLocalDevMode is false');
-
-      // Provide more helpful error message based on environment
-      const isProduction = window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1';
-
-      if (isProduction) {
-        alert(
-          `OAuth sign-in is not available.\n\n` +
-          `This usually means the Supabase environment variables are not configured in your deployment.\n\n` +
-          `To fix this:\n` +
-          `1. Go to your Vercel Dashboard → Project Settings → Environment Variables\n` +
-          `2. Add VITE_SUPABASE_URL (your Supabase project URL)\n` +
-          `3. Add VITE_SUPABASE_ANON_KEY (your Supabase anon key)\n` +
-          `4. Redeploy your application\n\n` +
-          `You can find these values in your Supabase Dashboard → Project Settings → API`
-        );
-      } else {
-        alert(
-          `OAuth sign-in is not available.\n\n` +
-          `Debug info:\n- isLocalDevMode: ${isLocalDevMode}\n- supabaseClient: ${supabaseClient}\n\n` +
-          `Create a .env file with VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to enable OAuth.`
-        );
-      }
       return { error: { message: 'OAuth not available - Supabase not configured' } };
     }
 
-    console.log('[Auth] Starting OAuth flow for:', provider);
+    // Detect if user is on mobile device - mobile browsers have issues with OAuth popups
+    const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) ||
+      (window.matchMedia && window.matchMedia('(max-width: 768px)').matches && 'ontouchstart' in window);
+
+    console.log('[Auth] Starting OAuth flow for:', provider, 'isMobile:', isMobile);
 
     // Use VITE_APP_URL if set (for production), otherwise use current origin
     const appUrl = import.meta.env.VITE_APP_URL || window.location.origin;
     const redirectTo = `${appUrl}/auth/callback`;
     console.log('[Auth] OAuth redirectTo:', redirectTo);
 
+    // On mobile, use redirect flow directly (popups don't work reliably)
+    if (isMobile) {
+      console.log('[Auth] Mobile detected, using redirect flow');
+      const { data, error } = await supabaseClient.auth.signInWithOAuth({
+        provider,
+        options: {
+          redirectTo,
+          skipBrowserRedirect: false, // Let Supabase handle the redirect
+          queryParams: provider === 'google' ? {
+            prompt: 'select_account',
+            access_type: 'offline',
+          } : undefined,
+        },
+      });
+
+      if (error) {
+        console.error('[Auth] OAuth error:', error);
+        return { error: { message: error.message } };
+      }
+
+      // Supabase will handle the redirect, so we don't need to do anything else
+      return { error: null };
+    }
+
+    // Desktop: Use popup flow for better UX (bypasses cached sessions)
     // Get the OAuth URL without redirecting
     const { data, error } = await supabaseClient.auth.signInWithOAuth({
       provider,
@@ -428,8 +435,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         console.warn('[Auth] Popup was blocked, falling back to redirect');
         // Clear popup flag since we're using redirect flow instead
         localStorage.removeItem('stickernest:oauth-popup');
-        alert('Popup was blocked. Redirecting to Google sign-in...');
-        // Fallback to redirect flow
+        // Fallback to redirect flow silently (no alert)
         window.location.href = data.url;
         return { error: null };
       }
