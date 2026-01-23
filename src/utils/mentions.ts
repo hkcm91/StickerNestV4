@@ -137,7 +137,8 @@ export async function resolveMentions(text: string): Promise<ResolvedMention[]> 
     .in('username', usernames);
 
   if (error) {
-    console.error('[Mentions] Failed to resolve users:', error);
+    // Table might not exist - handle gracefully
+    console.warn('[Mentions] Profiles table not available:', error.message);
     return parsed.map((mention) => ({
       ...mention,
       userId: null,

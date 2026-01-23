@@ -83,7 +83,8 @@ export const SupabaseProfileService = {
           console.log('[SupabaseProfile] User not found:', username);
           return null;
         }
-        console.error('[SupabaseProfile] Query error:', error);
+        // Handle table not found (404) or other errors gracefully
+        console.warn('[SupabaseProfile] Profiles table not available:', error.message);
         return null;
       }
 

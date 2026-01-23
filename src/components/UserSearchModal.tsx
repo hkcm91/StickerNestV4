@@ -80,7 +80,7 @@ export const UserSearchModal: React.FC = () => {
         setLocalLoading(false);
       })
       .catch(err => {
-        console.error('[UserSearchModal] Query error:', err);
+        console.warn('[UserSearchModal] Profiles table may not exist:', err.message || err);
         setLocalLoading(false);
       });
   }, [isModalOpen]);

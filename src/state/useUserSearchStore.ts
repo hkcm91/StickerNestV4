@@ -125,8 +125,9 @@ export const useUserSearchStore = create<UserSearchState & UserSearchActions>()(
             console.log('[UserSearch] Supabase raw result:', { data, error: sbError, count: data?.length });
 
             if (sbError) {
-              console.error('[UserSearch] Supabase error:', sbError);
-              throw new Error(sbError.message);
+              // If table doesn't exist (404) or other error, log and continue to fallback
+              console.warn('[UserSearch] Supabase error (will try fallback):', sbError.message);
+              // Don't throw - let it fall through to backend API
             }
 
             if (data && data.length > 0) {
@@ -277,7 +278,7 @@ export const useUserSearchStore = create<UserSearchState & UserSearchActions>()(
             }
 
             if (error) {
-              console.error('[UserSearch] Supabase error:', error);
+              console.warn('[UserSearch] Supabase profiles table not available:', error.message);
             }
           } else {
             console.log('[UserSearch] supabaseClient is null');
