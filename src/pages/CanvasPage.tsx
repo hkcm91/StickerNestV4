@@ -133,8 +133,8 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
   const { isMobile, width, height } = useViewport();
   const touchCapabilities = useTouchDevice();
 
-  // DISABLED: Show same UI on all devices - no mobile-specific hiding
-  const shouldShowMobileUI = false;
+  // Enable mobile-optimized UI on mobile devices
+  const shouldShowMobileUI = isMobile;
 
   // DEBUG: Very visible mobile debug info
   const [showMobileDebug] = useState(true);
@@ -1214,8 +1214,8 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
         </header>
       )}
 
-      {/* Expandable Toolbar - shown on all devices, horizontally scrollable on mobile */}
-      {!isFullscreen && (
+      {/* Expandable Toolbar - Desktop only (mobile uses MobileCanvasToolbar) */}
+      {!isFullscreen && !shouldShowMobileUI && (
         <div className={styles.expandableToolbarWrapper}>
           <ExpandableToolbar
             isExpanded={isToolbarExpanded}
@@ -1484,15 +1484,15 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
         </div>
       )}
 
-      {/* Mobile Canvas Toolbar - disabled, using ExpandableToolbar instead */}
-      {/* {shouldShowMobileUI && !isFullscreen && (
+      {/* Mobile Canvas Toolbar - bottom swipeable toolbar for mobile */}
+      {shouldShowMobileUI && !isFullscreen && (
         <MobileCanvasToolbar
           mode={storeMode}
           onModeChange={handleCanvasModeChange}
           onOpenWidgetLibrary={() => setShowMobileWidgetLibrary(true)}
           onOpenLayers={() => setShowLayerPanel(!showLayerPanel)}
         />
-      )} */}
+      )}
 
       {/* Mobile Widget Library */}
       {shouldShowMobileUI && (
