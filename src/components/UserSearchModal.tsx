@@ -19,7 +19,7 @@ import {
   type SearchableUser,
 } from '../state/useUserSearchStore';
 import { useFollowStore, useIsFollowing } from '../state/useFollowStore';
-import { createClient } from '@supabase/supabase-js';
+import { supabaseClient, isLocalDevMode } from '../services/supabaseClient';
 
 // ============================================
 // User Search Modal Component
@@ -46,24 +46,17 @@ export const UserSearchModal: React.FC = () => {
   useEffect(() => {
     if (!isModalOpen) return;
 
-    const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-    const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
-
-    console.log('[UserSearchModal] Env vars:', {
-      url: supabaseUrl ? 'SET' : 'NOT SET',
-      key: supabaseKey ? 'SET' : 'NOT SET'
-    });
-
-    if (!supabaseUrl || !supabaseKey) {
-      console.error('[UserSearchModal] Missing Supabase env vars');
+    // Use the shared Supabase client - skip if in local dev mode or no client
+    if (isLocalDevMode || !supabaseClient) {
+      console.log('[UserSearchModal] Skipping Supabase query - local dev mode or no client');
+      setLocalLoading(false);
       return;
     }
 
-    console.log('[UserSearchModal] Creating Supabase client and loading users...');
+    console.log('[UserSearchModal] Loading users from Supabase...');
     setLocalLoading(true);
 
-    const client = createClient(supabaseUrl, supabaseKey);
-    client
+    supabaseClient
       .from('profiles')
       .select('id, username, display_name, avatar_url, bio')
       .limit(20)
