@@ -48,6 +48,7 @@ import commerceRoutes from './routes/commerce.routes.js';
 import socialRoutes from './routes/social.routes.js';
 import healthRoutes from './routes/health.routes.js';
 import searchRoutes from './routes/search.routes.js';
+import pipelineRoutes from './routes/pipeline.routes.js';
 
 // Job processor imports
 import { initializeJobProcessors } from './jobs/index.js';
@@ -147,6 +148,7 @@ function createApp(): Express {
         jobs: '/api/jobs',
         payments: '/api/payments',
         embed: '/api/embed',
+        pipelines: '/api/pipelines',
         health: '/api/health',
       },
     });
@@ -231,6 +233,7 @@ function createApp(): Express {
   app.use('/api/social', socialRoutes);
   app.use('/api/health', healthRoutes); // Kubernetes-style health endpoints
   app.use('/api/search', searchRoutes);
+  app.use('/api/pipelines', pipelineRoutes); // Embeddable pipeline products
 
   // Serve test assets in development mode (for commerce testing)
   if (isDevelopment) {
