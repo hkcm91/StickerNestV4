@@ -45,6 +45,7 @@ const DevDashboardPage = lazyWithRetry(() => import('../pages/DevDashboardPage')
 const TestReportsPage = lazyWithRetry(() => import('../pages/dev/TestReports'));
 const PrivacyPolicyPage = lazyWithRetry(() => import('../pages/public/PrivacyPolicyPage'));
 const TermsOfUsePage = lazyWithRetry(() => import('../pages/public/TermsOfUsePage'));
+const EmbedPipelinePage = lazyWithRetry(() => import('../pages/EmbedPipelinePage'));
 
 // Loading component
 const LoadingSpinner: React.FC = () => (
@@ -277,6 +278,11 @@ const router = createBrowserRouter([
         path: 'embed/:slug',
         element: <EmbedCanvasPage />,
       },
+      // Embed pipeline product (for iframe embedding)
+      {
+        path: 'embed/pipeline/:slug',
+        element: <EmbedPipelinePage />,
+      },
       // Embed individual widget - builtin widget by definition ID
       {
         path: 'embed/widget/builtin/:widgetDefId',
@@ -499,4 +505,70 @@ export function generateCanvasEmbedCode(
   }
 
   return `<iframe src="${embedUrl}" width="${width}" height="${height}" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen style="border-radius: 8px;"></iframe>`;
+}
+
+// ==================
+// Pipeline Embed Helpers
+// ==================
+
+export interface PipelineEmbedOptions {
+  width?: number | string;
+  height?: number;
+  token?: string;
+  theme?: 'dark' | 'light' | 'system';
+  showBranding?: boolean;
+  sessionId?: string;
+}
+
+/**
+ * Generate embed URL for a pipeline product
+ */
+export function generatePipelineEmbedUrl(
+  slug: string,
+  options?: PipelineEmbedOptions
+): string {
+  const baseUrl = window.location.origin;
+  let url = `${baseUrl}/embed/pipeline/${encodeURIComponent(slug)}`;
+
+  const params = new URLSearchParams();
+  if (options?.token) params.set('token', options.token);
+  if (options?.theme) params.set('theme', options.theme);
+  if (options?.showBranding === false) params.set('branding', 'hide');
+  if (options?.sessionId) params.set('session', options.sessionId);
+
+  const queryString = params.toString();
+  if (queryString) {
+    url += `?${queryString}`;
+  }
+
+  return url;
+}
+
+/**
+ * Generate embed code for a pipeline product
+ */
+export function generatePipelineEmbedCode(
+  slug: string,
+  options?: PipelineEmbedOptions
+): string {
+  const embedUrl = generatePipelineEmbedUrl(slug, options);
+  const width = options?.width ?? '100%';
+  const height = options?.height ?? 600;
+
+  return `<iframe src="${embedUrl}" width="${width}" height="${height}" frameborder="0" allow="clipboard-write" style="border-radius: 8px;"></iframe>`;
+}
+
+/**
+ * Generate responsive embed code for a pipeline product
+ */
+export function generatePipelineResponsiveEmbedCode(
+  slug: string,
+  options?: PipelineEmbedOptions & { aspectRatio?: number }
+): string {
+  const embedUrl = generatePipelineEmbedUrl(slug, options);
+  const aspectRatio = options?.aspectRatio ?? 56.25; // 16:9 default
+
+  return `<div style="position: relative; padding-bottom: ${aspectRatio}%; height: 0; overflow: hidden;">
+  <iframe src="${embedUrl}" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: none; border-radius: 8px;" allow="clipboard-write"></iframe>
+</div>`;
 }

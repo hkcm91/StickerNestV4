@@ -27,3 +27,6 @@ export * from './widget';
 
 // Transform types (hierarchical transform system)
 export * from './transform';
+
+// Pipeline product types (embeddable selling)
+export * from './pipelineProduct';
