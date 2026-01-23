@@ -32,7 +32,17 @@ class CanvasPermissionServiceClass {
     if (!this.supabase) return FULL_ACCESS;
 
     try {
-      const { data: { user } } = await this.supabase.auth.getUser();
+      // Use getSession() instead of getUser() because getSession() automatically
+      // refreshes expired tokens, while getUser() fails if the token is stale.
+      // This fixes authentication failures when sessions expire.
+      const { data: { session }, error: sessionError } = await this.supabase.auth.getSession();
+
+      if (sessionError) {
+        console.error('[CanvasPermissionService] Session error:', sessionError);
+        return NO_ACCESS;
+      }
+
+      const user = session?.user;
       if (!user) return NO_ACCESS;
 
       const { data: canvas } = await this.supabase
@@ -122,7 +132,8 @@ class CanvasPermissionServiceClass {
     if (!this.supabase) return { success: false, error: 'Not available in local dev mode' };
 
     try {
-      const { data: { user } } = await this.supabase.auth.getUser();
+      const { data: { session } } = await this.supabase.auth.getSession();
+      const user = session?.user;
       if (!user) return { success: false, error: 'Not authenticated' };
 
       const { error } = await this.supabase.from('canvas_collaborators').insert({
@@ -188,7 +199,8 @@ class CanvasPermissionServiceClass {
     if (!this.supabase) return { success: false, error: 'Not available in local dev mode' };
 
     try {
-      const { data: { user } } = await this.supabase.auth.getUser();
+      const { data: { session } } = await this.supabase.auth.getSession();
+      const user = session?.user;
       if (!user) return { success: false, error: 'Not authenticated' };
       return this.removeCollaborator(canvasId, user.id);
     } catch (error) {
@@ -204,7 +216,8 @@ class CanvasPermissionServiceClass {
     if (!this.supabase) return { success: false, error: 'Not available in local dev mode' };
 
     try {
-      const { data: { user } } = await this.supabase.auth.getUser();
+      const { data: { session } } = await this.supabase.auth.getSession();
+      const user = session?.user;
       if (!user) return { success: false, error: 'Not authenticated' };
 
       const { data, error } = await this.supabase.from('canvas_invitations').insert({
@@ -278,7 +291,8 @@ class CanvasPermissionServiceClass {
     if (!this.supabase) return { success: false, error: 'Not available in local dev mode' };
 
     try {
-      const { data: { user } } = await this.supabase.auth.getUser();
+      const { data: { session } } = await this.supabase.auth.getSession();
+      const user = session?.user;
       if (!user) return { success: false, error: 'Not authenticated' };
 
       const { data, error } = await this.supabase.rpc('accept_canvas_invitation', { p_token: token, p_user_id: user.id });
@@ -351,7 +365,8 @@ class CanvasPermissionServiceClass {
     if (!this.supabase) return { success: true, data: [] };
 
     try {
-      const { data: { user } } = await this.supabase.auth.getUser();
+      const { data: { session } } = await this.supabase.auth.getSession();
+      const user = session?.user;
       if (!user) return { success: false, error: 'Not authenticated' };
 
       const { data, error } = await this.supabase
@@ -381,7 +396,8 @@ class CanvasPermissionServiceClass {
     if (!this.supabase) return { success: true, data: [] };
 
     try {
-      const { data: { user } } = await this.supabase.auth.getUser();
+      const { data: { session } } = await this.supabase.auth.getSession();
+      const user = session?.user;
       if (!user) return { success: false, error: 'Not authenticated' };
 
       // Query for invitations by email OR by target_user_id
