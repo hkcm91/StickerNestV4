@@ -1,11 +1,20 @@
 /**
- * Canvas Manager - Supabase Operations
+ * Canvas Manager - Remote Operations
+ * Uses JWT API when authenticated, falls back to local storage
  */
 
 import { supabaseClient, isLocalDevMode } from '../supabaseClient';
 import { loadCanvasFromLocal, loadCanvasBySlugFromLocal } from './localStorage';
 import { verifyPassword } from './utils';
 import type { CanvasData, CanvasListItem } from './types';
+import { canvasApi } from '../api/canvas';
+import { getAccessToken } from '../api/client';
+
+// Check if user has JWT authentication (our API)
+function hasJwtAuth(): boolean {
+  const token = getAccessToken();
+  return !!token && token !== 'stickernest-dev-token-bypass';
+}
 
 // ==================
 // Save Operations
@@ -251,9 +260,39 @@ export async function loadCanvasBySlug(slugOrId: string): Promise<CanvasData | n
 // List Operations
 // ==================
 
-/** List canvases from Supabase */
+/** List canvases from API or Supabase */
 export async function listCanvasesFromSupabase(userId: string): Promise<CanvasListItem[]> {
-  if (!supabaseClient || isLocalDevMode || userId.startsWith('dev-admin') || userId.startsWith('demo-user')) return [];
+  // Skip for dev/demo users
+  if (userId.startsWith('dev-admin') || userId.startsWith('demo-user')) return [];
+
+  // Use JWT API if authenticated
+  if (hasJwtAuth()) {
+    try {
+      const response = await canvasApi.list();
+      if (response.success && response.data) {
+        // Transform API response to CanvasListItem format
+        const items = 'items' in response.data ? response.data.items : [];
+        return items.map((c: any) => ({
+          id: c.id,
+          name: c.name,
+          visibility: c.visibility || 'private',
+          width: c.settings?.width || 1920,
+          height: c.settings?.height || 1080,
+          widgetCount: c.widgets?.length || 0,
+          thumbnailUrl: c.thumbnail,
+          updatedAt: c.updatedAt,
+          hasPassword: false,
+        }));
+      }
+      console.warn('[CanvasManager] API list failed:', response.error);
+    } catch (error) {
+      console.error('[CanvasManager] API list error:', error);
+    }
+    return [];
+  }
+
+  // Fall back to Supabase if available
+  if (!supabaseClient || isLocalDevMode) return [];
 
   try {
     const { data, error } = await supabaseClient
