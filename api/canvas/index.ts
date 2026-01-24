@@ -46,10 +46,10 @@ async function verifyToken(token: string): Promise<{ userId: string; username: s
       const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY);
       const { data: { user }, error } = await supabase.auth.getUser(token);
       if (!error && user) {
+        // Note: Don't use user_metadata.name - it's display name with spaces
         const username = user.user_metadata?.username ||
-                        user.user_metadata?.name ||
                         user.email?.split('@')[0] ||
-                        'User';
+                        'user';
         return { userId: user.id, username };
       }
     } catch {

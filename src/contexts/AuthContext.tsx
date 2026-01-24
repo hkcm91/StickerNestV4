@@ -54,7 +54,9 @@ function supabaseUserToProfile(user: User): UserProfile {
   return {
     id: user.id,
     email: user.email || '',
-    username: user.user_metadata?.username || user.user_metadata?.name || user.email?.split('@')[0] || 'User',
+    // Note: Don't use user_metadata.name here - it's the display name (e.g. "Kimber Maddox")
+    // and contains spaces that break profile URLs. Use only proper username sources.
+    username: user.user_metadata?.username || user.email?.split('@')[0] || 'user',
     role: 'user',
     createdAt: user.created_at,
     avatarUrl: user.user_metadata?.avatar_url,
