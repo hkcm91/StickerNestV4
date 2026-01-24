@@ -6,6 +6,7 @@
 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { PrismaClient } from '@prisma/client';
+import { createClient } from '@supabase/supabase-js';
 
 // Singleton Prisma client
 let prisma: PrismaClient | null = null;
@@ -18,25 +19,49 @@ function getPrisma(): PrismaClient {
 }
 
 const JWT_ACCESS_SECRET = process.env.JWT_ACCESS_SECRET || 'dev-access-secret';
+const SUPABASE_URL = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-// Verify JWT and extract user
-function verifyToken(token: string): { userId: string; username: string } | null {
+// Verify JWT and extract user - supports both backend JWTs and Supabase JWTs
+async function verifyToken(token: string): Promise<{ userId: string; username: string } | null> {
+  // Dev bypass token
   if (token === 'stickernest-dev-token-bypass') {
     return { userId: 'dev-admin-001', username: 'KimberDev' };
   }
+
+  // Try backend JWT first
   try {
-    // Dynamic import for jsonwebtoken
     const jwt = require('jsonwebtoken');
     const payload = jwt.verify(token, JWT_ACCESS_SECRET) as any;
-    if (payload.type !== 'access') return null;
-    return { userId: payload.userId, username: payload.username };
+    if (payload.type === 'access' && payload.userId) {
+      return { userId: payload.userId, username: payload.username };
+    }
   } catch {
-    return null;
+    // Not a backend JWT, try Supabase
   }
+
+  // Try Supabase JWT
+  if (SUPABASE_URL && SUPABASE_SERVICE_KEY) {
+    try {
+      const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY);
+      const { data: { user }, error } = await supabase.auth.getUser(token);
+      if (!error && user) {
+        const username = user.user_metadata?.username ||
+                        user.user_metadata?.name ||
+                        user.email?.split('@')[0] ||
+                        'User';
+        return { userId: user.id, username };
+      }
+    } catch {
+      // Supabase verification failed
+    }
+  }
+
+  return null;
 }
 
 // Extract Bearer token from header
-function getAuthUser(authHeader: string | undefined): { userId: string; username: string } | null {
+async function getAuthUser(authHeader: string | undefined): Promise<{ userId: string; username: string } | null> {
   if (!authHeader?.startsWith('Bearer ')) return null;
   const token = authHeader.slice(7);
   return verifyToken(token);
@@ -76,7 +101,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(200).end();
   }
 
-  const user = getAuthUser(req.headers.authorization);
+  const user = await getAuthUser(req.headers.authorization);
   if (!user) {
     return res.status(401).json({
       success: false,
