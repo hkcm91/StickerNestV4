@@ -23,10 +23,10 @@ const SUPABASE_URL = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 // Verify JWT and extract user - supports both backend JWTs and Supabase JWTs
-async function verifyToken(token: string): Promise<{ userId: string; username: string } | null> {
+async function verifyToken(token: string): Promise<{ userId: string; username: string; email: string } | null> {
   // Dev bypass token
   if (token === 'stickernest-dev-token-bypass') {
-    return { userId: 'dev-admin-001', username: 'KimberDev' };
+    return { userId: 'dev-admin-001', username: 'KimberDev', email: 'dev@stickernest.local' };
   }
 
   // Try backend JWT first
@@ -34,7 +34,7 @@ async function verifyToken(token: string): Promise<{ userId: string; username: s
     const jwt = require('jsonwebtoken');
     const payload = jwt.verify(token, JWT_ACCESS_SECRET) as any;
     if (payload.type === 'access' && payload.userId) {
-      return { userId: payload.userId, username: payload.username };
+      return { userId: payload.userId, username: payload.username, email: payload.email || `${payload.username}@stickernest.local` };
     }
   } catch {
     // Not a backend JWT, try Supabase
@@ -50,7 +50,7 @@ async function verifyToken(token: string): Promise<{ userId: string; username: s
         const username = user.user_metadata?.username ||
                         user.email?.split('@')[0] ||
                         'user';
-        return { userId: user.id, username };
+        return { userId: user.id, username, email: user.email || `${username}@stickernest.local` };
       }
     } catch {
       // Supabase verification failed
@@ -61,7 +61,7 @@ async function verifyToken(token: string): Promise<{ userId: string; username: s
 }
 
 // Extract Bearer token from header
-async function getAuthUser(authHeader: string | undefined): Promise<{ userId: string; username: string } | null> {
+async function getAuthUser(authHeader: string | undefined): Promise<{ userId: string; username: string; email: string } | null> {
   if (!authHeader?.startsWith('Bearer ')) return null;
   const token = authHeader.slice(7);
   return verifyToken(token);
@@ -111,6 +111,26 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   const db = getPrisma();
 
+  // Ensure user exists in database (auto-create for Supabase users)
+  try {
+    const existingUser = await db.user.findUnique({ where: { id: user.userId } });
+    if (!existingUser) {
+      // Create user record for Supabase auth user
+      await db.user.create({
+        data: {
+          id: user.userId,
+          username: user.username,
+          email: user.email,
+        },
+      });
+    }
+  } catch (userErr) {
+    // Ignore duplicate key errors (race condition)
+    if (!(userErr instanceof Error && userErr.message.includes('Unique constraint'))) {
+      console.error('User creation error:', userErr);
+    }
+  }
+
   try {
     // GET - List canvases
     if (req.method === 'GET') {
@@ -156,14 +176,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       return res.status(200).json({
         success: true,
-        canvases: canvases.map(c => ({
-          ...formatCanvas(c),
-          widgetCount: c._count?.widgetInstances || 0
-        })),
-        pagination: {
-          page,
-          limit,
+        data: {
+          items: canvases.map(c => ({
+            ...formatCanvas(c),
+            widgetCount: c._count?.widgetInstances || 0
+          })),
           total,
+          page,
+          pageSize: limit,
           totalPages: Math.ceil(total / limit),
         },
       });
@@ -195,7 +215,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       return res.status(201).json({
         success: true,
-        canvas: formatCanvas(canvas),
+        data: { canvas: formatCanvas(canvas) },
       });
     }
 

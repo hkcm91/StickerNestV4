@@ -7,6 +7,7 @@
 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { PrismaClient } from '@prisma/client';
+import { createClient } from '@supabase/supabase-js';
 
 let prisma: PrismaClient | null = null;
 
@@ -18,22 +19,47 @@ function getPrisma(): PrismaClient {
 }
 
 const JWT_ACCESS_SECRET = process.env.JWT_ACCESS_SECRET || 'dev-access-secret';
+const SUPABASE_URL = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-function verifyToken(token: string): { userId: string; username: string } | null {
+// Verify JWT and extract user - supports both backend JWTs and Supabase JWTs
+async function verifyToken(token: string): Promise<{ userId: string; username: string; email: string } | null> {
+  // Dev bypass token
   if (token === 'stickernest-dev-token-bypass') {
-    return { userId: 'dev-admin-001', username: 'KimberDev' };
+    return { userId: 'dev-admin-001', username: 'KimberDev', email: 'dev@stickernest.local' };
   }
+
+  // Try backend JWT first
   try {
     const jwt = require('jsonwebtoken');
     const payload = jwt.verify(token, JWT_ACCESS_SECRET) as any;
-    if (payload.type !== 'access') return null;
-    return { userId: payload.userId, username: payload.username };
+    if (payload.type === 'access' && payload.userId) {
+      return { userId: payload.userId, username: payload.username, email: payload.email || `${payload.username}@stickernest.local` };
+    }
   } catch {
-    return null;
+    // Not a backend JWT, try Supabase
   }
+
+  // Try Supabase JWT
+  if (SUPABASE_URL && SUPABASE_SERVICE_KEY) {
+    try {
+      const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY);
+      const { data: { user }, error } = await supabase.auth.getUser(token);
+      if (!error && user) {
+        const username = user.user_metadata?.username ||
+                        user.email?.split('@')[0] ||
+                        'user';
+        return { userId: user.id, username, email: user.email || `${username}@stickernest.local` };
+      }
+    } catch {
+      // Supabase verification failed
+    }
+  }
+
+  return null;
 }
 
-function getAuthUser(authHeader: string | undefined): { userId: string; username: string } | null {
+async function getAuthUser(authHeader: string | undefined): Promise<{ userId: string; username: string; email: string } | null> {
   if (!authHeader?.startsWith('Bearer ')) return null;
   return verifyToken(authHeader.slice(7));
 }
@@ -75,12 +101,30 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(400).json({ success: false, error: 'Canvas ID required' });
   }
 
-  const user = getAuthUser(req.headers.authorization);
+  const user = await getAuthUser(req.headers.authorization);
   if (!user) {
     return res.status(401).json({ success: false, error: 'Authentication required' });
   }
 
   const db = getPrisma();
+
+  // Ensure user exists in database (auto-create for Supabase users)
+  try {
+    const existingUser = await db.user.findUnique({ where: { id: user.userId } });
+    if (!existingUser) {
+      await db.user.create({
+        data: {
+          id: user.userId,
+          username: user.username,
+          email: user.email,
+        },
+      });
+    }
+  } catch (userErr) {
+    if (!(userErr instanceof Error && userErr.message.includes('Unique constraint'))) {
+      console.error('User creation error:', userErr);
+    }
+  }
 
   try {
     // GET - Get single canvas
@@ -99,10 +143,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       return res.status(200).json({
         success: true,
-        canvas: {
-          ...formatCanvas(canvas),
-          widgetInstances: canvas.widgetInstances,
-          widgetCount: canvas._count?.widgetInstances || 0
+        data: {
+          canvas: {
+            ...formatCanvas(canvas),
+            widgetInstances: canvas.widgetInstances,
+            widgetCount: canvas._count?.widgetInstances || 0
+          },
         },
       });
     }
@@ -136,7 +182,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       return res.status(200).json({
         success: true,
-        canvas: formatCanvas(canvas),
+        data: { canvas: formatCanvas(canvas) },
       });
     }
 
