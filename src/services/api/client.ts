@@ -8,6 +8,7 @@
  */
 
 import type { ApiResponse, UserProfile } from './types';
+import { supabaseClient } from '../supabaseClient';
 
 // =============================================================================
 // Configuration
@@ -148,6 +149,7 @@ function isTokenExpired(token: string): boolean {
 
 /**
  * Attempt to refresh the access token
+ * Uses Supabase refresh if available, falls back to backend API
  */
 async function refreshAccessToken(): Promise<string | null> {
   // Prevent multiple simultaneous refresh attempts
@@ -155,6 +157,18 @@ async function refreshAccessToken(): Promise<string | null> {
 
   refreshPromise = (async () => {
     try {
+      // Try Supabase refresh first (primary auth method)
+      if (supabaseClient) {
+        const { data, error } = await supabaseClient.auth.refreshSession();
+        if (!error && data.session?.access_token) {
+          setAccessToken(data.session.access_token);
+          return data.session.access_token;
+        }
+        // Supabase refresh failed - user may not be logged in via Supabase
+        // Don't clear auth data yet, try backend API
+      }
+
+      // Fall back to backend API refresh (for non-Supabase sessions)
       const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
         method: 'POST',
         credentials: 'include', // Include HTTP-only refresh token cookie
@@ -164,6 +178,7 @@ async function refreshAccessToken(): Promise<string | null> {
       });
 
       if (!response.ok) {
+        // Both methods failed - clear auth
         clearAuthData();
         return null;
       }
