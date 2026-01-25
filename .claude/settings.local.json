@@ -156,7 +156,14 @@
       "Bash(cut:*)",
       "mcp__vercel__get_deployment_build_logs",
       "Bash(vercel inspect:*)",
-      "Bash(vercel:*)"
+      "Bash(vercel:*)",
+      "Bash(printf:*)",
+      "WebFetch(domain:stickernest.vercel.app)",
+      "Bash(gh pr view:*)",
+      "Bash(gh pr merge:*)",
+      "mcp__vercel__get_deployment",
+      "Bash(git diff:*)",
+      "Bash(start \"https://supabase.com/dashboard/project/tkcmownuuxwauzndtdqi/sql/new\")"
     ],
     "deny": [],
     "ask": []

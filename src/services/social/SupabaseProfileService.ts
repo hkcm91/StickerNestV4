@@ -8,7 +8,6 @@
 
 import { supabaseClient, isLocalDevMode } from '../supabaseClient';
 import { userApi } from '../api';
-import { SupabaseFollowService } from './SupabaseFollowService';
 
 export interface UserProfileData {
   id: string;
@@ -92,8 +91,10 @@ export const SupabaseProfileService = {
         return null;
       }
 
-      // Get follower/following counts
-      const counts = await SupabaseFollowService.getCounts(data.id);
+      // Use cached counts from profiles table (maintained by database trigger)
+      // Falls back to 0 if columns don't exist yet (pre-migration)
+      const followerCount = data.follower_count ?? 0;
+      const followingCount = data.following_count ?? 0;
 
       const profile: UserProfileData = {
         id: data.id,
@@ -104,8 +105,8 @@ export const SupabaseProfileService = {
         createdAt: data.created_at,
         stats: {
           publicCanvases: 0, // Would need canvases query
-          followers: counts.followers,
-          following: counts.following,
+          followers: followerCount,
+          following: followingCount,
           totalViews: 0,
         },
       };
@@ -145,7 +146,9 @@ export const SupabaseProfileService = {
         return null;
       }
 
-      const counts = await SupabaseFollowService.getCounts(data.id);
+      // Use cached counts from profiles table (maintained by database trigger)
+      const followerCount = data.follower_count ?? 0;
+      const followingCount = data.following_count ?? 0;
 
       return {
         id: data.id,
@@ -156,8 +159,8 @@ export const SupabaseProfileService = {
         createdAt: data.created_at,
         stats: {
           publicCanvases: 0,
-          followers: counts.followers,
-          following: counts.following,
+          followers: followerCount,
+          following: followingCount,
           totalViews: 0,
         },
       };

@@ -5,7 +5,7 @@
 
 import { create } from 'zustand';
 import { devtools, persist } from 'zustand/middleware';
-import { followApi } from '../services/api';
+import { SupabaseFollowService } from '../services/social/SupabaseFollowService';
 
 // ============================================
 // Types
@@ -136,14 +136,14 @@ export const useFollowStore = create<FollowState & FollowActions>()(
           try {
             // Call API
             if (isCurrentlyFollowing) {
-              const response = await followApi.unfollow(userId);
-              if (!response.success) {
-                throw new Error(response.error?.message || 'Failed to unfollow');
+              const result = await SupabaseFollowService.unfollow(userId);
+              if (!result.success) {
+                throw new Error(result.error || 'Failed to unfollow');
               }
             } else {
-              const response = await followApi.follow(userId);
-              if (!response.success) {
-                throw new Error(response.error?.message || 'Failed to follow');
+              const result = await SupabaseFollowService.follow(userId);
+              if (!result.success) {
+                throw new Error(result.error || 'Failed to follow');
               }
             }
 
@@ -186,20 +186,19 @@ export const useFollowStore = create<FollowState & FollowActions>()(
 
         checkFollowStatus: async (userId) => {
           try {
-            const response = await followApi.isFollowing(userId);
-            if (response.success && response.data) {
-              const { followingIds } = get();
-              const newFollowingIds = new Set(followingIds);
+            const { isFollowing } = await SupabaseFollowService.isFollowing(userId);
+            // SupabaseFollowService returns { isFollowing: boolean } directly
+            const { followingIds } = get();
+            const newFollowingIds = new Set(followingIds);
 
-              if (response.data.isFollowing) {
-                newFollowingIds.add(userId);
-              } else {
-                newFollowingIds.delete(userId);
-              }
-
-              set({ followingIds: newFollowingIds }, false, 'checkFollowStatus');
-              return response.data.isFollowing;
+            if (isFollowing) {
+              newFollowingIds.add(userId);
+            } else {
+              newFollowingIds.delete(userId);
             }
+
+            set({ followingIds: newFollowingIds }, false, 'checkFollowStatus');
+            return isFollowing;
           } catch (error) {
             console.error('Failed to check follow status:', error);
           }
@@ -244,17 +243,14 @@ export const useFollowStore = create<FollowState & FollowActions>()(
           set({ isLoading: true }, false, 'loadFollowing:start');
 
           try {
-            const response = await followApi.getFollowing();
-            if (response.success && response.data) {
-              const followingIds = new Set(response.data.items.map(user => user.id));
-              set(
-                { followingIds, isLoading: false },
-                false,
-                'loadFollowing:success'
-              );
-              return;
-            }
-            set({ isLoading: false }, false, 'loadFollowing:empty');
+            const result = await SupabaseFollowService.getFollowing();
+            // SupabaseFollowService returns { items: FollowUser[], total: number } directly
+            const followingIds = new Set(result.items.map(user => user.id));
+            set(
+              { followingIds, isLoading: false },
+              false,
+              'loadFollowing:success'
+            );
           } catch (error) {
             console.error('Failed to load following:', error);
             set({ isLoading: false }, false, 'loadFollowing:error');

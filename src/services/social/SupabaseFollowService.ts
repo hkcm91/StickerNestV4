@@ -282,7 +282,7 @@ export const SupabaseFollowService = {
   /**
    * Get followers of a user
    */
-  async getFollowers(userId: string, page = 1, pageSize = 20): Promise<FollowListResult> {
+  async getFollowers(userId?: string, page = 1, pageSize = 20): Promise<FollowListResult> {
     if (!canUseSupabase()) {
       const result = await followApi.getFollowers(userId, page, pageSize);
       if (result.success && result.data) {
@@ -301,6 +301,13 @@ export const SupabaseFollowService = {
     }
 
     try {
+      let targetId = userId;
+      if (!targetId) {
+        const { data: { user } } = await supabaseClient!.auth.getUser();
+        if (!user) return { items: [], total: 0 };
+        targetId = user.id;
+      }
+
       const offset = (page - 1) * pageSize;
 
       // Get followers with their profile info
@@ -317,7 +324,7 @@ export const SupabaseFollowService = {
             bio
           )
         `, { count: 'exact' })
-        .eq('following_id', userId)
+        .eq('following_id', targetId)
         .order('created_at', { ascending: false })
         .range(offset, offset + pageSize - 1);
 
@@ -345,7 +352,7 @@ export const SupabaseFollowService = {
   /**
    * Get users that a user is following
    */
-  async getFollowing(userId: string, page = 1, pageSize = 20): Promise<FollowListResult> {
+  async getFollowing(userId?: string, page = 1, pageSize = 20): Promise<FollowListResult> {
     if (!canUseSupabase()) {
       const result = await followApi.getFollowing(userId, page, pageSize);
       if (result.success && result.data) {
@@ -364,6 +371,13 @@ export const SupabaseFollowService = {
     }
 
     try {
+      let targetId = userId;
+      if (!targetId) {
+        const { data: { user } } = await supabaseClient!.auth.getUser();
+        if (!user) return { items: [], total: 0 };
+        targetId = user.id;
+      }
+
       const offset = (page - 1) * pageSize;
 
       // Get following with their profile info
@@ -380,7 +394,7 @@ export const SupabaseFollowService = {
             bio
           )
         `, { count: 'exact' })
-        .eq('follower_id', userId)
+        .eq('follower_id', targetId)
         .order('created_at', { ascending: false })
         .range(offset, offset + pageSize - 1);
 
