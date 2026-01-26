@@ -3,6 +3,19 @@
  * Extends StickerNest base tokens with wiki-specific variables.
  */
 
+import { useEffect, useRef } from 'react';
+import { getWikiEventBus, WIKI_EVENTS } from './wikiEvents';
+
+export interface WikiThemePayload {
+  preset: string;
+  presetName: string;
+  accentColor: string;
+  darkMode: boolean;
+  highContrast: boolean;
+  tokens: Record<string, string>;
+  timestamp: number;
+}
+
 export const WIKI_THEME_DEFAULTS: Record<string, string> = {
   '--wiki-color-bg-primary': 'var(--sn-bg-primary, #0a0a1a)',
   '--wiki-color-bg-secondary': 'var(--sn-bg-secondary, #12122a)',
@@ -59,4 +72,52 @@ export function applyWikiThemeTokens(target?: HTMLElement): void {
   Object.entries(WIKI_THEME_DEFAULTS).forEach(([key, value]) => {
     element.style.setProperty(key, value);
   });
+}
+
+/**
+ * Apply custom theme tokens to an element
+ */
+export function applyWikiTheme(tokens: Record<string, string>, target?: HTMLElement): void {
+  if (typeof document === 'undefined') return;
+  const element = target ?? document.documentElement;
+  Object.entries(tokens).forEach(([key, value]) => {
+    element.style.setProperty(key, value);
+  });
+}
+
+/**
+ * Hook that listens for wiki theme changes and applies them to the component's container.
+ * Use this in wiki widget components to make them respond to theme controller changes.
+ *
+ * @param containerRef - React ref to the container element where theme tokens should be applied
+ */
+export function useWikiTheme(containerRef: React.RefObject<HTMLElement | null>): void {
+  // Store containerRef in a ref to avoid dependency issues
+  const containerRefRef = useRef(containerRef);
+  containerRefRef.current = containerRef;
+
+  // Apply default tokens on mount only
+  useEffect(() => {
+    if (containerRefRef.current?.current) {
+      applyWikiThemeTokens(containerRefRef.current.current);
+    }
+  }, []);
+
+  // Subscribe to theme changes - stable effect with no dependencies
+  useEffect(() => {
+    const eventBus = getWikiEventBus();
+
+    const handleThemeChange = (event: { payload?: WikiThemePayload }) => {
+      const payload = event.payload;
+      if (!payload?.tokens) return;
+
+      // Apply tokens to the container element
+      if (containerRefRef.current?.current) {
+        applyWikiTheme(payload.tokens, containerRefRef.current.current);
+      }
+    };
+
+    const unsubscribe = eventBus.on(WIKI_EVENTS.themeChanged, handleThemeChange);
+    return unsubscribe;
+  }, []);
 }

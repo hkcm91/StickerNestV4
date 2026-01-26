@@ -50,6 +50,15 @@ interface Review {
   createdAt: string;
 }
 
+interface EmbedToken {
+  id: string;
+  token: string;
+  widgetId: string;
+  mode: string;
+  expiresAt?: string;
+  createdAt: string;
+}
+
 const WidgetDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const [searchParams] = useSearchParams();
@@ -69,12 +78,36 @@ const WidgetDetailPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'overview' | 'reviews' | 'changelog'>('overview');
   const [ownership, setOwnership] = useState<{ owned: boolean; isAuthor: boolean } | null>(null);
 
+  // Purchase success modal state
+  const [showPurchaseSuccessModal, setShowPurchaseSuccessModal] = useState(false);
+  const [embedTokens, setEmbedTokens] = useState<EmbedToken[]>([]);
+  const [loadingTokens, setLoadingTokens] = useState(false);
+  const [copiedToken, setCopiedToken] = useState(false);
+
   // Handle purchase success callback from Stripe redirect
   useEffect(() => {
     const purchaseStatus = searchParams.get('purchase');
     if (purchaseStatus === 'success' && id) {
       completePurchase(id);
       setOwnership({ owned: true, isAuthor: false });
+      setShowPurchaseSuccessModal(true);
+
+      // Fetch embed tokens
+      const fetchEmbedTokens = async () => {
+        setLoadingTokens(true);
+        try {
+          const response = await api.get<{ tokens: EmbedToken[] }>(`/marketplace/purchases/${id}/embed-tokens`);
+          if (response.success && response.data?.tokens) {
+            setEmbedTokens(response.data.tokens);
+          }
+        } catch (err) {
+          console.error('Failed to fetch embed tokens:', err);
+        } finally {
+          setLoadingTokens(false);
+        }
+      };
+      fetchEmbedTokens();
+
       // Clear the URL params
       navigate(`/marketplace/${id}`, { replace: true });
     }
@@ -214,6 +247,30 @@ const WidgetDetailPage: React.FC = () => {
     }
   };
 
+  const handleCopyToken = useCallback((token: string) => {
+    navigator.clipboard.writeText(token);
+    setCopiedToken(true);
+    setTimeout(() => setCopiedToken(false), 2000);
+  }, []);
+
+  const generateEmbedCode = useCallback((token: string, widgetId: string) => {
+    const baseUrl = window.location.origin;
+    return `<iframe
+  src="${baseUrl}/embed/widget/${widgetId}?token=${token}"
+  width="400"
+  height="300"
+  frameborder="0"
+  allowfullscreen
+></iframe>`;
+  }, []);
+
+  const handleCopyEmbedCode = useCallback((token: string, widgetId: string) => {
+    const code = generateEmbedCode(token, widgetId);
+    navigator.clipboard.writeText(code);
+    setCopiedToken(true);
+    setTimeout(() => setCopiedToken(false), 2000);
+  }, [generateEmbedCode]);
+
   const formatPrice = (cents: number): string => {
     return `$${(cents / 100).toFixed(2)}`;
   };
@@ -321,7 +378,7 @@ const WidgetDetailPage: React.FC = () => {
                   {widget.downloadCount.toLocaleString()} downloads
                 </span>
                 <span style={styles.stat}>
-                  <SNIcon name="tag" size="sm" />
+                  <SNIcon name="code" size="sm" />
                   v{widget.version}
                 </span>
                 <span style={styles.stat}>
@@ -540,6 +597,82 @@ const WidgetDetailPage: React.FC = () => {
           </div>
         </aside>
       </div>
+
+      {/* Purchase Success Modal */}
+      {showPurchaseSuccessModal && (
+        <div style={styles.modalOverlay} onClick={() => setShowPurchaseSuccessModal(false)}>
+          <div style={styles.modal} onClick={(e) => e.stopPropagation()}>
+            <div style={styles.modalHeader}>
+              <div style={styles.successIcon}>
+                <SNIcon name="check" size="lg" />
+              </div>
+              <h2 style={styles.modalTitle}>Purchase Complete!</h2>
+              <p style={styles.modalSubtitle}>
+                You now own {widget?.name}. Here's your embed token to use this widget on your site.
+              </p>
+            </div>
+
+            {loadingTokens ? (
+              <div style={styles.modalLoading}>
+                <div style={styles.spinner} />
+                <span>Loading your embed token...</span>
+              </div>
+            ) : embedTokens.length > 0 ? (
+              <div style={styles.tokenSection}>
+                <label style={styles.tokenLabel}>Your Embed Token</label>
+                <div style={styles.tokenBox}>
+                  <code style={styles.tokenCode}>{embedTokens[0].token}</code>
+                  <button
+                    style={styles.copyButton}
+                    onClick={() => handleCopyToken(embedTokens[0].token)}
+                  >
+                    {copiedToken ? 'Copied!' : 'Copy'}
+                  </button>
+                </div>
+
+                <div style={styles.embedSection}>
+                  <label style={styles.tokenLabel}>Embed Code</label>
+                  <pre style={styles.embedCode}>
+                    {generateEmbedCode(embedTokens[0].token, embedTokens[0].widgetId)}
+                  </pre>
+                  <SNButton
+                    variant="secondary"
+                    size="sm"
+                    style={{ marginTop: 8 }}
+                    onClick={() => handleCopyEmbedCode(embedTokens[0].token, embedTokens[0].widgetId)}
+                  >
+                    Copy Embed Code
+                  </SNButton>
+                </div>
+
+                <div style={styles.tokenInfo}>
+                  <p><strong>Keep this token safe!</strong> Anyone with this token can embed your purchased widget.</p>
+                  <p>You can manage your tokens in <Link to="/settings?tab=embed" style={{ color: '#a78bfa' }}>Settings → Embed</Link></p>
+                </div>
+              </div>
+            ) : (
+              <div style={styles.noTokens}>
+                <p>No embed tokens available. Please contact support if this persists.</p>
+              </div>
+            )}
+
+            <div style={styles.modalActions}>
+              <SNButton
+                variant="primary"
+                onClick={() => setShowPurchaseSuccessModal(false)}
+              >
+                Got it!
+              </SNButton>
+              <SNButton
+                variant="ghost"
+                onClick={() => navigate('/settings?tab=embed')}
+              >
+                Manage Tokens
+              </SNButton>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
@@ -947,6 +1080,142 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: 14,
     color: '#94a3b8',
     margin: 0,
+  },
+  // Modal styles
+  modalOverlay: {
+    position: 'fixed',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    background: 'rgba(0, 0, 0, 0.8)',
+    backdropFilter: 'blur(4px)',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 1000,
+    padding: 20,
+  },
+  modal: {
+    background: 'linear-gradient(135deg, #1a1a2e 0%, #1e1e2e 100%)',
+    borderRadius: 20,
+    border: '1px solid rgba(139, 92, 246, 0.2)',
+    padding: 32,
+    maxWidth: 520,
+    width: '100%',
+    maxHeight: '90vh',
+    overflow: 'auto',
+  },
+  modalHeader: {
+    textAlign: 'center',
+    marginBottom: 24,
+  },
+  successIcon: {
+    width: 64,
+    height: 64,
+    borderRadius: '50%',
+    background: 'rgba(34, 197, 94, 0.2)',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    margin: '0 auto 16px',
+    color: '#22c55e',
+  },
+  modalTitle: {
+    fontSize: 24,
+    fontWeight: 700,
+    color: '#f1f5f9',
+    margin: '0 0 8px',
+  },
+  modalSubtitle: {
+    fontSize: 14,
+    color: '#94a3b8',
+    margin: 0,
+    lineHeight: 1.5,
+  },
+  modalLoading: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+    padding: 40,
+    color: '#94a3b8',
+  },
+  tokenSection: {
+    marginBottom: 24,
+  },
+  tokenLabel: {
+    display: 'block',
+    fontSize: 12,
+    fontWeight: 600,
+    color: '#94a3b8',
+    textTransform: 'uppercase',
+    letterSpacing: '0.05em',
+    marginBottom: 8,
+  },
+  tokenBox: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 12,
+    background: 'rgba(15, 15, 25, 0.8)',
+    border: '1px solid rgba(139, 92, 246, 0.2)',
+    borderRadius: 8,
+    padding: '12px 16px',
+    marginBottom: 16,
+  },
+  tokenCode: {
+    flex: 1,
+    fontSize: 13,
+    fontFamily: 'monospace',
+    color: '#a78bfa',
+    wordBreak: 'break-all',
+  },
+  copyButton: {
+    padding: '8px 16px',
+    background: 'rgba(139, 92, 246, 0.2)',
+    border: '1px solid rgba(139, 92, 246, 0.3)',
+    borderRadius: 6,
+    color: '#a78bfa',
+    fontSize: 13,
+    fontWeight: 500,
+    cursor: 'pointer',
+    transition: 'all 0.2s ease',
+    whiteSpace: 'nowrap',
+  },
+  embedSection: {
+    marginTop: 20,
+  },
+  embedCode: {
+    background: 'rgba(15, 15, 25, 0.8)',
+    border: '1px solid rgba(139, 92, 246, 0.2)',
+    borderRadius: 8,
+    padding: 16,
+    fontSize: 12,
+    fontFamily: 'monospace',
+    color: '#94a3b8',
+    overflow: 'auto',
+    whiteSpace: 'pre-wrap',
+    margin: 0,
+  },
+  tokenInfo: {
+    marginTop: 16,
+    padding: 16,
+    background: 'rgba(59, 130, 246, 0.1)',
+    border: '1px solid rgba(59, 130, 246, 0.2)',
+    borderRadius: 8,
+    fontSize: 13,
+    color: '#94a3b8',
+    lineHeight: 1.6,
+  },
+  noTokens: {
+    textAlign: 'center',
+    padding: 24,
+    color: '#94a3b8',
+  },
+  modalActions: {
+    display: 'flex',
+    gap: 12,
+    justifyContent: 'flex-end',
   },
 };
 

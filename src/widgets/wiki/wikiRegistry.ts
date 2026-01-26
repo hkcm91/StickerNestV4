@@ -4,6 +4,7 @@
 
 import { create } from 'zustand';
 import { devtools } from 'zustand/middleware';
+import { useShallow } from 'zustand/react/shallow';
 import type { WikiPage, WikiRegistrySnapshot } from './wikiSchema';
 import { emitWikiEvent, WIKI_EVENTS } from './wikiEvents';
 

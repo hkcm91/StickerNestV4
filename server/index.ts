@@ -41,7 +41,7 @@ import uploadRoutes from './routes/upload.routes.js';
 import eventsRoutes from './routes/events.routes.js';
 import jobRoutes from './routes/job.routes.js';
 // import { paymentRoutes } from './payments/routes.js';
-// import embedRoutes from './routes/embed.routes.js';
+import embedRoutes from './routes/embed.routes.js';
 import userRoutes from './routes/user.routes.js';
 import proxyRoutes from './routes/proxy.routes.js';
 import commerceRoutes from './routes/commerce.routes.js';
@@ -49,6 +49,7 @@ import socialRoutes from './routes/social.routes.js';
 import healthRoutes from './routes/health.routes.js';
 import searchRoutes from './routes/search.routes.js';
 import pipelineRoutes from './routes/pipeline.routes.js';
+import notionRoutes from './routes/notion.routes.js';
 
 // Job processor imports
 import { initializeJobProcessors } from './jobs/index.js';
@@ -149,6 +150,7 @@ function createApp(): Express {
         payments: '/api/payments',
         embed: '/api/embed',
         pipelines: '/api/pipelines',
+        notion: '/api/notion',
         health: '/api/health',
       },
     });
@@ -226,7 +228,7 @@ function createApp(): Express {
   app.use('/api/events', eventsRoutes);
   app.use('/api/jobs', jobRoutes);
   // app.use('/api/payments', paymentRoutes);
-  // app.use('/api/embed', embedRoutes);
+  app.use('/api/embed', embedRoutes);
   app.use('/api/user', userRoutes);
   app.use('/api/proxy', proxyRoutes);
   app.use('/api/commerce', commerceRoutes);
@@ -234,6 +236,7 @@ function createApp(): Express {
   app.use('/api/health', healthRoutes); // Kubernetes-style health endpoints
   app.use('/api/search', searchRoutes);
   app.use('/api/pipelines', pipelineRoutes); // Embeddable pipeline products
+  app.use('/api/notion', notionRoutes); // Notion integration API
 
   // Serve test assets in development mode (for commerce testing)
   if (isDevelopment) {

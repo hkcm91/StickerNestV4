@@ -1,6 +1,3 @@
-// Prisma schema for StickerNest v2
-// Aligns with frontend domain types in /src/types/domain.ts
-
 generator client {
   provider      = "prisma-client-js"
   binaryTargets = ["native", "rhel-openssl-3.0.x"]
@@ -12,59 +9,43 @@ datasource db {
   directUrl = env("DIRECT_URL")
 }
 
-// ============================================
-// User & Authentication
-// ============================================
-
 model User {
-  id        String   @id @default(cuid())
-  username  String   @unique
-  email     String   @unique
-  password  String?  // bcrypt hashed, null for OAuth-only users
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-
-  // Stripe customer ID
-  stripeCustomerId String? @unique @map("stripe_customer_id")
-
-  // Relations
-  sessions        Session[]
-  oauthAccounts   OAuthAccount[]
-  canvases        Canvas[]
-  assets          Asset[]
-  inviteTokens    InviteToken[]
-  subscription    UserSubscription?
-  creatorAccount  CreatorAccount?
-  usageRecord     UsageRecord?
-  usageSnapshots  UsageSnapshot[]
-
-  // New marketplace relations
-  marketplaceItems     MarketplaceItem[]
-  marketplaceRatings   MarketplaceRating[]
+  id                   String                @id @default(cuid())
+  username             String                @unique
+  email                String                @unique
+  password             String?
+  createdAt            DateTime              @default(now()) @map("created_at")
+  updatedAt            DateTime              @updatedAt @map("updated_at")
+  stripeCustomerId     String?               @unique @map("stripe_customer_id")
+  activities           Activity[]            @relation("ActivityActor")
+  activityTargets      Activity[]            @relation("ActivityTarget")
+  assets               Asset[]
+  blockedBy            Block[]               @relation("BlockedUsers")
+  blocking             Block[]               @relation("BlockingUsers")
+  canvasProducts       CanvasProduct[]       @relation("CreatorProducts")
+  canvases             Canvas[]
+  sentMessages         ChatMessage[]         @relation("MessageSender")
+  chatRooms            ChatRoomMember[]
+  collaborations       CollaborationMember[]
+  creatorAccount       CreatorAccount?
+  following            Follow[]              @relation("UserFollowing")
+  followers            Follow[]              @relation("UserFollowers")
+  inviteTokens         InviteToken[]
   marketplaceComments  MarketplaceComment[]
+  marketplaceItems     MarketplaceItem[]
   marketplacePurchases MarketplacePurchase[]
-
-  // Legacy widget marketplace (for backward compatibility)
-  widgetPackages  WidgetPackage[]  @relation("LegacyWidgetPackages")
-  widgetRatings   WidgetRating[]
-  widgetComments  WidgetComment[]
-  widgetPurchases WidgetPurchase[]
-
-  // Canvas commerce (shoppable pages)
-  canvasProducts CanvasProduct[] @relation("CreatorProducts")
-
-  // Social layer relations
-  profile          UserProfile?
-  followers        Follow[]        @relation("UserFollowers")
-  following        Follow[]        @relation("UserFollowing")
-  blockedBy        Block[]         @relation("BlockedUsers")
-  blocking         Block[]         @relation("BlockingUsers")
-  notifications    Notification[]
-  sentMessages     ChatMessage[]   @relation("MessageSender")
-  chatRooms        ChatRoomMember[]
-  activities       Activity[]      @relation("ActivityActor")
-  activityTargets  Activity[]      @relation("ActivityTarget")
-  collaborations   CollaborationMember[]
+  marketplaceRatings   MarketplaceRating[]
+  notifications        Notification[]
+  oauthAccounts        OAuthAccount[]
+  sessions             Session[]
+  usageRecord          UsageRecord?
+  usageSnapshots       UsageSnapshot[]
+  profile              UserProfile?
+  subscription         UserSubscription?
+  widgetComments       WidgetComment[]
+  widgetPackages       WidgetPackage[]       @relation("LegacyWidgetPackages")
+  widgetPurchases      WidgetPurchase[]
+  widgetRatings        WidgetRating[]
 
   @@map("users")
 }
@@ -77,9 +58,7 @@ model Session {
   ipAddress    String?  @map("ip_address")
   expiresAt    DateTime @map("expires_at")
   createdAt    DateTime @default(now()) @map("created_at")
-
-  // Relations
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@index([expiresAt])
@@ -87,21 +66,19 @@ model Session {
 }
 
 model OAuthAccount {
-  id              String   @id @default(cuid())
-  userId          String   @map("user_id")
-  provider        String   // 'google', 'github', 'discord'
-  providerUserId  String   @map("provider_user_id")
-  email           String?
-  displayName     String?  @map("display_name")
-  avatarUrl       String?  @map("avatar_url")
-  accessToken     String?  @map("access_token")
-  refreshToken    String?  @map("refresh_token")
-  expiresAt       DateTime? @map("expires_at")
-  createdAt       DateTime @default(now()) @map("created_at")
-  updatedAt       DateTime @updatedAt @map("updated_at")
-
-  // Relations
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id             String    @id @default(cuid())
+  userId         String    @map("user_id")
+  provider       String
+  providerUserId String    @map("provider_user_id")
+  email          String?
+  displayName    String?   @map("display_name")
+  avatarUrl      String?   @map("avatar_url")
+  accessToken    String?   @map("access_token")
+  refreshToken   String?   @map("refresh_token")
+  expiresAt      DateTime? @map("expires_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([provider, providerUserId])
   @@unique([userId, provider])
@@ -109,52 +86,33 @@ model OAuthAccount {
   @@map("oauth_accounts")
 }
 
-// ============================================
-// Canvas
-// ============================================
-
 model Canvas {
-  id           String           @id @default(cuid())
-  userId       String           @map("user_id")
-  name         String
-  visibility   CanvasVisibility @default(private)
-  slug         String?          @unique
-  description  String?
-  thumbnailUrl String?          @map("thumbnail_url")
-  viewCount    Int              @default(0) @map("view_count")
-
-  // Canvas dimensions
-  width        Int?
-  height       Int?
-
-  // Password protection for shared canvases
-  hasPassword  Boolean          @default(false) @map("has_password")
-  passwordHash String?          @map("password_hash")
-
-  // Background configuration (JSON matches CanvasBackground type)
-  backgroundConfig Json?        @map("background_config")
-
-  // Canvas settings (JSON matches CanvasSettings type)
-  settings     Json?
-
-  // Version for optimistic locking
-  version      Int              @default(1)
-
-  createdAt    DateTime         @default(now()) @map("created_at")
-  updatedAt    DateTime         @updatedAt @map("updated_at")
-
-  // Relations
-  user            User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  widgetInstances WidgetInstance[]
-  pipelines       Pipeline[]
-  canvasVersions  CanvasVersion[]
-  eventRecords    EventRecord[]
-  embedTokens     EmbedToken[]
-
-  // Canvas commerce (shoppable pages)
-  products        CanvasProduct[]
-  formSubmissions FormSubmission[]
-  contentGates    ContentGate[]
+  id               String           @id @default(cuid())
+  userId           String           @map("user_id")
+  name             String
+  visibility       CanvasVisibility @default(private)
+  slug             String?          @unique
+  description      String?
+  thumbnailUrl     String?          @map("thumbnail_url")
+  viewCount        Int              @default(0) @map("view_count")
+  width            Int?
+  height           Int?
+  hasPassword      Boolean          @default(false) @map("has_password")
+  passwordHash     String?          @map("password_hash")
+  backgroundConfig Json?            @map("background_config")
+  settings         Json?
+  version          Int              @default(1)
+  createdAt        DateTime         @default(now()) @map("created_at")
+  updatedAt        DateTime         @updatedAt @map("updated_at")
+  products         CanvasProduct[]
+  canvasVersions   CanvasVersion[]
+  user             User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contentGates     ContentGate[]
+  embedTokens      EmbedToken[]
+  eventRecords     EventRecord[]
+  formSubmissions  FormSubmission[]
+  pipelines        Pipeline[]
+  widgetInstances  WidgetInstance[]
 
   @@index([userId])
   @@index([visibility])
@@ -162,81 +120,47 @@ model Canvas {
   @@map("canvases")
 }
 
-enum CanvasVisibility {
-  private
-  unlisted
-  public
-
-  @@map("canvas_visibility")
-}
-
 model CanvasVersion {
   id        String   @id @default(cuid())
   canvasId  String   @map("canvas_id")
   version   Int
   name      String?
-
-  // Snapshot of canvas state
-  snapshot  Json     // Contains widgets, pipelines, settings, etc.
-
+  snapshot  Json
   createdAt DateTime @default(now()) @map("created_at")
-
-  // Relations
-  canvas Canvas @relation(fields: [canvasId], references: [id], onDelete: Cascade)
+  canvas    Canvas   @relation(fields: [canvasId], references: [id], onDelete: Cascade)
 
   @@unique([canvasId, version])
   @@index([canvasId])
   @@map("canvas_versions")
 }
 
-// ============================================
-// Widget Instances (on canvas)
-// ============================================
-
 model WidgetInstance {
   id          String   @id @default(cuid())
   canvasId    String   @map("canvas_id")
-  widgetDefId String   @map("widget_def_id") // References widget definition
+  widgetDefId String   @map("widget_def_id")
   version     String   @default("1.0.0")
-
-  // Position & size (matches WidgetInstance type)
   positionX   Float    @default(0) @map("position_x")
   positionY   Float    @default(0) @map("position_y")
   width       Float    @default(200)
   height      Float    @default(200)
   rotation    Float    @default(0)
   zIndex      Int      @default(0) @map("z_index")
-
-  // Size preset enum
   sizePreset  String   @default("md") @map("size_preset")
-
-  // Widget state (JSON - widget-specific data)
   state       Json     @default("{}")
-
-  // Metadata (source, generated content, etc.)
   metadata    Json?
-
-  // Hierarchy
   parentId    String?  @map("parent_id")
   isContainer Boolean  @default(false) @map("is_container")
   childIds    String[] @default([]) @map("child_ids")
-
-  // Display properties
   name        String?
   groupId     String?  @map("group_id")
   locked      Boolean  @default(false)
   visible     Boolean  @default(true)
   opacity     Float    @default(1)
   scaleMode   String   @default("fit") @map("scale_mode")
-
-  // Content sizing
   contentSize Json?    @map("content_size")
-
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
-
-  // Relations
-  canvas Canvas @relation(fields: [canvasId], references: [id], onDelete: Cascade)
+  canvas      Canvas   @relation(fields: [canvasId], references: [id], onDelete: Cascade)
 
   @@index([canvasId])
   @@index([widgetDefId])
@@ -244,133 +168,212 @@ model WidgetInstance {
   @@map("widget_instances")
 }
 
-// ============================================
-// Pipelines
-// ============================================
-
 model Pipeline {
   id          String   @id @default(cuid())
   canvasId    String   @map("canvas_id")
   name        String
   description String?
-
-  // Pipeline structure (JSON arrays)
-  nodes       Json     @default("[]") // PipelineNode[]
-  connections Json     @default("[]") // PipelineConnection[]
-
+  nodes       Json     @default("[]")
+  connections Json     @default("[]")
   enabled     Boolean  @default(true)
-
-  // Widget edits for AI pipelines
-  widgetEdits Json?    @map("widget_edits") // PipelineWidgetEdit[]
-
+  widgetEdits Json?    @map("widget_edits")
   version     Int      @default(1)
-
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
-
-  // Relations
-  canvas Canvas @relation(fields: [canvasId], references: [id], onDelete: Cascade)
+  canvas      Canvas   @relation(fields: [canvasId], references: [id], onDelete: Cascade)
 
   @@index([canvasId])
   @@map("pipelines")
 }
 
-// ============================================
-// Marketplace - Multi-type Items
-// ============================================
+/// Sellable pipeline products on the marketplace
+model PipelineProduct {
+  id                     String                   @id @default(cuid())
+  creatorId              String                   @map("creator_id")
+  slug                   String                   @unique
+  name                   String
+  tagline                String?
+  description            String?
+  definition             Json                     @default("{}")
+  thumbnailUrl           String?                  @map("thumbnail_url")
+  previewUrls            String[]                 @default([]) @map("preview_urls")
+  previewVideo           String?                  @map("preview_video")
+  demoUrl                String?                  @map("demo_url")
+  category               String                   @default("productivity")
+  tags                   String[]                 @default([])
+  isFree                 Boolean                  @default(true) @map("is_free")
+  oneTimePrice           Int?                     @map("one_time_price")
+  stripeProductId        String?                  @map("stripe_product_id")
+  stripePriceId          String?                  @map("stripe_price_id")
+  subscriptionBenefits   String[]                 @default([]) @map("subscription_benefits")
+  allowAnonymousUse      Boolean                  @default(true) @map("allow_anonymous_use")
+  persistAnonymousState  Boolean                  @default(true) @map("persist_anonymous_state")
+  requiresPurchase       Boolean                  @default(false) @map("requires_purchase")
+  defaultTheme           String                   @default("dark") @map("default_theme")
+  showBranding           Boolean                  @default(true) @map("show_branding")
+  viewCount              Int                      @default(0) @map("view_count")
+  purchaseCount          Int                      @default(0) @map("purchase_count")
+  activeUsers            Int                      @default(0) @map("active_users")
+  rating                 Float                    @default(0)
+  ratingCount            Int                      @default(0) @map("rating_count")
+  isPublished            Boolean                  @default(false) @map("is_published")
+  isFeatured             Boolean                  @default(false) @map("is_featured")
+  isVerified             Boolean                  @default(false) @map("is_verified")
+  publishedAt            DateTime?                @map("published_at")
+  currentVersion         String                   @default("1.0.0") @map("current_version")
+  createdAt              DateTime                 @default(now()) @map("created_at")
+  updatedAt              DateTime                 @updatedAt @map("updated_at")
+  versions               PipelineProductVersion[]
+  sessions               PipelineSession[]
+  embedTokens            PipelineEmbedToken[]
+  purchases              PipelinePurchase[]
 
-// Marketplace item types
-enum MarketplaceItemType {
-  canvas_widget   // Frontend-only interactive widgets
-  system_widget   // Backend-powered widgets with server logic
-  sticker_pack    // Collection of stickers (PNGs, Lotties, SVGs, GIFs)
-  pipeline        // AI pipeline/workflow templates
-  theme           // Canvas themes and styling presets
-  template        // Pre-built canvas templates
-
-  @@map("marketplace_item_type")
+  @@index([creatorId])
+  @@index([slug])
+  @@index([category])
+  @@index([isPublished])
+  @@index([isFeatured])
+  @@map("pipeline_products")
 }
 
-// Sticker format types
-enum StickerFormat {
-  png
-  jpeg
-  webp
-  gif
-  apng
-  svg
-  lottie
+/// Version history for pipeline products
+model PipelineProductVersion {
+  id         String          @id @default(cuid())
+  productId  String          @map("product_id")
+  version    String
+  definition Json
+  changelog  String?
+  createdAt  DateTime        @default(now()) @map("created_at")
+  product    PipelineProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
 
-  @@map("sticker_format")
+  @@unique([productId, version])
+  @@index([productId])
+  @@map("pipeline_product_versions")
+}
+
+/// User sessions for pipeline products
+model PipelineSession {
+  id               String           @id @default(cuid())
+  productId        String           @map("product_id")
+  userId           String?          @map("user_id")
+  anonymousId      String?          @map("anonymous_id")
+  purchaseId       String?          @map("purchase_id")
+  embedOrigin      String?          @map("embed_origin")
+  state            Json             @default("{}")
+  widgetStates     Json             @default("{}") @map("widget_states")
+  isActive         Boolean          @default(true) @map("is_active")
+  isSubscriber     Boolean          @default(false) @map("is_subscriber")
+  totalTimeSpent   Int              @default(0) @map("total_time_spent")
+  interactionCount Int              @default(0) @map("interaction_count")
+  lastActiveAt     DateTime         @default(now()) @map("last_active_at")
+  createdAt        DateTime         @default(now()) @map("created_at")
+  product          PipelineProduct  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  purchase         PipelinePurchase? @relation(fields: [purchaseId], references: [id])
+
+  @@index([productId])
+  @@index([userId])
+  @@index([anonymousId])
+  @@index([lastActiveAt])
+  @@map("pipeline_sessions")
+}
+
+/// Embed tokens for pipeline products
+model PipelineEmbedToken {
+  id                String          @id @default(cuid())
+  productId         String          @map("product_id")
+  token             String          @unique
+  allowedOrigins    String[]        @default([]) @map("allowed_origins")
+  theme             String?
+  showBranding      Boolean?        @map("show_branding")
+  allowStateSync    Boolean         @default(true) @map("allow_state_sync")
+  allowAnonymous    Boolean         @default(true) @map("allow_anonymous")
+  forceAuth         Boolean         @default(false) @map("force_auth")
+  customBranding    Json?           @map("custom_branding")
+  viewCount         Int             @default(0) @map("view_count")
+  uniqueUsers       Int             @default(0) @map("unique_users")
+  totalInteractions Int             @default(0) @map("total_interactions")
+  isActive          Boolean         @default(true) @map("is_active")
+  expiresAt         DateTime?       @map("expires_at")
+  label             String?
+  createdAt         DateTime        @default(now()) @map("created_at")
+  product           PipelineProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+  @@index([token])
+  @@map("pipeline_embed_tokens")
+}
+
+/// Purchases of pipeline products
+model PipelinePurchase {
+  id                      String            @id @default(cuid())
+  productId               String            @map("product_id")
+  userId                  String            @map("user_id")
+  creatorId               String            @map("creator_id")
+  purchaseType            PurchaseType      @default(one_time) @map("purchase_type")
+  status                  PurchaseStatus    @default(active)
+  priceAmount             Int               @map("price_amount")
+  stripePaymentIntentId   String?           @map("stripe_payment_intent_id")
+  stripeCheckoutSessionId String?           @map("stripe_checkout_session_id")
+  stripeSubscriptionId    String?           @map("stripe_subscription_id")
+  creatorEarnings         Int               @default(0) @map("creator_earnings")
+  platformFee             Int               @default(0) @map("platform_fee")
+  payoutComplete          Boolean           @default(false) @map("payout_complete")
+  licenseKey              String?           @map("license_key")
+  currentPeriodStart      DateTime?         @map("current_period_start")
+  currentPeriodEnd        DateTime?         @map("current_period_end")
+  purchasedAt             DateTime          @default(now()) @map("purchased_at")
+  expiresAt               DateTime?         @map("expires_at")
+  updatedAt               DateTime          @updatedAt @map("updated_at")
+  product                 PipelineProduct   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  sessions                PipelineSession[]
+
+  @@unique([productId, userId])
+  @@index([productId])
+  @@index([userId])
+  @@index([creatorId])
+  @@index([status])
+  @@map("pipeline_purchases")
 }
 
 model MarketplaceItem {
-  id          String   @id @default(cuid())
-  authorId    String   @map("author_id")
-
-  // Item identity
-  slug        String   @unique // URL-friendly identifier (e.g., "cool-weather-widget")
-  name        String
-  description String?
-  shortDescription String? @map("short_description")
-
-  // Item type
-  itemType    MarketplaceItemType @default(canvas_widget) @map("item_type")
-
-  // Categorization
-  category    String   @default("general")
-  tags        String[] @default([])
-
-  // Stats
-  downloads   Int      @default(0)
-  rating      Float    @default(0)
-  ratingCount Int      @default(0) @map("rating_count")
-  viewCount   Int      @default(0) @map("view_count")
-
-  // Status
-  isPublished Boolean  @default(false) @map("is_published")
-  isOfficial  Boolean  @default(false) @map("is_official")
-  isFeatured  Boolean  @default(false) @map("is_featured")
-  isVerified  Boolean  @default(false) @map("is_verified") // Reviewed by team
-
-  // Preview assets
-  thumbnailUrl  String?  @map("thumbnail_url")
-  previewUrls   String[] @default([]) @map("preview_urls") // Gallery images
-  previewVideo  String?  @map("preview_video") // Demo video URL
-
-  // Pricing
-  isFree        Boolean @default(true) @map("is_free")
-  oneTimePrice  Int?    @map("one_time_price")  // Price in cents
-  monthlyPrice  Int?    @map("monthly_price")   // Price in cents
-  yearlyPrice   Int?    @map("yearly_price")    // Price in cents
-
-  // Stripe product/price IDs
-  stripeProductId      String? @map("stripe_product_id")
-  stripeOneTimePriceId String? @map("stripe_one_time_price_id")
-  stripeMonthlyPriceId String? @map("stripe_monthly_price_id")
-  stripeYearlyPriceId  String? @map("stripe_yearly_price_id")
-
-  // Type-specific metadata (JSON) - structure depends on itemType
-  // For widgets: { manifest: {...}, capabilities: [...], minVersion: "1.0" }
-  // For sticker_pack: { stickerCount: 20, formats: ["png", "lottie"], animated: true }
-  // For pipeline: { nodeCount: 5, triggers: ["manual", "schedule"], aiModels: ["gpt-4"] }
-  // For theme: { colors: {...}, fonts: [...], darkMode: true }
-  // For template: { widgetCount: 10, canvasSize: {...}, category: "dashboard" }
-  metadata    Json?
-
-  // License info
-  license     String   @default("standard") // "standard", "extended", "exclusive"
-
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
-
-  // Relations
-  author    User                   @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  versions  MarketplaceItemVersion[]
-  ratings   MarketplaceRating[]
-  comments  MarketplaceComment[]
-  purchases MarketplacePurchase[]
-  stickers  Sticker[]              // For sticker packs
+  id                   String                   @id @default(cuid())
+  authorId             String                   @map("author_id")
+  slug                 String                   @unique
+  name                 String
+  description          String?
+  shortDescription     String?                  @map("short_description")
+  itemType             MarketplaceItemType      @default(canvas_widget) @map("item_type")
+  category             String                   @default("general")
+  tags                 String[]                 @default([])
+  downloads            Int                      @default(0)
+  rating               Float                    @default(0)
+  ratingCount          Int                      @default(0) @map("rating_count")
+  viewCount            Int                      @default(0) @map("view_count")
+  isPublished          Boolean                  @default(false) @map("is_published")
+  isOfficial           Boolean                  @default(false) @map("is_official")
+  isFeatured           Boolean                  @default(false) @map("is_featured")
+  isVerified           Boolean                  @default(false) @map("is_verified")
+  thumbnailUrl         String?                  @map("thumbnail_url")
+  previewUrls          String[]                 @default([]) @map("preview_urls")
+  previewVideo         String?                  @map("preview_video")
+  isFree               Boolean                  @default(true) @map("is_free")
+  oneTimePrice         Int?                     @map("one_time_price")
+  monthlyPrice         Int?                     @map("monthly_price")
+  yearlyPrice          Int?                     @map("yearly_price")
+  stripeProductId      String?                  @map("stripe_product_id")
+  stripeOneTimePriceId String?                  @map("stripe_one_time_price_id")
+  stripeMonthlyPriceId String?                  @map("stripe_monthly_price_id")
+  stripeYearlyPriceId  String?                  @map("stripe_yearly_price_id")
+  metadata             Json?
+  license              String                   @default("standard")
+  createdAt            DateTime                 @default(now()) @map("created_at")
+  updatedAt            DateTime                 @updatedAt @map("updated_at")
+  comments             MarketplaceComment[]
+  versions             MarketplaceItemVersion[]
+  author               User                     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  purchases            MarketplacePurchase[]
+  ratings              MarketplaceRating[]
+  stickers             Sticker[]
 
   @@index([authorId])
   @@index([itemType])
@@ -382,77 +385,41 @@ model MarketplaceItem {
 }
 
 model MarketplaceItemVersion {
-  id        String   @id @default(cuid())
-  itemId    String   @map("item_id")
-  version   String   // Semantic version
-
-  // Content (structure depends on item type)
-  // For widgets: manifest JSON + bundle path
-  // For sticker_pack: list of sticker IDs in this version
-  // For pipeline: pipeline definition JSON
-  // For theme: theme configuration JSON
-  // For template: canvas snapshot JSON
-  content   Json
-
-  // Storage path (for bundled assets)
-  bundlePath String?  @map("bundle_path")
-  bundleSize Int      @default(0) @map("bundle_size") // bytes
-
-  // Changelog
-  changelog String?
-
-  // Compatibility
-  minAppVersion String? @map("min_app_version")
-
-  // Status
-  isLatest  Boolean  @default(false) @map("is_latest")
-
-  createdAt DateTime @default(now()) @map("created_at")
-
-  // Relations
-  item MarketplaceItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  id            String          @id @default(cuid())
+  itemId        String          @map("item_id")
+  version       String
+  content       Json
+  bundlePath    String?         @map("bundle_path")
+  bundleSize    Int             @default(0) @map("bundle_size")
+  changelog     String?
+  minAppVersion String?         @map("min_app_version")
+  isLatest      Boolean         @default(false) @map("is_latest")
+  createdAt     DateTime        @default(now()) @map("created_at")
+  item          MarketplaceItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
 
   @@unique([itemId, version])
   @@index([itemId])
   @@map("marketplace_item_versions")
 }
 
-// Individual stickers within a sticker pack
 model Sticker {
-  id        String   @id @default(cuid())
-  packId    String   @map("pack_id")
-
-  // Sticker info
-  name      String
-  filename  String
-  format    StickerFormat
-
-  // Storage
-  storagePath String  @map("storage_path")
-  publicUrl   String? @map("public_url")
-
-  // Dimensions
-  width     Int?
-  height    Int?
-
-  // For animated stickers
-  isAnimated   Boolean @default(false) @map("is_animated")
-  duration     Float?  // seconds, for animated
-  frameCount   Int?    @map("frame_count")
-
-  // File info
-  fileSize  Int      @map("file_size") // bytes
-
-  // Metadata (colors, style tags, etc.)
-  metadata  Json?
-
-  // Ordering within pack
-  sortOrder Int      @default(0) @map("sort_order")
-
-  createdAt DateTime @default(now()) @map("created_at")
-
-  // Relations
-  pack MarketplaceItem @relation(fields: [packId], references: [id], onDelete: Cascade)
+  id          String          @id @default(cuid())
+  packId      String          @map("pack_id")
+  name        String
+  filename    String
+  format      StickerFormat
+  storagePath String          @map("storage_path")
+  publicUrl   String?         @map("public_url")
+  width       Int?
+  height      Int?
+  isAnimated  Boolean         @default(false) @map("is_animated")
+  duration    Float?
+  frameCount  Int?            @map("frame_count")
+  fileSize    Int             @map("file_size")
+  metadata    Json?
+  sortOrder   Int             @default(0) @map("sort_order")
+  createdAt   DateTime        @default(now()) @map("created_at")
+  pack        MarketplaceItem @relation(fields: [packId], references: [id], onDelete: Cascade)
 
   @@index([packId])
   @@index([format])
@@ -460,17 +427,14 @@ model Sticker {
 }
 
 model MarketplaceRating {
-  id        String   @id @default(cuid())
-  itemId    String   @map("item_id")
-  userId    String   @map("user_id")
-  rating    Int      // 1-5
-
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-
-  // Relations
-  item MarketplaceItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
-  user User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id        String          @id @default(cuid())
+  itemId    String          @map("item_id")
+  userId    String          @map("user_id")
+  rating    Int
+  createdAt DateTime        @default(now()) @map("created_at")
+  updatedAt DateTime        @updatedAt @map("updated_at")
+  item      MarketplaceItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([itemId, userId])
   @@index([itemId])
@@ -478,18 +442,15 @@ model MarketplaceRating {
 }
 
 model MarketplaceComment {
-  id        String   @id @default(cuid())
-  itemId    String   @map("item_id")
-  userId    String   @map("user_id")
+  id        String          @id @default(cuid())
+  itemId    String          @map("item_id")
+  userId    String          @map("user_id")
   content   String
-  parentId  String?  @map("parent_id") // For replies
-
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-
-  // Relations
-  item MarketplaceItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
-  user User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parentId  String?         @map("parent_id")
+  createdAt DateTime        @default(now()) @map("created_at")
+  updatedAt DateTime        @updatedAt @map("updated_at")
+  item      MarketplaceItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([itemId])
   @@index([userId])
@@ -497,35 +458,24 @@ model MarketplaceComment {
 }
 
 model MarketplacePurchase {
-  id        String @id @default(cuid())
-  userId    String @map("user_id")
-  itemId    String @map("item_id")
-
-  // Purchase details
-  purchaseType PurchaseType
-  status       PurchaseStatus @default(active)
-  priceAmount  Int            @map("price_amount") // In cents
-
-  // Stripe IDs
-  stripePaymentIntentId  String? @map("stripe_payment_intent_id")
-  stripeSubscriptionId   String? @map("stripe_subscription_id")
-
-  // For subscription purchases
-  currentPeriodStart DateTime? @map("current_period_start")
-  currentPeriodEnd   DateTime? @map("current_period_end")
-
-  // Creator payout tracking
-  creatorEarnings Int     @default(0) @map("creator_earnings") // In cents
-  platformFee     Int     @default(0) @map("platform_fee")     // In cents
-  payoutComplete  Boolean @default(false) @map("payout_complete")
-
-  purchasedAt DateTime @default(now()) @map("purchased_at")
-  expiresAt   DateTime? @map("expires_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
-
-  // Relations
-  user User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  item MarketplaceItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  id                    String          @id @default(cuid())
+  userId                String          @map("user_id")
+  itemId                String          @map("item_id")
+  purchaseType          PurchaseType
+  status                PurchaseStatus  @default(active)
+  priceAmount           Int             @map("price_amount")
+  stripePaymentIntentId String?         @map("stripe_payment_intent_id")
+  stripeSubscriptionId  String?         @map("stripe_subscription_id")
+  currentPeriodStart    DateTime?       @map("current_period_start")
+  currentPeriodEnd      DateTime?       @map("current_period_end")
+  creatorEarnings       Int             @default(0) @map("creator_earnings")
+  platformFee           Int             @default(0) @map("platform_fee")
+  payoutComplete        Boolean         @default(false) @map("payout_complete")
+  purchasedAt           DateTime        @default(now()) @map("purchased_at")
+  expiresAt             DateTime?       @map("expires_at")
+  updatedAt             DateTime        @updatedAt @map("updated_at")
+  item                  MarketplaceItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  user                  User            @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, itemId])
   @@index([userId])
@@ -534,58 +484,36 @@ model MarketplacePurchase {
   @@map("marketplace_purchases")
 }
 
-// ============================================
-// Legacy Widget Marketplace (for backward compatibility)
-// TODO: Migrate to MarketplaceItem and remove
-// ============================================
-
 model WidgetPackage {
-  id          String   @id @default(cuid())
-  authorId    String   @map("author_id")
-
-  // Package identity (matches manifest)
-  packageId   String   @unique @map("package_id") // e.g., "my-cool-widget"
-  name        String
-  description String?
-
-  // Categorization
-  category    String   @default("utility")
-  tags        String[] @default([])
-
-  // Stats
-  downloads   Int      @default(0)
-  rating      Float    @default(0)
-  ratingCount Int      @default(0) @map("rating_count")
-
-  // Status
-  isPublished Boolean  @default(false) @map("is_published")
-  isOfficial  Boolean  @default(false) @map("is_official")
-
-  // Preview
-  thumbnailUrl String? @map("thumbnail_url")
-  previewUrl   String? @map("preview_url")
-
-  // Pricing
-  isFree        Boolean @default(true) @map("is_free")
-  oneTimePrice  Int?    @map("one_time_price")  // Price in cents
-  monthlyPrice  Int?    @map("monthly_price")   // Price in cents
-  yearlyPrice   Int?    @map("yearly_price")    // Price in cents
-
-  // Stripe product/price IDs
-  stripeProductId      String? @map("stripe_product_id")
-  stripeOneTimePriceId String? @map("stripe_one_time_price_id")
-  stripeMonthlyPriceId String? @map("stripe_monthly_price_id")
-  stripeYearlyPriceId  String? @map("stripe_yearly_price_id")
-
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
-
-  // Relations
-  author    User                   @relation("LegacyWidgetPackages", fields: [authorId], references: [id], onDelete: Cascade)
-  versions  WidgetPackageVersion[]
-  ratings   WidgetRating[]
-  comments  WidgetComment[]
-  purchases WidgetPurchase[]
+  id                   String                 @id @default(cuid())
+  authorId             String                 @map("author_id")
+  packageId            String                 @unique @map("package_id")
+  name                 String
+  description          String?
+  category             String                 @default("utility")
+  tags                 String[]               @default([])
+  downloads            Int                    @default(0)
+  rating               Float                  @default(0)
+  ratingCount          Int                    @default(0) @map("rating_count")
+  isPublished          Boolean                @default(false) @map("is_published")
+  isOfficial           Boolean                @default(false) @map("is_official")
+  thumbnailUrl         String?                @map("thumbnail_url")
+  previewUrl           String?                @map("preview_url")
+  isFree               Boolean                @default(true) @map("is_free")
+  oneTimePrice         Int?                   @map("one_time_price")
+  monthlyPrice         Int?                   @map("monthly_price")
+  yearlyPrice          Int?                   @map("yearly_price")
+  stripeProductId      String?                @map("stripe_product_id")
+  stripeOneTimePriceId String?                @map("stripe_one_time_price_id")
+  stripeMonthlyPriceId String?                @map("stripe_monthly_price_id")
+  stripeYearlyPriceId  String?                @map("stripe_yearly_price_id")
+  createdAt            DateTime               @default(now()) @map("created_at")
+  updatedAt            DateTime               @updatedAt @map("updated_at")
+  comments             WidgetComment[]
+  versions             WidgetPackageVersion[]
+  author               User                   @relation("LegacyWidgetPackages", fields: [authorId], references: [id], onDelete: Cascade)
+  purchases            WidgetPurchase[]
+  ratings              WidgetRating[]
 
   @@index([authorId])
   @@index([category])
@@ -595,27 +523,16 @@ model WidgetPackage {
 }
 
 model WidgetPackageVersion {
-  id        String   @id @default(cuid())
-  packageId String   @map("package_id")
-  version   String   // Semantic version
-
-  // Manifest (full WidgetManifest JSON)
-  manifest  Json
-
-  // Storage path
-  bundlePath String  @map("bundle_path")
-  bundleSize Int     @map("bundle_size") // bytes
-
-  // Changelog
-  changelog String?
-
-  // Status
-  isLatest  Boolean  @default(false) @map("is_latest")
-
-  createdAt DateTime @default(now()) @map("created_at")
-
-  // Relations
-  package WidgetPackage @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  id         String        @id @default(cuid())
+  packageId  String        @map("package_id")
+  version    String
+  manifest   Json
+  bundlePath String        @map("bundle_path")
+  bundleSize Int           @map("bundle_size")
+  changelog  String?
+  isLatest   Boolean       @default(false) @map("is_latest")
+  createdAt  DateTime      @default(now()) @map("created_at")
+  package    WidgetPackage @relation(fields: [packageId], references: [id], onDelete: Cascade)
 
   @@unique([packageId, version])
   @@index([packageId])
@@ -623,17 +540,14 @@ model WidgetPackageVersion {
 }
 
 model WidgetRating {
-  id        String   @id @default(cuid())
-  packageId String   @map("package_id")
-  userId    String   @map("user_id")
-  rating    Int      // 1-5
-
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-
-  // Relations
-  package WidgetPackage @relation(fields: [packageId], references: [id], onDelete: Cascade)
-  user    User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id        String        @id @default(cuid())
+  packageId String        @map("package_id")
+  userId    String        @map("user_id")
+  rating    Int
+  createdAt DateTime      @default(now()) @map("created_at")
+  updatedAt DateTime      @updatedAt @map("updated_at")
+  package   WidgetPackage @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([packageId, userId])
   @@index([packageId])
@@ -641,50 +555,34 @@ model WidgetRating {
 }
 
 model WidgetComment {
-  id        String   @id @default(cuid())
-  packageId String   @map("package_id")
-  userId    String   @map("user_id")
+  id        String        @id @default(cuid())
+  packageId String        @map("package_id")
+  userId    String        @map("user_id")
   content   String
-  parentId  String?  @map("parent_id") // For replies
-
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-
-  // Relations
-  package WidgetPackage @relation(fields: [packageId], references: [id], onDelete: Cascade)
-  user    User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parentId  String?       @map("parent_id")
+  createdAt DateTime      @default(now()) @map("created_at")
+  updatedAt DateTime      @updatedAt @map("updated_at")
+  package   WidgetPackage @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([packageId])
   @@index([userId])
   @@map("widget_comments")
 }
 
-// ============================================
-// Event Records (for canvas event logging)
-// ============================================
-
 model EventRecord {
-  id        String   @id @default(cuid())
-  canvasId  String   @map("canvas_id")
-
-  // Event data (matches RuntimeMessage format)
-  eventType String   @map("event_type")
-  channel   String   @default("events")
-  payload   Json
-
-  // Source information
-  sourceType   String?  @map("source_type") // "tab", "worker", "server"
+  id           String   @id @default(cuid())
+  canvasId     String   @map("canvas_id")
+  eventType    String   @map("event_type")
+  channel      String   @default("events")
+  payload      Json
+  sourceType   String?  @map("source_type")
   sourceId     String?  @map("source_id")
   sourceUserId String?  @map("source_user_id")
-
-  // Target information
-  targetType String?  @map("target_type") // "broadcast", "widget", "canvas"
-  targetId   String?  @map("target_id")
-
-  timestamp DateTime @default(now())
-
-  // Relations
-  canvas Canvas @relation(fields: [canvasId], references: [id], onDelete: Cascade)
+  targetType   String?  @map("target_type")
+  targetId     String?  @map("target_id")
+  timestamp    DateTime @default(now())
+  canvas       Canvas   @relation(fields: [canvasId], references: [id], onDelete: Cascade)
 
   @@index([canvasId])
   @@index([eventType])
@@ -692,34 +590,19 @@ model EventRecord {
   @@map("event_records")
 }
 
-// ============================================
-// Assets
-// ============================================
-
 model Asset {
-  id        String    @id @default(cuid())
-  userId    String    @map("user_id")
-  canvasId  String?   @map("canvas_id") // Optional - can be user-level
-
-  // Asset info
-  name      String
-  mimeType  String    @map("mime_type")
-  size      Int       // bytes
-
-  // Storage
-  storagePath String  @map("storage_path")
-  publicUrl   String? @map("public_url")
-
-  // Asset type
-  assetType String    @default("image") @map("asset_type") // "image", "lottie", "video", "audio"
-
-  // Metadata (dimensions, duration, etc.)
-  metadata  Json?
-
-  createdAt DateTime  @default(now()) @map("created_at")
-
-  // Relations
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id          String   @id @default(cuid())
+  userId      String   @map("user_id")
+  canvasId    String?  @map("canvas_id")
+  name        String
+  mimeType    String   @map("mime_type")
+  size        Int
+  storagePath String   @map("storage_path")
+  publicUrl   String?  @map("public_url")
+  assetType   String   @default("image") @map("asset_type")
+  metadata    Json?
+  createdAt   DateTime @default(now()) @map("created_at")
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@index([canvasId])
@@ -727,40 +610,896 @@ model Asset {
   @@map("assets")
 }
 
-// ============================================
-// Invite Tokens
-// ============================================
-
 model InviteToken {
-  id        String    @id @default(cuid())
-  creatorId String    @map("creator_id")
-  token     String    @unique
-
-  // What the invite is for
-  targetType String   @map("target_type") // "canvas", "workspace"
-  targetId   String   @map("target_id")
-
-  // Permissions granted
-  permission String   @default("view") // "view", "edit", "admin"
-
-  // Usage limits
-  maxUses   Int?      @map("max_uses")
-  useCount  Int       @default(0) @map("use_count")
-
-  expiresAt DateTime? @map("expires_at")
-  createdAt DateTime  @default(now()) @map("created_at")
-
-  // Relations
-  creator User @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  id         String    @id @default(cuid())
+  creatorId  String    @map("creator_id")
+  token      String    @unique
+  targetType String    @map("target_type")
+  targetId   String    @map("target_id")
+  permission String    @default("view")
+  maxUses    Int?      @map("max_uses")
+  useCount   Int       @default(0) @map("use_count")
+  expiresAt  DateTime? @map("expires_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  creator    User      @relation(fields: [creatorId], references: [id], onDelete: Cascade)
 
   @@index([token])
   @@index([targetType, targetId])
   @@map("invite_tokens")
 }
 
-// ============================================
-// Subscriptions & Payments
-// ============================================
+model UserSubscription {
+  id                   String             @id @default(cuid())
+  userId               String             @unique @map("user_id")
+  tier                 SubscriptionTier   @default(free)
+  status               SubscriptionStatus @default(active)
+  billingInterval      BillingInterval?   @map("billing_interval")
+  stripeSubscriptionId String?            @unique @map("stripe_subscription_id")
+  stripePriceId        String?            @map("stripe_price_id")
+  currentPeriodStart   DateTime?          @map("current_period_start")
+  currentPeriodEnd     DateTime?          @map("current_period_end")
+  cancelAtPeriodEnd    Boolean            @default(false) @map("cancel_at_period_end")
+  canceledAt           DateTime?          @map("canceled_at")
+  trialStart           DateTime?          @map("trial_start")
+  trialEnd             DateTime?          @map("trial_end")
+  createdAt            DateTime           @default(now()) @map("created_at")
+  updatedAt            DateTime           @updatedAt @map("updated_at")
+  user                 User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tier])
+  @@index([status])
+  @@map("user_subscriptions")
+}
+
+model CreatorAccount {
+  id                 String               @id @default(cuid())
+  userId             String               @unique @map("user_id")
+  stripeAccountId    String               @unique @map("stripe_account_id")
+  status             CreatorAccountStatus @default(pending)
+  onboardingComplete Boolean              @default(false) @map("onboarding_complete")
+  chargesEnabled     Boolean              @default(false) @map("charges_enabled")
+  payoutsEnabled     Boolean              @default(false) @map("payouts_enabled")
+  businessName       String?              @map("business_name")
+  country            String               @default("US")
+  totalEarnings      Int                  @default(0) @map("total_earnings")
+  pendingPayout      Int                  @default(0) @map("pending_payout")
+  totalSalesCount    Int                  @default(0) @map("total_sales_count")
+  platformFeePercent Float                @default(15) @map("platform_fee_percent")
+  createdAt          DateTime             @default(now()) @map("created_at")
+  updatedAt          DateTime             @updatedAt @map("updated_at")
+  user               User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("creator_accounts")
+}
+
+model WidgetPurchase {
+  id                    String         @id @default(cuid())
+  userId                String         @map("user_id")
+  packageId             String         @map("package_id")
+  purchaseType          PurchaseType
+  status                PurchaseStatus @default(active)
+  priceAmount           Int            @map("price_amount")
+  stripePaymentIntentId String?        @map("stripe_payment_intent_id")
+  stripeSubscriptionId  String?        @map("stripe_subscription_id")
+  currentPeriodStart    DateTime?      @map("current_period_start")
+  currentPeriodEnd      DateTime?      @map("current_period_end")
+  creatorEarnings       Int            @default(0) @map("creator_earnings")
+  platformFee           Int            @default(0) @map("platform_fee")
+  payoutComplete        Boolean        @default(false) @map("payout_complete")
+  purchasedAt           DateTime       @default(now()) @map("purchased_at")
+  expiresAt             DateTime?      @map("expires_at")
+  updatedAt             DateTime       @updatedAt @map("updated_at")
+  package               WidgetPackage  @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  user                  User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, packageId])
+  @@index([userId])
+  @@index([packageId])
+  @@index([status])
+  @@map("widget_purchases")
+}
+
+model UsageRecord {
+  id                   String   @id @default(cuid())
+  userId               String   @unique @map("user_id")
+  canvasCount          Int      @default(0) @map("canvas_count")
+  widgetCount          Int      @default(0) @map("widget_count")
+  publishedWidgetCount Int      @default(0) @map("published_widget_count")
+  storageUsedBytes     BigInt   @default(0) @map("storage_used_bytes")
+  aiCreditsUsed        Int      @default(0) @map("ai_credits_used")
+  bandwidthUsedBytes   BigInt   @default(0) @map("bandwidth_used_bytes")
+  periodStart          DateTime @default(now()) @map("period_start")
+  periodEnd            DateTime @map("period_end")
+  updatedAt            DateTime @updatedAt @map("updated_at")
+  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("usage_records")
+}
+
+model UsageSnapshot {
+  id                   String   @id @default(cuid())
+  userId               String   @map("user_id")
+  period               String
+  canvasCount          Int      @default(0) @map("canvas_count")
+  widgetCount          Int      @default(0) @map("widget_count")
+  publishedWidgetCount Int      @default(0) @map("published_widget_count")
+  storageUsedBytes     BigInt   @default(0) @map("storage_used_bytes")
+  aiCreditsUsed        Int      @default(0) @map("ai_credits_used")
+  bandwidthUsedBytes   BigInt   @default(0) @map("bandwidth_used_bytes")
+  peakStorageBytes     BigInt   @default(0) @map("peak_storage_bytes")
+  createdAt            DateTime @default(now()) @map("created_at")
+  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, period])
+  @@index([userId])
+  @@index([period])
+  @@map("usage_snapshots")
+}
+
+model EmbedToken {
+  id             String    @id @default(cuid())
+  canvasId       String    @map("canvas_id")
+  token          String    @unique
+  allowedOrigins String[]  @default([]) @map("allowed_origins")
+  mode           String    @default("view")
+  showBranding   Boolean   @default(true) @map("show_branding")
+  theme          String    @default("dark")
+  viewCount      Int       @default(0) @map("view_count")
+  isActive       Boolean   @default(true) @map("is_active")
+  expiresAt      DateTime? @map("expires_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  canvas         Canvas    @relation(fields: [canvasId], references: [id], onDelete: Cascade)
+
+  @@index([canvasId])
+  @@index([token])
+  @@map("embed_tokens")
+}
+
+/// Products that creators can sell on their canvas pages
+model CanvasProduct {
+  id                  String            @id @default(cuid())
+  canvasId            String            @map("canvas_id")
+  creatorId           String            @map("creator_id")
+  name                String
+  description         String?
+  imageUrl            String?           @map("image_url")
+  priceCents          Int               @map("price_cents")
+  compareAtPriceCents Int?              @map("compare_at_price_cents")
+  currency            String            @default("usd")
+  stripeProductId     String?           @map("stripe_product_id")
+  stripePriceId       String?           @map("stripe_price_id")
+  productType         CanvasProductType @default(one_time) @map("product_type")
+  billingInterval     BillingInterval?  @map("billing_interval")
+  downloadUrl         String?           @map("download_url")
+  downloadLimit       Int               @default(3) @map("download_limit")
+  trackInventory      Boolean           @default(false) @map("track_inventory")
+  inventoryCount      Int               @default(0) @map("inventory_count")
+  active              Boolean           @default(true)
+  sortOrder           Int               @default(0) @map("sort_order")
+  metadata            Json?
+  createdAt           DateTime          @default(now()) @map("created_at")
+  updatedAt           DateTime          @updatedAt @map("updated_at")
+  orders              CanvasOrder[]
+  canvas              Canvas            @relation(fields: [canvasId], references: [id], onDelete: Cascade)
+  creator             User              @relation("CreatorProducts", fields: [creatorId], references: [id], onDelete: Cascade)
+
+  @@index([canvasId])
+  @@index([creatorId])
+  @@index([active])
+  @@map("canvas_products")
+}
+
+/// Orders from canvas page purchases
+model CanvasOrder {
+  id                      String            @id @default(cuid())
+  orderNumber             String            @unique @map("order_number")
+  canvasId                String            @map("canvas_id")
+  productId               String            @map("product_id")
+  creatorId               String            @map("creator_id")
+  customerId              String?           @map("customer_id")
+  customerEmail           String            @map("customer_email")
+  customerName            String?           @map("customer_name")
+  amountCents             Int               @map("amount_cents")
+  currency                String            @default("usd")
+  stripePaymentIntentId   String?           @map("stripe_payment_intent_id")
+  stripeCheckoutSessionId String?           @map("stripe_checkout_session_id")
+  status                  CanvasOrderStatus @default(pending)
+  fulfilledAt             DateTime?         @map("fulfilled_at")
+  downloadCount           Int               @default(0) @map("download_count")
+  metadata                Json?
+  createdAt               DateTime          @default(now()) @map("created_at")
+  updatedAt               DateTime          @updatedAt @map("updated_at")
+  customer                CanvasCustomer?   @relation(fields: [customerId], references: [id])
+  product                 CanvasProduct     @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([creatorId])
+  @@index([customerEmail])
+  @@index([status])
+  @@index([stripePaymentIntentId])
+  @@map("canvas_orders")
+}
+
+/// Form submissions from canvas visitors
+model FormSubmission {
+  id          String               @id @default(cuid())
+  canvasId    String               @map("canvas_id")
+  creatorId   String               @map("creator_id")
+  widgetId    String               @map("widget_id")
+  formData    Json                 @map("form_data")
+  formType    String               @default("generic") @map("form_type")
+  visitorId   String?              @map("visitor_id")
+  ipAddress   String?              @map("ip_address")
+  userAgent   String?              @map("user_agent")
+  referrer    String?
+  utmSource   String?              @map("utm_source")
+  utmMedium   String?              @map("utm_medium")
+  utmCampaign String?              @map("utm_campaign")
+  status      FormSubmissionStatus @default(new)
+  notes       String?
+  createdAt   DateTime             @default(now()) @map("created_at")
+  updatedAt   DateTime             @updatedAt @map("updated_at")
+  canvas      Canvas               @relation(fields: [canvasId], references: [id], onDelete: Cascade)
+
+  @@index([creatorId])
+  @@index([canvasId])
+  @@index([status])
+  @@index([createdAt])
+  @@map("form_submissions")
+}
+
+/// Creator notification settings
+model CreatorNotificationSettings {
+  id                    String   @id @default(cuid())
+  creatorId             String   @unique @map("creator_id")
+  emailOnFormSubmission Boolean  @default(true) @map("email_on_form_submission")
+  emailOnOrder          Boolean  @default(true) @map("email_on_order")
+  emailDigestFrequency  String   @default("instant") @map("email_digest_frequency")
+  notificationEmail     String?  @map("notification_email")
+  webhookUrl            String?  @map("webhook_url")
+  webhookEnabled        Boolean  @default(false) @map("webhook_enabled")
+  webhookSecret         String?  @map("webhook_secret")
+  webhookEvents         String[] @default(["form_submission", "order_completed"]) @map("webhook_events")
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+
+  @@map("creator_notification_settings")
+}
+
+/// Webhook delivery log
+model WebhookDelivery {
+  id             String                @id @default(cuid())
+  creatorId      String                @map("creator_id")
+  eventType      String                @map("event_type")
+  payload        Json
+  status         WebhookDeliveryStatus @default(pending)
+  responseStatus Int?                  @map("response_status")
+  responseBody   String?               @map("response_body")
+  errorMessage   String?               @map("error_message")
+  attemptCount   Int                   @default(0) @map("attempt_count")
+  nextRetryAt    DateTime?             @map("next_retry_at")
+  createdAt      DateTime              @default(now()) @map("created_at")
+  deliveredAt    DateTime?             @map("delivered_at")
+
+  @@index([creatorId])
+  @@index([status])
+  @@index([nextRetryAt])
+  @@map("webhook_deliveries")
+}
+
+/// Customers who visit/buy from canvas pages (per-creator namespace)
+model CanvasCustomer {
+  id                String               @id @default(cuid())
+  creatorId         String               @map("creator_id")
+  email             String
+  name              String?
+  avatarUrl         String?              @map("avatar_url")
+  authProvider      CustomerAuthProvider @default(magic_link) @map("auth_provider")
+  passwordHash      String?              @map("password_hash")
+  emailVerified     Boolean              @default(false) @map("email_verified")
+  metadata          Json?
+  firstSeenCanvasId String?              @map("first_seen_canvas_id")
+  totalOrders       Int                  @default(0) @map("total_orders")
+  totalSpentCents   Int                  @default(0) @map("total_spent_cents")
+  createdAt         DateTime             @default(now()) @map("created_at")
+  updatedAt         DateTime             @updatedAt @map("updated_at")
+  lastSeenAt        DateTime?            @map("last_seen_at")
+  orders            CanvasOrder[]
+  sessions          CustomerSession[]
+
+  @@unique([creatorId, email])
+  @@index([creatorId])
+  @@index([email])
+  @@map("canvas_customers")
+}
+
+/// Customer sessions for canvas pages
+model CustomerSession {
+  id           String         @id @default(cuid())
+  customerId   String         @map("customer_id")
+  creatorId    String         @map("creator_id")
+  canvasId     String?        @map("canvas_id")
+  tokenHash    String         @unique @map("token_hash")
+  userAgent    String?        @map("user_agent")
+  ipAddress    String?        @map("ip_address")
+  expiresAt    DateTime       @map("expires_at")
+  lastActiveAt DateTime       @default(now()) @map("last_active_at")
+  createdAt    DateTime       @default(now()) @map("created_at")
+  customer     CanvasCustomer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+  @@index([tokenHash])
+  @@index([expiresAt])
+  @@map("customer_sessions")
+}
+
+/// Magic link tokens for customer auth
+model MagicLinkToken {
+  id          String    @id @default(cuid())
+  email       String
+  creatorId   String    @map("creator_id")
+  canvasId    String?   @map("canvas_id")
+  tokenHash   String    @unique @map("token_hash")
+  redirectUrl String?   @map("redirect_url")
+  expiresAt   DateTime  @map("expires_at")
+  usedAt      DateTime? @map("used_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  @@index([tokenHash])
+  @@index([expiresAt])
+  @@map("magic_link_tokens")
+}
+
+/// Content gates - what requires auth on a canvas
+model ContentGate {
+  id                    String          @id @default(cuid())
+  canvasId              String          @map("canvas_id")
+  gateType              ContentGateType @map("gate_type")
+  targetId              String?         @map("target_id")
+  requiresAuth          Boolean         @default(true) @map("requires_auth")
+  requiresSubscription  Boolean         @default(false) @map("requires_subscription")
+  subscriptionProductId String?         @map("subscription_product_id")
+  requiresPurchase      Boolean         @default(false) @map("requires_purchase")
+  purchaseProductId     String?         @map("purchase_product_id")
+  createdAt             DateTime        @default(now()) @map("created_at")
+  canvas                Canvas          @relation(fields: [canvasId], references: [id], onDelete: Cascade)
+
+  @@index([canvasId])
+  @@map("content_gates")
+}
+
+/// Coupons for creator storefronts
+model Coupon {
+  id                    String             @id @default(cuid())
+  creatorId             String             @map("creator_id")
+  code                  String
+  name                  String?
+  description           String?
+  discountType          DiscountType       @default(percentage) @map("discount_type")
+  discountValue         Int                @map("discount_value")
+  minPurchaseCents      Int?               @map("min_purchase_cents")
+  maxDiscountCents      Int?               @map("max_discount_cents")
+  productIds            String[]           @default([]) @map("product_ids")
+  excludeProductIds     String[]           @default([]) @map("exclude_product_ids")
+  usageLimit            Int?               @map("usage_limit")
+  usageLimitPerCustomer Int                @default(1) @map("usage_limit_per_customer")
+  usageCount            Int                @default(0) @map("usage_count")
+  startsAt              DateTime           @default(now()) @map("starts_at")
+  expiresAt             DateTime?          @map("expires_at")
+  active                Boolean            @default(true)
+  stripeCouponId        String?            @map("stripe_coupon_id")
+  createdAt             DateTime           @default(now()) @map("created_at")
+  updatedAt             DateTime           @updatedAt @map("updated_at")
+  redemptions           CouponRedemption[]
+
+  @@unique([creatorId, code])
+  @@index([creatorId])
+  @@index([code])
+  @@index([active])
+  @@map("coupons")
+}
+
+/// Track coupon usage
+model CouponRedemption {
+  id            String   @id @default(cuid())
+  couponId      String   @map("coupon_id")
+  customerId    String   @map("customer_id")
+  orderId       String?  @map("order_id")
+  discountCents Int      @map("discount_cents")
+  createdAt     DateTime @default(now()) @map("created_at")
+  coupon        Coupon   @relation(fields: [couponId], references: [id], onDelete: Cascade)
+
+  @@index([couponId])
+  @@index([customerId])
+  @@map("coupon_redemptions")
+}
+
+model UserProfile {
+  id               String             @id @default(cuid())
+  userId           String             @unique @map("user_id")
+  displayName      String?            @map("display_name")
+  bio              String?
+  avatarUrl        String?            @map("avatar_url")
+  bannerUrl        String?            @map("banner_url")
+  website          String?
+  location         String?
+  twitterHandle    String?            @map("twitter_handle")
+  githubHandle     String?            @map("github_handle")
+  discordHandle    String?            @map("discord_handle")
+  privacyMode      ProfilePrivacyMode @default(public) @map("privacy_mode")
+  showOnlineStatus Boolean            @default(true) @map("show_online_status")
+  allowDMs         Boolean            @default(true) @map("allow_dms")
+  followerCount    Int                @default(0) @map("follower_count")
+  followingCount   Int                @default(0) @map("following_count")
+  canvasCount      Int                @default(0) @map("canvas_count")
+  isVerified       Boolean            @default(false) @map("is_verified")
+  createdAt        DateTime           @default(now()) @map("created_at")
+  updatedAt        DateTime           @updatedAt @map("updated_at")
+  user             User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_profiles")
+}
+
+model Follow {
+  id          String   @id @default(cuid())
+  followerId  String   @map("follower_id")
+  followingId String   @map("following_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  follower    User     @relation("UserFollowing", fields: [followerId], references: [id], onDelete: Cascade)
+  following   User     @relation("UserFollowers", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@unique([followerId, followingId])
+  @@index([followerId])
+  @@index([followingId])
+  @@map("follows")
+}
+
+model Block {
+  id        String   @id @default(cuid())
+  blockerId String   @map("blocker_id")
+  blockedId String   @map("blocked_id")
+  createdAt DateTime @default(now()) @map("created_at")
+  blocked   User     @relation("BlockedUsers", fields: [blockedId], references: [id], onDelete: Cascade)
+  blocker   User     @relation("BlockingUsers", fields: [blockerId], references: [id], onDelete: Cascade)
+
+  @@unique([blockerId, blockedId])
+  @@index([blockerId])
+  @@index([blockedId])
+  @@map("blocks")
+}
+
+model Notification {
+  id         String           @id @default(cuid())
+  userId     String           @map("user_id")
+  type       NotificationType
+  title      String
+  body       String?
+  avatarUrl  String?          @map("avatar_url")
+  actorId    String?          @map("actor_id")
+  targetType String?          @map("target_type")
+  targetId   String?          @map("target_id")
+  actionUrl  String?          @map("action_url")
+  isRead     Boolean          @default(false) @map("is_read")
+  readAt     DateTime?        @map("read_at")
+  groupKey   String?          @map("group_key")
+  createdAt  DateTime         @default(now()) @map("created_at")
+  user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([userId, isRead])
+  @@index([groupKey])
+  @@index([createdAt])
+  @@map("notifications")
+}
+
+model ChatRoom {
+  id            String           @id @default(cuid())
+  name          String?
+  avatarUrl     String?          @map("avatar_url")
+  roomType      ChatRoomType     @default(direct) @map("room_type")
+  canvasId      String?          @map("canvas_id")
+  isArchived    Boolean          @default(false) @map("is_archived")
+  lastMessageAt DateTime?        @map("last_message_at")
+  createdAt     DateTime         @default(now()) @map("created_at")
+  updatedAt     DateTime         @updatedAt @map("updated_at")
+  messages      ChatMessage[]
+  members       ChatRoomMember[]
+
+  @@index([canvasId])
+  @@index([lastMessageAt])
+  @@map("chat_rooms")
+}
+
+model ChatRoomMember {
+  id         String         @id @default(cuid())
+  roomId     String         @map("room_id")
+  userId     String         @map("user_id")
+  role       ChatMemberRole @default(member)
+  lastReadAt DateTime?      @map("last_read_at")
+  isMuted    Boolean        @default(false) @map("is_muted")
+  leftAt     DateTime?      @map("left_at")
+  joinedAt   DateTime       @default(now()) @map("joined_at")
+  room       ChatRoom       @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([roomId, userId])
+  @@index([roomId])
+  @@index([userId])
+  @@map("chat_room_members")
+}
+
+model ChatMessage {
+  id          String                 @id @default(cuid())
+  roomId      String                 @map("room_id")
+  senderId    String                 @map("sender_id")
+  content     String
+  contentType ChatMessageContentType @default(text) @map("content_type")
+  attachments Json?
+  replyToId   String?                @map("reply_to_id")
+  isEdited    Boolean                @default(false) @map("is_edited")
+  editedAt    DateTime?              @map("edited_at")
+  isDeleted   Boolean                @default(false) @map("is_deleted")
+  deletedAt   DateTime?              @map("deleted_at")
+  createdAt   DateTime               @default(now()) @map("created_at")
+  replyTo     ChatMessage?           @relation("MessageReplies", fields: [replyToId], references: [id])
+  replies     ChatMessage[]          @relation("MessageReplies")
+  room        ChatRoom               @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  sender      User                   @relation("MessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+  reactions   MessageReaction[]
+
+  @@index([roomId])
+  @@index([senderId])
+  @@index([roomId, createdAt])
+  @@map("chat_messages")
+}
+
+model MessageReaction {
+  id        String      @id @default(cuid())
+  messageId String      @map("message_id")
+  userId    String      @map("user_id")
+  emoji     String
+  createdAt DateTime    @default(now()) @map("created_at")
+  message   ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, userId, emoji])
+  @@index([messageId])
+  @@map("message_reactions")
+}
+
+model Activity {
+  id           String             @id @default(cuid())
+  actorId      String             @map("actor_id")
+  type         ActivityType
+  targetType   String?            @map("target_type")
+  targetId     String?            @map("target_id")
+  targetUserId String?            @map("target_user_id")
+  metadata     Json?
+  visibility   ActivityVisibility @default(public)
+  createdAt    DateTime           @default(now()) @map("created_at")
+  actor        User               @relation("ActivityActor", fields: [actorId], references: [id], onDelete: Cascade)
+  targetUser   User?              @relation("ActivityTarget", fields: [targetUserId], references: [id])
+
+  @@index([actorId])
+  @@index([targetUserId])
+  @@index([type])
+  @@index([visibility])
+  @@index([createdAt])
+  @@map("activities")
+}
+
+model CollaborationRoom {
+  id              String                @id @default(cuid())
+  canvasId        String                @map("canvas_id")
+  isActive        Boolean               @default(true) @map("is_active")
+  allowAnonymous  Boolean               @default(false) @map("allow_anonymous")
+  maxParticipants Int                   @default(10) @map("max_participants")
+  chatRoomId      String?               @unique @map("chat_room_id")
+  createdAt       DateTime              @default(now()) @map("created_at")
+  updatedAt       DateTime              @updatedAt @map("updated_at")
+  closedAt        DateTime?             @map("closed_at")
+  members         CollaborationMember[]
+
+  @@index([canvasId])
+  @@index([isActive])
+  @@map("collaboration_rooms")
+}
+
+model CollaborationMember {
+  id              String            @id @default(cuid())
+  roomId          String            @map("room_id")
+  userId          String            @map("user_id")
+  role            CollaborationRole @default(viewer)
+  isConnected     Boolean           @default(false) @map("is_connected")
+  lastSeenAt      DateTime?         @map("last_seen_at")
+  cursorX         Float?            @map("cursor_x")
+  cursorY         Float?            @map("cursor_y")
+  cursorColor     String?           @map("cursor_color")
+  selectedWidgets String[]          @default([]) @map("selected_widgets")
+  joinedAt        DateTime          @default(now()) @map("joined_at")
+  leftAt          DateTime?         @map("left_at")
+  room            CollaborationRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user            User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([roomId, userId])
+  @@index([roomId])
+  @@index([userId])
+  @@index([isConnected])
+  @@map("collaboration_members")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model profiles {
+  id                                                     String             @id @db.Uuid
+  username                                               String?            @unique
+  display_name                                           String?
+  avatar_url                                             String?
+  bio                                                    String?
+  created_at                                             DateTime           @default(dbgenerated("timezone('utc'::text, now())")) @db.Timestamptz(6)
+  updated_at                                             DateTime           @default(dbgenerated("timezone('utc'::text, now())")) @db.Timestamptz(6)
+  follower_count                                         Int?               @default(0)
+  following_count                                        Int?               @default(0)
+  banner_url                                             String?
+  website                                                String?
+  location                                               String?
+  twitter_handle                                         String?
+  github_handle                                          String?
+  discord_handle                                         String?
+  privacy_mode                                           String?            @default("public")
+  show_online_status                                     Boolean?           @default(true)
+  allow_dms                                              Boolean?           @default(true)
+  canvas_count                                           Int?               @default(0)
+  is_verified                                            Boolean?           @default(false)
+  is_creator                                             Boolean?           @default(false)
+  role                                                   String?            @default("user")
+  email                                                  String?
+  follow_requests_follow_requests_requester_idToprofiles FollowRequest[]    @relation("follow_requests_requester_idToprofiles")
+  follow_requests_follow_requests_target_idToprofiles    FollowRequest[]    @relation("follow_requests_target_idToprofiles")
+  friend_list_members                                    FriendListMember[]
+  friend_lists                                           FriendList[]
+  mentions_mentions_mentioned_idToprofiles               Mention[]          @relation("mentions_mentioned_idToprofiles")
+  mentions_mentions_mentioner_idToprofiles               Mention[]          @relation("mentions_mentioner_idToprofiles")
+  profile_views_profile_views_profile_idToprofiles       ProfileView[]      @relation("profile_views_profile_idToprofiles")
+  profile_views_profile_views_viewer_idToprofiles        ProfileView[]      @relation("profile_views_viewer_idToprofiles")
+  reactions                                              Reaction[]
+  reports_reports_moderator_idToprofiles                 Report[]           @relation("reports_moderator_idToprofiles")
+  reports_reports_reporter_idToprofiles                  Report[]           @relation("reports_reporter_idToprofiles")
+  user_badges_user_badges_awarded_byToprofiles           UserBadge[]        @relation("user_badges_awarded_byToprofiles")
+  user_badges_user_badges_user_idToprofiles              UserBadge[]        @relation("user_badges_user_idToprofiles")
+  user_mutes_user_mutes_muted_idToprofiles               UserMute[]         @relation("user_mutes_muted_idToprofiles")
+  user_mutes_user_mutes_muter_idToprofiles               UserMute[]         @relation("user_mutes_muter_idToprofiles")
+
+  @@index([follower_count], map: "idx_profiles_follower_count")
+  @@index([following_count], map: "idx_profiles_following_count")
+  @@index([canvas_count(sort: Desc)], map: "idx_profiles_canvas_count")
+}
+
+/// User mutes for soft-hiding content from specific users
+model UserMute {
+  id                                     String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  muterId                                String    @map("muter_id") @db.Uuid
+  mutedId                                String    @map("muted_id") @db.Uuid
+  mutePosts                              Boolean?  @default(true) @map("mute_posts")
+  muteNotifications                      Boolean?  @default(true) @map("mute_notifications")
+  muteDms                                Boolean?  @default(false) @map("mute_dms")
+  muteComments                           Boolean?  @default(false) @map("mute_comments")
+  expiresAt                              DateTime? @map("expires_at") @db.Timestamptz(6)
+  reason                                 String?
+  createdAt                              DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updated_at                             DateTime  @default(now()) @db.Timestamptz(6)
+  profiles_user_mutes_muted_idToprofiles profiles  @relation("user_mutes_muted_idToprofiles", fields: [mutedId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  profiles_user_mutes_muter_idToprofiles profiles  @relation("user_mutes_muter_idToprofiles", fields: [muterId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([muterId, mutedId])
+  @@index([mutedId], map: "idx_user_mutes_muted_id")
+  @@index([muterId], map: "idx_user_mutes_muter_id")
+  @@map("user_mutes")
+}
+
+/// Follow requests for private accounts
+model FollowRequest {
+  id                                              String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  requesterId                                     String              @map("requester_id") @db.Uuid
+  targetId                                        String              @map("target_id") @db.Uuid
+  status                                          FollowRequestStatus @default(pending)
+  message                                         String?
+  respondedAt                                     DateTime?           @map("responded_at") @db.Timestamptz(6)
+  rejection_reason                                String?
+  createdAt                                       DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                                       DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  profiles_follow_requests_requester_idToprofiles profiles            @relation("follow_requests_requester_idToprofiles", fields: [requesterId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  profiles_follow_requests_target_idToprofiles    profiles            @relation("follow_requests_target_idToprofiles", fields: [targetId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([requesterId, targetId])
+  @@index([createdAt(sort: Desc)], map: "idx_follow_requests_created_at")
+  @@index([requesterId], map: "idx_follow_requests_requester_id")
+  @@index([targetId], map: "idx_follow_requests_target_id")
+  @@map("follow_requests")
+}
+
+/// @mention tracking
+model Mention {
+  id                                       String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  mentionerId                              String    @map("mentioner_id") @db.Uuid
+  mentionedId                              String    @map("mentioned_id") @db.Uuid
+  contextType                              String    @map("context_type")
+  contextId                                String    @map("context_id")
+  excerpt                                  String?
+  position_start                           Int?
+  position_end                             Int?
+  isRead                                   Boolean?  @default(false) @map("is_read")
+  readAt                                   DateTime? @map("read_at") @db.Timestamptz(6)
+  createdAt                                DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  profiles_mentions_mentioned_idToprofiles profiles  @relation("mentions_mentioned_idToprofiles", fields: [mentionedId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  profiles_mentions_mentioner_idToprofiles profiles  @relation("mentions_mentioner_idToprofiles", fields: [mentionerId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([contextType, contextId], map: "idx_mentions_context")
+  @@index([mentionedId, createdAt(sort: Desc)], map: "idx_mentions_mentioned_id")
+  @@index([mentionerId], map: "idx_mentions_mentioner_id")
+  @@map("mentions")
+}
+
+/// Emoji reactions on content
+model Reaction {
+  id          String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String       @map("user_id") @db.Uuid
+  targetType  String       @map("target_type")
+  targetId    String       @map("target_id") @db.Uuid
+  reaction    ReactionType
+  customEmoji String?      @map("custom_emoji")
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  profiles    profiles     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([userId, targetType, targetId], map: "reactions_unique_per_target")
+  @@index([targetType, targetId], map: "idx_reactions_target")
+  @@index([reaction], map: "idx_reactions_type")
+  @@index([userId], map: "idx_reactions_user")
+  @@map("reactions")
+}
+
+/// Badge definitions catalog
+model BadgeDefinition {
+  id                String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug              String      @unique
+  name              String
+  description       String?
+  iconUrl           String?     @map("icon_url")
+  tier              BadgeTier   @default(bronze)
+  category          String?     @default("general")
+  autoAwardCriteria Json?       @map("auto_award_criteria")
+  isActive          Boolean?    @default(true) @map("is_active")
+  sortOrder         Int?        @default(0) @map("sort_order")
+  createdAt         DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  userBadges        UserBadge[]
+
+  @@map("badge_definitions")
+}
+
+/// Awarded badges to users
+model UserBadge {
+  id                                        String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId                                    String          @map("user_id") @db.Uuid
+  badgeId                                   String          @map("badge_id") @db.Uuid
+  awardedAt                                 DateTime        @default(now()) @map("awarded_at") @db.Timestamptz(6)
+  awardedBy                                 String?         @map("awarded_by") @db.Uuid
+  awardedReason                             String?         @map("awarded_reason")
+  isDisplayed                               Boolean?        @default(true) @map("is_displayed")
+  isFeatured                                Boolean?        @default(false) @map("is_featured")
+  profiles_user_badges_awarded_byToprofiles profiles?       @relation("user_badges_awarded_byToprofiles", fields: [awardedBy], references: [id], onUpdate: NoAction)
+  badge                                     BadgeDefinition @relation(fields: [badgeId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  profiles_user_badges_user_idToprofiles    profiles        @relation("user_badges_user_idToprofiles", fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([userId, badgeId], map: "user_badges_unique")
+  @@index([userId], map: "idx_user_badges_user")
+  @@map("user_badges")
+}
+
+/// Content/user reports
+model Report {
+  id                                      String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  reporterId                              String         @map("reporter_id") @db.Uuid
+  targetType                              String         @map("target_type")
+  targetId                                String         @map("target_id") @db.Uuid
+  category                                ReportCategory
+  description                             String?
+  evidenceUrls                            String[]       @map("evidence_urls")
+  status                                  ReportStatus   @default(pending)
+  moderatorId                             String?        @map("moderator_id") @db.Uuid
+  moderatorNotes                          String?        @map("moderator_notes")
+  resolutionAction                        String?        @map("resolution_action")
+  createdAt                               DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                               DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  resolvedAt                              DateTime?      @map("resolved_at") @db.Timestamptz(6)
+  profiles_reports_moderator_idToprofiles profiles?      @relation("reports_moderator_idToprofiles", fields: [moderatorId], references: [id], onUpdate: NoAction)
+  profiles_reports_reporter_idToprofiles  profiles       @relation("reports_reporter_idToprofiles", fields: [reporterId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([reporterId], map: "idx_reports_reporter")
+  @@index([targetType, targetId], map: "idx_reports_target")
+  @@map("reports")
+}
+
+/// Profile view tracking
+model ProfileView {
+  id                                          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  profileId                                   String    @map("profile_id") @db.Uuid
+  viewerId                                    String?   @map("viewer_id") @db.Uuid
+  source                                      String?   @default("direct")
+  view_date                                   DateTime  @default(dbgenerated("CURRENT_DATE")) @db.Date
+  viewedAt                                    DateTime  @default(now()) @map("viewed_at") @db.Timestamptz(6)
+  profiles_profile_views_profile_idToprofiles profiles  @relation("profile_views_profile_idToprofiles", fields: [profileId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  profiles_profile_views_viewer_idToprofiles  profiles? @relation("profile_views_viewer_idToprofiles", fields: [viewerId], references: [id], onUpdate: NoAction)
+
+  @@index([profileId, viewedAt], map: "idx_profile_views_date")
+  @@index([profileId, viewedAt(sort: Desc)], map: "idx_profile_views_profile")
+  @@map("profile_views")
+}
+
+/// Friend lists (close friends, custom lists)
+model FriendList {
+  id          String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId     String             @map("owner_id") @db.Uuid
+  name        String
+  description String?
+  icon        String?
+  isDefault   Boolean?           @default(false) @map("is_default")
+  isSecret    Boolean?           @default(false) @map("is_secret")
+  createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  members     FriendListMember[]
+  profiles    profiles           @relation(fields: [ownerId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([ownerId, name], map: "friend_lists_unique_name")
+  @@index([ownerId], map: "idx_friend_lists_owner")
+  @@map("friend_lists")
+}
+
+/// Friend list membership
+model FriendListMember {
+  id       String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  listId   String     @map("list_id") @db.Uuid
+  userId   String     @map("user_id") @db.Uuid
+  nickname String?
+  notes    String?
+  addedAt  DateTime   @default(now()) @map("added_at") @db.Timestamptz(6)
+  list     FriendList @relation(fields: [listId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  profiles profiles   @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([listId, userId], map: "friend_list_members_unique")
+  @@index([listId], map: "idx_friend_list_members_list")
+  @@index([userId], map: "idx_friend_list_members_user")
+  @@map("friend_list_members")
+}
+
+enum CanvasVisibility {
+  private
+  unlisted
+  public
+
+  @@map("canvas_visibility")
+}
+
+enum MarketplaceItemType {
+  canvas_widget
+  system_widget
+  sticker_pack
+  pipeline
+  theme
+  template
+
+  @@map("marketplace_item_type")
+}
+
+enum StickerFormat {
+  png
+  jpeg
+  webp
+  gif
+  apng
+  svg
+  lottie
+
+  @@map("sticker_format")
+}
 
 enum SubscriptionTier {
   free
@@ -788,46 +1527,6 @@ enum BillingInterval {
   @@map("billing_interval")
 }
 
-model UserSubscription {
-  id     String @id @default(cuid())
-  userId String @unique @map("user_id")
-
-  // Subscription details
-  tier            SubscriptionTier   @default(free)
-  status          SubscriptionStatus @default(active)
-  billingInterval BillingInterval?   @map("billing_interval")
-
-  // Stripe IDs
-  stripeSubscriptionId String? @unique @map("stripe_subscription_id")
-  stripePriceId        String? @map("stripe_price_id")
-
-  // Billing period
-  currentPeriodStart DateTime? @map("current_period_start")
-  currentPeriodEnd   DateTime? @map("current_period_end")
-
-  // Cancellation
-  cancelAtPeriodEnd Boolean   @default(false) @map("cancel_at_period_end")
-  canceledAt        DateTime? @map("canceled_at")
-
-  // Trial
-  trialStart DateTime? @map("trial_start")
-  trialEnd   DateTime? @map("trial_end")
-
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-
-  // Relations
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([tier])
-  @@index([status])
-  @@map("user_subscriptions")
-}
-
-// ============================================
-// Creator Accounts (Stripe Connect)
-// ============================================
-
 enum CreatorAccountStatus {
   pending
   onboarding
@@ -837,44 +1536,6 @@ enum CreatorAccountStatus {
 
   @@map("creator_account_status")
 }
-
-model CreatorAccount {
-  id     String @id @default(cuid())
-  userId String @unique @map("user_id")
-
-  // Stripe Connect
-  stripeAccountId String               @unique @map("stripe_account_id")
-  status          CreatorAccountStatus @default(pending)
-
-  // Onboarding
-  onboardingComplete Boolean @default(false) @map("onboarding_complete")
-  chargesEnabled     Boolean @default(false) @map("charges_enabled")
-  payoutsEnabled     Boolean @default(false) @map("payouts_enabled")
-
-  // Account info
-  businessName String? @map("business_name")
-  country      String  @default("US")
-
-  // Earnings
-  totalEarnings   Int @default(0) @map("total_earnings")   // In cents
-  pendingPayout   Int @default(0) @map("pending_payout")   // In cents
-  totalSalesCount Int @default(0) @map("total_sales_count")
-
-  // Platform fee percentage (can be customized per creator)
-  platformFeePercent Float @default(15) @map("platform_fee_percent")
-
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-
-  // Relations
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@map("creator_accounts")
-}
-
-// ============================================
-// Widget Purchases
-// ============================================
 
 enum PurchaseType {
   one_time
@@ -892,250 +1553,12 @@ enum PurchaseStatus {
   @@map("purchase_status")
 }
 
-model WidgetPurchase {
-  id        String @id @default(cuid())
-  userId    String @map("user_id")
-  packageId String @map("package_id")
-
-  // Purchase details
-  purchaseType PurchaseType
-  status       PurchaseStatus @default(active)
-  priceAmount  Int            @map("price_amount") // In cents
-
-  // Stripe IDs
-  stripePaymentIntentId  String? @map("stripe_payment_intent_id")
-  stripeSubscriptionId   String? @map("stripe_subscription_id")
-
-  // For subscription purchases
-  currentPeriodStart DateTime? @map("current_period_start")
-  currentPeriodEnd   DateTime? @map("current_period_end")
-
-  // Creator payout tracking
-  creatorEarnings Int     @default(0) @map("creator_earnings") // In cents
-  platformFee     Int     @default(0) @map("platform_fee")     // In cents
-  payoutComplete  Boolean @default(false) @map("payout_complete")
-
-  purchasedAt DateTime @default(now()) @map("purchased_at")
-  expiresAt   DateTime? @map("expires_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
-
-  // Relations
-  user    User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  package WidgetPackage @relation(fields: [packageId], references: [id], onDelete: Cascade)
-
-  @@unique([userId, packageId])
-  @@index([userId])
-  @@index([packageId])
-  @@index([status])
-  @@map("widget_purchases")
-}
-
-// ============================================
-// Usage Tracking
-// ============================================
-
-model UsageRecord {
-  id     String @id @default(cuid())
-  userId String @unique @map("user_id")
-
-  // Resource counts
-  canvasCount          Int @default(0) @map("canvas_count")
-  widgetCount          Int @default(0) @map("widget_count")
-  publishedWidgetCount Int @default(0) @map("published_widget_count")
-
-  // Storage (in bytes)
-  storageUsedBytes BigInt @default(0) @map("storage_used_bytes")
-
-  // Monthly usage (reset each billing period)
-  aiCreditsUsed     Int    @default(0) @map("ai_credits_used")
-  bandwidthUsedBytes BigInt @default(0) @map("bandwidth_used_bytes")
-
-  // Period tracking
-  periodStart DateTime @default(now()) @map("period_start")
-  periodEnd   DateTime @map("period_end")
-
-  updatedAt DateTime @updatedAt @map("updated_at")
-
-  // Relations
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@map("usage_records")
-}
-
-model UsageSnapshot {
-  id     String @id @default(cuid())
-  userId String @map("user_id")
-
-  // Period (e.g., "2024-01" for January 2024)
-  period String
-
-  // Snapshot of usage at period end
-  canvasCount          Int    @default(0) @map("canvas_count")
-  widgetCount          Int    @default(0) @map("widget_count")
-  publishedWidgetCount Int    @default(0) @map("published_widget_count")
-  storageUsedBytes     BigInt @default(0) @map("storage_used_bytes")
-  aiCreditsUsed        Int    @default(0) @map("ai_credits_used")
-  bandwidthUsedBytes   BigInt @default(0) @map("bandwidth_used_bytes")
-  peakStorageBytes     BigInt @default(0) @map("peak_storage_bytes")
-
-  createdAt DateTime @default(now()) @map("created_at")
-
-  // Relations
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@unique([userId, period])
-  @@index([userId])
-  @@index([period])
-  @@map("usage_snapshots")
-}
-
-// ============================================
-// Embedded Canvas Tokens
-// ============================================
-
-model EmbedToken {
-  id       String @id @default(cuid())
-  canvasId String @map("canvas_id")
-
-  // Token for authentication
-  token String @unique
-
-  // Embed settings
-  allowedOrigins String[] @default([]) @map("allowed_origins") // Empty = all origins
-  mode           String   @default("view") // "view", "interact"
-
-  // Customization
-  showBranding Boolean @default(true) @map("show_branding")
-  theme        String  @default("dark")
-
-  // Usage tracking
-  viewCount Int @default(0) @map("view_count")
-
-  // Status
-  isActive  Boolean   @default(true) @map("is_active")
-  expiresAt DateTime? @map("expires_at")
-
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-
-  // Relation
-  canvas Canvas @relation(fields: [canvasId], references: [id], onDelete: Cascade)
-
-  @@index([canvasId])
-  @@index([token])
-  @@map("embed_tokens")
-}
-
-// ============================================
-// Canvas Commerce - Shoppable Pages
-// ============================================
-
-/// Products that creators can sell on their canvas pages
-model CanvasProduct {
-  id        String @id @default(cuid())
-  canvasId  String @map("canvas_id")
-  creatorId String @map("creator_id")
-
-  // Product details
-  name        String
-  description String?
-  imageUrl    String? @map("image_url")
-
-  // Pricing (in cents)
-  priceCents         Int  @map("price_cents")
-  compareAtPriceCents Int? @map("compare_at_price_cents") // For "was $X, now $Y"
-  currency           String @default("usd")
-
-  // Stripe integration
-  stripeProductId String? @map("stripe_product_id")
-  stripePriceId   String? @map("stripe_price_id")
-
-  // Product type
-  productType     CanvasProductType @default(one_time) @map("product_type")
-  billingInterval BillingInterval?  @map("billing_interval")
-
-  // For digital downloads
-  downloadUrl   String? @map("download_url")
-  downloadLimit Int     @default(3) @map("download_limit")
-
-  // Inventory
-  trackInventory Boolean @default(false) @map("track_inventory")
-  inventoryCount Int     @default(0) @map("inventory_count")
-
-  // Status
-  active    Boolean @default(true)
-  sortOrder Int     @default(0) @map("sort_order")
-
-  // Metadata
-  metadata Json?
-
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-
-  // Relations
-  canvas  Canvas       @relation(fields: [canvasId], references: [id], onDelete: Cascade)
-  creator User         @relation("CreatorProducts", fields: [creatorId], references: [id], onDelete: Cascade)
-  orders  CanvasOrder[]
-
-  @@index([canvasId])
-  @@index([creatorId])
-  @@index([active])
-  @@map("canvas_products")
-}
-
 enum CanvasProductType {
   one_time
   subscription
   digital_download
 
   @@map("canvas_product_type")
-}
-
-/// Orders from canvas page purchases
-model CanvasOrder {
-  id          String @id @default(cuid())
-  orderNumber String @unique @map("order_number")
-
-  // Relations
-  canvasId   String  @map("canvas_id")
-  productId  String  @map("product_id")
-  creatorId  String  @map("creator_id")
-  customerId String? @map("customer_id") // nullable for guest checkout
-
-  // Customer info (always stored)
-  customerEmail String  @map("customer_email")
-  customerName  String? @map("customer_name")
-
-  // Pricing
-  amountCents Int    @map("amount_cents")
-  currency    String @default("usd")
-
-  // Stripe
-  stripePaymentIntentId   String? @map("stripe_payment_intent_id")
-  stripeCheckoutSessionId String? @map("stripe_checkout_session_id")
-
-  // Status
-  status CanvasOrderStatus @default(pending)
-
-  // Fulfillment
-  fulfilledAt   DateTime? @map("fulfilled_at")
-  downloadCount Int       @default(0) @map("download_count")
-
-  // Metadata (UTM params, referrer, etc.)
-  metadata Json?
-
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-
-  // Relations
-  product  CanvasProduct   @relation(fields: [productId], references: [id], onDelete: Cascade)
-  customer CanvasCustomer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
-
-  @@index([creatorId])
-  @@index([customerEmail])
-  @@index([status])
-  @@index([stripePaymentIntentId])
-  @@map("canvas_orders")
 }
 
 enum CanvasOrderStatus {
@@ -1148,47 +1571,6 @@ enum CanvasOrderStatus {
   @@map("canvas_order_status")
 }
 
-// ============================================
-// Lead Capture & Form Submissions
-// ============================================
-
-/// Form submissions from canvas visitors
-model FormSubmission {
-  id        String @id @default(cuid())
-  canvasId  String @map("canvas_id")
-  creatorId String @map("creator_id")
-  widgetId  String @map("widget_id") // Widget instance that captured submission
-
-  // Form data
-  formData Json   @map("form_data") // { email, name, message, etc. }
-  formType String @default("generic") @map("form_type") // contact, newsletter, lead, custom
-
-  // Visitor tracking
-  visitorId   String? @map("visitor_id")
-  ipAddress   String? @map("ip_address")
-  userAgent   String? @map("user_agent")
-  referrer    String?
-  utmSource   String? @map("utm_source")
-  utmMedium   String? @map("utm_medium")
-  utmCampaign String? @map("utm_campaign")
-
-  // Status
-  status FormSubmissionStatus @default(new)
-  notes  String?
-
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-
-  // Relations
-  canvas Canvas @relation(fields: [canvasId], references: [id], onDelete: Cascade)
-
-  @@index([creatorId])
-  @@index([canvasId])
-  @@index([status])
-  @@index([createdAt])
-  @@map("form_submissions")
-}
-
 enum FormSubmissionStatus {
   new
   contacted
@@ -1196,56 +1578,6 @@ enum FormSubmissionStatus {
   archived
 
   @@map("form_submission_status")
-}
-
-/// Creator notification settings
-model CreatorNotificationSettings {
-  id        String @id @default(cuid())
-  creatorId String @unique @map("creator_id")
-
-  // Email notifications
-  emailOnFormSubmission Boolean @default(true) @map("email_on_form_submission")
-  emailOnOrder          Boolean @default(true) @map("email_on_order")
-  emailDigestFrequency  String  @default("instant") @map("email_digest_frequency") // instant, daily, weekly, none
-  notificationEmail     String? @map("notification_email") // Override email
-
-  // Webhook integration
-  webhookUrl     String?  @map("webhook_url")
-  webhookEnabled Boolean  @default(false) @map("webhook_enabled")
-  webhookSecret  String?  @map("webhook_secret")
-  webhookEvents  String[] @default(["form_submission", "order_completed"]) @map("webhook_events")
-
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-
-  @@map("creator_notification_settings")
-}
-
-/// Webhook delivery log
-model WebhookDelivery {
-  id        String @id @default(cuid())
-  creatorId String @map("creator_id")
-
-  eventType String @map("event_type")
-  payload   Json
-
-  // Delivery status
-  status         WebhookDeliveryStatus @default(pending)
-  responseStatus Int?                  @map("response_status")
-  responseBody   String?               @map("response_body")
-  errorMessage   String?               @map("error_message")
-
-  // Retry tracking
-  attemptCount Int       @default(0) @map("attempt_count")
-  nextRetryAt  DateTime? @map("next_retry_at")
-
-  createdAt   DateTime  @default(now()) @map("created_at")
-  deliveredAt DateTime? @map("delivered_at")
-
-  @@index([creatorId])
-  @@index([status])
-  @@index([nextRetryAt])
-  @@map("webhook_deliveries")
 }
 
 enum WebhookDeliveryStatus {
@@ -1256,131 +1588,12 @@ enum WebhookDeliveryStatus {
   @@map("webhook_delivery_status")
 }
 
-// ============================================
-// Customer Authentication (for canvas pages)
-// ============================================
-
-/// Customers who visit/buy from canvas pages (per-creator namespace)
-model CanvasCustomer {
-  id        String @id @default(cuid())
-  creatorId String @map("creator_id")
-
-  // Customer details
-  email     String
-  name      String?
-  avatarUrl String? @map("avatar_url")
-
-  // Auth
-  authProvider  CustomerAuthProvider @default(magic_link) @map("auth_provider")
-  passwordHash  String?              @map("password_hash") // Only for email_password
-  emailVerified Boolean              @default(false) @map("email_verified")
-
-  // Profile
-  metadata Json? // Custom fields, tags, notes
-
-  // Tracking
-  firstSeenCanvasId String? @map("first_seen_canvas_id")
-  totalOrders       Int     @default(0) @map("total_orders")
-  totalSpentCents   Int     @default(0) @map("total_spent_cents")
-
-  createdAt  DateTime  @default(now()) @map("created_at")
-  updatedAt  DateTime  @updatedAt @map("updated_at")
-  lastSeenAt DateTime? @map("last_seen_at")
-
-  // Relations
-  sessions CustomerSession[]
-  orders   CanvasOrder[]
-
-  @@unique([creatorId, email])
-  @@index([creatorId])
-  @@index([email])
-  @@map("canvas_customers")
-}
-
 enum CustomerAuthProvider {
   magic_link
   google
   email_password
 
   @@map("customer_auth_provider")
-}
-
-/// Customer sessions for canvas pages
-model CustomerSession {
-  id         String @id @default(cuid())
-  customerId String @map("customer_id")
-  creatorId  String @map("creator_id")
-  canvasId   String? @map("canvas_id") // Which canvas they're accessing
-
-  // Session token (hashed)
-  tokenHash String @unique @map("token_hash")
-
-  // Session info
-  userAgent String? @map("user_agent")
-  ipAddress String? @map("ip_address")
-
-  // Expiry
-  expiresAt    DateTime @map("expires_at")
-  lastActiveAt DateTime @default(now()) @map("last_active_at")
-
-  createdAt DateTime @default(now()) @map("created_at")
-
-  // Relations
-  customer CanvasCustomer @relation(fields: [customerId], references: [id], onDelete: Cascade)
-
-  @@index([customerId])
-  @@index([tokenHash])
-  @@index([expiresAt])
-  @@map("customer_sessions")
-}
-
-/// Magic link tokens for customer auth
-model MagicLinkToken {
-  id        String @id @default(cuid())
-  email     String
-  creatorId String @map("creator_id")
-  canvasId  String? @map("canvas_id")
-
-  // Token (hashed)
-  tokenHash String @unique @map("token_hash")
-
-  // Redirect after auth
-  redirectUrl String? @map("redirect_url")
-
-  // Expiry and usage
-  expiresAt DateTime @map("expires_at")
-  usedAt    DateTime? @map("used_at")
-
-  createdAt DateTime @default(now()) @map("created_at")
-
-  @@index([tokenHash])
-  @@index([expiresAt])
-  @@map("magic_link_tokens")
-}
-
-/// Content gates - what requires auth on a canvas
-model ContentGate {
-  id       String @id @default(cuid())
-  canvasId String @map("canvas_id")
-
-  // What's gated
-  gateType ContentGateType @map("gate_type")
-  targetId String?         @map("target_id") // Widget ID or section ID (null = entire canvas)
-
-  // Gate requirements
-  requiresAuth         Boolean @default(true) @map("requires_auth")
-  requiresSubscription Boolean @default(false) @map("requires_subscription")
-  subscriptionProductId String? @map("subscription_product_id")
-  requiresPurchase     Boolean @default(false) @map("requires_purchase")
-  purchaseProductId    String? @map("purchase_product_id")
-
-  createdAt DateTime @default(now()) @map("created_at")
-
-  // Relations
-  canvas Canvas @relation(fields: [canvasId], references: [id], onDelete: Cascade)
-
-  @@index([canvasId])
-  @@map("content_gates")
 }
 
 enum ContentGateType {
@@ -1391,128 +1604,11 @@ enum ContentGateType {
   @@map("content_gate_type")
 }
 
-// ============================================
-// Coupons & Discounts
-// ============================================
-
-/// Coupons for creator storefronts
-model Coupon {
-  id        String @id @default(cuid())
-  creatorId String @map("creator_id")
-
-  // Coupon identity
-  code          String
-  name          String?
-  description   String?
-
-  // Discount type
-  discountType  DiscountType @default(percentage) @map("discount_type")
-  discountValue Int          @map("discount_value") // Percentage (0-100) or cents for fixed
-
-  // Restrictions
-  minPurchaseCents  Int?     @map("min_purchase_cents")  // Minimum order value
-  maxDiscountCents  Int?     @map("max_discount_cents")  // Cap for percentage discounts
-
-  // Product restrictions (empty = all products)
-  productIds    String[]     @default([]) @map("product_ids")
-  excludeProductIds String[] @default([]) @map("exclude_product_ids")
-
-  // Usage limits
-  usageLimit    Int?         @map("usage_limit")        // Total redemptions allowed
-  usageLimitPerCustomer Int  @default(1) @map("usage_limit_per_customer")
-  usageCount    Int          @default(0) @map("usage_count")
-
-  // Validity period
-  startsAt      DateTime     @default(now()) @map("starts_at")
-  expiresAt     DateTime?    @map("expires_at")
-
-  // Status
-  active        Boolean      @default(true)
-
-  // Stripe coupon ID (if synced)
-  stripeCouponId String?     @map("stripe_coupon_id")
-
-  createdAt     DateTime     @default(now()) @map("created_at")
-  updatedAt     DateTime     @updatedAt @map("updated_at")
-
-  // Relations
-  redemptions   CouponRedemption[]
-
-  @@unique([creatorId, code])
-  @@index([creatorId])
-  @@index([code])
-  @@index([active])
-  @@map("coupons")
-}
-
 enum DiscountType {
-  percentage   // e.g., 20% off
-  fixed_amount // e.g., $5 off
+  percentage
+  fixed_amount
 
   @@map("discount_type")
-}
-
-/// Track coupon usage
-model CouponRedemption {
-  id         String @id @default(cuid())
-  couponId   String @map("coupon_id")
-  customerId String @map("customer_id")
-  orderId    String? @map("order_id")
-
-  // Discount applied
-  discountCents Int @map("discount_cents")
-
-  createdAt DateTime @default(now()) @map("created_at")
-
-  // Relations
-  coupon Coupon @relation(fields: [couponId], references: [id], onDelete: Cascade)
-
-  @@index([couponId])
-  @@index([customerId])
-  @@map("coupon_redemptions")
-}
-
-// ============================================
-// Social Layer - User Profile
-// ============================================
-
-model UserProfile {
-  id        String   @id @default(cuid())
-  userId    String   @unique @map("user_id")
-
-  // Profile info
-  displayName String?  @map("display_name")
-  bio         String?
-  avatarUrl   String?  @map("avatar_url")
-  bannerUrl   String?  @map("banner_url")
-  website     String?
-  location    String?
-
-  // Social links
-  twitterHandle  String? @map("twitter_handle")
-  githubHandle   String? @map("github_handle")
-  discordHandle  String? @map("discord_handle")
-
-  // Privacy settings
-  privacyMode    ProfilePrivacyMode @default(public) @map("privacy_mode")
-  showOnlineStatus Boolean @default(true) @map("show_online_status")
-  allowDMs       Boolean @default(true) @map("allow_dms")
-
-  // Stats (denormalized for performance)
-  followerCount  Int @default(0) @map("follower_count")
-  followingCount Int @default(0) @map("following_count")
-  canvasCount    Int @default(0) @map("canvas_count")
-
-  // Verification
-  isVerified Boolean @default(false) @map("is_verified")
-
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-
-  // Relations
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@map("user_profiles")
 }
 
 enum ProfilePrivacyMode {
@@ -1523,161 +1619,26 @@ enum ProfilePrivacyMode {
   @@map("profile_privacy_mode")
 }
 
-// ============================================
-// Social Layer - Follow System
-// ============================================
-
-model Follow {
-  id          String   @id @default(cuid())
-  followerId  String   @map("follower_id")
-  followingId String   @map("following_id")
-
-  createdAt DateTime @default(now()) @map("created_at")
-
-  // Relations
-  follower  User @relation("UserFollowing", fields: [followerId], references: [id], onDelete: Cascade)
-  following User @relation("UserFollowers", fields: [followingId], references: [id], onDelete: Cascade)
-
-  @@unique([followerId, followingId])
-  @@index([followerId])
-  @@index([followingId])
-  @@map("follows")
-}
-
-model Block {
-  id        String   @id @default(cuid())
-  blockerId String   @map("blocker_id")
-  blockedId String   @map("blocked_id")
-
-  createdAt DateTime @default(now()) @map("created_at")
-
-  // Relations
-  blocker User @relation("BlockingUsers", fields: [blockerId], references: [id], onDelete: Cascade)
-  blocked User @relation("BlockedUsers", fields: [blockedId], references: [id], onDelete: Cascade)
-
-  @@unique([blockerId, blockedId])
-  @@index([blockerId])
-  @@index([blockedId])
-  @@map("blocks")
-}
-
-// ============================================
-// Social Layer - Notifications
-// ============================================
-
-model Notification {
-  id        String   @id @default(cuid())
-  userId    String   @map("user_id")
-
-  // Notification content
-  type       NotificationType
-  title      String
-  body       String?
-  avatarUrl  String?  @map("avatar_url")
-
-  // References
-  actorId    String?  @map("actor_id")      // User who triggered
-  targetType String?  @map("target_type")   // canvas, widget, comment, etc.
-  targetId   String?  @map("target_id")
-  actionUrl  String?  @map("action_url")    // Where to navigate
-
-  // Status
-  isRead     Boolean  @default(false) @map("is_read")
-  readAt     DateTime? @map("read_at")
-
-  // Grouping (for collapsing similar notifications)
-  groupKey   String?  @map("group_key")
-
-  createdAt DateTime @default(now()) @map("created_at")
-
-  // Relations
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([userId])
-  @@index([userId, isRead])
-  @@index([groupKey])
-  @@index([createdAt])
-  @@map("notifications")
-}
-
 enum NotificationType {
-  follow           // Someone followed you
-  mention          // Mentioned in comment/chat
-  comment          // Comment on your canvas
-  like             // Liked your canvas/widget
-  collab_invite    // Invited to collaborate
-  collab_join      // Someone joined your canvas
-  widget_published // Your widget was published
-  purchase         // Someone purchased your item
-  system           // System notification
+  follow
+  mention
+  comment
+  like
+  collab_invite
+  collab_join
+  widget_published
+  purchase
+  system
 
   @@map("notification_type")
 }
 
-// ============================================
-// Social Layer - Chat System
-// ============================================
-
-model ChatRoom {
-  id        String   @id @default(cuid())
-
-  // Room info
-  name        String?
-  avatarUrl   String?  @map("avatar_url")
-  roomType    ChatRoomType @default(direct) @map("room_type")
-
-  // For canvas-linked rooms
-  canvasId    String?  @map("canvas_id")
-
-  // Settings
-  isArchived  Boolean  @default(false) @map("is_archived")
-
-  // Last activity for sorting
-  lastMessageAt DateTime? @map("last_message_at")
-
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-
-  // Relations
-  members  ChatRoomMember[]
-  messages ChatMessage[]
-
-  @@index([canvasId])
-  @@index([lastMessageAt])
-  @@map("chat_rooms")
-}
-
 enum ChatRoomType {
-  direct  // 1:1 DM
-  group   // Group chat
-  canvas  // Canvas collaboration chat
+  direct
+  group
+  canvas
 
   @@map("chat_room_type")
-}
-
-model ChatRoomMember {
-  id        String   @id @default(cuid())
-  roomId    String   @map("room_id")
-  userId    String   @map("user_id")
-
-  // Member role
-  role      ChatMemberRole @default(member)
-
-  // Member state
-  lastReadAt   DateTime? @map("last_read_at")
-  isMuted      Boolean   @default(false) @map("is_muted")
-  leftAt       DateTime? @map("left_at")
-
-  joinedAt  DateTime @default(now()) @map("joined_at")
-
-  // Relations
-  room ChatRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
-  user User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@unique([roomId, userId])
-  @@index([roomId])
-  @@index([userId])
-  @@map("chat_room_members")
 }
 
 enum ChatMemberRole {
@@ -1686,44 +1647,6 @@ enum ChatMemberRole {
   member
 
   @@map("chat_member_role")
-}
-
-model ChatMessage {
-  id        String   @id @default(cuid())
-  roomId    String   @map("room_id")
-  senderId  String   @map("sender_id")
-
-  // Message content
-  content   String
-  contentType ChatMessageContentType @default(text) @map("content_type")
-
-  // Attachments (JSON array of attachment objects)
-  attachments Json?
-
-  // Reply threading
-  replyToId String?  @map("reply_to_id")
-
-  // Edit tracking
-  isEdited  Boolean  @default(false) @map("is_edited")
-  editedAt  DateTime? @map("edited_at")
-
-  // Soft delete
-  isDeleted Boolean  @default(false) @map("is_deleted")
-  deletedAt DateTime? @map("deleted_at")
-
-  createdAt DateTime @default(now()) @map("created_at")
-
-  // Relations
-  room     ChatRoom        @relation(fields: [roomId], references: [id], onDelete: Cascade)
-  sender   User            @relation("MessageSender", fields: [senderId], references: [id], onDelete: Cascade)
-  replyTo  ChatMessage?    @relation("MessageReplies", fields: [replyToId], references: [id], onDelete: SetNull)
-  replies  ChatMessage[]   @relation("MessageReplies")
-  reactions MessageReaction[]
-
-  @@index([roomId])
-  @@index([senderId])
-  @@index([roomId, createdAt])
-  @@map("chat_messages")
 }
 
 enum ChatMessageContentType {
@@ -1735,59 +1658,6 @@ enum ChatMessageContentType {
   system
 
   @@map("chat_message_content_type")
-}
-
-model MessageReaction {
-  id        String   @id @default(cuid())
-  messageId String   @map("message_id")
-  userId    String   @map("user_id")
-
-  emoji     String   // Unicode emoji or custom emoji ID
-
-  createdAt DateTime @default(now()) @map("created_at")
-
-  // Relations
-  message ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
-
-  @@unique([messageId, userId, emoji])
-  @@index([messageId])
-  @@map("message_reactions")
-}
-
-// ============================================
-// Social Layer - Activity Feed
-// ============================================
-
-model Activity {
-  id        String   @id @default(cuid())
-
-  // Who did what
-  actorId   String   @map("actor_id")
-  type      ActivityType
-
-  // Target of action
-  targetType  String?  @map("target_type")  // canvas, widget, user, etc.
-  targetId    String?  @map("target_id")
-  targetUserId String? @map("target_user_id") // For user-targeted activities
-
-  // Activity metadata (JSON)
-  metadata  Json?
-
-  // Visibility
-  visibility ActivityVisibility @default(public)
-
-  createdAt DateTime @default(now()) @map("created_at")
-
-  // Relations
-  actor      User  @relation("ActivityActor", fields: [actorId], references: [id], onDelete: Cascade)
-  targetUser User? @relation("ActivityTarget", fields: [targetUserId], references: [id], onDelete: SetNull)
-
-  @@index([actorId])
-  @@index([targetUserId])
-  @@index([type])
-  @@index([visibility])
-  @@index([createdAt])
-  @@map("activities")
 }
 
 enum ActivityType {
@@ -1814,70 +1684,6 @@ enum ActivityVisibility {
   @@map("activity_visibility")
 }
 
-// ============================================
-// Social Layer - Real-time Collaboration
-// ============================================
-
-model CollaborationRoom {
-  id        String   @id @default(cuid())
-  canvasId  String   @map("canvas_id")
-
-  // Room state
-  isActive  Boolean  @default(true) @map("is_active")
-
-  // Settings
-  allowAnonymous  Boolean @default(false) @map("allow_anonymous")
-  maxParticipants Int     @default(10) @map("max_participants")
-
-  // Linked chat room
-  chatRoomId String? @unique @map("chat_room_id")
-
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-  closedAt  DateTime? @map("closed_at")
-
-  // Relations
-  members CollaborationMember[]
-
-  @@index([canvasId])
-  @@index([isActive])
-  @@map("collaboration_rooms")
-}
-
-model CollaborationMember {
-  id        String   @id @default(cuid())
-  roomId    String   @map("room_id")
-  userId    String   @map("user_id")
-
-  // Member role and permissions
-  role      CollaborationRole @default(viewer)
-
-  // Connection state
-  isConnected Boolean   @default(false) @map("is_connected")
-  lastSeenAt  DateTime? @map("last_seen_at")
-
-  // Cursor state (for real-time presence)
-  cursorX     Float?    @map("cursor_x")
-  cursorY     Float?    @map("cursor_y")
-  cursorColor String?   @map("cursor_color")
-
-  // Selection state
-  selectedWidgets String[] @default([]) @map("selected_widgets")
-
-  joinedAt  DateTime @default(now()) @map("joined_at")
-  leftAt    DateTime? @map("left_at")
-
-  // Relations
-  room CollaborationRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
-  user User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@unique([roomId, userId])
-  @@index([roomId])
-  @@index([userId])
-  @@index([isConnected])
-  @@map("collaboration_members")
-}
-
 enum CollaborationRole {
   owner
   editor
@@ -1886,241 +1692,63 @@ enum CollaborationRole {
   @@map("collaboration_role")
 }
 
-// ============================================
-// Embeddable Pipeline Products
-// ============================================
+enum FollowRequestStatus {
+  pending
+  approved
+  rejected
+  cancelled
 
-/// A sellable, embeddable pipeline product - a bundle of widgets that work together
-/// Users can buy these and embed them anywhere (Notion, websites, dashboards)
-model PipelineProduct {
-  id        String @id @default(cuid())
-  creatorId String @map("creator_id")
-
-  // Identity
-  slug        String  @unique // URL-friendly identifier for embedding
-  name        String
-  tagline     String? // Short description for marketing
-  description String?
-
-  // Pipeline definition
-  // Contains: widgets[], connections[], layout, defaultState
-  definition Json
-
-  // Preview assets
-  thumbnailUrl  String?  @map("thumbnail_url")
-  previewUrls   String[] @default([]) @map("preview_urls")
-  previewVideo  String?  @map("preview_video")
-  demoUrl       String?  @map("demo_url") // Live demo link
-
-  // Categorization
-  category String   @default("productivity")
-  tags     String[] @default([])
-
-  // Pricing (in cents)
-  isFree       Boolean @default(false) @map("is_free")
-  oneTimePrice Int?    @map("one_time_price") // One-time purchase price
-
-  // Subscription features (what's unlocked with StickerNest subscription)
-  subscriptionBenefits String[] @default([]) @map("subscription_benefits")
-
-  // Stripe product/price IDs
-  stripeProductId String? @map("stripe_product_id")
-  stripePriceId   String? @map("stripe_price_id")
-
-  // Feature flags
-  allowAnonymousUse    Boolean @default(true) @map("allow_anonymous_use")  // Can use without account
-  persistAnonymousState Boolean @default(true) @map("persist_anonymous_state") // Save state for anonymous
-  requiresPurchase     Boolean @default(false) @map("requires_purchase") // Must buy to use
-
-  // Embed settings (defaults)
-  defaultTheme        String  @default("light") @map("default_theme")
-  allowThemeOverride  Boolean @default(true) @map("allow_theme_override")
-  showBranding        Boolean @default(true) @map("show_branding")
-  brandingPosition    String  @default("bottom-right") @map("branding_position")
-
-  // Stats
-  viewCount     Int @default(0) @map("view_count")
-  purchaseCount Int @default(0) @map("purchase_count")
-  activeUsers   Int @default(0) @map("active_users")
-  rating        Float @default(0)
-  ratingCount   Int @default(0) @map("rating_count")
-
-  // Status
-  isPublished Boolean @default(false) @map("is_published")
-  isFeatured  Boolean @default(false) @map("is_featured")
-  isVerified  Boolean @default(false) @map("is_verified") // Reviewed by team
-
-  // Versioning
-  currentVersion String @default("1.0.0") @map("current_version")
-
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-  publishedAt DateTime? @map("published_at")
-
-  // Relations
-  sessions  PipelineSession[]
-  purchases PipelinePurchase[]
-  versions  PipelineProductVersion[]
-  embedTokens PipelineEmbedToken[]
-
-  @@index([creatorId])
-  @@index([slug])
-  @@index([category])
-  @@index([isPublished])
-  @@index([isFeatured])
-  @@map("pipeline_products")
+  @@map("follow_request_status")
 }
 
-/// Version history for pipeline products
-model PipelineProductVersion {
-  id        String @id @default(cuid())
-  productId String @map("product_id")
-  version   String // Semantic version
+enum ReactionType {
+  like
+  love
+  haha
+  wow
+  sad
+  angry
+  fire
+  clap
+  thinking
+  eyes
+  rocket
+  custom
 
-  // Snapshot of definition at this version
-  definition Json
-  changelog  String?
-
-  createdAt DateTime @default(now()) @map("created_at")
-
-  // Relations
-  product PipelineProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
-
-  @@unique([productId, version])
-  @@index([productId])
-  @@map("pipeline_product_versions")
+  @@map("reaction_type")
 }
 
-/// User session for a pipeline - stores progress and state
-/// Can be anonymous (fingerprint-based) or authenticated
-model PipelineSession {
-  id        String @id @default(cuid())
-  productId String @map("product_id")
+enum ReportCategory {
+  spam
+  harassment
+  hate_speech
+  violence
+  nudity
+  copyright
+  impersonation
+  scam
+  other
 
-  // Owner identification
-  userId         String? @map("user_id")          // Authenticated user
-  anonymousId    String? @map("anonymous_id")     // Browser fingerprint for anonymous
-  deviceFingerprint String? @map("device_fingerprint") // For multi-device detection
-
-  // Session state - the user's progress and data
-  // Contains: { widgetStates: { [widgetId]: any }, metadata: any }
-  state Json @default("{}")
-
-  // Last known widget states for quick restoration
-  widgetStates Json @default("{}") @map("widget_states")
-
-  // Session metadata
-  lastActiveAt DateTime @default(now()) @map("last_active_at")
-  totalTimeSpent Int @default(0) @map("total_time_spent") // Seconds
-  interactionCount Int @default(0) @map("interaction_count")
-
-  // Embed context
-  embedOrigin  String? @map("embed_origin")  // Where it's embedded
-  embedTokenId String? @map("embed_token_id")
-
-  // Upgrade tracking
-  purchaseId   String? @map("purchase_id")
-  isSubscriber Boolean @default(false) @map("is_subscriber")
-
-  // Status
-  isActive Boolean @default(true) @map("is_active")
-
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-
-  // Relations
-  product  PipelineProduct   @relation(fields: [productId], references: [id], onDelete: Cascade)
-  purchase PipelinePurchase? @relation(fields: [purchaseId], references: [id], onDelete: SetNull)
-
-  @@unique([productId, userId])
-  @@unique([productId, anonymousId])
-  @@index([productId])
-  @@index([userId])
-  @@index([anonymousId])
-  @@index([lastActiveAt])
-  @@map("pipeline_sessions")
+  @@map("report_category")
 }
 
-/// Purchase record for a pipeline
-model PipelinePurchase {
-  id        String @id @default(cuid())
-  productId String @map("product_id")
-  userId    String @map("user_id")
+enum ReportStatus {
+  pending
+  under_review
+  resolved_no_action
+  resolved_warning
+  resolved_removed
+  resolved_banned
 
-  // Purchase details
-  purchaseType PurchaseType @default(one_time) @map("purchase_type")
-  status       PurchaseStatus @default(active)
-  priceAmount  Int @map("price_amount") // In cents
-
-  // Stripe IDs
-  stripePaymentIntentId  String? @map("stripe_payment_intent_id")
-  stripeCheckoutSessionId String? @map("stripe_checkout_session_id")
-
-  // Creator payout tracking
-  creatorId       String @map("creator_id")
-  creatorEarnings Int @default(0) @map("creator_earnings") // In cents
-  platformFee     Int @default(0) @map("platform_fee")     // In cents
-  payoutComplete  Boolean @default(false) @map("payout_complete")
-
-  // License info
-  licenseKey String? @unique @map("license_key") // For verification
-
-  purchasedAt DateTime @default(now()) @map("purchased_at")
-  expiresAt   DateTime? @map("expires_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
-
-  // Relations
-  product  PipelineProduct   @relation(fields: [productId], references: [id], onDelete: Cascade)
-  sessions PipelineSession[]
-
-  @@unique([productId, userId])
-  @@index([productId])
-  @@index([userId])
-  @@index([creatorId])
-  @@index([status])
-  @@map("pipeline_purchases")
+  @@map("report_status")
 }
 
-/// Embed token specifically for pipelines
-model PipelineEmbedToken {
-  id        String @id @default(cuid())
-  productId String @map("product_id")
+enum BadgeTier {
+  bronze
+  silver
+  gold
+  platinum
+  diamond
 
-  // Token for authentication
-  token String @unique
-
-  // Embed settings
-  allowedOrigins String[] @default([]) @map("allowed_origins") // Empty = all origins
-
-  // Customization overrides
-  theme           String?  // Override default theme
-  showBranding    Boolean? @map("show_branding") // Override branding
-  customBranding  Json?    @map("custom_branding") // Custom logo/colors
-
-  // Behavior settings
-  allowStateSync    Boolean @default(true) @map("allow_state_sync")  // Sync state to server
-  allowAnonymous    Boolean @default(true) @map("allow_anonymous")   // Allow anonymous users
-  forceAuth         Boolean @default(false) @map("force_auth")       // Require login
-
-  // Usage tracking
-  viewCount         Int @default(0) @map("view_count")
-  uniqueUsers       Int @default(0) @map("unique_users")
-  totalInteractions Int @default(0) @map("total_interactions")
-
-  // Status
-  isActive  Boolean   @default(true) @map("is_active")
-  expiresAt DateTime? @map("expires_at")
-
-  // Label for organization
-  label String?
-
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-
-  // Relations
-  product PipelineProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
-
-  @@index([productId])
-  @@index([token])
-  @@map("pipeline_embed_tokens")
+  @@map("badge_tier")
 }

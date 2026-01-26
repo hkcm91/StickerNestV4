@@ -12,6 +12,7 @@
  * - theme: 'dark' | 'light' (default: 'dark')
  * - state: Base64 encoded initial state JSON
  * - branding: 'show' | 'hide' (default: 'show')
+ * - token: Embed access token (required for gated widgets)
  */
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
@@ -22,6 +23,7 @@ import { BuiltinWidgetWrapper } from '../components/BuiltinWidgetWrapper';
 import { getBuiltinWidget, BUILTIN_WIDGETS } from '../widgets/builtin';
 import { getCanvasManager, type CanvasData } from '../services/canvasManager';
 import { useContainerDimensions } from '../hooks/useDeviceCanvas';
+import { useContentGate, ContentGateOverlay } from '../components/ContentGate';
 
 type EmbedMode = 'builtin' | 'instance';
 
@@ -35,6 +37,13 @@ const EmbedWidgetPage: React.FC = () => {
   const [runtime, setRuntime] = useState<RuntimeContext | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [tokenValidation, setTokenValidation] = useState<{
+    validated: boolean;
+    isValid: boolean;
+    widgetId: string | null;
+    mode: string | null;
+    error: string | null;
+  }>({ validated: false, isValid: false, widgetId: null, mode: null, error: null });
 
   // Parse query params
   const queryWidth = parseInt(searchParams.get('width') || '0', 10) || undefined;
@@ -42,6 +51,16 @@ const EmbedWidgetPage: React.FC = () => {
   const theme = (searchParams.get('theme') || 'dark') as 'dark' | 'light';
   const showBranding = searchParams.get('branding') !== 'hide';
   const stateParam = searchParams.get('state');
+  const embedToken = searchParams.get('token');
+
+  // Content gating hook for widget instances
+  const canvasId = params.canvasId || null;
+  const widgetId = params.widgetId || null;
+  const { result: gateResult, isLoading: gateLoading } = useContentGate(
+    canvasId,
+    widgetId || undefined,
+    'widget'
+  );
 
   // Determine embed mode
   const embedMode: EmbedMode = params.widgetDefId ? 'builtin' : 'instance';
@@ -60,6 +79,57 @@ const EmbedWidgetPage: React.FC = () => {
   // Calculate widget dimensions
   const widgetWidth = queryWidth || (containerDimensions.measured ? containerDimensions.width : 400);
   const widgetHeight = queryHeight || (containerDimensions.measured ? containerDimensions.height : 300);
+
+  // Validate embed token on mount
+  useEffect(() => {
+    const validateToken = async () => {
+      if (!embedToken) {
+        // No token provided - will rely on content gating
+        setTokenValidation({
+          validated: true,
+          isValid: false,
+          widgetId: null,
+          mode: null,
+          error: null,
+        });
+        return;
+      }
+
+      try {
+        const response = await fetch(`/api/embed/widget/validate?token=${encodeURIComponent(embedToken)}`);
+        const data = await response.json();
+
+        if (data.success && data.isValid) {
+          setTokenValidation({
+            validated: true,
+            isValid: true,
+            widgetId: data.widgetId,
+            mode: data.mode,
+            error: null,
+          });
+        } else {
+          setTokenValidation({
+            validated: true,
+            isValid: false,
+            widgetId: null,
+            mode: null,
+            error: data.error || 'Invalid token',
+          });
+        }
+      } catch (err) {
+        console.error('Token validation failed:', err);
+        setTokenValidation({
+          validated: true,
+          isValid: false,
+          widgetId: null,
+          mode: null,
+          error: 'Failed to validate token',
+        });
+      }
+    };
+
+    validateToken();
+  }, [embedToken]);
 
   useEffect(() => {
     if (embedMode === 'builtin') {
@@ -206,16 +276,15 @@ const EmbedWidgetPage: React.FC = () => {
     );
   }
 
-  return (
-    <div
-      ref={containerRef}
-      style={{
-        ...styles.embedContainer,
-        ...getThemeStyles(theme),
-        width: queryWidth || '100%',
-        height: queryHeight || '100%',
-      }}
-    >
+  // Check if content is gated and user has access
+  const hasGatedAccess =
+    tokenValidation.isValid || // Has valid embed token
+    gateResult.hasAccess || // Has purchased access
+    !gateResult.isGated; // Content is not gated
+
+  // Wrap widget content with content gate if needed
+  const renderWidgetWithGating = () => {
+    const widgetContent = (
       <div
         style={{
           width: widgetWidth,
@@ -226,6 +295,41 @@ const EmbedWidgetPage: React.FC = () => {
       >
         {getWidgetContent()}
       </div>
+    );
+
+    // If content is gated and user doesn't have access, show gate overlay
+    if (gateResult.isGated && !hasGatedAccess && embedMode === 'instance') {
+      return (
+        <ContentGateOverlay
+          gate={gateResult.gate}
+          hasAccess={hasGatedAccess}
+          reason={gateResult.reason}
+          product={gateResult.product}
+          onPurchaseClick={(product) => {
+            // In embed context, open marketplace in new window
+            window.open(`${window.location.origin}/marketplace/${product.slug}`, '_blank');
+          }}
+          className="w-full h-full"
+        >
+          {widgetContent}
+        </ContentGateOverlay>
+      );
+    }
+
+    return widgetContent;
+  };
+
+  return (
+    <div
+      ref={containerRef}
+      style={{
+        ...styles.embedContainer,
+        ...getThemeStyles(theme),
+        width: queryWidth || '100%',
+        height: queryHeight || '100%',
+      }}
+    >
+      {renderWidgetWithGating()}
 
       {/* Branding watermark */}
       {showBranding && (

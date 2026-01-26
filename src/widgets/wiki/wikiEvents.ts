@@ -2,7 +2,7 @@
  * StickerNest Wiki System - Event Bus Helpers
  */
 
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import type React from 'react';
 import { EventBus } from '../../runtime/EventBus';
 import type { Event, EventHandler, UnsubscribeFn, EventScope } from '../../types/runtime';
@@ -22,6 +22,7 @@ export const WIKI_EVENTS = {
   stickerUpdated: 'wiki.sticker.updated',
   navigatorOpen: 'wiki.navigator.open',
   navigatorClose: 'wiki.navigator.close',
+  themeChanged: 'wiki.theme.changed',
 } as const;
 
 export type WikiEventType = (typeof WIKI_EVENTS)[keyof typeof WIKI_EVENTS];
@@ -83,15 +84,17 @@ export function useCanvasMode() {
   const viewport = useViewport();
   const touch = useTouchDevice();
 
-  const isXR = spatialMode === 'vr' || spatialMode === 'ar';
-  const isMobile = viewport.isMobile || touch.hasCoarsePointer;
-  const is3DMode = isXR && !isMobile;
+  return useMemo(() => {
+    const isXR = spatialMode === 'vr' || spatialMode === 'ar';
+    const isMobile = viewport.isMobile || touch.hasCoarsePointer;
+    const is3DMode = isXR && !isMobile;
 
-  return {
-    spatialMode,
-    is3DMode,
-    isMobile,
-    isXR,
-    hasVRController: touch.hasVRController,
-  };
+    return {
+      spatialMode,
+      is3DMode,
+      isMobile,
+      isXR,
+      hasVRController: touch.hasVRController,
+    };
+  }, [spatialMode, viewport.isMobile, touch.hasCoarsePointer, touch.hasVRController]);
 }

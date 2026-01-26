@@ -10,6 +10,8 @@
 import { Router } from 'express';
 import * as creatorController from '../controllers/creator.controller.js';
 import { authenticate } from '../middleware/auth.middleware.js';
+import { royaltyDistributionService } from '../services/royalty-distribution.service.js';
+import { log } from '../utils/logger.js';
 
 const router = Router();
 
@@ -64,5 +66,83 @@ router.get('/dashboard-link', creatorController.getDashboardLink);
  * @access Private
  */
 router.get('/items', creatorController.getCreatorItems);
+
+// ============================================================================
+// ROYALTY ENDPOINTS
+// ============================================================================
+
+/**
+ * @route GET /api/creator/royalties/received
+ * @desc Get royalties received from others using your assets
+ * @access Private
+ */
+router.get('/royalties/received', async (req, res) => {
+  try {
+    const userId = req.user!.userId;
+    const { limit = '20', offset = '0' } = req.query;
+
+    const data = await royaltyDistributionService.getReceivedRoyalties(
+      userId,
+      { limit: parseInt(limit as string), offset: parseInt(offset as string) }
+    );
+
+    res.json({ success: true, ...data });
+  } catch (error) {
+    log.error('[Creator] Failed to get received royalties:', error as Error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to get received royalties',
+    });
+  }
+});
+
+/**
+ * @route GET /api/creator/royalties/paid
+ * @desc Get royalties paid to parent asset creators
+ * @access Private
+ */
+router.get('/royalties/paid', async (req, res) => {
+  try {
+    const userId = req.user!.userId;
+    const { limit = '20', offset = '0' } = req.query;
+
+    const data = await royaltyDistributionService.getPaidRoyalties(
+      userId,
+      { limit: parseInt(limit as string), offset: parseInt(offset as string) }
+    );
+
+    res.json({ success: true, ...data });
+  } catch (error) {
+    log.error('[Creator] Failed to get paid royalties:', error as Error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to get paid royalties',
+    });
+  }
+});
+
+/**
+ * @route GET /api/creator/royalties/pending
+ * @desc Get pending royalties awaiting payout
+ * @access Private
+ */
+router.get('/royalties/pending', async (req, res) => {
+  try {
+    const userId = req.user!.userId;
+
+    const data = await royaltyDistributionService.getPendingRoyalties(userId);
+
+    res.json({
+      success: true,
+      data: data || { totalPendingCents: 0, purchases: [] },
+    });
+  } catch (error) {
+    log.error('[Creator] Failed to get pending royalties:', error as Error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to get pending royalties',
+    });
+  }
+});
 
 export default router;

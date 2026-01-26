@@ -51,6 +51,7 @@ import type { RealtimeChannel, RealtimePostgresChangesPayload } from '@supabase/
 
 /**
  * Profile row from the database
+ * Extended with migration 024 fields
  */
 export interface ProfileRow {
   id: string;
@@ -60,6 +61,21 @@ export interface ProfileRow {
   bio: string | null;
   created_at: string;
   updated_at: string;
+  // Extended profile fields (migration 024)
+  banner_url: string | null;
+  website: string | null;
+  location: string | null;
+  twitter_handle: string | null;
+  github_handle: string | null;
+  discord_handle: string | null;
+  privacy_mode: 'public' | 'friends_only' | 'private';
+  show_online_status: boolean;
+  allow_dms: boolean;
+  canvas_count: number;
+  is_verified: boolean;
+  is_creator: boolean;
+  role: 'user' | 'creator' | 'admin' | 'moderator';
+  email: string | null;
 }
 
 /**
@@ -70,6 +86,16 @@ export interface CreateProfileInput {
   display_name?: string;
   avatar_url?: string;
   bio?: string;
+  // Extended fields
+  banner_url?: string;
+  website?: string;
+  location?: string;
+  twitter_handle?: string;
+  github_handle?: string;
+  discord_handle?: string;
+  privacy_mode?: 'public' | 'friends_only' | 'private';
+  show_online_status?: boolean;
+  allow_dms?: boolean;
 }
 
 /**
@@ -80,15 +106,28 @@ export interface UpdateProfileInput {
   display_name?: string;
   avatar_url?: string;
   bio?: string;
+  // Extended fields
+  banner_url?: string;
+  website?: string;
+  location?: string;
+  twitter_handle?: string;
+  github_handle?: string;
+  discord_handle?: string;
+  privacy_mode?: 'public' | 'friends_only' | 'private';
+  show_online_status?: boolean;
+  allow_dms?: boolean;
 }
 
 /**
- * Profile with follower/following counts
+ * Profile with follower/following counts and relationship info
  */
 export interface ProfileWithStats extends ProfileRow {
   follower_count: number;
   following_count: number;
   is_following?: boolean; // Only when viewed by another user
+  is_friend?: boolean; // Mutual follow
+  is_blocked?: boolean;
+  is_muted?: boolean;
 }
 
 /**
@@ -118,6 +157,20 @@ const MOCK_PROFILES: ProfileRow[] = [
     bio: 'Creating beautiful stickers for everyone!',
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
+    banner_url: null,
+    website: null,
+    location: null,
+    twitter_handle: null,
+    github_handle: null,
+    discord_handle: null,
+    privacy_mode: 'public',
+    show_online_status: true,
+    allow_dms: true,
+    canvas_count: 5,
+    is_verified: true,
+    is_creator: true,
+    role: 'creator',
+    email: null,
   },
   {
     id: 'demo-user-2',
@@ -127,6 +180,20 @@ const MOCK_PROFILES: ProfileRow[] = [
     bio: 'Interactive widget enthusiast',
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
+    banner_url: null,
+    website: null,
+    location: null,
+    twitter_handle: null,
+    github_handle: null,
+    discord_handle: null,
+    privacy_mode: 'public',
+    show_online_status: true,
+    allow_dms: true,
+    canvas_count: 3,
+    is_verified: false,
+    is_creator: false,
+    role: 'user',
+    email: null,
   },
 ];
 
@@ -340,6 +407,16 @@ export const ProfileService = {
     if (input.display_name !== undefined) updateData.display_name = input.display_name;
     if (input.avatar_url !== undefined) updateData.avatar_url = input.avatar_url;
     if (input.bio !== undefined) updateData.bio = input.bio;
+    // Extended fields
+    if (input.banner_url !== undefined) updateData.banner_url = input.banner_url;
+    if (input.website !== undefined) updateData.website = input.website;
+    if (input.location !== undefined) updateData.location = input.location;
+    if (input.twitter_handle !== undefined) updateData.twitter_handle = input.twitter_handle;
+    if (input.github_handle !== undefined) updateData.github_handle = input.github_handle;
+    if (input.discord_handle !== undefined) updateData.discord_handle = input.discord_handle;
+    if (input.privacy_mode !== undefined) updateData.privacy_mode = input.privacy_mode;
+    if (input.show_online_status !== undefined) updateData.show_online_status = input.show_online_status;
+    if (input.allow_dms !== undefined) updateData.allow_dms = input.allow_dms;
 
     const { data, error } = await supabaseClient
       .from('profiles')

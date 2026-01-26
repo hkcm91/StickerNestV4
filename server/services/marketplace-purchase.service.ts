@@ -16,6 +16,7 @@ import { db } from '../db/client.js';
 import { log } from '../utils/logger.js';
 import { NotFoundError, ForbiddenError, BadRequestError } from '../utils/AppErrors.js';
 import { platformSettings } from '../config/stripe.js';
+import { getEmbedTokenService } from './embed-token.service.js';
 
 // ============================================================================
 // CONFIGURATION
@@ -453,7 +454,139 @@ export class MarketplacePurchaseService {
       }
     });
 
+    // NEW: Generate embed tokens for widget purchases
+    await this.generateEmbedTokensForPurchase(userId, itemId);
+
+    // NEW: Grant bridge access for data products
+    await this.grantBridgeAccessForPurchase(userId, itemId);
+
     log.info('[Purchase] Purchase completed', { userId, itemId, amount });
+  }
+
+  /**
+   * Generate embed tokens for widget purchases
+   */
+  private async generateEmbedTokensForPurchase(
+    userId: string,
+    itemId: string
+  ): Promise<void> {
+    try {
+      // Get the item and purchase
+      const item = await db.marketplaceItem.findUnique({
+        where: { id: itemId },
+        select: {
+          id: true,
+          itemType: true,
+          metadata: true,
+          authorId: true,
+        },
+      });
+
+      if (!item) return;
+
+      // Only generate tokens for widget types
+      if (item.itemType !== 'canvas_widget' && item.itemType !== 'system_widget') {
+        return;
+      }
+
+      const purchase = await db.marketplacePurchase.findUnique({
+        where: {
+          userId_itemId: { userId, itemId },
+        },
+      });
+
+      if (!purchase) return;
+
+      // Get widget ID from metadata
+      const metadata = item.metadata as Record<string, unknown> | null;
+      const widgetId = (metadata?.widgetId as string) || item.id;
+
+      // Generate embed token
+      const embedTokenService = getEmbedTokenService();
+      const token = await embedTokenService.generatePurchaseToken({
+        purchaseId: purchase.id,
+        purchaserId: userId,
+        widgetId,
+        marketplaceItemId: itemId,
+        mode: 'interact', // Purchasers get interact mode by default
+        showBranding: true,
+        theme: 'dark',
+      });
+
+      log.info('[Purchase] Embed token generated', {
+        userId,
+        itemId,
+        tokenId: token.id,
+      });
+    } catch (error) {
+      // Non-critical - log but don't fail the purchase
+      log.error('[Purchase] Failed to generate embed token', error as Error);
+    }
+  }
+
+  /**
+   * Grant bridge access for data products
+   */
+  private async grantBridgeAccessForPurchase(
+    userId: string,
+    itemId: string
+  ): Promise<void> {
+    try {
+      // Get purchase
+      const purchase = await db.marketplacePurchase.findUnique({
+        where: {
+          userId_itemId: { userId, itemId },
+        },
+      });
+
+      if (!purchase) return;
+
+      // Get bridge data products for this item
+      const bridgeProducts = await db.bridgeDataProduct.findMany({
+        where: { marketplaceItemId: itemId },
+      });
+
+      if (bridgeProducts.length === 0) return;
+
+      // Create access grants for each bridge product
+      for (const product of bridgeProducts) {
+        await db.bridgeAccessGrant.upsert({
+          where: {
+            userId_bridgeType_bridgeSourceId: {
+              userId,
+              bridgeType: product.bridgeType,
+              bridgeSourceId: product.bridgeSourceId,
+            },
+          },
+          create: {
+            userId,
+            bridgeType: product.bridgeType,
+            bridgeSourceId: product.bridgeSourceId,
+            accessLevel: product.accessLevel,
+            purchaseId: purchase.id,
+            isActive: true,
+            expiresAt: purchase.expiresAt,
+            licenseSnapshot: product.licenseConfig,
+          },
+          update: {
+            accessLevel: product.accessLevel,
+            purchaseId: purchase.id,
+            isActive: true,
+            expiresAt: purchase.expiresAt,
+            licenseSnapshot: product.licenseConfig,
+          },
+        });
+      }
+
+      log.info('[Purchase] Bridge access granted', {
+        userId,
+        itemId,
+        bridgeProducts: bridgeProducts.length,
+      });
+    } catch (error) {
+      // Non-critical - log but don't fail the purchase
+      log.error('[Purchase] Failed to grant bridge access', error as Error);
+    }
   }
 
   /**

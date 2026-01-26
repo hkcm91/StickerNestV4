@@ -3,6 +3,8 @@ import * as marketplaceController from '../controllers/marketplace.controller.js
 import * as marketplaceItemsController from '../controllers/marketplace-items.controller.js';
 import { authenticate } from '../middleware/auth.middleware.js';
 import { browseLimiter } from '../middleware/rateLimit.middleware.js';
+import { db } from '../db/client.js';
+import { log } from '../utils/logger.js';
 import { validateBody, validateQuery, validateParams } from '../middleware/validate.middleware.js';
 import {
   publishWidgetSchema,
@@ -105,6 +107,108 @@ router.get(
   authenticate,
   marketplaceItemsController.getUserPurchases
 );
+
+/**
+ * @route GET /api/marketplace/purchases/:itemId/embed-tokens
+ * @desc Get embed tokens for a purchased item
+ * @access Private
+ */
+router.get('/purchases/:itemId/embed-tokens', authenticate, async (req, res) => {
+  try {
+    const { itemId } = req.params;
+    const userId = req.user!.userId;
+
+    // Verify ownership - user must have purchased this item
+    const purchase = await db.marketplacePurchase.findFirst({
+      where: {
+        userId,
+        itemId,
+        status: 'active',
+      },
+      include: {
+        item: {
+          select: {
+            id: true,
+            name: true,
+            widgetDefId: true,
+            widgetId: true,
+          },
+        },
+      },
+    });
+
+    if (!purchase) {
+      return res.status(403).json({
+        success: false,
+        error: 'You do not own this item',
+      });
+    }
+
+    // Get all embed tokens for this purchase
+    const tokens = await db.widgetEmbedToken.findMany({
+      where: {
+        purchaseId: purchase.id,
+        purchaserId: userId,
+        isActive: true,
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    // If no tokens exist yet, this shouldn't happen if purchase webhook worked
+    // but handle gracefully
+    if (tokens.length === 0) {
+      // Try to create a token for them
+      const widgetId = purchase.item?.widgetDefId || purchase.item?.widgetId;
+      if (widgetId) {
+        const { embedTokenService } = await import('../services/embed-token.service.js');
+        const newToken = await embedTokenService.generatePurchaseToken({
+          purchaseId: purchase.id,
+          purchaserId: userId,
+          widgetId,
+          marketplaceItemId: purchase.itemId,
+          mode: 'full',
+        });
+
+        return res.json({
+          success: true,
+          tokens: [{
+            id: newToken.id,
+            token: newToken.token,
+            widgetId: newToken.widgetId,
+            mode: newToken.mode,
+            expiresAt: newToken.expiresAt,
+            createdAt: newToken.createdAt,
+            viewCount: 0,
+            isActive: true,
+          }],
+          itemName: purchase.item?.name,
+        });
+      }
+    }
+
+    res.json({
+      success: true,
+      tokens: tokens.map(t => ({
+        id: t.id,
+        token: t.token,
+        widgetId: t.widgetId,
+        mode: t.mode,
+        allowedOrigins: t.allowedOrigins,
+        expiresAt: t.expiresAt,
+        createdAt: t.createdAt,
+        viewCount: t.viewCount,
+        isActive: t.isActive,
+      })),
+      itemName: purchase.item?.name,
+    });
+  } catch (error) {
+    log.error('[Marketplace] Failed to get embed tokens:', error as Error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to retrieve embed tokens',
+    });
+  }
+});
 
 /**
  * @route GET /api/marketplace/sticker-packs/:packId/stickers

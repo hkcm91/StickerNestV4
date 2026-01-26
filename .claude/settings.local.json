@@ -163,7 +163,12 @@
       "Bash(gh pr merge:*)",
       "mcp__vercel__get_deployment",
       "Bash(git diff:*)",
-      "Bash(start \"https://supabase.com/dashboard/project/tkcmownuuxwauzndtdqi/sql/new\")"
+      "Bash(start \"https://supabase.com/dashboard/project/tkcmownuuxwauzndtdqi/sql/new\")",
+      "Bash(Select-String -Pattern \"follows\" -SimpleMatch)",
+      "mcp__notion__notion-search",
+      "WebFetch(domain:reactjs.org)",
+      "WebFetch(domain:legacy.reactjs.org)",
+      "Bash(supabase db reset:*)"
     ],
     "deny": [],
     "ask": []

@@ -18,6 +18,8 @@ import type {
 import { SUBSCRIPTION_TIERS, DEFAULT_PLATFORM_FEE_PERCENT } from '../../src/payments/tiers.js';
 import { marketplacePurchaseService } from '../services/marketplace-purchase.service.js';
 import { emailService } from '../services/email.service.js';
+import { royaltyCalculationService } from '../services/royalty-calculation.service.js';
+import { royaltyDistributionService } from '../services/royalty-distribution.service.js';
 
 // ============================================================================
 // CONFIGURATION
@@ -771,11 +773,29 @@ export const webhookHandlers: Record<string, WebhookHandler> = {
     // Check if this is a marketplace item purchase (new system)
     const itemId = session.metadata?.itemId;
     if (itemId) {
-      await marketplacePurchaseService.completePurchase(
+      const purchase = await marketplacePurchaseService.completePurchase(
         session.id,
         session.payment_intent as string || undefined,
         session.subscription as string || undefined
       );
+
+      // Distribute royalties if purchase was successful
+      if (purchase) {
+        try {
+          const calculation = await royaltyCalculationService.calculateRoyaltiesForPurchase(purchase.id);
+          if (calculation.totalRoyaltyCents > 0) {
+            await royaltyDistributionService.distributeRoyalties(purchase.id, calculation);
+            log.info('[Webhook] Royalties distributed', {
+              purchaseId: purchase.id,
+              totalRoyaltyCents: calculation.totalRoyaltyCents,
+              recipientCount: calculation.breakdown.length,
+            });
+          }
+        } catch (error) {
+          // Log but don't fail the purchase - royalties can be retried
+          log.error('[Webhook] Royalty distribution failed:', error as Error);
+        }
+      }
       return;
     }
 
@@ -872,6 +892,9 @@ export const webhookHandlers: Record<string, WebhookHandler> = {
       return;
     }
 
+    // Track previous status to detect newly active accounts
+    const wasActive = creatorAccount.chargesEnabled && creatorAccount.payoutsEnabled;
+
     // Determine status
     let status: 'pending' | 'active' | 'restricted' | 'disabled' = 'pending';
     if (account.charges_enabled && account.payouts_enabled) {
@@ -895,6 +918,26 @@ export const webhookHandlers: Record<string, WebhookHandler> = {
     });
 
     log.info('[Webhook] Creator account updated', { userId: creatorAccount.userId, status });
+
+    // If account just became active, process any pending royalties
+    const isNowActive = account.charges_enabled && account.payouts_enabled;
+    if (!wasActive && isNowActive) {
+      try {
+        // stripeAccountId is already stored on CreatorAccount (no need to update User)
+
+        // Process pending royalties for this user
+        const result = await royaltyDistributionService.processPendingForUser(creatorAccount.userId);
+        if (result.distributed > 0) {
+          log.info('[Webhook] Processed pending royalties for newly connected account', {
+            userId: creatorAccount.userId,
+            distributedCents: result.distributed,
+            processedCount: result.processed,
+          });
+        }
+      } catch (error) {
+        log.error('[Webhook] Failed to process pending royalties:', error as Error);
+      }
+    }
   },
 
   'transfer.created': async (event) => {
@@ -919,10 +962,44 @@ export const webhookHandlers: Record<string, WebhookHandler> = {
       }
     });
 
+    // Update royalty distribution status if this is a royalty transfer
+    // Transfer ID is stored in royalty_distributions table
+    try {
+      await db.royaltyDistribution.updateMany({
+        where: { stripeTransferId: transfer.id },
+        data: {
+          transferStatus: 'completed',
+          transferredAt: new Date(),
+        },
+      });
+    } catch (error) {
+      // Not all transfers are royalty distributions
+      log.debug('[Webhook] No royalty distribution found for transfer:', { transferId: transfer.id });
+    }
+
     log.info('[Webhook] Payout recorded', {
       userId: creatorAccount.userId,
       amount: transfer.amount
     });
+  },
+
+  'transfer.failed': async (event) => {
+    const transfer = event.data.object as Stripe.Transfer;
+    log.warn('[Webhook] Transfer failed:', { transferId: transfer.id });
+
+    // Update royalty distribution status
+    try {
+      await db.royaltyDistribution.updateMany({
+        where: { stripeTransferId: transfer.id },
+        data: {
+          transferStatus: 'failed',
+          errorMessage: 'Stripe transfer failed',
+          retryCount: { increment: 1 },
+        },
+      });
+    } catch (error) {
+      log.debug('[Webhook] No royalty distribution found for failed transfer:', { transferId: transfer.id });
+    }
   },
 
   'payout.paid': async (event) => {

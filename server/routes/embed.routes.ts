@@ -13,6 +13,10 @@ import { authenticate, optionalAuth } from '../middleware/auth.middleware.js';
 import { NotFoundError, AuthorizationError } from '../utils/AppErrors.js';
 import { log } from '../utils/logger.js';
 import type { Prisma } from '@prisma/client';
+import { embedTokenService } from '../services/embed-token.service.js';
+import { embedWidgetStateService } from '../services/embed-widget-state.service.js';
+import { embedCors, publicEmbedCors } from '../middleware/embedCors.middleware.js';
+import { optionalEmbedToken, validateEmbedToken } from '../middleware/embedAuth.middleware.js';
 
 const router = Router();
 
@@ -700,6 +704,601 @@ router.get('/stats/:canvasId', authenticate, async (req: Request, res: Response)
     });
   }
 });
+
+// ============================================================================
+// WIDGET EMBED ROUTES (for purchased widget embeds)
+// ============================================================================
+
+/**
+ * GET /api/embed/widget/validate
+ * Validates a widget embed token and returns token info
+ */
+router.get('/widget/validate', publicEmbedCors(), async (req: Request, res: Response) => {
+  try {
+    const token = req.query.token as string;
+    if (!token) {
+      return res.status(400).json({
+        success: false,
+        error: 'Token is required',
+        code: 'TOKEN_REQUIRED',
+      });
+    }
+
+    const origin = req.get('origin');
+    const validation = await embedTokenService.validateToken(token, origin || undefined);
+
+    if (!validation.isValid) {
+      return res.status(401).json({
+        success: false,
+        error: validation.error,
+        code: validation.rateLimited ? 'RATE_LIMITED' : 'TOKEN_INVALID',
+        remainingRequests: validation.remainingRequests,
+      });
+    }
+
+    res.json({
+      success: true,
+      valid: true,
+      tokenId: validation.tokenId,
+      widgetId: validation.widgetId,
+      mode: validation.mode,
+      remainingRequests: validation.remainingRequests,
+    });
+  } catch (error) {
+    log.error('[Embed] Widget token validation error:', error as Error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to validate token',
+    });
+  }
+});
+
+/**
+ * GET /api/embed/widget/:widgetId
+ * Get widget data for embed (with optional token validation)
+ */
+router.get(
+  '/widget/:widgetId',
+  embedCors({ allowAllByDefault: true }),
+  optionalEmbedToken,
+  async (req: Request, res: Response) => {
+    try {
+      const { widgetId } = req.params;
+      const embedToken = req.embedToken;
+
+      // Fetch the widget definition
+      const widget = await db.widgetDefinition.findUnique({
+        where: { id: widgetId },
+        include: {
+          author: {
+            select: { id: true, username: true, displayName: true },
+          },
+        },
+      });
+
+      if (!widget) {
+        return res.status(404).json({
+          success: false,
+          error: 'Widget not found',
+        });
+      }
+
+      // Check if this widget requires purchase
+      const marketplaceItem = await db.marketplaceItem.findFirst({
+        where: {
+          OR: [
+            { widgetDefId: widgetId },
+            { widgetId: widgetId },
+          ],
+          status: 'published',
+        },
+        select: {
+          id: true,
+          name: true,
+          price: true,
+          licenseType: true,
+          visibility: true,
+        },
+      });
+
+      const requiresPurchase = marketplaceItem && marketplaceItem.price > 0;
+      const isGated = requiresPurchase && !embedToken;
+
+      // If gated and no valid token, return limited data
+      if (isGated) {
+        return res.json({
+          success: true,
+          gated: true,
+          widget: {
+            id: widget.id,
+            name: widget.name,
+            description: widget.description,
+            thumbnailUrl: widget.thumbnailUrl,
+            author: widget.author,
+          },
+          purchase: {
+            itemId: marketplaceItem.id,
+            name: marketplaceItem.name,
+            price: marketplaceItem.price,
+          },
+          message: 'This widget requires a valid embed token. Purchase the widget to get an embed token.',
+        });
+      }
+
+      // Return full widget data
+      res.json({
+        success: true,
+        gated: false,
+        widget: {
+          id: widget.id,
+          name: widget.name,
+          description: widget.description,
+          version: widget.version,
+          thumbnailUrl: widget.thumbnailUrl,
+          code: widget.code,
+          manifest: widget.manifest,
+          config: widget.config,
+          author: widget.author,
+        },
+        token: embedToken ? {
+          mode: embedToken.mode,
+          remainingRequests: embedToken.remainingRequests,
+        } : null,
+      });
+    } catch (error) {
+      log.error('[Embed] Widget data fetch error:', error as Error);
+      res.status(500).json({
+        success: false,
+        error: 'Failed to fetch widget data',
+      });
+    }
+  }
+);
+
+/**
+ * GET /api/embed/widget/:widgetId/gated-data
+ * Get gated widget data - requires valid token
+ */
+router.get(
+  '/widget/:widgetId/gated-data',
+  embedCors({ allowAllByDefault: true }),
+  validateEmbedToken,
+  async (req: Request, res: Response) => {
+    try {
+      const { widgetId } = req.params;
+      const embedToken = req.embedToken!;
+
+      // Verify token is for this widget
+      if (embedToken.widgetId !== widgetId) {
+        return res.status(403).json({
+          success: false,
+          error: 'Token is not valid for this widget',
+          code: 'WIDGET_MISMATCH',
+        });
+      }
+
+      // Fetch the widget with full data
+      const widget = await db.widgetDefinition.findUnique({
+        where: { id: widgetId },
+        include: {
+          author: {
+            select: { id: true, username: true, displayName: true },
+          },
+        },
+      });
+
+      if (!widget) {
+        return res.status(404).json({
+          success: false,
+          error: 'Widget not found',
+        });
+      }
+
+      res.json({
+        success: true,
+        widget: {
+          id: widget.id,
+          name: widget.name,
+          description: widget.description,
+          version: widget.version,
+          thumbnailUrl: widget.thumbnailUrl,
+          code: widget.code,
+          manifest: widget.manifest,
+          config: widget.config,
+          author: widget.author,
+        },
+        token: {
+          mode: embedToken.mode,
+          remainingRequests: embedToken.remainingRequests,
+        },
+      });
+    } catch (error) {
+      log.error('[Embed] Gated data fetch error:', error as Error);
+      res.status(500).json({
+        success: false,
+        error: 'Failed to fetch gated data',
+      });
+    }
+  }
+);
+
+// ============================================================================
+// WIDGET EMBED STATE ROUTES (for persistent state in embeds)
+// ============================================================================
+
+/**
+ * GET /api/embed/widget/:widgetId/state
+ * Get saved state for an embedded widget
+ */
+router.get(
+  '/widget/:widgetId/state',
+  embedCors({ allowAllByDefault: true }),
+  validateEmbedToken,
+  async (req: Request, res: Response) => {
+    try {
+      const { widgetId } = req.params;
+      const { namespace = 'default' } = req.query;
+      const embedToken = req.embedToken!;
+
+      // Verify token is for this widget
+      if (embedToken.widgetId !== widgetId) {
+        return res.status(403).json({
+          success: false,
+          error: 'Token is not valid for this widget',
+          code: 'WIDGET_MISMATCH',
+        });
+      }
+
+      const result = await embedWidgetStateService.getState({
+        tokenId: embedToken.id,
+        namespace: namespace as string,
+      });
+
+      if (!result.success) {
+        return res.status(500).json({
+          success: false,
+          error: result.error,
+        });
+      }
+
+      res.json({
+        success: true,
+        state: result.state?.state ?? null,
+        version: result.state?.version ?? null,
+        lastSyncedAt: result.state?.lastSyncedAt?.toISOString() ?? null,
+      });
+    } catch (error) {
+      log.error('[Embed] State get error:', error as Error);
+      res.status(500).json({
+        success: false,
+        error: 'Failed to get state',
+      });
+    }
+  }
+);
+
+/**
+ * GET /api/embed/widget/:widgetId/state/all
+ * Get all states (all namespaces) for an embedded widget
+ */
+router.get(
+  '/widget/:widgetId/state/all',
+  embedCors({ allowAllByDefault: true }),
+  validateEmbedToken,
+  async (req: Request, res: Response) => {
+    try {
+      const { widgetId } = req.params;
+      const embedToken = req.embedToken!;
+
+      // Verify token is for this widget
+      if (embedToken.widgetId !== widgetId) {
+        return res.status(403).json({
+          success: false,
+          error: 'Token is not valid for this widget',
+          code: 'WIDGET_MISMATCH',
+        });
+      }
+
+      const result = await embedWidgetStateService.getAllStates(embedToken.id);
+
+      if (!result.success) {
+        return res.status(500).json({
+          success: false,
+          error: result.error,
+        });
+      }
+
+      res.json({
+        success: true,
+        states: result.states.map(s => ({
+          namespace: s.namespace,
+          state: s.state,
+          version: s.version,
+          lastSyncedAt: s.lastSyncedAt.toISOString(),
+        })),
+      });
+    } catch (error) {
+      log.error('[Embed] State get all error:', error as Error);
+      res.status(500).json({
+        success: false,
+        error: 'Failed to get states',
+      });
+    }
+  }
+);
+
+/**
+ * PUT /api/embed/widget/:widgetId/state
+ * Save/replace state for an embedded widget
+ */
+router.put(
+  '/widget/:widgetId/state',
+  embedCors({ allowAllByDefault: true }),
+  validateEmbedToken,
+  async (req: Request, res: Response) => {
+    try {
+      const { widgetId } = req.params;
+      const { namespace = 'default', state, version } = req.body;
+      const embedToken = req.embedToken!;
+
+      // Verify token is for this widget
+      if (embedToken.widgetId !== widgetId) {
+        return res.status(403).json({
+          success: false,
+          error: 'Token is not valid for this widget',
+          code: 'WIDGET_MISMATCH',
+        });
+      }
+
+      // Validate state is an object
+      if (!state || typeof state !== 'object') {
+        return res.status(400).json({
+          success: false,
+          error: 'State must be a non-null object',
+          code: 'INVALID_STATE',
+        });
+      }
+
+      const result = await embedWidgetStateService.saveState({
+        tokenId: embedToken.id,
+        namespace: namespace as string,
+        state,
+        version,
+      });
+
+      if (!result.success) {
+        const statusCode = result.quotaExceeded ? 413 : 500;
+        return res.status(statusCode).json({
+          success: false,
+          error: result.error,
+          code: result.quotaExceeded ? 'QUOTA_EXCEEDED' : 'SAVE_FAILED',
+          quota: result.currentQuota,
+        });
+      }
+
+      res.json({
+        success: true,
+        version: result.state!.version,
+        sizeBytes: result.state!.sizeBytes,
+        lastSyncedAt: result.state!.lastSyncedAt.toISOString(),
+        quota: result.currentQuota,
+      });
+    } catch (error) {
+      log.error('[Embed] State save error:', error as Error);
+      res.status(500).json({
+        success: false,
+        error: 'Failed to save state',
+      });
+    }
+  }
+);
+
+/**
+ * PATCH /api/embed/widget/:widgetId/state
+ * Patch/merge state for an embedded widget
+ */
+router.patch(
+  '/widget/:widgetId/state',
+  embedCors({ allowAllByDefault: true }),
+  validateEmbedToken,
+  async (req: Request, res: Response) => {
+    try {
+      const { widgetId } = req.params;
+      const { namespace = 'default', state, version } = req.body;
+      const embedToken = req.embedToken!;
+
+      // Verify token is for this widget
+      if (embedToken.widgetId !== widgetId) {
+        return res.status(403).json({
+          success: false,
+          error: 'Token is not valid for this widget',
+          code: 'WIDGET_MISMATCH',
+        });
+      }
+
+      // Validate state is an object
+      if (!state || typeof state !== 'object') {
+        return res.status(400).json({
+          success: false,
+          error: 'State must be a non-null object',
+          code: 'INVALID_STATE',
+        });
+      }
+
+      const result = await embedWidgetStateService.patchState({
+        tokenId: embedToken.id,
+        namespace: namespace as string,
+        state,
+        version,
+      });
+
+      if (!result.success) {
+        const statusCode = result.quotaExceeded ? 413 : 500;
+        return res.status(statusCode).json({
+          success: false,
+          error: result.error,
+          code: result.quotaExceeded ? 'QUOTA_EXCEEDED' : 'SAVE_FAILED',
+          quota: result.currentQuota,
+        });
+      }
+
+      res.json({
+        success: true,
+        version: result.state!.version,
+        sizeBytes: result.state!.sizeBytes,
+        lastSyncedAt: result.state!.lastSyncedAt.toISOString(),
+        quota: result.currentQuota,
+      });
+    } catch (error) {
+      log.error('[Embed] State patch error:', error as Error);
+      res.status(500).json({
+        success: false,
+        error: 'Failed to patch state',
+      });
+    }
+  }
+);
+
+/**
+ * DELETE /api/embed/widget/:widgetId/state
+ * Delete state for an embedded widget
+ */
+router.delete(
+  '/widget/:widgetId/state',
+  embedCors({ allowAllByDefault: true }),
+  validateEmbedToken,
+  async (req: Request, res: Response) => {
+    try {
+      const { widgetId } = req.params;
+      const { namespace } = req.query;
+      const embedToken = req.embedToken!;
+
+      // Verify token is for this widget
+      if (embedToken.widgetId !== widgetId) {
+        return res.status(403).json({
+          success: false,
+          error: 'Token is not valid for this widget',
+          code: 'WIDGET_MISMATCH',
+        });
+      }
+
+      const result = await embedWidgetStateService.deleteState({
+        tokenId: embedToken.id,
+        namespace: namespace as string | undefined,
+      });
+
+      if (!result.success) {
+        return res.status(500).json({
+          success: false,
+          error: result.error,
+        });
+      }
+
+      res.json({
+        success: true,
+        message: namespace
+          ? `State for namespace '${namespace}' deleted`
+          : 'All states deleted',
+      });
+    } catch (error) {
+      log.error('[Embed] State delete error:', error as Error);
+      res.status(500).json({
+        success: false,
+        error: 'Failed to delete state',
+      });
+    }
+  }
+);
+
+/**
+ * GET /api/embed/widget/:widgetId/state/quota
+ * Get quota information for an embedded widget's state storage
+ */
+router.get(
+  '/widget/:widgetId/state/quota',
+  embedCors({ allowAllByDefault: true }),
+  validateEmbedToken,
+  async (req: Request, res: Response) => {
+    try {
+      const { widgetId } = req.params;
+      const embedToken = req.embedToken!;
+
+      // Verify token is for this widget
+      if (embedToken.widgetId !== widgetId) {
+        return res.status(403).json({
+          success: false,
+          error: 'Token is not valid for this widget',
+          code: 'WIDGET_MISMATCH',
+        });
+      }
+
+      const quota = await embedWidgetStateService.getQuota(embedToken.id);
+
+      if (!quota) {
+        return res.status(404).json({
+          success: false,
+          error: 'Token not found',
+        });
+      }
+
+      res.json({
+        success: true,
+        quota,
+      });
+    } catch (error) {
+      log.error('[Embed] Quota get error:', error as Error);
+      res.status(500).json({
+        success: false,
+        error: 'Failed to get quota',
+      });
+    }
+  }
+);
+
+/**
+ * GET /api/embed/widget/:widgetId/state/namespaces
+ * List all namespaces for an embedded widget's state
+ */
+router.get(
+  '/widget/:widgetId/state/namespaces',
+  embedCors({ allowAllByDefault: true }),
+  validateEmbedToken,
+  async (req: Request, res: Response) => {
+    try {
+      const { widgetId } = req.params;
+      const embedToken = req.embedToken!;
+
+      // Verify token is for this widget
+      if (embedToken.widgetId !== widgetId) {
+        return res.status(403).json({
+          success: false,
+          error: 'Token is not valid for this widget',
+          code: 'WIDGET_MISMATCH',
+        });
+      }
+
+      const result = await embedWidgetStateService.listNamespaces(embedToken.id);
+
+      if (!result.success) {
+        return res.status(500).json({
+          success: false,
+          error: result.error,
+        });
+      }
+
+      res.json({
+        success: true,
+        namespaces: result.namespaces,
+      });
+    } catch (error) {
+      log.error('[Embed] Namespaces list error:', error as Error);
+      res.status(500).json({
+        success: false,
+        error: 'Failed to list namespaces',
+      });
+    }
+  }
+);
 
 // ============================================================================
 // EXPORTS

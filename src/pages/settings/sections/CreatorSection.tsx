@@ -3,12 +3,13 @@
  * Creator dashboard, widget publishing, and analytics
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { api } from '../../../services/apiClient';
 import { SNIcon } from '../../../shared-ui/SNIcon';
 import { SNButton } from '../../../shared-ui/SNButton';
 import { useToast } from '../../../shared-ui';
 import { styles } from '../settingsStyles';
+import { RoyaltyDashboard } from '../../../components/creator/RoyaltyDashboard';
 
 export interface CreatorSettingsProps {
   user: any;
@@ -66,7 +67,68 @@ export const CreatorSettings: React.FC<CreatorSettingsProps> = ({ user, isLocalD
   const [loading, setLoading] = useState(true);
   const [showPublishModal, setShowPublishModal] = useState(false);
   const [publishing, setPublishing] = useState(false);
-  const [activeTab, setActiveTab] = useState<'overview' | 'widgets' | 'analytics'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'widgets' | 'analytics' | 'royalties'>('overview');
+
+  // Royalty dashboard callbacks
+  const fetchReceivedRoyalties = useCallback(async (options: { limit: number; offset: number }) => {
+    if (isLocalDevMode) {
+      // Mock data for local dev mode
+      return {
+        distributions: [],
+        total: 0,
+        totalReceivedCents: 2500,
+      };
+    }
+    const response = await api.get<any>(`/creator/royalties/received?limit=${options.limit}&offset=${options.offset}`);
+    if (response.success) {
+      return response.data;
+    }
+    throw new Error(response.error?.message || 'Failed to fetch royalties');
+  }, [isLocalDevMode]);
+
+  const fetchPaidRoyalties = useCallback(async (options: { limit: number; offset: number }) => {
+    if (isLocalDevMode) {
+      return {
+        distributions: [],
+        total: 0,
+        totalPaidCents: 500,
+      };
+    }
+    const response = await api.get<any>(`/creator/royalties/paid?limit=${options.limit}&offset=${options.offset}`);
+    if (response.success) {
+      return response.data;
+    }
+    throw new Error(response.error?.message || 'Failed to fetch royalties');
+  }, [isLocalDevMode]);
+
+  const fetchPendingRoyalties = useCallback(async () => {
+    if (isLocalDevMode) {
+      return {
+        totalPendingCents: 1000,
+        purchases: [
+          {
+            purchaseId: 'mock-1',
+            itemName: 'Sample Widget',
+            amountCents: 500,
+            heldAt: new Date(),
+            heldReason: 'Awaiting Stripe connection',
+          },
+          {
+            purchaseId: 'mock-2',
+            itemName: 'Another Widget',
+            amountCents: 500,
+            heldAt: new Date(),
+            heldReason: 'Below minimum threshold',
+          },
+        ],
+      };
+    }
+    const response = await api.get<any>('/creator/royalties/pending');
+    if (response.success) {
+      return response.data.data;
+    }
+    throw new Error(response.error?.message || 'Failed to fetch pending royalties');
+  }, [isLocalDevMode]);
 
   // Publish form state
   const [newWidget, setNewWidget] = useState({
@@ -314,6 +376,15 @@ export const CreatorSettings: React.FC<CreatorSettingsProps> = ({ user, isLocalD
             >
               Analytics
             </button>
+            <button
+              onClick={() => setActiveTab('royalties')}
+              style={{
+                ...styles.creatorTab,
+                ...(activeTab === 'royalties' ? styles.creatorTabActive : {}),
+              }}
+            >
+              Royalties
+            </button>
           </div>
 
           {/* Overview Tab */}
@@ -500,6 +571,18 @@ export const CreatorSettings: React.FC<CreatorSettingsProps> = ({ user, isLocalD
                 )}
               </div>
             </>
+          )}
+
+          {/* Royalties Tab */}
+          {activeTab === 'royalties' && (
+            <RoyaltyDashboard
+              userId={user?.id || ''}
+              fetchReceivedRoyalties={fetchReceivedRoyalties}
+              fetchPaidRoyalties={fetchPaidRoyalties}
+              fetchPendingRoyalties={fetchPendingRoyalties}
+              stripeConnected={creatorStats?.canReceivePayments || false}
+              onConnectStripe={handleConnectStripe}
+            />
           )}
         </>
       )}
