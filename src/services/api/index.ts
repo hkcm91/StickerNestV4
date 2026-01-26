@@ -70,6 +70,7 @@ export { reviewsApi } from './reviews';
 export { verificationApi } from './verification';
 export { oauthApi } from './oauth';
 export { commerceApi, productsApi, checkoutApi, ordersApi, formsApi, customerAuthApi, creatorCommerceApi } from './commerce';
+export { storeApi, type StorePipelineProduct, type StoreCatalogFilters, type StorePurchase, type StoreEmbedToken, type DemoDataset } from './store';
 
 // Import for combined API object
 import { request } from './client';
@@ -89,6 +90,7 @@ import { reviewsApi } from './reviews';
 import { verificationApi } from './verification';
 import { oauthApi } from './oauth';
 import { commerceApi } from './commerce';
+import { storeApi } from './store';
 
 /**
  * Generic GET request
@@ -167,6 +169,7 @@ export const api = {
   verification: verificationApi,
   oauth: oauthApi,
   commerce: commerceApi,
+  store: storeApi,
 };
 
 export default api;

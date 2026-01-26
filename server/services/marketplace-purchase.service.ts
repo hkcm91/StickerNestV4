@@ -346,6 +346,38 @@ export class MarketplacePurchaseService {
   }
 
   /**
+   * Create a free purchase (public wrapper for store routes)
+   */
+  async createFreePurchase(userId: string, itemId: string): Promise<{
+    id: string;
+    status: string;
+    itemId: string;
+    userId: string;
+  }> {
+    await this.recordFreePurchase(userId, itemId);
+
+    const purchase = await db.marketplacePurchase.findUnique({
+      where: {
+        userId_itemId: { userId, itemId },
+      },
+    });
+
+    if (!purchase) {
+      throw new Error('Failed to create purchase record');
+    }
+
+    // Generate embed token for the free purchase
+    await this.generateEmbedTokensForPurchase(userId, itemId);
+
+    return {
+      id: purchase.id,
+      status: purchase.status,
+      itemId: purchase.itemId,
+      userId: purchase.userId,
+    };
+  }
+
+  /**
    * Record a free item "purchase"
    */
   private async recordFreePurchase(userId: string, itemId: string): Promise<void> {

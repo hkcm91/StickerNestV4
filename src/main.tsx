@@ -10,7 +10,11 @@ import { ErrorBoundary } from './components/ErrorBoundary'
 import { ToastProvider } from './shared-ui'
 import { DevToolbar } from './components/dev'
 import AppRouter from './router/AppRouter'
+import { MarketplaceRouter, isMarketplaceMode } from './router/MarketplaceRouter'
 import './index.css'
+
+// Determine which router to use based on marketplace mode
+const ActiveRouter = isMarketplaceMode() ? MarketplaceRouter : AppRouter;
 
 // Initialize VacuumService for bucket widget entity collection
 import './services/VacuumService'
@@ -61,8 +65,9 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     <ErrorBoundary>
       <AuthProvider>
         <ToastProvider position="bottom-right">
-          <AppRouter />
-          <DevToolbar />
+          <ActiveRouter />
+          {/* Hide DevToolbar in marketplace mode */}
+          {!isMarketplaceMode() && <DevToolbar />}
         </ToastProvider>
       </AuthProvider>
     </ErrorBoundary>

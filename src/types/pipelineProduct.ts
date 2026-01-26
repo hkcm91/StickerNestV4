@@ -352,6 +352,8 @@ export interface PipelineEmbedConfig {
   sessionId?: string;
   /** Anonymous ID (for anonymous persistence) */
   anonymousId?: string;
+  /** Demo mode - skip persistence and purchase requirements */
+  demoMode?: boolean;
   /** Callback for state changes */
   onStateChange?: (state: PipelineSessionState) => void;
   /** Callback for events */

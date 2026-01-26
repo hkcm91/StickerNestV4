@@ -50,6 +50,7 @@ import healthRoutes from './routes/health.routes.js';
 import searchRoutes from './routes/search.routes.js';
 import pipelineRoutes from './routes/pipeline.routes.js';
 import notionRoutes from './routes/notion.routes.js';
+import storeRoutes from './routes/store.routes.js';
 
 // Job processor imports
 import { initializeJobProcessors } from './jobs/index.js';
@@ -237,6 +238,7 @@ function createApp(): Express {
   app.use('/api/search', searchRoutes);
   app.use('/api/pipelines', pipelineRoutes); // Embeddable pipeline products
   app.use('/api/notion', notionRoutes); // Notion integration API
+  app.use('/api/store', storeRoutes); // Standalone marketplace store routes
 
   // Serve test assets in development mode (for commerce testing)
   if (isDevelopment) {

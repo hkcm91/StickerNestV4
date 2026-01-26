@@ -12,12 +12,15 @@
 
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { usePipelineProductStore } from '../../state/usePipelineProductStore';
+import { DemoDataProvider } from '../marketplace/demo/DemoDataProvider';
+import { DemoModeOverlay } from '../marketplace/demo/DemoModeOverlay';
 import type {
   PipelineProduct,
   PipelineProductDefinition,
   PipelineWidgetTemplate,
   PipelineEmbedConfig,
 } from '../../types/pipelineProduct';
+import type { DemoDataset } from '../../services/api/store';
 
 // ==================
 // Types
@@ -53,6 +56,22 @@ export interface EmbeddablePipelineProps {
   className?: string;
   /** Inline styles */
   style?: React.CSSProperties;
+
+  // Demo mode props
+  /** Enable demo mode - no state persistence, watermark visible */
+  demoMode?: boolean;
+  /** Show purchase CTA overlay in demo mode */
+  showPurchaseCTA?: boolean;
+  /** Callback when purchase is clicked in demo mode */
+  onPurchaseClick?: () => void;
+  /** Demo data sources for widgets that need database data */
+  demoDataSources?: Record<string, DemoDataset>;
+  /** Product info for demo overlay (price display) */
+  demoProductInfo?: {
+    name: string;
+    price: number | 'Free';
+    detailsUrl: string;
+  };
 }
 
 interface LoadedPipelineState {
@@ -80,6 +99,12 @@ export const EmbeddablePipeline: React.FC<EmbeddablePipelineProps> = ({
   onError,
   className,
   style,
+  // Demo mode props
+  demoMode = false,
+  showPurchaseCTA = false,
+  onPurchaseClick,
+  demoDataSources,
+  demoProductInfo,
 }) => {
   // Store hooks
   const loadEmbeddedPipeline = usePipelineProductStore((s) => s.loadEmbeddedPipeline);
@@ -118,17 +143,21 @@ export const EmbeddablePipeline: React.FC<EmbeddablePipelineProps> = ({
         token,
         theme,
         sessionId,
+        demoMode, // Pass demo mode flag
       });
 
       if (result) {
+        // In demo mode, always allow use (bypass purchase requirement)
+        const canUse = demoMode ? true : result.canUse;
+
         setLoadedPipeline({
           product: result.product,
           definition: result.product.definition as PipelineProductDefinition,
-          canUse: result.canUse,
-          requiresPurchase: !result.canUse,
+          canUse,
+          requiresPurchase: demoMode ? false : !result.canUse,
         });
 
-        if (result.canUse) {
+        if (canUse) {
           onReady?.(result.product);
         } else {
           onPurchaseRequired?.(result.product);
@@ -137,7 +166,7 @@ export const EmbeddablePipeline: React.FC<EmbeddablePipelineProps> = ({
     }
 
     loadPipeline();
-  }, [pipelineSlug, token, theme, sessionId, loadEmbeddedPipeline, onReady, onPurchaseRequired]);
+  }, [pipelineSlug, token, theme, sessionId, demoMode, loadEmbeddedPipeline, onReady, onPurchaseRequired]);
 
   // Handle errors
   useEffect(() => {
@@ -146,8 +175,13 @@ export const EmbeddablePipeline: React.FC<EmbeddablePipelineProps> = ({
     }
   }, [error, onError]);
 
-  // Auto-save timer
+  // Auto-save timer (skip in demo mode - no persistence)
   useEffect(() => {
+    // Skip auto-save in demo mode
+    if (demoMode) {
+      return;
+    }
+
     if (activePipeline?.isDirty) {
       autoSaveTimerRef.current = setTimeout(() => {
         const timeSpent = Math.round((Date.now() - startTimeRef.current) / 1000);
@@ -164,11 +198,16 @@ export const EmbeddablePipeline: React.FC<EmbeddablePipelineProps> = ({
         clearTimeout(autoSaveTimerRef.current);
       }
     };
-  }, [activePipeline?.isDirty, activePipeline?.widgetStates, interactionCount, saveSessionState, onStateChange]);
+  }, [activePipeline?.isDirty, activePipeline?.widgetStates, interactionCount, saveSessionState, onStateChange, demoMode]);
 
-  // Save on unmount
+  // Save on unmount (skip in demo mode - no persistence)
   useEffect(() => {
     return () => {
+      // Skip save in demo mode
+      if (demoMode) {
+        return;
+      }
+
       if (activePipeline?.isDirty) {
         const timeSpent = Math.round((Date.now() - startTimeRef.current) / 1000);
         saveSessionState(activePipeline.widgetStates, {
@@ -177,7 +216,7 @@ export const EmbeddablePipeline: React.FC<EmbeddablePipelineProps> = ({
         });
       }
     };
-  }, []);
+  }, [demoMode]);
 
   // Handle widget state updates
   const handleWidgetStateChange = useCallback(
@@ -259,43 +298,69 @@ export const EmbeddablePipeline: React.FC<EmbeddablePipelineProps> = ({
   const { definition } = loadedPipeline;
   const layout = definition.layout;
 
+  // Wrapper component to optionally add DemoDataProvider
+  const PipelineContent = () => (
+    <div
+      className="pipeline-embed__container"
+      style={{
+        display: layout.mode === 'stack-vertical' ? 'flex' : layout.mode === 'stack-horizontal' ? 'flex' : 'block',
+        flexDirection: layout.mode === 'stack-vertical' ? 'column' : 'row',
+        gap: layout.gap ?? 16,
+        width: '100%',
+        height: '100%',
+        position: 'relative',
+      }}
+    >
+      {definition.widgets.map((widget) => (
+        <PipelineWidget
+          key={widget.templateId}
+          template={widget}
+          state={activePipeline?.widgetStates[widget.templateId] ?? widget.defaultState ?? {}}
+          onStateChange={(newState) => handleWidgetStateChange(widget.templateId, newState)}
+          onInteraction={(action) => handleWidgetInteraction(widget.templateId, action)}
+          theme={effectiveTheme}
+          layout={layout}
+        />
+      ))}
+    </div>
+  );
+
   return (
     <div
-      className={`pipeline-embed pipeline-embed--${effectiveTheme} ${className || ''}`}
+      className={`pipeline-embed pipeline-embed--${effectiveTheme} ${demoMode ? 'pipeline-embed--demo' : ''} ${className || ''}`}
       style={{
         ...themeStyles,
         borderRadius: layout.borderRadius ?? 8,
         padding: layout.padding ?? 16,
+        position: 'relative',
         ...style,
       }}
     >
-      {/* Pipeline Container */}
-      <div
-        className="pipeline-embed__container"
-        style={{
-          display: layout.mode === 'stack-vertical' ? 'flex' : layout.mode === 'stack-horizontal' ? 'flex' : 'block',
-          flexDirection: layout.mode === 'stack-vertical' ? 'column' : 'row',
-          gap: layout.gap ?? 16,
-          width: '100%',
-          height: '100%',
-          position: 'relative',
-        }}
-      >
-        {definition.widgets.map((widget) => (
-          <PipelineWidget
-            key={widget.templateId}
-            template={widget}
-            state={activePipeline?.widgetStates[widget.templateId] ?? widget.defaultState ?? {}}
-            onStateChange={(newState) => handleWidgetStateChange(widget.templateId, newState)}
-            onInteraction={(action) => handleWidgetInteraction(widget.templateId, action)}
-            theme={effectiveTheme}
-            layout={layout}
-          />
-        ))}
-      </div>
+      {/* Pipeline Container - wrap with DemoDataProvider in demo mode */}
+      {demoMode ? (
+        <DemoDataProvider demoData={demoDataSources}>
+          <PipelineContent />
+        </DemoDataProvider>
+      ) : (
+        <PipelineContent />
+      )}
 
-      {/* Branding */}
-      {showBranding && (
+      {/* Demo Mode Overlay */}
+      {demoMode && showPurchaseCTA && demoProductInfo && (
+        <DemoModeOverlay
+          productName={demoProductInfo.name}
+          price={demoProductInfo.price}
+          onPurchase={() => onPurchaseClick?.()}
+          onViewDetails={() => {
+            if (typeof window !== 'undefined') {
+              window.location.href = demoProductInfo.detailsUrl;
+            }
+          }}
+        />
+      )}
+
+      {/* Branding (hide in demo mode with CTA as it overlaps) */}
+      {showBranding && !(demoMode && showPurchaseCTA) && (
         <PipelineBranding
           customBranding={customBranding}
           theme={effectiveTheme}
@@ -603,6 +668,15 @@ const styles = `
 
 .pipeline-widget--hero {
   z-index: 1;
+}
+
+/* Demo mode styles */
+.pipeline-embed--demo {
+  min-height: 300px;
+}
+
+.pipeline-embed--demo .pipeline-embed__container {
+  padding-bottom: 60px; /* Space for overlay CTA bar */
 }
 `;
 
