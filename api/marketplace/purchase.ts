@@ -113,7 +113,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           owned: !!purchase,
           purchase: purchase ? {
             id: purchase.id,
-            purchasedAt: purchase.purchasedAt,
+            purchasedAt: purchase.createdAt,
             purchaseType: purchase.purchaseType,
           } : null,
         },
@@ -127,8 +127,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       // Get item by ID or slug
       const item = await db.marketplaceItem.findFirst({
         where: itemId
-          ? { id: itemId, status: 'published', visibility: 'public' }
-          : { slug: itemSlug, status: 'published', visibility: 'public' },
+          ? { id: itemId, isPublished: true }
+          : { slug: itemSlug, isPublished: true },
         include: {
           creator: true,
         },
@@ -161,7 +161,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
 
       // Free items - create purchase directly
-      if (item.price === 0) {
+      if (item.isFree) {
         const purchase = await db.marketplacePurchase.create({
           data: {
             userId: user.userId,
@@ -225,9 +225,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         });
       }
 
+      // Use oneTimePrice for checkout
+      const priceInCents = item.oneTimePrice || 0;
+
       // Calculate fees (85/15 split)
-      const creatorShare = Math.floor(item.price * 0.85);
-      const platformFee = item.price - creatorShare;
+      const creatorShare = Math.floor(priceInCents * 0.85);
+      const platformFee = priceInCents - creatorShare;
 
       // Create checkout session
       const session = await stripe.checkout.sessions.create({
@@ -237,8 +240,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         line_items: [
           {
             price_data: {
-              currency: item.currency?.toLowerCase() || 'usd',
-              unit_amount: item.price, // Price in cents
+              currency: 'usd',
+              unit_amount: priceInCents,
               product_data: {
                 name: item.name,
                 description: item.shortDescription || item.description?.substring(0, 200),

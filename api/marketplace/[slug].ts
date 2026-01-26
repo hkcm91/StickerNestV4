@@ -26,22 +26,33 @@ function formatMarketplaceItemDetail(item: any) {
     name: item.name,
     description: item.description,
     shortDescription: item.shortDescription,
+    itemType: item.itemType,
     category: item.category,
-    subcategory: item.subcategory,
     tags: item.tags || [],
-    price: item.price,
-    currency: item.currency || 'USD',
+    // Pricing
+    isFree: item.isFree,
+    oneTimePrice: item.oneTimePrice,
+    monthlyPrice: item.monthlyPrice,
+    yearlyPrice: item.yearlyPrice,
+    price: item.isFree ? 0 : (item.oneTimePrice || 0),
+    currency: 'USD',
+    // Media
     thumbnailUrl: item.thumbnailUrl,
-    previewImages: item.previewImages || [],
-    previewVideoUrl: item.previewVideoUrl,
-    demoData: item.demoData,
-    status: item.status,
-    visibility: item.visibility,
-    featured: item.featured || false,
+    previewUrls: item.previewUrls || [],
+    previewVideo: item.previewVideo,
+    // Status flags
+    isPublished: item.isPublished,
+    isFeatured: item.isFeatured,
+    isOfficial: item.isOfficial,
+    isVerified: item.isVerified,
+    // Stats
     downloads: item.downloads || 0,
     rating: item.rating || 0,
-    reviewCount: item.reviewCount || 0,
-    notionTemplateUrl: item.notionTemplateUrl,
+    ratingCount: item.ratingCount || 0,
+    viewCount: item.viewCount || 0,
+    // License
+    license: item.license,
+    // Creator
     creator: item.creator ? {
       id: item.creator.id,
       username: item.creator.username,
@@ -49,21 +60,24 @@ function formatMarketplaceItemDetail(item: any) {
       displayName: item.creator.profile?.displayName || item.creator.username,
       bio: item.creator.profile?.bio || null,
     } : null,
+    // Version info
     version: {
       id: latestVersion?.id,
       version: latestVersion?.version || '1.0.0',
       changelog: latestVersion?.changelog,
-      publishedAt: latestVersion?.publishedAt?.toISOString?.() || latestVersion?.publishedAt,
+      bundlePath: latestVersion?.bundlePath,
+      createdAt: latestVersion?.createdAt?.toISOString?.() || latestVersion?.createdAt,
     },
     allVersions: item.versions?.map((v: any) => ({
       id: v.id,
       version: v.version,
       changelog: v.changelog,
       isLatest: v.isLatest,
-      publishedAt: v.publishedAt?.toISOString?.() || v.publishedAt,
+      createdAt: v.createdAt?.toISOString?.() || v.createdAt,
     })) || [],
-    pipelineConfig: latestVersion?.pipelineConfig,
-    widgetManifests: latestVersion?.widgetManifests,
+    // Content from latest version
+    content: latestVersion?.content,
+    metadata: item.metadata,
     createdAt: item.createdAt?.toISOString?.() || item.createdAt,
     updatedAt: item.updatedAt?.toISOString?.() || item.updatedAt,
   };
@@ -104,8 +118,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const item = await db.marketplaceItem.findFirst({
       where: {
         slug,
-        status: 'published',
-        visibility: 'public',
+        isPublished: true,
       },
       include: {
         creator: {
@@ -114,7 +127,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           },
         },
         versions: {
-          orderBy: { publishedAt: 'desc' },
+          orderBy: { createdAt: 'desc' },
         },
       },
     });
@@ -139,8 +152,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       where: {
         id: { not: item.id },
         category: item.category,
-        status: 'published',
-        visibility: 'public',
+        isPublished: true,
       },
       take: 4,
       orderBy: { downloads: 'desc' },
@@ -162,8 +174,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           slug: ri.slug,
           name: ri.name,
           shortDescription: ri.shortDescription,
-          price: ri.price,
-          currency: ri.currency || 'USD',
+          isFree: ri.isFree,
+          price: ri.isFree ? 0 : (ri.oneTimePrice || 0),
+          currency: 'USD',
           thumbnailUrl: ri.thumbnailUrl,
           rating: ri.rating || 0,
           downloads: ri.downloads || 0,

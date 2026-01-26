@@ -27,20 +27,30 @@ function formatMarketplaceItem(item: any) {
     description: item.description,
     shortDescription: item.shortDescription,
     category: item.category,
-    subcategory: item.subcategory,
     tags: item.tags || [],
-    price: item.price,
-    currency: item.currency || 'USD',
+    // Pricing
+    isFree: item.isFree,
+    oneTimePrice: item.oneTimePrice,
+    monthlyPrice: item.monthlyPrice,
+    yearlyPrice: item.yearlyPrice,
+    // For backwards compatibility, expose a simple price
+    price: item.isFree ? 0 : (item.oneTimePrice || 0),
+    currency: 'USD',
+    // Media
     thumbnailUrl: item.thumbnailUrl,
-    previewImages: item.previewImages || [],
-    previewVideoUrl: item.previewVideoUrl,
-    status: item.status,
-    visibility: item.visibility,
-    featured: item.featured || false,
-    featuredOrder: item.featuredOrder,
+    previewUrls: item.previewUrls || [],
+    previewVideo: item.previewVideo,
+    // Status flags
+    isPublished: item.isPublished,
+    isFeatured: item.isFeatured,
+    isOfficial: item.isOfficial,
+    isVerified: item.isVerified,
+    // Stats
     downloads: item.downloads || 0,
     rating: item.rating || 0,
-    reviewCount: item.reviewCount || 0,
+    ratingCount: item.ratingCount || 0,
+    viewCount: item.viewCount || 0,
+    // Creator
     creator: item.creator ? {
       id: item.creator.id,
       username: item.creator.username,
@@ -87,10 +97,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const sortBy = (req.query.sortBy as string) || 'createdAt';
     const sortOrder = (req.query.sortOrder as 'asc' | 'desc') || 'desc';
 
-    // Build where clause - only published and public items
+    // Build where clause - only published items
     const where: any = {
-      status: 'published',
-      visibility: 'public',
+      isPublished: true,
     };
 
     if (category) {
@@ -98,13 +107,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     if (featured) {
-      where.featured = true;
+      where.isFeatured = true;
     }
 
     if (priceFilter === 'free') {
-      where.price = 0;
+      where.isFree = true;
     } else if (priceFilter === 'paid') {
-      where.price = { gt: 0 };
+      where.isFree = false;
     }
 
     if (search) {
@@ -119,13 +128,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // Build orderBy
     const orderBy: any = {};
     if (sortBy === 'price') {
-      orderBy.price = sortOrder;
+      orderBy.oneTimePrice = sortOrder;
     } else if (sortBy === 'downloads') {
       orderBy.downloads = sortOrder;
     } else if (sortBy === 'rating') {
       orderBy.rating = sortOrder;
     } else if (sortBy === 'featured') {
-      orderBy.featuredOrder = 'asc';
+      orderBy.isFeatured = 'desc';
     } else {
       orderBy.createdAt = sortOrder;
     }
@@ -156,8 +165,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const categories = await db.marketplaceItem.groupBy({
       by: ['category'],
       where: {
-        status: 'published',
-        visibility: 'public',
+        isPublished: true,
       },
       _count: { category: true },
     });

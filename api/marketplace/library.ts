@@ -147,7 +147,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         shortDescription: purchase.item.shortDescription,
         category: purchase.item.category,
         thumbnailUrl: purchase.item.thumbnailUrl,
-        previewImages: purchase.item.previewImages || [],
+        previewUrls: purchase.item.previewUrls || [],
         creator: purchase.item.creator ? {
           username: purchase.item.creator.username,
           displayName: purchase.item.creator.profile?.displayName || purchase.item.creator.username,

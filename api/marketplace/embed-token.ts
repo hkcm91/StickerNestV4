@@ -155,7 +155,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             purchasedAt: purchase.purchasedAt,
           },
           embedInfo: generateEmbedCode(embedToken, {}),
-          pipelineConfig: purchase.item.versions?.[0]?.pipelineConfig,
+          content: purchase.item.versions?.[0]?.content,
         },
       });
     }
