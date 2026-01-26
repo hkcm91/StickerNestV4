@@ -386,14 +386,12 @@ model MarketplaceItem {
 
 model MarketplaceItemVersion {
   id            String          @id @default(cuid())
-  itemId        String          @map("item_id")
+  itemId        String          @map("marketplace_item_id")
   version       String
-  content       Json
-  bundlePath    String?         @map("bundle_path")
-  bundleSize    Int             @default(0) @map("bundle_size")
   changelog     String?
-  minAppVersion String?         @map("min_app_version")
-  isLatest      Boolean         @default(false) @map("is_latest")
+  bundleUrl     String?         @map("bundle_url")
+  bundleSize    BigInt          @default(0) @map("bundle_size")
+  isLatest      Boolean         @default(true) @map("is_latest")
   createdAt     DateTime        @default(now()) @map("created_at")
   item          MarketplaceItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
 
