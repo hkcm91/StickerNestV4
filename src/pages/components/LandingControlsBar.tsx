@@ -22,6 +22,8 @@ import {
   ChevronDown,
   Heart,
   UserPlus,
+  Store,
+  Grid,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import type { CanvasMode } from '../../canvas/MainCanvas';
@@ -776,6 +778,90 @@ export const LandingControlsBar: React.FC<LandingControlsBarProps> = ({
                       <Heart size={14} />
                     </span>
                     Saved
+                  </Link>
+                  <Link
+                    to="/store"
+                    onClick={() => setIsProfileMenuOpen(false)}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 10,
+                      padding: '10px 12px',
+                      borderRadius: 10,
+                      color: '#94a3b8',
+                      textDecoration: 'none',
+                      fontSize: 13,
+                      fontWeight: 450,
+                      border: '1px solid transparent',
+                      transition: 'all 0.2s ease',
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.background = 'rgba(255, 255, 255, 0.04)';
+                      e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.06)';
+                      e.currentTarget.style.color = '#e2e8f0';
+                      e.currentTarget.style.transform = 'translateX(3px)';
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.background = 'transparent';
+                      e.currentTarget.style.borderColor = 'transparent';
+                      e.currentTarget.style.color = '#94a3b8';
+                      e.currentTarget.style.transform = 'translateX(0)';
+                    }}
+                  >
+                    <span style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      width: 28,
+                      height: 28,
+                      borderRadius: 7,
+                      background: 'rgba(255, 255, 255, 0.03)',
+                    }}>
+                      <Store size={14} />
+                    </span>
+                    Store
+                  </Link>
+                  <Link
+                    to="/store/library"
+                    onClick={() => setIsProfileMenuOpen(false)}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 10,
+                      padding: '10px 12px',
+                      borderRadius: 10,
+                      color: '#94a3b8',
+                      textDecoration: 'none',
+                      fontSize: 13,
+                      fontWeight: 450,
+                      border: '1px solid transparent',
+                      transition: 'all 0.2s ease',
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.background = 'rgba(255, 255, 255, 0.04)';
+                      e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.06)';
+                      e.currentTarget.style.color = '#e2e8f0';
+                      e.currentTarget.style.transform = 'translateX(3px)';
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.background = 'transparent';
+                      e.currentTarget.style.borderColor = 'transparent';
+                      e.currentTarget.style.color = '#94a3b8';
+                      e.currentTarget.style.transform = 'translateX(0)';
+                    }}
+                  >
+                    <span style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      width: 28,
+                      height: 28,
+                      borderRadius: 7,
+                      background: 'rgba(255, 255, 255, 0.03)',
+                    }}>
+                      <Grid size={14} />
+                    </span>
+                    My Library
                   </Link>
                   <Link
                     to="/settings"
