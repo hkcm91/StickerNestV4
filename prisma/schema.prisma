@@ -337,7 +337,7 @@ model PipelinePurchase {
 
 model MarketplaceItem {
   id                   String                   @id @default(cuid())
-  authorId             String                   @map("author_id")
+  creatorId            String                   @map("creator_id")
   slug                 String                   @unique
   name                 String
   description          String?
@@ -370,12 +370,12 @@ model MarketplaceItem {
   updatedAt            DateTime                 @updatedAt @map("updated_at")
   comments             MarketplaceComment[]
   versions             MarketplaceItemVersion[]
-  author               User                     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  creator              User                     @relation(fields: [creatorId], references: [id], onDelete: Cascade)
   purchases            MarketplacePurchase[]
   ratings              MarketplaceRating[]
   stickers             Sticker[]
 
-  @@index([authorId])
+  @@index([creatorId])
   @@index([itemType])
   @@index([category])
   @@index([isPublished])
@@ -399,7 +399,7 @@ model MarketplaceItemVersion {
 
   @@unique([itemId, version])
   @@index([itemId])
-  @@map("marketplace_item_versions")
+  @@map("marketplace_versions")
 }
 
 model Sticker {

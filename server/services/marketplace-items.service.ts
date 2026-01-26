@@ -42,7 +42,7 @@ export class MarketplaceItemsService {
     const item = await db.marketplaceItem.create({
       data: {
         id: idGenerators.marketplaceItem(),
-        authorId: userId,
+        creatorId: userId,
         slug,
         name: input.name,
         description: input.description,
@@ -61,7 +61,7 @@ export class MarketplaceItemsService {
         previewVideo: input.previewVideo,
         isPublished: false,
       },
-      include: { author: true },
+      include: { creator: true },
     });
 
     return this.formatItem(item);
@@ -79,7 +79,7 @@ export class MarketplaceItemsService {
       throw new NotFoundError('Marketplace item', itemId);
     }
 
-    if (item.authorId !== userId) {
+    if (item.creatorId !== userId) {
       throw new ForbiddenError('You can only update your own items');
     }
 
@@ -101,7 +101,7 @@ export class MarketplaceItemsService {
         previewUrls: input.previewUrls,
         previewVideo: input.previewVideo,
       },
-      include: { author: true },
+      include: { creator: true },
     });
 
     return this.formatItem(updated);
@@ -119,7 +119,7 @@ export class MarketplaceItemsService {
       throw new NotFoundError('Marketplace item', itemId);
     }
 
-    if (item.authorId !== userId) {
+    if (item.creatorId !== userId) {
       throw new ForbiddenError('You can only delete your own items');
     }
 
@@ -223,7 +223,7 @@ export class MarketplaceItemsService {
         skip: (query.page - 1) * query.pageSize,
         take: query.pageSize,
         include: {
-          author: true,
+          creator: true,
           versions: {
             where: { isLatest: true },
             take: 1,
@@ -256,7 +256,7 @@ export class MarketplaceItemsService {
         ],
       },
       include: {
-        author: true,
+        creator: true,
         versions: {
           where: { isLatest: true },
           take: 1,
@@ -295,7 +295,7 @@ export class MarketplaceItemsService {
       orderBy: { downloads: 'desc' },
       take: 12,
       include: {
-        author: true,
+        creator: true,
         versions: {
           where: { isLatest: true },
           take: 1,
@@ -310,8 +310,8 @@ export class MarketplaceItemsService {
    * Get user's own items
    */
   async getMyItems(userId: string, itemType?: MarketplaceItemType): Promise<MarketplaceItemResponse[]> {
-    const where: { authorId: string; itemType?: MarketplaceItemType } = {
-      authorId: userId,
+    const where: { creatorId: string; itemType?: MarketplaceItemType } = {
+      creatorId: userId,
     };
 
     if (itemType) {
@@ -322,7 +322,7 @@ export class MarketplaceItemsService {
       where,
       orderBy: { updatedAt: 'desc' },
       include: {
-        author: true,
+        creator: true,
         versions: {
           where: { isLatest: true },
           take: 1,
@@ -349,7 +349,7 @@ export class MarketplaceItemsService {
       throw new NotFoundError('Marketplace item', itemId);
     }
 
-    if (item.authorId !== userId) {
+    if (item.creatorId !== userId) {
       throw new ForbiddenError('You can only publish versions for your own items');
     }
 
@@ -599,7 +599,7 @@ export class MarketplaceItemsService {
       throw new NotFoundError('Sticker pack', packId);
     }
 
-    if (pack.authorId !== userId) {
+    if (pack.creatorId !== userId) {
       throw new ForbiddenError('You can only add stickers to your own packs');
     }
 
@@ -656,7 +656,7 @@ export class MarketplaceItemsService {
       throw new NotFoundError('Sticker pack', packId);
     }
 
-    if (pack.authorId !== userId) {
+    if (pack.creatorId !== userId) {
       throw new ForbiddenError('You can only remove stickers from your own packs');
     }
 
@@ -758,7 +758,7 @@ export class MarketplaceItemsService {
       yearlyPrice: number | null;
       license: string;
       metadata: JsonValue;
-      author: { id: string; username: string };
+      creator: { id: string; username: string };
       createdAt: Date;
       updatedAt: Date;
     },
@@ -796,8 +796,8 @@ export class MarketplaceItemsService {
       license: item.license,
       metadata: item.metadata,
       author: {
-        id: item.author.id,
-        username: item.author.username,
+        id: item.creator.id,
+        username: item.creator.username,
       },
       latestVersion: latestVersion ? {
         version: latestVersion.version,

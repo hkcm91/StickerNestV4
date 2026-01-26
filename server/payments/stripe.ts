@@ -755,7 +755,6 @@ export const webhookHandlers: Record<string, WebhookHandler> = {
     log.info('[Webhook] Subscription marked as past_due', { userId: userSubscription.userId });
 
     // Send notification email to user about failed payment
-    const invoice = event.data.object as Stripe.Invoice;
     await emailService.sendPaymentFailedNotification(userSubscription.userId, {
       amount: invoice.amount_due,
       retryUrl: `${process.env.APP_URL || 'https://stickernest.com'}/settings/billing`,
