@@ -114,15 +114,50 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const db = getPrisma();
 
   try {
-    // Fetch item by slug with versions (creator excluded - column may not exist yet)
+    // Fetch item by slug with explicit select (exclude creatorId - column may not exist yet)
     const item = await db.marketplaceItem.findFirst({
       where: {
         slug,
         isPublished: true,
       },
-      include: {
+      select: {
+        id: true,
+        slug: true,
+        name: true,
+        description: true,
+        shortDescription: true,
+        itemType: true,
+        category: true,
+        tags: true,
+        isFree: true,
+        oneTimePrice: true,
+        monthlyPrice: true,
+        yearlyPrice: true,
+        thumbnailUrl: true,
+        previewUrls: true,
+        previewVideo: true,
+        isPublished: true,
+        isFeatured: true,
+        isOfficial: true,
+        isVerified: true,
+        downloads: true,
+        rating: true,
+        ratingCount: true,
+        viewCount: true,
+        license: true,
+        metadata: true,
+        createdAt: true,
+        updatedAt: true,
         versions: {
           orderBy: { createdAt: 'desc' },
+          select: {
+            id: true,
+            version: true,
+            changelog: true,
+            bundleUrl: true,
+            isLatest: true,
+            createdAt: true,
+          },
         },
       },
     });
@@ -142,7 +177,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       // Ignore view count update errors
     });
 
-    // Get related items in same category (creator excluded - column may not exist yet)
+    // Get related items with explicit select (exclude creatorId - column may not exist yet)
     const relatedItems = await db.marketplaceItem.findMany({
       where: {
         id: { not: item.id },
@@ -151,6 +186,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       },
       take: 4,
       orderBy: { downloads: 'desc' },
+      select: {
+        id: true,
+        slug: true,
+        name: true,
+        shortDescription: true,
+        isFree: true,
+        oneTimePrice: true,
+        thumbnailUrl: true,
+        rating: true,
+        downloads: true,
+      },
     });
 
     return res.status(200).json({

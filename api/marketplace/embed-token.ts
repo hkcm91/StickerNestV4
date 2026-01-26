@@ -113,7 +113,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (req.method === 'GET') {
       const { purchaseId, itemId } = req.query;
 
-      // Get purchase with verification
+      // Get purchase with explicit select (exclude creatorId - column may not exist yet)
       const purchase = await db.marketplacePurchase.findFirst({
         where: {
           ...(purchaseId ? { id: purchaseId as string } : {}),
@@ -123,10 +123,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         },
         include: {
           item: {
-            include: {
+            select: {
+              id: true,
+              name: true,
+              slug: true,
               versions: {
                 where: { isLatest: true },
                 take: 1,
+                select: {
+                  version: true,
+                  bundleUrl: true,
+                },
               },
             },
           },
@@ -155,7 +162,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             purchasedAt: purchase.purchasedAt,
           },
           embedInfo: generateEmbedCode(embedToken, {}),
-          content: purchase.item.versions?.[0]?.content,
+          bundleUrl: purchase.item.versions?.[0]?.bundleUrl,
         },
       });
     }
@@ -164,7 +171,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (req.method === 'POST') {
       const { purchaseId, itemId, allowedOrigins, theme, showBranding, width, height } = req.body;
 
-      // Verify ownership
+      // Verify ownership with explicit select (exclude creatorId - column may not exist yet)
       const purchase = await db.marketplacePurchase.findFirst({
         where: {
           ...(purchaseId ? { id: purchaseId } : {}),
@@ -173,7 +180,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           status: 'active',
         },
         include: {
-          item: true,
+          item: {
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+            },
+          },
         },
       });
 

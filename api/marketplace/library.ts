@@ -106,7 +106,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       where.status = status;
     }
 
-    // Fetch purchases with items (creator excluded - column may not exist yet)
+    // Fetch purchases with explicit select (exclude creatorId - column may not exist yet)
     const [purchases, total] = await Promise.all([
       db.marketplacePurchase.findMany({
         where,
@@ -115,10 +115,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         take: pageSize,
         include: {
           item: {
-            include: {
+            select: {
+              id: true,
+              slug: true,
+              name: true,
+              description: true,
+              shortDescription: true,
+              category: true,
+              thumbnailUrl: true,
+              previewUrls: true,
               versions: {
                 where: { isLatest: true },
                 take: 1,
+                select: {
+                  version: true,
+                },
               },
             },
           },

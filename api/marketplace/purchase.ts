@@ -124,11 +124,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (req.method === 'POST') {
       const { itemId, itemSlug, successUrl, cancelUrl } = req.body;
 
-      // Get item by ID or slug (creator excluded - column may not exist yet)
+      // Get item by ID or slug with explicit select (exclude creatorId - column may not exist yet)
       const item = await db.marketplaceItem.findFirst({
         where: itemId
           ? { id: itemId, isPublished: true }
           : { slug: itemSlug, isPublished: true },
+        select: {
+          id: true,
+          slug: true,
+          name: true,
+          shortDescription: true,
+          description: true,
+          isFree: true,
+          oneTimePrice: true,
+          thumbnailUrl: true,
+        },
       });
 
       if (!item) {
