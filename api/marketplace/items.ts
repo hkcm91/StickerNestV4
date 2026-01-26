@@ -139,7 +139,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       orderBy.createdAt = sortOrder;
     }
 
-    // Fetch items with creator and latest version
+    // Fetch items with latest version (creator excluded - column may not exist yet)
     const [items, total] = await Promise.all([
       db.marketplaceItem.findMany({
         where,
@@ -147,11 +147,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         skip,
         take: pageSize,
         include: {
-          creator: {
-            include: {
-              profile: true,
-            },
-          },
           versions: {
             where: { isLatest: true },
             take: 1,

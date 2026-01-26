@@ -106,7 +106,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       where.status = status;
     }
 
-    // Fetch purchases with items
+    // Fetch purchases with items (creator excluded - column may not exist yet)
     const [purchases, total] = await Promise.all([
       db.marketplacePurchase.findMany({
         where,
@@ -116,11 +116,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         include: {
           item: {
             include: {
-              creator: {
-                include: {
-                  profile: true,
-                },
-              },
               versions: {
                 where: { isLatest: true },
                 take: 1,
@@ -148,11 +143,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         category: purchase.item.category,
         thumbnailUrl: purchase.item.thumbnailUrl,
         previewUrls: purchase.item.previewUrls || [],
-        creator: purchase.item.creator ? {
-          username: purchase.item.creator.username,
-          displayName: purchase.item.creator.profile?.displayName || purchase.item.creator.username,
-          avatarUrl: purchase.item.creator.profile?.avatarUrl,
-        } : null,
+        creator: null, // Creator excluded - column may not exist yet
         version: purchase.item.versions?.[0]?.version || '1.0.0',
         hasUpdates: false, // TODO: Check if newer version available
       },

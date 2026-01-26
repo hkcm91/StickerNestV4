@@ -114,18 +114,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const db = getPrisma();
 
   try {
-    // Fetch item by slug with all related data
+    // Fetch item by slug with versions (creator excluded - column may not exist yet)
     const item = await db.marketplaceItem.findFirst({
       where: {
         slug,
         isPublished: true,
       },
       include: {
-        creator: {
-          include: {
-            profile: true,
-          },
-        },
         versions: {
           orderBy: { createdAt: 'desc' },
         },
@@ -147,7 +142,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       // Ignore view count update errors
     });
 
-    // Get related items in same category
+    // Get related items in same category (creator excluded - column may not exist yet)
     const relatedItems = await db.marketplaceItem.findMany({
       where: {
         id: { not: item.id },
@@ -156,13 +151,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       },
       take: 4,
       orderBy: { downloads: 'desc' },
-      include: {
-        creator: {
-          include: {
-            profile: true,
-          },
-        },
-      },
     });
 
     return res.status(200).json({
@@ -180,10 +168,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           thumbnailUrl: ri.thumbnailUrl,
           rating: ri.rating || 0,
           downloads: ri.downloads || 0,
-          creator: ri.creator ? {
-            username: ri.creator.username,
-            displayName: ri.creator.profile?.displayName || ri.creator.username,
-          } : null,
+          creator: null, // Creator excluded - column may not exist yet
         })),
       },
     });

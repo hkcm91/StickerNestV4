@@ -124,14 +124,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (req.method === 'POST') {
       const { itemId, itemSlug, successUrl, cancelUrl } = req.body;
 
-      // Get item by ID or slug
+      // Get item by ID or slug (creator excluded - column may not exist yet)
       const item = await db.marketplaceItem.findFirst({
         where: itemId
           ? { id: itemId, isPublished: true }
           : { slug: itemSlug, isPublished: true },
-        include: {
-          creator: true,
-        },
       });
 
       if (!item) {
@@ -255,7 +252,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           itemId: item.id,
           itemSlug: item.slug,
           userId: user.userId,
-          creatorId: item.creatorId,
+          creatorId: (item as any).creatorId || 'unknown', // Column may not exist yet
           creatorShare: creatorShare.toString(),
           platformFee: platformFee.toString(),
           purchaseType: 'marketplace_item',
