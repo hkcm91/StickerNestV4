@@ -9,7 +9,8 @@
     }
   },
   "rewrites": [
-    { "source": "/api/:path*", "destination": "/api/:path*" },
+    { "source": "/api/marketplace/by-slug/:slug", "destination": "/api/marketplace/item?slug=:slug" },
+    { "source": "/api/marketplace/by-id/:id", "destination": "/api/marketplace/item?id=:id" },
     { "source": "/:path*", "destination": "/index.html" }
   ],
   "headers": [
