@@ -909,13 +909,19 @@ router.get('/session/:sessionId', optionalAuth, async (req: Request, res: Respon
 
 /**
  * GET /api/pipelines/embed/:slug
- * Get pipeline for embedding (public endpoint)
+ * Get pipeline for embedding
+ *
+ * Option B: Embeds check purchase status.
+ * - Free products: Anyone can use
+ * - Paid products: Must be logged in AND have purchased (or be creator)
+ * - Preview mode: Shows product info but no definition if not entitled
  */
-router.get('/embed/:slug', async (req: Request, res: Response) => {
+router.get('/embed/:slug', optionalAuth, async (req: Request, res: Response) => {
   try {
     const { slug } = req.params;
     const { token, anonId, session: sessionId, theme } = req.query;
     const origin = req.get('origin');
+    const userId = req.user?.userId;
 
     // Find the product
     const product = await db.pipelineProduct.findUnique({
@@ -966,21 +972,66 @@ router.get('/embed/:slug', async (req: Request, res: Response) => {
       });
     }
 
-    // Get or create session (anonymous)
-    let session = null;
-    if (sessionId) {
-      session = await db.pipelineSession.findUnique({
-        where: { id: sessionId as string }
+    // =========================================================================
+    // ENTITLEMENT CHECK (Option B)
+    // =========================================================================
+    // For paid products, check if user has access via core entitlements.
+    // This ensures: purchase, subscription, creator access, or free claim.
+    // =========================================================================
+
+    let canUse = false;
+    let previewMode = false;
+    let entitlementSource: string | null = null;
+
+    if (product.isFree || !product.requiresPurchase) {
+      // Free or doesn't require purchase - everyone can use
+      canUse = true;
+    } else if (userId) {
+      // Paid product + logged in user - check entitlement
+      const entitlement = await hasEntitlement(userId, product.id, 'pipeline_product');
+      canUse = entitlement.hasAccess;
+      entitlementSource = entitlement.source;
+
+      if (!canUse) {
+        previewMode = true;
+      }
+    } else {
+      // Paid product + anonymous user - preview only
+      previewMode = true;
+    }
+
+    // If embed token has forceAuth and user isn't authenticated, deny
+    if (embedToken?.forceAuth && !userId) {
+      return res.status(401).json({
+        success: false,
+        error: 'Authentication required for this embed',
+        requiresAuth: true
       });
     }
 
-    if (!session && (anonId || product.allowAnonymousUse)) {
-      session = await getOrCreateSession(
-        product.id,
-        undefined,
-        anonId as string || `embed_${crypto.randomBytes(8).toString('hex')}`,
-        origin
-      );
+    // Get or create session only if user can actually use the pipeline
+    let session = null;
+    if (canUse) {
+      if (sessionId) {
+        session = await db.pipelineSession.findUnique({
+          where: { id: sessionId as string }
+        });
+      }
+
+      if (!session) {
+        if (userId) {
+          // Authenticated user session
+          session = await getOrCreateSession(product.id, userId, undefined, origin);
+        } else if (anonId || product.allowAnonymousUse) {
+          // Anonymous session (only for free products that allow it)
+          session = await getOrCreateSession(
+            product.id,
+            undefined,
+            anonId as string || `embed_${crypto.randomBytes(8).toString('hex')}`,
+            origin
+          );
+        }
+      }
     }
 
     // Increment product view count
@@ -1004,7 +1055,8 @@ router.get('/embed/:slug', async (req: Request, res: Response) => {
         slug: product.slug,
         name: product.name,
         tagline: product.tagline,
-        definition: product.definition,
+        // Only return definition if user can use the pipeline
+        definition: canUse ? product.definition : null,
         isFree: product.isFree,
         oneTimePrice: product.oneTimePrice,
         requiresPurchase: product.requiresPurchase
@@ -1016,8 +1068,12 @@ router.get('/embed/:slug', async (req: Request, res: Response) => {
         lastActiveAt: session.lastActiveAt.toISOString()
       } : null,
       embedConfig,
-      canUse: product.isFree || !product.requiresPurchase,
-      requiresPurchase: product.requiresPurchase && !product.isFree
+      // Access control response
+      canUse,
+      previewMode,
+      requiresPurchase: product.requiresPurchase && !product.isFree,
+      isAuthenticated: !!userId,
+      entitlementSource
     });
 
   } catch (error) {
