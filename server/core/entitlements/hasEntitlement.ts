@@ -101,8 +101,7 @@ async function checkMarketplaceItemEntitlement(
     select: {
       id: true,
       isFree: true,
-      // Note: creatorId is commented out in schema, so we can't check creator ownership yet
-      // When creatorId is added, uncomment: creatorId: true,
+      creatorId: true,
     },
   });
 
@@ -115,14 +114,14 @@ async function checkMarketplaceItemEntitlement(
     };
   }
 
-  // TODO: When creatorId is added to MarketplaceItem schema:
-  // if (item.creatorId === userId) {
-  //   return {
-  //     hasAccess: true,
-  //     source: 'creator',
-  //     details: null,
-  //   };
-  // }
+  // Creator always has access to their own items
+  if (item.creatorId === userId) {
+    return {
+      hasAccess: true,
+      source: 'creator',
+      details: null,
+    };
+  }
 
   // 2. Check for purchase
   const purchase = await db.marketplacePurchase.findUnique({

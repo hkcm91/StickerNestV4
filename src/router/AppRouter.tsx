@@ -46,6 +46,8 @@ const TestReportsPage = lazyWithRetry(() => import('../pages/dev/TestReports'));
 const PrivacyPolicyPage = lazyWithRetry(() => import('../pages/public/PrivacyPolicyPage'));
 const TermsOfUsePage = lazyWithRetry(() => import('../pages/public/TermsOfUsePage'));
 const EmbedPipelinePage = lazyWithRetry(() => import('../pages/EmbedPipelinePage'));
+const PipelinePublisherPage = lazyWithRetry(() => import('../pages/PipelinePublisherPage'));
+const CreatorDashboardPage = lazyWithRetry(() => import('../pages/CreatorDashboardPage'));
 
 // Loading component
 const LoadingSpinner: React.FC = () => (
@@ -217,6 +219,24 @@ const router = createBrowserRouter([
         element: (
           <RequireAuth>
             <SettingsPage />
+          </RequireAuth>
+        ),
+      },
+      // Pipeline Publisher (authenticated) - Multi-step form for publishing pipelines
+      {
+        path: 'publish/pipeline',
+        element: (
+          <RequireAuth>
+            <PipelinePublisherPage />
+          </RequireAuth>
+        ),
+      },
+      // Creator Dashboard (authenticated) - Full-featured creator management
+      {
+        path: 'creator',
+        element: (
+          <RequireAuth>
+            <CreatorDashboardPage />
           </RequireAuth>
         ),
       },

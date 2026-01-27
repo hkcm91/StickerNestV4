@@ -219,15 +219,23 @@ export class CreatorEarningsService {
       };
     }
 
-    // Get this month's stats
-    // NOTE: MarketplaceItem.authorId doesn't exist in schema yet
-    // For now, we return 0 for monthly stats until the relation is added
+    // Get this month's stats by querying purchases where the item has this creator
     const startOfMonth = new Date();
     startOfMonth.setDate(1);
     startOfMonth.setHours(0, 0, 0, 0);
 
-    // Stubbed: Can't query by item.authorId until field is added to schema
-    const monthlyStats = { _sum: { creatorEarnings: 0 }, _count: 0 };
+    // Query purchases for items created by this user
+    const monthlyStats = await db.marketplacePurchase.aggregate({
+      where: {
+        purchasedAt: { gte: startOfMonth },
+        status: 'active',
+        item: {
+          creatorId: userId,
+        },
+      },
+      _sum: { creatorEarnings: true },
+      _count: true,
+    });
 
     // Calculate total paid out (total - pending = paid)
     const totalPaidOut = Math.max(0, creatorAccount.totalEarnings - creatorAccount.pendingPayout);
@@ -254,16 +262,29 @@ export class CreatorEarningsService {
     startDate.setDate(startDate.getDate() - days);
     startDate.setHours(0, 0, 0, 0);
 
-    // Get daily sales
-    // NOTE: MarketplaceItem.authorId doesn't exist in schema yet
-    // Returning empty array until the relation is added
-    // TODO: Query purchases when authorId is available
-    const purchases: Array<{
-      purchasedAt: Date;
-      creatorEarnings: number;
-      itemId: string;
-      item: { name: string; downloads: number; rating: number };
-    }> = [];
+    // Get daily sales by querying purchases for items created by this user
+    const purchases = await db.marketplacePurchase.findMany({
+      where: {
+        purchasedAt: { gte: startDate },
+        status: 'active',
+        item: {
+          creatorId: userId,
+        },
+      },
+      select: {
+        purchasedAt: true,
+        creatorEarnings: true,
+        itemId: true,
+        item: {
+          select: {
+            name: true,
+            downloads: true,
+            rating: true,
+          },
+        },
+      },
+      orderBy: { purchasedAt: 'asc' },
+    });
 
     // Aggregate by day
     const dailyMap = new Map<string, { sales: number; revenue: number }>();
@@ -425,10 +446,8 @@ export class CreatorEarningsService {
 
   /**
    * Get creator's published items with stats
-   * NOTE: MarketplaceItem.authorId doesn't exist in schema yet
-   * Returns empty array until the relation is added
    */
-  async getCreatorItems(_userId: string): Promise<Array<{
+  async getCreatorItems(userId: string): Promise<Array<{
     id: string;
     name: string;
     slug: string;
@@ -447,10 +466,60 @@ export class CreatorEarningsService {
     thumbnailUrl: string | null;
     createdAt: string;
   }>> {
-    // Can't query by authorId - field doesn't exist in MarketplaceItem schema
-    // TODO: Implement when authorId/creatorId is added to MarketplaceItem
-    log.warn('[CreatorEarnings] getCreatorItems called but authorId field not in schema');
-    return [];
+    // Query items created by this user
+    const items = await db.marketplaceItem.findMany({
+      where: { creatorId: userId },
+      include: {
+        versions: {
+          where: { isLatest: true },
+          take: 1,
+        },
+        _count: {
+          select: { purchases: true },
+        },
+      },
+      orderBy: { updatedAt: 'desc' },
+    });
+
+    // Get earnings aggregated by item
+    const earningsByItem = await db.marketplacePurchase.groupBy({
+      by: ['itemId'],
+      where: {
+        item: { creatorId: userId },
+        status: 'active',
+      },
+      _sum: { creatorEarnings: true },
+      _count: true,
+    });
+
+    const earningsMap = new Map(
+      earningsByItem.map((e) => [e.itemId, { earnings: e._sum.creatorEarnings || 0, sales: e._count }])
+    );
+
+    return items.map((item) => {
+      const earnings = earningsMap.get(item.id) || { earnings: 0, sales: 0 };
+      const latestVersion = item.versions[0];
+
+      return {
+        id: item.id,
+        name: item.name,
+        slug: item.slug,
+        itemType: item.itemType,
+        status: item.isPublished ? 'published' : 'draft',
+        isPublished: item.isPublished,
+        isFree: item.isFree,
+        oneTimePrice: item.oneTimePrice || 0,
+        version: latestVersion?.version || '0.0.0',
+        sales: earnings.sales,
+        downloads: item.downloads,
+        rating: item.rating,
+        revenue: earnings.earnings,
+        totalEarnings: earnings.earnings,
+        thumbnail: item.thumbnailUrl,
+        thumbnailUrl: item.thumbnailUrl,
+        createdAt: item.createdAt.toISOString(),
+      };
+    });
   }
 }
 

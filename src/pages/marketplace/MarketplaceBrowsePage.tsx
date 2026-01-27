@@ -416,6 +416,22 @@ export const MarketplaceBrowsePage: React.FC = () => {
               ))}
             </div>
           </div>
+
+          {/* Creator CTA */}
+          <div style={styles.sidebarSection}>
+            <h3 style={styles.sidebarTitle}>For Creators</h3>
+            <button
+              style={{
+                ...styles.categoryItem,
+                background: 'rgba(139, 92, 246, 0.1)',
+                border: '1px solid rgba(139, 92, 246, 0.2)',
+              }}
+              onClick={() => navigate('/publish/pipeline')}
+            >
+              <span>+</span>
+              <span>Publish a Pipeline</span>
+            </button>
+          </div>
         </aside>
 
         {/* Main Content */}

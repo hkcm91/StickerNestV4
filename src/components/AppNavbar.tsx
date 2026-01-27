@@ -24,6 +24,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'app', label: 'Editor', icon: 'palette', route: '/app', description: 'Canvas editor' },
   { id: 'store', label: 'Store', icon: 'store', route: '/store', description: 'Widget marketplace' },
   { id: 'library', label: 'My Library', icon: 'grid', route: '/store/library', description: 'Your purchased widgets' },
+  { id: 'creator', label: 'Creator Dashboard', icon: 'star', route: '/creator', description: 'Manage your published items' },
   { id: 'settings', label: 'Settings', icon: 'settings', route: '/settings', description: 'Account settings' },
 ];
 
