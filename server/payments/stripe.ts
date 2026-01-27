@@ -524,6 +524,79 @@ export async function createTransfer(
 }
 
 // ============================================================================
+// PIPELINE PURCHASES
+// ============================================================================
+
+/**
+ * Create a Stripe checkout session for a pipeline product purchase
+ */
+export async function createPipelinePurchaseCheckout(
+  customerId: string,
+  productId: string,
+  productName: string,
+  priceAmountCents: number,
+  creatorConnectId: string | null,
+  userId: string,
+  sessionId?: string,
+  successUrl: string = `${APP_URL}/pipelines/purchase/success`,
+  cancelUrl: string = `${APP_URL}/pipelines/purchase/cancel`
+): Promise<CheckoutSessionResponse> {
+  const stripeClient = requireStripe();
+
+  // Calculate platform fee (15%)
+  const platformFee = Math.round(priceAmountCents * (DEFAULT_PLATFORM_FEE_PERCENT / 100));
+
+  // Build session params
+  const sessionParams: Stripe.Checkout.SessionCreateParams = {
+    customer: customerId,
+    mode: 'payment',
+    payment_method_types: ['card'],
+    line_items: [
+      {
+        price_data: {
+          currency: 'usd',
+          product_data: {
+            name: productName,
+          },
+          unit_amount: priceAmountCents,
+        },
+        quantity: 1,
+      },
+    ],
+    success_url: `${successUrl}?session_id={CHECKOUT_SESSION_ID}&product=${productId}${sessionId ? `&session=${sessionId}` : ''}`,
+    cancel_url: cancelUrl,
+    metadata: {
+      pipelineProductId: productId,
+      userId,
+      sessionId: sessionId || '',
+    },
+  };
+
+  // If creator has Stripe Connect, split payments
+  if (creatorConnectId) {
+    sessionParams.payment_intent_data = {
+      application_fee_amount: platformFee,
+      transfer_data: {
+        destination: creatorConnectId,
+      },
+    };
+  }
+
+  const session = await stripeClient.checkout.sessions.create(sessionParams);
+
+  log.info('[Stripe] Pipeline checkout session created', {
+    sessionId: session.id,
+    productId,
+    amount: priceAmountCents,
+  });
+
+  return {
+    sessionId: session.id,
+    url: session.url || '',
+  };
+}
+
+// ============================================================================
 // WEBHOOK HANDLING
 // ============================================================================
 
@@ -795,6 +868,106 @@ export const webhookHandlers: Record<string, WebhookHandler> = {
           log.error('[Webhook] Royalty distribution failed:', error as Error);
         }
       }
+      return;
+    }
+
+    // Check if this is a pipeline product purchase
+    const pipelineProductId = session.metadata?.pipelineProductId;
+    if (pipelineProductId) {
+      const userId = session.metadata?.userId;
+      const pipelineSessionId = session.metadata?.sessionId;
+
+      if (!userId) {
+        log.warn('[Webhook] No userId in pipeline purchase metadata', { sessionId: session.id });
+        return;
+      }
+
+      // Get the pipeline product
+      const product = await db.pipelineProduct.findUnique({
+        where: { id: pipelineProductId },
+        include: { creator: { include: { creatorAccount: true } } }
+      });
+
+      if (!product) {
+        log.warn('[Webhook] Pipeline product not found', { productId: pipelineProductId });
+        return;
+      }
+
+      // Calculate fees
+      const amount = session.amount_total || 0;
+      const platformFee = Math.round(amount * (DEFAULT_PLATFORM_FEE_PERCENT / 100));
+      const creatorEarnings = amount - platformFee;
+
+      // Generate license key
+      const licenseKey = `PL-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+
+      // Create or update purchase record
+      const purchase = await db.pipelinePurchase.upsert({
+        where: {
+          productId_userId: { productId: pipelineProductId, userId }
+        },
+        create: {
+          productId: pipelineProductId,
+          userId,
+          purchaseType: 'one_time',
+          status: 'active',
+          priceAmount: amount,
+          stripePaymentIntentId: session.payment_intent as string || null,
+          stripeCheckoutSessionId: session.id,
+          creatorId: product.creatorId,
+          creatorEarnings,
+          platformFee,
+          licenseKey,
+        },
+        update: {
+          status: 'active',
+          priceAmount: amount,
+          stripePaymentIntentId: session.payment_intent as string || null,
+          stripeCheckoutSessionId: session.id,
+          creatorEarnings,
+          platformFee,
+        }
+      });
+
+      // Update product purchase count
+      await db.pipelineProduct.update({
+        where: { id: pipelineProductId },
+        data: { purchaseCount: { increment: 1 } }
+      });
+
+      // Link session to purchase if provided
+      if (pipelineSessionId) {
+        await db.pipelineSession.update({
+          where: { id: pipelineSessionId },
+          data: {
+            purchaseId: purchase.id,
+            userId, // Convert anonymous session to authenticated
+          }
+        }).catch(() => {
+          // Session might not exist or already be linked
+          log.debug('[Webhook] Could not link session to purchase', { sessionId: pipelineSessionId });
+        });
+      }
+
+      // Update creator account earnings if they have one
+      if (product.creator?.creatorAccount) {
+        await db.creatorAccount.update({
+          where: { id: product.creator.creatorAccount.id },
+          data: {
+            totalEarnings: { increment: creatorEarnings },
+            pendingPayout: { increment: creatorEarnings },
+            totalSalesCount: { increment: 1 },
+          }
+        });
+      }
+
+      log.info('[Webhook] Pipeline purchase completed', {
+        purchaseId: purchase.id,
+        productId: pipelineProductId,
+        userId,
+        amount,
+      });
+
       return;
     }
 
