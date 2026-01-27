@@ -5,10 +5,11 @@
  * Phase 8C implementation
  */
 
-import type { Pipeline, PipelineConnection, PipelineNode } from '../types/domain';
+import type { Pipeline, PipelineConnection, PipelineNode, PipelinePort } from '../types/domain';
 import type { Event, UnsubscribeFn } from '../types/runtime';
 import type { WidgetManifest } from '../types/manifest';
 import { EventBus } from './EventBus';
+import { checkPortCompatibility, PortCompatibility, type CompatibilityResult } from '../types/portTypes';
 
 /**
  * Event emitted when a widget produces output
@@ -44,6 +45,42 @@ export interface PipelineActivityEvent {
   to: { widgetInstanceId: string; portName: string };
   value: any;
   timestamp: number;
+}
+
+/**
+ * Configuration options for PipelineRuntime
+ */
+export interface PipelineRuntimeConfig {
+  /** Enable strict type checking - incompatible connections will be blocked. Default: false */
+  strictTypeChecking?: boolean;
+  /** Warn when connections are lossy (may lose data). Default: true */
+  warnOnLossyConnections?: boolean;
+  /** Log type errors to console. Default: true in dev mode */
+  logTypeErrors?: boolean;
+}
+
+/**
+ * Result of validating a single pipeline connection
+ */
+export interface ConnectionValidationResult {
+  connectionId: string;
+  pipelineId: string;
+  from: { nodeId: string; portName: string; portType?: string };
+  to: { nodeId: string; portName: string; portType?: string };
+  compatibility: CompatibilityResult | null;
+  isValid: boolean;
+  message: string;
+}
+
+/**
+ * Event payload for type mismatch events
+ */
+export interface TypeMismatchEvent {
+  connectionId: string;
+  pipelineId: string;
+  from: { widgetInstanceId: string; portName: string; portType?: string };
+  to: { widgetInstanceId: string; portName: string; portType?: string };
+  result: CompatibilityResult;
 }
 
 /**
@@ -84,6 +121,7 @@ export class PipelineRuntime {
   private eventSubscriptions: UnsubscribeFn[] = [];
   private debugEnabled: boolean;
   private canvasId: string;
+  private config: Required<PipelineRuntimeConfig>;
 
   /** Cache of widget manifests for port validation */
   private manifestCache: Map<string, WidgetManifest> = new Map();
@@ -105,10 +143,23 @@ export class PipelineRuntime {
    */
   private recentBroadcasts: Set<string> = new Set();
 
-  constructor(canvasId: string, eventBus: EventBus, debugEnabled: boolean = false) {
+  constructor(
+    canvasId: string,
+    eventBus: EventBus,
+    debugEnabled: boolean = false,
+    config: PipelineRuntimeConfig = {}
+  ) {
     this.canvasId = canvasId;
     this.eventBus = eventBus;
     this.debugEnabled = debugEnabled;
+
+    // Set config with defaults - type checking is OPT-IN (defaults to false)
+    const isDevMode = typeof process !== 'undefined' && process.env?.NODE_ENV === 'development';
+    this.config = {
+      strictTypeChecking: config.strictTypeChecking ?? false,
+      warnOnLossyConnections: config.warnOnLossyConnections ?? true,
+      logTypeErrors: config.logTypeErrors ?? isDevMode,
+    };
 
     this.setupEventListeners();
   }
@@ -440,6 +491,152 @@ export class PipelineRuntime {
   }
 
   /**
+   * Get port type from a node's port definition
+   * Returns the portType field if available, otherwise returns undefined
+   */
+  private getPortType(node: PipelineNode, portName: string, direction: 'input' | 'output'): string | undefined {
+    const ports = direction === 'input' ? node.inputs : node.outputs;
+    if (!ports) return undefined;
+
+    const port = ports.find(p => p.name === portName);
+    return port?.type;
+  }
+
+  /**
+   * Check port type compatibility for a connection
+   * Returns null if either port doesn't have a type defined (skip type checking)
+   */
+  private checkConnectionTypeCompatibility(
+    fromNode: PipelineNode,
+    fromPortName: string,
+    toNode: PipelineNode,
+    toPortName: string
+  ): CompatibilityResult | null {
+    const fromType = this.getPortType(fromNode, fromPortName, 'output');
+    const toType = this.getPortType(toNode, toPortName, 'input');
+
+    // If either port doesn't have a type, skip type checking
+    if (!fromType || !toType) {
+      return null;
+    }
+
+    return checkPortCompatibility(fromType, toType);
+  }
+
+  /**
+   * Validate all connections in a pipeline upfront
+   * Returns an array of validation results for each connection
+   */
+  validatePipelineConnections(pipeline: Pipeline): ConnectionValidationResult[] {
+    const results: ConnectionValidationResult[] = [];
+    const nodeMap = this.nodeMaps.get(pipeline.id);
+
+    if (!nodeMap) {
+      // Pipeline not loaded, build temporary node map
+      const tempNodeMap: NodeMap = {
+        byId: new Map(),
+        byWidgetInstance: new Map(),
+        byWidgetDef: new Map(),
+      };
+      for (const node of pipeline.nodes) {
+        tempNodeMap.byId.set(node.id, node);
+      }
+
+      for (const conn of pipeline.connections) {
+        const fromNode = tempNodeMap.byId.get(conn.from.nodeId);
+        const toNode = tempNodeMap.byId.get(conn.to.nodeId);
+
+        if (!fromNode || !toNode) {
+          results.push({
+            connectionId: conn.id,
+            pipelineId: pipeline.id,
+            from: { nodeId: conn.from.nodeId, portName: conn.from.portName },
+            to: { nodeId: conn.to.nodeId, portName: conn.to.portName },
+            compatibility: null,
+            isValid: false,
+            message: `Missing node: ${!fromNode ? conn.from.nodeId : conn.to.nodeId}`,
+          });
+          continue;
+        }
+
+        const fromType = this.getPortType(fromNode, conn.from.portName, 'output');
+        const toType = this.getPortType(toNode, conn.to.portName, 'input');
+        const compatibility = this.checkConnectionTypeCompatibility(
+          fromNode, conn.from.portName,
+          toNode, conn.to.portName
+        );
+
+        results.push({
+          connectionId: conn.id,
+          pipelineId: pipeline.id,
+          from: { nodeId: conn.from.nodeId, portName: conn.from.portName, portType: fromType },
+          to: { nodeId: conn.to.nodeId, portName: conn.to.portName, portType: toType },
+          compatibility,
+          isValid: compatibility === null || compatibility.canConnect,
+          message: compatibility?.message ?? 'Type checking skipped (no types defined)',
+        });
+      }
+
+      return results;
+    }
+
+    // Use existing node map
+    for (const conn of pipeline.connections) {
+      const fromNode = nodeMap.byId.get(conn.from.nodeId);
+      const toNode = nodeMap.byId.get(conn.to.nodeId);
+
+      if (!fromNode || !toNode) {
+        results.push({
+          connectionId: conn.id,
+          pipelineId: pipeline.id,
+          from: { nodeId: conn.from.nodeId, portName: conn.from.portName },
+          to: { nodeId: conn.to.nodeId, portName: conn.to.portName },
+          compatibility: null,
+          isValid: false,
+          message: `Missing node: ${!fromNode ? conn.from.nodeId : conn.to.nodeId}`,
+        });
+        continue;
+      }
+
+      const fromType = this.getPortType(fromNode, conn.from.portName, 'output');
+      const toType = this.getPortType(toNode, conn.to.portName, 'input');
+      const compatibility = this.checkConnectionTypeCompatibility(
+        fromNode, conn.from.portName,
+        toNode, conn.to.portName
+      );
+
+      results.push({
+        connectionId: conn.id,
+        pipelineId: pipeline.id,
+        from: { nodeId: conn.from.nodeId, portName: conn.from.portName, portType: fromType },
+        to: { nodeId: conn.to.nodeId, portName: conn.to.portName, portType: toType },
+        compatibility,
+        isValid: compatibility === null || compatibility.canConnect,
+        message: compatibility?.message ?? 'Type checking skipped (no types defined)',
+      });
+    }
+
+    return results;
+  }
+
+  /**
+   * Update runtime configuration
+   */
+  updateConfig(config: Partial<PipelineRuntimeConfig>): void {
+    this.config = {
+      ...this.config,
+      ...config,
+    };
+  }
+
+  /**
+   * Get current runtime configuration
+   */
+  getConfig(): Readonly<Required<PipelineRuntimeConfig>> {
+    return this.config;
+  }
+
+  /**
    * Manually trigger an output event for testing/debugging
    */
   triggerOutput(widgetInstanceId: string, portName: string, value: any): void {
@@ -621,6 +818,73 @@ export class PipelineRuntime {
         if (!targetNode || !targetNode.widgetInstanceId) {
           console.log(`[PipelineRuntime] Target node not found for connection ${conn.id}`);
           continue;
+        }
+
+        // Type compatibility check (if both ports have types defined)
+        const typeCompatibility = this.checkConnectionTypeCompatibility(
+          sourceNode, portName,
+          targetNode, conn.to.portName
+        );
+
+        if (typeCompatibility !== null) {
+          const fromType = this.getPortType(sourceNode, portName, 'output');
+          const toType = this.getPortType(targetNode, conn.to.portName, 'input');
+
+          // Handle INCOMPATIBLE connections
+          if (typeCompatibility.level === PortCompatibility.INCOMPATIBLE) {
+            // Emit type mismatch event for UI
+            this.eventBus.emit({
+              type: 'pipeline:type-mismatch',
+              scope: 'canvas',
+              payload: {
+                connectionId: conn.id,
+                pipelineId: pipeline.id,
+                from: { widgetInstanceId, portName, portType: fromType },
+                to: { widgetInstanceId: targetNode.widgetInstanceId, portName: conn.to.portName, portType: toType },
+                result: typeCompatibility,
+              } as TypeMismatchEvent
+            });
+
+            if (this.config.strictTypeChecking) {
+              if (this.config.logTypeErrors) {
+                console.error(
+                  `[PipelineRuntime] Type error: Cannot route ${fromType} to ${toType} ` +
+                  `(${widgetInstanceId}:${portName} -> ${targetNode.widgetInstanceId}:${conn.to.portName}). ` +
+                  `${typeCompatibility.message}`
+                );
+              }
+              // Skip this connection in strict mode
+              continue;
+            } else if (this.config.logTypeErrors) {
+              console.warn(
+                `[PipelineRuntime] Type warning: Incompatible types ${fromType} -> ${toType}. ` +
+                `Connection allowed because strictTypeChecking is disabled.`
+              );
+            }
+          }
+
+          // Handle LOSSY connections
+          if (typeCompatibility.level === PortCompatibility.LOSSY && this.config.warnOnLossyConnections) {
+            // Emit type mismatch event for UI (as warning)
+            this.eventBus.emit({
+              type: 'pipeline:type-mismatch',
+              scope: 'canvas',
+              payload: {
+                connectionId: conn.id,
+                pipelineId: pipeline.id,
+                from: { widgetInstanceId, portName, portType: fromType },
+                to: { widgetInstanceId: targetNode.widgetInstanceId, portName: conn.to.portName, portType: toType },
+                result: typeCompatibility,
+              } as TypeMismatchEvent
+            });
+
+            if (this.config.logTypeErrors) {
+              console.warn(
+                `[PipelineRuntime] Lossy connection: ${fromType} -> ${toType}. ` +
+                `${typeCompatibility.message}`
+              );
+            }
+          }
         }
 
         // Resolve target widget ID from definition ID to runtime UUID

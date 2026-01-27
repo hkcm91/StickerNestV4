@@ -6,6 +6,10 @@
 import type { WidgetKind, WidgetCapabilities } from './domain';
 import type { WidgetCapabilityDeclaration } from './capabilities';
 import type { SkinSlot } from './skin';
+import type { WidgetStateSchema, StateFieldDefinition } from './widgetState';
+
+// Re-export state schema types for convenience when working with widget manifests
+export type { WidgetStateSchema, StateFieldDefinition };
 
 export interface WidgetManifest {
   id: string;
@@ -37,6 +41,13 @@ export interface WidgetManifest {
     /** Events this widget listens for */
     listens?: string[];
   };
+  /**
+   * Optional state schema for typed, validated widget state.
+   * Defines all UI state fields, their types, defaults, and persistence levels.
+   * Note: Widgets display data, they do not store data. State is for UI preferences only.
+   * @see WidgetStateSchema for full schema structure
+   */
+  stateSchema?: WidgetStateSchema;
   /** Default size configuration */
   size?: WidgetSizeConfig;
   /** Content types this widget can handle from the Content Vault */
@@ -89,15 +100,51 @@ export interface WidgetSkinManifest {
   usesVariables?: string[];
 }
 
+/**
+ * Schema definition for a widget input port.
+ * Inputs receive data from other widgets or the pipeline system.
+ */
 export interface WidgetInputSchema {
+  /**
+   * The data type this input accepts.
+   * For backward compatibility, this can be any string type identifier.
+   */
   type: string;
+  /**
+   * Optional semantic port type from the port type system.
+   * Uses the hierarchical type system defined in portTypes.ts for richer
+   * type checking and "lego snap" compatibility (e.g., 'image', 'color', 'trigger').
+   * When specified, enables advanced port compatibility checking.
+   * @see portTypes.ts for available semantic types
+   */
+  portType?: string;
+  /** Human-readable description of what this input accepts */
   description?: string;
+  /** Whether this input must be connected for the widget to function */
   required?: boolean;
+  /** Default value used when input is not connected */
   default?: any;
 }
 
+/**
+ * Schema definition for a widget output port.
+ * Outputs emit data to other widgets or the pipeline system.
+ */
 export interface WidgetOutputSchema {
+  /**
+   * The data type this output produces.
+   * For backward compatibility, this can be any string type identifier.
+   */
   type: string;
+  /**
+   * Optional semantic port type from the port type system.
+   * Uses the hierarchical type system defined in portTypes.ts for richer
+   * type checking and "lego snap" compatibility (e.g., 'image', 'color', 'trigger').
+   * When specified, enables advanced port compatibility checking.
+   * @see portTypes.ts for available semantic types
+   */
+  portType?: string;
+  /** Human-readable description of what this output produces */
   description?: string;
 }
 

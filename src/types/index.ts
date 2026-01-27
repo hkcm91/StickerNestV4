@@ -30,3 +30,12 @@ export * from './transform';
 
 // Pipeline product types (embeddable selling)
 export * from './pipelineProduct';
+
+// Library types (widget taxonomy, categories, badges)
+export * from './library';
+
+// Port types (pipeline connection type system)
+export * from './portTypes';
+
+// Widget state schema types (typed persistence)
+export * from './widgetState';

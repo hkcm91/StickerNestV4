@@ -13,6 +13,8 @@ import type { WidgetInstance } from './domain';
 /**
  * Widget type for categorization and visual badges
  * Used in WidgetCardV3 for color-coded type indicators
+ * @deprecated Use WidgetBadge instead for widget behavior classification.
+ * Migration: Use typeToBadge() to convert existing WidgetType values.
  */
 export type WidgetType =
   | 'display'      // Text, data display, visualizations
@@ -44,6 +46,8 @@ export const WIDGET_TYPE_META: Record<WidgetType, { label: string; shortLabel: s
 
 /**
  * Standard widget categories for organization
+ * @deprecated Use WidgetDomain instead for widget domain classification.
+ * Migration: Use categoryToDomain() to convert existing WidgetCategory values.
  */
 export type WidgetCategory =
   | 'display'        // Text, data display, visualizations
@@ -73,6 +77,387 @@ export type WidgetSource =
   | 'user'           // User-created
   | 'ai-generated'   // AI-generated widgets
   | 'local';         // Local test widgets from /test-widgets/
+
+// ============================================
+// Orthogonal Widget Classification Taxonomy
+// ============================================
+// This new taxonomy provides three independent classification axes:
+// - Domain: What the widget is FOR (purpose/subject area)
+// - Badge: How the widget BEHAVES (interaction pattern)
+// - Technology: How the widget RENDERS (technical mode)
+
+// ============================================
+// Widget Domain (10 types - what the widget is FOR)
+// ============================================
+
+/**
+ * Widget domain classification - describes the primary purpose/subject area.
+ * Each widget belongs to exactly one domain based on its core function.
+ */
+export type WidgetDomain =
+  | 'text'      // Text display, editing, formatting
+  | 'media'     // Images, video, audio players
+  | 'time'      // Timers, clocks, countdowns, scheduling
+  | 'data'      // Data transforms, charts, tables, storage
+  | 'layout'    // Containers, grids, spacers, organization
+  | 'ai'        // AI generation, pipelines, assistants
+  | 'canvas'    // Canvas tools, backgrounds, filters, overlays
+  | 'social'    // Social embeds, feeds, collaboration, sharing
+  | 'spatial'   // VR, AR, 3D positioning, spatial anchors
+  | 'games';    // Game widgets, interactive entertainment
+
+/**
+ * Domain metadata for UI display and documentation
+ */
+export interface WidgetDomainMeta {
+  /** Human-readable display name */
+  displayName: string;
+  /** Short description of domain scope */
+  description: string;
+  /** Icon identifier (for icon system) */
+  icon: string;
+  /** Accent color for domain */
+  color: string;
+  /** Background color (with opacity) */
+  bgColor: string;
+}
+
+/**
+ * Metadata for each widget domain
+ */
+export const WIDGET_DOMAIN_META: Record<WidgetDomain, WidgetDomainMeta> = {
+  text: {
+    displayName: 'Text',
+    description: 'Text display, editing, and formatting widgets',
+    icon: 'type',
+    color: '#60a5fa',
+    bgColor: 'rgba(96, 165, 250, 0.15)',
+  },
+  media: {
+    displayName: 'Media',
+    description: 'Image, video, and audio player widgets',
+    icon: 'image',
+    color: '#fbbf24',
+    bgColor: 'rgba(251, 191, 36, 0.15)',
+  },
+  time: {
+    displayName: 'Time',
+    description: 'Timers, clocks, countdowns, and scheduling widgets',
+    icon: 'clock',
+    color: '#f97316',
+    bgColor: 'rgba(249, 115, 22, 0.15)',
+  },
+  data: {
+    displayName: 'Data',
+    description: 'Data transforms, charts, tables, and storage widgets',
+    icon: 'database',
+    color: '#22d3ee',
+    bgColor: 'rgba(34, 211, 238, 0.15)',
+  },
+  layout: {
+    displayName: 'Layout',
+    description: 'Containers, grids, spacers, and organization widgets',
+    icon: 'layout',
+    color: '#94a3b8',
+    bgColor: 'rgba(148, 163, 184, 0.15)',
+  },
+  ai: {
+    displayName: 'AI',
+    description: 'AI generation, pipelines, and assistant widgets',
+    icon: 'sparkles',
+    color: '#f472b6',
+    bgColor: 'rgba(244, 114, 182, 0.15)',
+  },
+  canvas: {
+    displayName: 'Canvas',
+    description: 'Canvas tools, backgrounds, filters, and overlays',
+    icon: 'palette',
+    color: '#a78bfa',
+    bgColor: 'rgba(167, 139, 250, 0.15)',
+  },
+  social: {
+    displayName: 'Social',
+    description: 'Social embeds, feeds, collaboration, and sharing widgets',
+    icon: 'users',
+    color: '#fb7185',
+    bgColor: 'rgba(251, 113, 133, 0.15)',
+  },
+  spatial: {
+    displayName: 'Spatial',
+    description: 'VR, AR, 3D positioning, and spatial anchor widgets',
+    icon: 'box',
+    color: '#10b981',
+    bgColor: 'rgba(16, 185, 129, 0.15)',
+  },
+  games: {
+    displayName: 'Games',
+    description: 'Game widgets and interactive entertainment',
+    icon: 'gamepad',
+    color: '#8b5cf6',
+    bgColor: 'rgba(139, 92, 246, 0.15)',
+  },
+};
+
+// ============================================
+// Widget Badge (6 types - UI indicator of behavior)
+// ============================================
+
+/**
+ * Widget badge classification - describes the interaction pattern/behavior.
+ * Shown as visual indicators on widget cards to set user expectations.
+ */
+export type WidgetBadge =
+  | 'input'     // Accepts data/signals from pipeline
+  | 'output'    // Emits data/signals to pipeline
+  | 'control'   // User interaction (buttons, sliders, forms)
+  | 'display'   // Passive visualization (no interaction)
+  | 'generator' // Creates/generates content
+  | 'system';   // Infrastructure/internal widget
+
+/**
+ * Badge metadata for UI display
+ */
+export interface WidgetBadgeMeta {
+  /** Human-readable label */
+  label: string;
+  /** Short 3-letter abbreviation */
+  shortLabel: string;
+  /** Icon identifier */
+  icon: string;
+  /** Badge color */
+  color: string;
+  /** Background color (with opacity) */
+  bgColor: string;
+  /** Brief description of badge meaning */
+  description: string;
+}
+
+/**
+ * Metadata for each widget badge type
+ */
+export const WIDGET_BADGE_META: Record<WidgetBadge, WidgetBadgeMeta> = {
+  input: {
+    label: 'Input',
+    shortLabel: 'INP',
+    icon: 'arrow-down',
+    color: '#3b82f6',
+    bgColor: 'rgba(59, 130, 246, 0.15)',
+    description: 'Accepts data or signals from the pipeline',
+  },
+  output: {
+    label: 'Output',
+    shortLabel: 'OUT',
+    icon: 'arrow-up',
+    color: '#22c55e',
+    bgColor: 'rgba(34, 197, 94, 0.15)',
+    description: 'Emits data or signals to the pipeline',
+  },
+  control: {
+    label: 'Control',
+    shortLabel: 'CTL',
+    icon: 'sliders',
+    color: '#34d399',
+    bgColor: 'rgba(52, 211, 153, 0.15)',
+    description: 'Provides user interaction controls',
+  },
+  display: {
+    label: 'Display',
+    shortLabel: 'DSP',
+    icon: 'eye',
+    color: '#60a5fa',
+    bgColor: 'rgba(96, 165, 250, 0.15)',
+    description: 'Passive visualization without interaction',
+  },
+  generator: {
+    label: 'Generator',
+    shortLabel: 'GEN',
+    icon: 'sparkles',
+    color: '#f472b6',
+    bgColor: 'rgba(244, 114, 182, 0.15)',
+    description: 'Creates or generates content',
+  },
+  system: {
+    label: 'System',
+    shortLabel: 'SYS',
+    icon: 'cog',
+    color: '#6b7280',
+    bgColor: 'rgba(107, 114, 128, 0.15)',
+    description: 'Infrastructure or internal widget',
+  },
+};
+
+// ============================================
+// Widget Technology (5 types - technical rendering mode)
+// ============================================
+
+/**
+ * Widget technology classification - describes how the widget renders content.
+ * Used for performance optimization and compatibility checks.
+ */
+export type WidgetTechnology =
+  | '2d'        // Standard 2D rendering (DOM/Canvas2D)
+  | '3d'        // WebGL/Three.js 3D content
+  | 'audio'     // Audio-focused widget
+  | 'video'     // Video-focused widget
+  | 'hybrid';   // Mixed rendering modes
+
+/**
+ * Technology metadata for UI display and documentation
+ */
+export interface WidgetTechnologyMeta {
+  /** Human-readable display name */
+  displayName: string;
+  /** Brief description */
+  description: string;
+  /** Icon identifier */
+  icon: string;
+  /** Whether this technology may have performance implications */
+  performanceWarning: boolean;
+}
+
+/**
+ * Metadata for each widget technology type
+ */
+export const WIDGET_TECHNOLOGY_META: Record<WidgetTechnology, WidgetTechnologyMeta> = {
+  '2d': {
+    displayName: '2D',
+    description: 'Standard 2D rendering using DOM or Canvas2D',
+    icon: 'square',
+    performanceWarning: false,
+  },
+  '3d': {
+    displayName: '3D',
+    description: 'WebGL/Three.js 3D rendered content',
+    icon: 'cube',
+    performanceWarning: true,
+  },
+  audio: {
+    displayName: 'Audio',
+    description: 'Audio playback and processing',
+    icon: 'volume-2',
+    performanceWarning: false,
+  },
+  video: {
+    displayName: 'Video',
+    description: 'Video playback and streaming',
+    icon: 'video',
+    performanceWarning: true,
+  },
+  hybrid: {
+    displayName: 'Hybrid',
+    description: 'Mixed rendering modes (2D/3D/media)',
+    icon: 'layers',
+    performanceWarning: true,
+  },
+};
+
+// ============================================
+// Widget Kind (Legacy - for migration)
+// ============================================
+
+/**
+ * Legacy widget kind type - used in older widget definitions.
+ * @deprecated Use WidgetTechnology instead.
+ * Migration: Use kindToTechnology() to convert existing values.
+ */
+export type WidgetKind = '2d' | '3d' | 'audio' | 'video' | 'mixed';
+
+// ============================================
+// Taxonomy Migration Helpers
+// ============================================
+
+/**
+ * Maps legacy WidgetCategory to new WidgetDomain.
+ * Use this when migrating existing widget definitions.
+ * @param category - The legacy category value
+ * @returns The corresponding WidgetDomain
+ */
+export function categoryToDomain(category: WidgetCategory): WidgetDomain {
+  const mapping: Record<WidgetCategory, WidgetDomain> = {
+    'display': 'text',
+    'controls': 'layout',
+    'media': 'media',
+    'canvas-tools': 'canvas',
+    'vector-tools': 'canvas',
+    'timers': 'time',
+    'communication': 'data',
+    'containers': 'layout',
+    'ai-tools': 'ai',
+    'data': 'data',
+    'layout': 'layout',
+    'social': 'social',
+    'games': 'games',
+    'spatial': 'spatial',
+    'utility': 'data',
+    'custom': 'data',
+  };
+  return mapping[category] ?? 'data';
+}
+
+/**
+ * Maps legacy WidgetType to new WidgetBadge.
+ * Use this when migrating existing widget definitions.
+ * @param type - The legacy widget type value
+ * @returns The corresponding WidgetBadge
+ */
+export function typeToBadge(type: WidgetType): WidgetBadge {
+  const mapping: Record<WidgetType, WidgetBadge> = {
+    'display': 'display',
+    'control': 'control',
+    'generator': 'generator',
+    'media': 'display',
+    'canvas': 'control',
+    'data': 'output',
+    'social': 'display',
+    'utility': 'system',
+  };
+  return mapping[type] ?? 'display';
+}
+
+/**
+ * Maps legacy WidgetKind to new WidgetTechnology.
+ * Use this when migrating existing widget definitions.
+ * @param kind - The legacy widget kind value
+ * @returns The corresponding WidgetTechnology
+ */
+export function kindToTechnology(kind: WidgetKind): WidgetTechnology {
+  const mapping: Record<WidgetKind, WidgetTechnology> = {
+    '2d': '2d',
+    '3d': '3d',
+    'audio': 'audio',
+    'video': 'video',
+    'mixed': 'hybrid',
+  };
+  return mapping[kind] ?? '2d';
+}
+
+/**
+ * Comprehensive widget classification using the new orthogonal taxonomy.
+ * Widgets should specify all three axes for complete classification.
+ */
+export interface WidgetClassification {
+  /** What the widget is for (subject/purpose) */
+  domain: WidgetDomain;
+  /** How the widget behaves (interaction pattern) */
+  badge: WidgetBadge;
+  /** How the widget renders (technical mode) */
+  technology: WidgetTechnology;
+}
+
+/**
+ * Helper to create a full widget classification with defaults.
+ * @param partial - Partial classification (at minimum, domain is required)
+ * @returns Complete WidgetClassification with defaults applied
+ */
+export function createWidgetClassification(
+  partial: Partial<WidgetClassification> & { domain: WidgetDomain }
+): WidgetClassification {
+  return {
+    domain: partial.domain,
+    badge: partial.badge ?? 'display',
+    technology: partial.technology ?? '2d',
+  };
+}
 
 // ============================================
 // Library Widget Item
