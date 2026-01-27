@@ -15,6 +15,32 @@ import { log } from '../utils/logger.js';
 
 const router = Router();
 
+// ============================================================================
+// TYPES
+// ============================================================================
+
+interface NotionSearchResponse {
+  results: NotionDatabase[];
+  has_more: boolean;
+  next_cursor: string | null;
+}
+
+interface NotionDatabase {
+  id: string;
+  title: unknown[];
+  icon: unknown;
+  url: string;
+  created_time: string;
+  last_edited_time: string;
+  properties?: Record<string, unknown>;
+}
+
+interface NotionQueryResponse {
+  results: unknown[];
+  has_more: boolean;
+  next_cursor: string | null;
+}
+
 // =============================================================================
 // Token Retrieval
 // =============================================================================
@@ -207,12 +233,12 @@ router.get('/databases', authenticate, async (req, res) => {
       });
     }
 
-    const data = await response.json();
+    const data = await response.json() as NotionSearchResponse;
 
     // Transform to simpler format
-    const databases = data.results.map((db: Record<string, unknown>) => ({
+    const databases = data.results.map((db) => ({
       id: db.id,
-      title: extractNotionTitle(db.title as unknown[]),
+      title: extractNotionTitle(db.title),
       icon: db.icon,
       url: db.url,
       createdTime: db.created_time,
@@ -274,7 +300,7 @@ router.get('/databases/:databaseId', authenticate, async (req, res) => {
       });
     }
 
-    const schema = await schemaResponse.json();
+    const schema = await schemaResponse.json() as NotionDatabase;
 
     // Fetch sample rows
     const queryResponse = await fetch(`https://api.notion.com/v1/databases/${databaseId}/query`, {
@@ -291,7 +317,7 @@ router.get('/databases/:databaseId', authenticate, async (req, res) => {
 
     let sampleRows: unknown[] = [];
     if (queryResponse.ok) {
-      const queryData = await queryResponse.json();
+      const queryData = await queryResponse.json() as NotionQueryResponse;
       sampleRows = queryData.results;
     }
 
@@ -359,7 +385,7 @@ router.post('/databases/:databaseId/query', authenticate, async (req, res) => {
       });
     }
 
-    const data = await response.json();
+    const data = await response.json() as NotionQueryResponse;
 
     res.json({
       success: true,

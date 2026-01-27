@@ -83,7 +83,7 @@ async function getCanvasForEmbed(canvasId: string, token?: string) {
     where: { id: canvasId },
     include: {
       user: {
-        select: { id: true, username: true, displayName: true }
+        select: { id: true, username: true }
       }
     }
   });
@@ -184,8 +184,7 @@ router.get('/validate', optionalAuth, async (req: Request, res: Response) => {
         height: canvas.height,
         visibility: canvas.visibility,
         owner: {
-          username: canvas.user.username,
-          displayName: canvas.user.displayName
+          username: canvas.user.username
         }
       },
       allowedModes,
@@ -268,8 +267,7 @@ router.get('/canvas/:canvasId', optionalAuth, async (req: Request, res: Response
         backgroundConfig: canvas.backgroundConfig,
         settings: canvas.settings,
         owner: {
-          username: canvas.user.username,
-          displayName: canvas.user.displayName
+          username: canvas.user.username
         }
       },
       widgets: widgets.map(w => ({
@@ -766,12 +764,16 @@ router.get(
       const { widgetId } = req.params;
       const embedToken = req.embedToken;
 
-      // Fetch the widget definition
-      const widget = await db.widgetDefinition.findUnique({
+      // Fetch the widget package
+      const widget = await db.widgetPackage.findUnique({
         where: { id: widgetId },
         include: {
           author: {
-            select: { id: true, username: true, displayName: true },
+            select: { id: true, username: true },
+          },
+          versions: {
+            where: { isLatest: true },
+            take: 1,
           },
         },
       });
@@ -784,25 +786,13 @@ router.get(
       }
 
       // Check if this widget requires purchase
-      const marketplaceItem = await db.marketplaceItem.findFirst({
-        where: {
-          OR: [
-            { widgetDefId: widgetId },
-            { widgetId: widgetId },
-          ],
-          status: 'published',
-        },
-        select: {
-          id: true,
-          name: true,
-          price: true,
-          licenseType: true,
-          visibility: true,
-        },
-      });
-
-      const requiresPurchase = marketplaceItem && marketplaceItem.price > 0;
+      // Note: MarketplaceItem doesn't directly link to widgets, so we skip this check
+      // Widgets use isFree and oneTimePrice on the WidgetPackage model directly
+      const requiresPurchase = !widget.isFree && (widget.oneTimePrice ?? 0) > 0;
       const isGated = requiresPurchase && !embedToken;
+
+      // Get latest version data
+      const latestVersion = widget.versions[0];
 
       // If gated and no valid token, return limited data
       if (isGated) {
@@ -817,9 +807,9 @@ router.get(
             author: widget.author,
           },
           purchase: {
-            itemId: marketplaceItem.id,
-            name: marketplaceItem.name,
-            price: marketplaceItem.price,
+            itemId: widget.id,
+            name: widget.name,
+            price: widget.oneTimePrice ?? 0,
           },
           message: 'This widget requires a valid embed token. Purchase the widget to get an embed token.',
         });
@@ -833,11 +823,10 @@ router.get(
           id: widget.id,
           name: widget.name,
           description: widget.description,
-          version: widget.version,
+          version: latestVersion?.version ?? '1.0.0',
           thumbnailUrl: widget.thumbnailUrl,
-          code: widget.code,
-          manifest: widget.manifest,
-          config: widget.config,
+          bundlePath: latestVersion?.bundlePath,
+          manifest: latestVersion?.manifest,
           author: widget.author,
         },
         token: embedToken ? {
@@ -877,12 +866,16 @@ router.get(
         });
       }
 
-      // Fetch the widget with full data
-      const widget = await db.widgetDefinition.findUnique({
+      // Fetch the widget package with full data
+      const widget = await db.widgetPackage.findUnique({
         where: { id: widgetId },
         include: {
           author: {
-            select: { id: true, username: true, displayName: true },
+            select: { id: true, username: true },
+          },
+          versions: {
+            where: { isLatest: true },
+            take: 1,
           },
         },
       });
@@ -894,17 +887,18 @@ router.get(
         });
       }
 
+      const latestVersion = widget.versions[0];
+
       res.json({
         success: true,
         widget: {
           id: widget.id,
           name: widget.name,
           description: widget.description,
-          version: widget.version,
+          version: latestVersion?.version ?? '1.0.0',
           thumbnailUrl: widget.thumbnailUrl,
-          code: widget.code,
-          manifest: widget.manifest,
-          config: widget.config,
+          bundlePath: latestVersion?.bundlePath,
+          manifest: latestVersion?.manifest,
           author: widget.author,
         },
         token: {

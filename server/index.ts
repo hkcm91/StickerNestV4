@@ -19,6 +19,7 @@ import {
   setupUncaughtHandlers,
   defaultLimiter,
 } from './middleware/index.js';
+import { initRateLimitStore } from './middleware/rateLimit.middleware.js';
 import {
   createWebSocketServer,
   createScalableWebSocketServer,
@@ -294,6 +295,9 @@ async function startServer(): Promise<void> {
     // Initialize cache adapter
     const cacheAdapter = await getCacheAdapter(scalingConfig.cache);
     log.info(`Cache adapter initialized: ${cacheAdapter.getName()}`);
+
+    // Initialize rate limit store (uses Redis in distributed mode)
+    await initRateLimitStore();
 
     // Initialize job processors
     initializeJobProcessors(queueAdapter, {

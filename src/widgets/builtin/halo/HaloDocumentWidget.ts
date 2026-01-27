@@ -415,6 +415,40 @@ export const DocumentEditorWidgetHTML = `
 
       let saveTimeout = null;
 
+      // === XSS Prevention Utilities ===
+      function escapeHtml(text) {
+        if (typeof text !== 'string') return String(text || '');
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+      }
+
+      function sanitizeHtml(html) {
+        if (typeof html !== 'string') return '';
+        // Use DOMParser to sanitize - removes scripts and event handlers
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(html, 'text/html');
+        // Remove all script tags
+        doc.querySelectorAll('script').forEach(el => el.remove());
+        // Remove all event handler attributes
+        const allElements = doc.body.querySelectorAll('*');
+        allElements.forEach(el => {
+          Array.from(el.attributes).forEach(attr => {
+            if (attr.name.startsWith('on') || attr.value.toLowerCase().includes('javascript:')) {
+              el.removeAttribute(attr.name);
+            }
+          });
+          // Remove dangerous src/href values
+          if (el.hasAttribute('href') && el.getAttribute('href').toLowerCase().startsWith('javascript:')) {
+            el.removeAttribute('href');
+          }
+          if (el.hasAttribute('src') && el.getAttribute('src').toLowerCase().startsWith('javascript:')) {
+            el.removeAttribute('src');
+          }
+        });
+        return doc.body.innerHTML;
+      }
+
       function updateStats() {
         const text = editor.innerText || '';
         const words = text.trim().split(/\\s+/).filter(w => w.length > 0).length;
@@ -755,8 +789,8 @@ export const DocumentEditorWidgetHTML = `
             state.title = data.title;
           }
           if (data.content) {
-            editor.innerHTML = data.content;
-            state.content = data.content;
+            editor.innerHTML = sanitizeHtml(data.content);
+            state.content = editor.innerHTML;
           }
           if (data.category) {
             state.category = data.category;
@@ -771,9 +805,9 @@ export const DocumentEditorWidgetHTML = `
 
       API.onInput('text.append', (text) => {
         if (typeof text === 'string') {
-          editor.innerHTML += '<p>' + text + '</p>';
+          editor.innerHTML += '<p>' + escapeHtml(text) + '</p>';
         } else if (text && text.text) {
-          editor.innerHTML += '<p>' + text.text + '</p>';
+          editor.innerHTML += '<p>' + escapeHtml(text.text) + '</p>';
         }
         updateStats();
         scheduleAutoSave();
@@ -786,7 +820,8 @@ export const DocumentEditorWidgetHTML = `
       // Broadcast listeners
       API.on('ocr.complete', (data) => {
         if (data && data.text) {
-          editor.innerHTML += '<p>' + data.text.replace(/\\n/g, '</p><p>') + '</p>';
+          const escaped = escapeHtml(data.text);
+          editor.innerHTML += '<p>' + escaped.replace(/\\n/g, '</p><p>') + '</p>';
           updateStats();
           scheduleAutoSave();
         }
@@ -796,10 +831,11 @@ export const DocumentEditorWidgetHTML = `
         if (data && data.content) {
           if (data.category === 'shopping-list' || data.category === 'todo') {
             editor.innerHTML += '<ul>' +
-              data.content.split('\\n').map(line => '<li>' + line + '</li>').join('') +
+              data.content.split('\\n').map(line => '<li>' + escapeHtml(line) + '</li>').join('') +
               '</ul>';
           } else {
-            editor.innerHTML += '<p>' + data.content.replace(/\\n/g, '</p><p>') + '</p>';
+            const escaped = escapeHtml(data.content);
+            editor.innerHTML += '<p>' + escaped.replace(/\\n/g, '</p><p>') + '</p>';
           }
           if (data.title) {
             titleInput.value = data.title;
@@ -822,7 +858,7 @@ export const DocumentEditorWidgetHTML = `
             const result = await API.request('document:get', { id: saved.documentId });
             if (result.document) {
               titleInput.value = result.document.title || 'Untitled Document';
-              editor.innerHTML = result.document.content || '';
+              editor.innerHTML = sanitizeHtml(result.document.content || '');
               state.category = result.document.category || 'general';
               API.log('Loaded document from unified store: ' + saved.documentId);
             }
@@ -832,7 +868,7 @@ export const DocumentEditorWidgetHTML = `
         } else if (saved.content || saved.title) {
           // Migrate legacy inline content to unified store
           titleInput.value = saved.title || 'Untitled Document';
-          editor.innerHTML = saved.content || '';
+          editor.innerHTML = sanitizeHtml(saved.content || '');
 
           try {
             const result = await API.request('document:create', {

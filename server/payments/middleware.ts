@@ -6,8 +6,16 @@
  */
 
 import type { Request, Response, NextFunction } from 'express';
-import type { SubscriptionTier, TierLimits, UserSubscription } from '../../src/payments/types';
-import { SUBSCRIPTION_TIERS, getTierConfig } from '../../src/payments/tiers';
+import type { SubscriptionTier, TierLimits } from './types.js';
+import { SUBSCRIPTION_TIERS, getTierConfig } from './tiers.js';
+
+// Local UserSubscription type for middleware use
+interface UserSubscription {
+  tier: SubscriptionTier;
+  status: string;
+  stripeCustomerId?: string;
+  stripeSubscriptionId?: string;
+}
 
 // ============================================================================
 // TYPES

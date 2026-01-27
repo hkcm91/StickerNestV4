@@ -829,6 +829,23 @@ const StorefrontLayoutWidgetHTML = `
         return '$' + (cents / 100).toFixed(2);
       }
 
+      // === XSS Prevention Utilities ===
+      function escapeHtml(text) {
+        if (typeof text !== 'string') return String(text || '');
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+      }
+
+      function sanitizeUrl(url) {
+        if (typeof url !== 'string' || !url.trim()) return '';
+        const lower = url.toLowerCase().trim();
+        if (lower.startsWith('javascript:') || lower.startsWith('vbscript:') || lower.startsWith('data:text/html')) {
+          return '';
+        }
+        return url;
+      }
+
       // Apply configuration
       function applyConfig(cfg) {
         config = { ...config, ...cfg };
@@ -894,14 +911,14 @@ const StorefrontLayoutWidgetHTML = `
         }
 
         elements.productGrid.innerHTML = products.map(p => \`
-          <div class="product-card" data-product-id="\${p.id}">
-            <img class="product-image" src="\${p.imageUrl || ''}" alt="\${p.name}" onerror="this.style.background='var(--border)'">
+          <div class="product-card" data-product-id="\${escapeHtml(p.id)}">
+            <img class="product-image" src="\${sanitizeUrl(p.imageUrl || '')}" alt="\${escapeHtml(p.name)}" onerror="this.style.background='var(--border)'">
             <div class="product-info">
-              <div class="product-name">\${p.name}</div>
+              <div class="product-name">\${escapeHtml(p.name)}</div>
               \${config.showPrices !== false ? \`<div class="product-price">\${formatPrice(p.priceCents)}</div>\` : ''}
               \${config.showQuickBuy !== false ? \`
                 <div class="product-actions">
-                  <button class="quick-buy-btn" data-action="buy" data-product-id="\${p.id}">Add to Cart</button>
+                  <button class="quick-buy-btn" data-action="buy" data-product-id="\${escapeHtml(p.id)}">Add to Cart</button>
                 </div>
               \` : ''}
             </div>
@@ -924,9 +941,9 @@ const StorefrontLayoutWidgetHTML = `
 
         elements.cartItems.innerHTML = cart.map((item, i) => \`
           <div class="cart-item">
-            <img class="cart-item-image" src="\${item.imageUrl || ''}" alt="\${item.name}">
+            <img class="cart-item-image" src="\${sanitizeUrl(item.imageUrl || '')}" alt="\${escapeHtml(item.name)}">
             <div class="cart-item-info">
-              <div class="cart-item-name">\${item.name}</div>
+              <div class="cart-item-name">\${escapeHtml(item.name)}</div>
               <div class="cart-item-price">\${formatPrice(item.priceCents)}</div>
             </div>
             <button class="cart-item-remove" data-action="remove" data-index="\${i}">&times;</button>
@@ -1004,7 +1021,7 @@ const StorefrontLayoutWidgetHTML = `
           <h4>Order Summary</h4>
           \${cart.map(item => \`
             <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border)">
-              <span>\${item.name}</span>
+              <span>\${escapeHtml(item.name)}</span>
               <span>\${formatPrice(item.priceCents)}</span>
             </div>
           \`).join('')}

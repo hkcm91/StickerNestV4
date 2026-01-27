@@ -162,6 +162,32 @@ export const NotesWidgetHTML = `
       let lastSaved = Date.now();
       let documentId = null;  // Reference to unified document store
 
+      // === XSS Prevention Utilities ===
+      function escapeHtml(text) {
+        if (typeof text !== 'string') return String(text || '');
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+      }
+
+      function sanitizeHtml(html) {
+        if (typeof html !== 'string') return '';
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(html, 'text/html');
+        doc.querySelectorAll('script').forEach(el => el.remove());
+        doc.body.querySelectorAll('*').forEach(el => {
+          Array.from(el.attributes).forEach(attr => {
+            if (attr.name.startsWith('on') || attr.value.toLowerCase().includes('javascript:')) {
+              el.removeAttribute(attr.name);
+            }
+          });
+          if (el.hasAttribute('href') && el.getAttribute('href').toLowerCase().startsWith('javascript:')) {
+            el.removeAttribute('href');
+          }
+        });
+        return doc.body.innerHTML;
+      }
+
       function updateFooter() {
         const elapsed = Date.now() - lastSaved;
         if (elapsed < 5000) {
@@ -242,7 +268,7 @@ export const NotesWidgetHTML = `
             const result = await API.request('document:get', { id: documentId });
             if (result.document) {
               titleEl.value = result.document.title || '';
-              contentEl.innerHTML = result.document.content || '';
+              contentEl.innerHTML = sanitizeHtml(result.document.content || '');
               lastSaved = result.document.updatedAt || Date.now();
               API.log('Loaded note from unified store: ' + documentId);
             }
@@ -252,7 +278,7 @@ export const NotesWidgetHTML = `
         } else if (state.content || state.title) {
           // Migrate legacy inline content to unified store
           titleEl.value = state.title || 'New Note';
-          contentEl.innerHTML = state.content || '';
+          contentEl.innerHTML = sanitizeHtml(state.content || '');
           if (state.savedAt) lastSaved = state.savedAt;
 
           // Create document in unified store
@@ -295,9 +321,9 @@ export const NotesWidgetHTML = `
       // Handle text.set input
       API.onInput('text.set', function(value) {
         if (typeof value === 'string') {
-          contentEl.innerHTML = value;
+          contentEl.innerHTML = sanitizeHtml(value);
         } else if (value && value.content !== undefined) {
-          contentEl.innerHTML = value.content;
+          contentEl.innerHTML = sanitizeHtml(value.content);
         }
         scheduleAutoSave();
       });
@@ -305,7 +331,7 @@ export const NotesWidgetHTML = `
       // Handle text.append
       API.onInput('text.append', function(value) {
         const text = typeof value === 'string' ? value : (value && value.content) || '';
-        contentEl.innerHTML += text;
+        contentEl.innerHTML += escapeHtml(text);
         scheduleAutoSave();
       });
 
@@ -318,7 +344,7 @@ export const NotesWidgetHTML = `
       // Handle data.set
       API.onInput('data.set', function(data) {
         if (data.title !== undefined) titleEl.value = data.title;
-        if (data.content !== undefined) contentEl.innerHTML = data.content;
+        if (data.content !== undefined) contentEl.innerHTML = sanitizeHtml(data.content);
         if (data.backgroundColor !== undefined) note.style.background = data.backgroundColor;
         scheduleAutoSave();
       });

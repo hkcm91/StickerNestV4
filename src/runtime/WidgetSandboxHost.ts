@@ -13,7 +13,8 @@ import {
   handleSocialApiRequest,
   handleDocumentApiRequest,
   StorageCapability,
-  type ApiHandlerContext
+  type ApiHandlerContext,
+  type WidgetPermission
 } from './SandboxApiHandlers';
 import { DataAPIService, getDataAPIService } from '../services/DataAPIService';
 import { handleCanvasMessage, FULL_CANVAS_CAPABILITIES, type CanvasCapability } from '../services/protocol/handlers/canvasHandlers';
@@ -63,7 +64,9 @@ export class WidgetSandboxHost {
   private debugCallback: DebugMessageCallback | null = null;
   private isReady: boolean = false;
   private isDestroyed: boolean = false;
+  private initProcessed: boolean = false;  // Tracks if widget has had time to process INIT
   private pendingMessages: ParentToWidgetMessage[] = [];
+  private pendingStatePatches: any[] = [];  // Queue for STATE_PATCH before INIT processed
   private localAssets: Map<string, string> | null = null;
   private generatedHtml: string | null = null;
   private creatorId: string | null = null;
@@ -142,15 +145,26 @@ export class WidgetSandboxHost {
   }
 
   async unmount(): Promise<void> {
-    // Mark as destroyed early to prevent any further event processing
+    // CRITICAL: Remove message handler FIRST to stop receiving any new messages
+    // This prevents race conditions where messages arrive during cleanup
+    if (this.messageHandler) {
+      window.removeEventListener('message', this.messageHandler);
+      this.messageHandler = null;
+    }
+
+    // Now mark as destroyed
     this.isDestroyed = true;
 
-    // Send destroy message to widget
+    // Send destroy message to widget (widget may not receive it but that's OK)
     this.postMessageToWidget({
       type: 'DESTROY',
       payload: null,
       instanceId: this.widgetInstance.id
     });
+
+    // Cleanup event subscriptions
+    this.eventSubscriptions.forEach(unsub => unsub());
+    this.eventSubscriptions = [];
 
     // Unregister from IOBridge
     try {
@@ -158,16 +172,6 @@ export class WidgetSandboxHost {
       ioBridge.unregisterWidget(this.widgetInstance.id);
     } catch (e) {
       // IOBridge may already be destroyed
-    }
-
-    // Cleanup event subscriptions
-    this.eventSubscriptions.forEach(unsub => unsub());
-    this.eventSubscriptions = [];
-
-    // Remove message handler
-    if (this.messageHandler) {
-      window.removeEventListener('message', this.messageHandler);
-      this.messageHandler = null;
     }
 
     // Remove iframe from DOM (iframe may have been moved to a different parent by React refs)
@@ -188,7 +192,9 @@ export class WidgetSandboxHost {
     });
 
     this.isReady = false;
+    this.initProcessed = false;
     this.pendingMessages = [];
+    this.pendingStatePatches = [];
   }
 
   private createIframe(): HTMLIFrameElement {
@@ -227,35 +233,34 @@ export class WidgetSandboxHost {
 
   private setupMessagePassing(): void {
     this.messageHandler = (event: MessageEvent) => {
+      // SECURITY: Early exit if widget is destroyed
+      if (this.isDestroyed) return;
+
       // SECURITY: Verify message structure
       if (!event.data || typeof event.data !== 'object') return;
 
-      // SECURITY: Origin validation
-      // srcdoc iframes have 'null' origin, which is expected and safe
-      // We primarily validate by checking event.source matches our iframe's contentWindow
-      // This is more secure than origin checking for sandboxed iframes
+      // SECURITY: Check event.source FIRST - this is the primary security check
+      // This ensures message comes from OUR iframe's contentWindow
+      // Must check this BEFORE origin validation to prevent spoofing from other null-origin iframes
+      const isFromThisWidget = this.iframe?.contentWindow === event.source;
+      if (!isFromThisWidget) return;
+
+      // SECURITY: Origin validation (secondary check after source validation)
+      // srcdoc iframes have 'null' origin, which is expected for our sandboxed widgets
+      // Also allow same origin for edge cases
       if (event.origin !== 'null' && event.origin !== window.location.origin) {
-        // Message from unexpected origin - could be from a malicious embedded context
-        // Only accept messages from null (sandboxed srcdoc) or same origin
+        // Message from unexpected origin - reject it
         return;
       }
-
-      // SECURITY: Check if message is from this widget's iframe
-      // This is the primary security check - ensures message comes from OUR iframe
-      const isFromThisWidget = this.iframe?.contentWindow === event.source;
 
       // Debug: Log all canvas-related messages to trace communication
       if (event.data?.type === 'EVENT' && event.data?.payload?.type?.startsWith('canvas:')) {
         console.log(`[WidgetSandbox:${this.manifest.name}] 📬 Received canvas message:`, {
-          isFromThisWidget,
           messageInstanceId: event.data?.instanceId,
           myInstanceId: this.widgetInstance.id,
-          hasIframe: !!this.iframe,
           eventType: event.data?.payload?.type,
         });
       }
-
-      if (!isFromThisWidget) return;
 
       const data = event.data;
 
@@ -515,6 +520,20 @@ export class WidgetSandboxHost {
     this.pendingMessages.forEach(msg => this.postMessageToWidget(msg));
     this.pendingMessages = [];
 
+    // Mark INIT as processed - allows STATE_PATCH handling
+    // Use a microtask delay to ensure widget has time to process INIT
+    // before we start applying incoming state patches
+    queueMicrotask(() => {
+      this.initProcessed = true;
+
+      // Flush any state patches that were queued while waiting for INIT
+      if (this.pendingStatePatches.length > 0) {
+        console.log(`[WidgetSandbox] 📤 Flushing ${this.pendingStatePatches.length} queued STATE_PATCH for ${this.manifest.name}`);
+        this.pendingStatePatches.forEach(patch => this.handleStatePatch(patch));
+        this.pendingStatePatches = [];
+      }
+    });
+
     // Emit mounted event
     this.eventBus.emit({
       type: 'widget:mounted',
@@ -662,6 +681,15 @@ export class WidgetSandboxHost {
   }
 
   private handleStatePatch(patch: any): void {
+    // Queue patches if INIT hasn't been fully processed yet
+    // This prevents race conditions where widget sends STATE_PATCH before
+    // it has fully processed the INIT message with initial state
+    if (!this.initProcessed) {
+      console.log(`[WidgetSandbox] ⏸️ Queuing STATE_PATCH for ${this.manifest.name} (INIT not yet processed)`);
+      this.pendingStatePatches.push(patch);
+      return;
+    }
+
     // Merge patch into widget state
     this.widgetInstance.state = {
       ...this.widgetInstance.state,
@@ -897,8 +925,42 @@ export class WidgetSandboxHost {
       widgetInstanceId: this.widgetInstance.id,
       widgetName: this.manifest.name,
       canvasId: this.widgetInstance.canvasId,
-      eventBus: this.eventBus
+      eventBus: this.eventBus,
+      permissions: this.getWidgetPermissions()
     };
+  }
+
+  /**
+   * Derive widget permissions from manifest
+   * Built-in widgets get full permissions by default
+   * Third-party widgets get permissions based on manifest.permissions
+   */
+  private getWidgetPermissions(): WidgetPermission[] {
+    // Built-in widgets (stickernest.* prefix) get full permissions
+    if (this.manifest.id.startsWith('stickernest.')) {
+      return [
+        'social:read', 'social:write',
+        'document:read', 'document:write',
+        'storage:read', 'storage:write'
+      ];
+    }
+
+    // Check manifest for declared permissions
+    const manifestPermissions = (this.manifest as any).permissions;
+    if (Array.isArray(manifestPermissions)) {
+      // Map manifest permission strings to WidgetPermission type
+      const validPermissions: WidgetPermission[] = [];
+      for (const perm of manifestPermissions) {
+        if (['social:read', 'social:write', 'document:read', 'document:write',
+             'storage:read', 'storage:write'].includes(perm)) {
+          validPermissions.push(perm as WidgetPermission);
+        }
+      }
+      return validPermissions;
+    }
+
+    // Default: read-only permissions for third-party widgets
+    return ['social:read', 'document:read', 'storage:read'];
   }
 
   /**

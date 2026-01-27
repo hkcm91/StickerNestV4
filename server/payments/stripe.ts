@@ -14,8 +14,8 @@ import type {
   CheckoutSessionResponse,
   PortalSessionResponse,
   ConnectOnboardingResponse,
-} from '../../src/payments/types.js';
-import { SUBSCRIPTION_TIERS, DEFAULT_PLATFORM_FEE_PERCENT } from '../../src/payments/tiers.js';
+} from './types.js';
+import { SUBSCRIPTION_TIERS, DEFAULT_PLATFORM_FEE_PERCENT } from './tiers.js';
 import { marketplacePurchaseService } from '../services/marketplace-purchase.service.js';
 import { emailService } from '../services/email.service.js';
 import { royaltyCalculationService } from '../services/royalty-calculation.service.js';
@@ -632,7 +632,7 @@ export const webhookHandlers: Record<string, WebhookHandler> = {
     const customer = await requireStripe().customers.retrieve(subscription.customer as string);
     if (customer.deleted) return;
 
-    const userId = customer.metadata?.userId;
+    const userId = (customer as Stripe.Customer).metadata?.userId;
     if (!userId) {
       log.warn('[Webhook] No userId in customer metadata', { customerId: customer.id });
       return;
@@ -644,6 +644,14 @@ export const webhookHandlers: Record<string, WebhookHandler> = {
     const interval = subscription.metadata?.interval as BillingInterval || getIntervalFromPriceId(priceId || '');
 
     // Upsert user subscription
+    // Cast subscription to access period properties (API version compatibility)
+    const subData = subscription as unknown as {
+      current_period_start?: number;
+      current_period_end?: number;
+    };
+    const periodStart = subData.current_period_start ? new Date(subData.current_period_start * 1000) : new Date();
+    const periodEnd = subData.current_period_end ? new Date(subData.current_period_end * 1000) : new Date();
+
     await db.userSubscription.upsert({
       where: { userId },
       create: {
@@ -653,8 +661,8 @@ export const webhookHandlers: Record<string, WebhookHandler> = {
         billingInterval: interval,
         stripeSubscriptionId: subscription.id,
         stripePriceId: priceId,
-        currentPeriodStart: new Date(subscription.current_period_start * 1000),
-        currentPeriodEnd: new Date(subscription.current_period_end * 1000),
+        currentPeriodStart: periodStart,
+        currentPeriodEnd: periodEnd,
         cancelAtPeriodEnd: subscription.cancel_at_period_end,
         trialStart: subscription.trial_start ? new Date(subscription.trial_start * 1000) : null,
         trialEnd: subscription.trial_end ? new Date(subscription.trial_end * 1000) : null,
@@ -665,8 +673,8 @@ export const webhookHandlers: Record<string, WebhookHandler> = {
         billingInterval: interval,
         stripeSubscriptionId: subscription.id,
         stripePriceId: priceId,
-        currentPeriodStart: new Date(subscription.current_period_start * 1000),
-        currentPeriodEnd: new Date(subscription.current_period_end * 1000),
+        currentPeriodStart: periodStart,
+        currentPeriodEnd: periodEnd,
         cancelAtPeriodEnd: subscription.cancel_at_period_end,
         canceledAt: null,
       }
@@ -700,6 +708,14 @@ export const webhookHandlers: Record<string, WebhookHandler> = {
     else if (subscription.status === 'past_due') status = 'past_due';
     else if (subscription.status === 'trialing') status = 'trialing';
 
+    // Cast subscription to access period properties (API version compatibility)
+    const subData = subscription as unknown as {
+      current_period_start?: number;
+      current_period_end?: number;
+    };
+    const periodStart = subData.current_period_start ? new Date(subData.current_period_start * 1000) : undefined;
+    const periodEnd = subData.current_period_end ? new Date(subData.current_period_end * 1000) : undefined;
+
     // Update subscription
     await db.userSubscription.update({
       where: { id: userSubscription.id },
@@ -708,8 +724,8 @@ export const webhookHandlers: Record<string, WebhookHandler> = {
         status,
         billingInterval: interval,
         stripePriceId: priceId,
-        currentPeriodStart: new Date(subscription.current_period_start * 1000),
-        currentPeriodEnd: new Date(subscription.current_period_end * 1000),
+        currentPeriodStart: periodStart,
+        currentPeriodEnd: periodEnd,
         cancelAtPeriodEnd: subscription.cancel_at_period_end,
         canceledAt: subscription.canceled_at ? new Date(subscription.canceled_at * 1000) : null,
       }
@@ -755,15 +771,21 @@ export const webhookHandlers: Record<string, WebhookHandler> = {
     const invoice = event.data.object as Stripe.Invoice;
     log.info('[Webhook] Invoice paid:', { invoiceId: invoice.id });
 
-    if (!invoice.subscription) return;
+    // Cast invoice to access subscription (API version compatibility)
+    const invoiceData = invoice as unknown as { subscription?: string | { id: string } };
+    const subscriptionId = typeof invoiceData.subscription === 'string'
+      ? invoiceData.subscription
+      : invoiceData.subscription?.id;
+
+    if (!subscriptionId) return;
 
     // Find subscription
     const userSubscription = await db.userSubscription.findUnique({
-      where: { stripeSubscriptionId: invoice.subscription as string }
+      where: { stripeSubscriptionId: subscriptionId }
     });
 
     if (!userSubscription) {
-      log.warn('[Webhook] Subscription not found for invoice', { subscriptionId: invoice.subscription });
+      log.warn('[Webhook] Subscription not found for invoice', { subscriptionId });
       return;
     }
 
@@ -784,20 +806,20 @@ export const webhookHandlers: Record<string, WebhookHandler> = {
     // Create or update usage snapshot for this month
     await db.usageSnapshot.upsert({
       where: {
-        userId_month: {
+        userId_period: {
           userId: userSubscription.userId,
-          month: currentMonth
+          period: currentMonth
         }
       },
       create: {
         userId: userSubscription.userId,
-        month: currentMonth,
-        aiGenerations: 0,
-        storageBytes: 0,
+        period: currentMonth,
+        aiCreditsUsed: 0,
+        storageUsedBytes: BigInt(0),
         canvasCount: 0,
       },
       update: {
-        aiGenerations: 0, // Reset AI generations for new billing period
+        aiCreditsUsed: 0, // Reset AI credits for new billing period
       }
     });
 
@@ -808,11 +830,17 @@ export const webhookHandlers: Record<string, WebhookHandler> = {
     const invoice = event.data.object as Stripe.Invoice;
     log.info('[Webhook] Invoice payment failed:', { invoiceId: invoice.id });
 
-    if (!invoice.subscription) return;
+    // Cast invoice to access subscription (API version compatibility)
+    const invoiceData = invoice as unknown as { subscription?: string | { id: string } };
+    const subscriptionId = typeof invoiceData.subscription === 'string'
+      ? invoiceData.subscription
+      : invoiceData.subscription?.id;
+
+    if (!subscriptionId) return;
 
     // Find subscription
     const userSubscription = await db.userSubscription.findUnique({
-      where: { stripeSubscriptionId: invoice.subscription as string }
+      where: { stripeSubscriptionId: subscriptionId }
     });
 
     if (!userSubscription) return;
@@ -846,23 +874,31 @@ export const webhookHandlers: Record<string, WebhookHandler> = {
     // Store routes use 'productId', other paths may use 'itemId'
     const itemId = session.metadata?.itemId || session.metadata?.productId;
     if (itemId) {
-      const purchase = await marketplacePurchaseService.completePurchase(
+      // Complete the purchase - this handles creating/updating records internally
+      await marketplacePurchaseService.completePurchase(
         session.id,
         session.payment_intent as string || undefined,
         session.subscription as string || undefined
       );
 
-      // Distribute royalties if purchase was successful
-      if (purchase) {
+      // Find the purchase record to distribute royalties
+      const userId = session.metadata?.userId;
+      if (userId) {
         try {
-          const calculation = await royaltyCalculationService.calculateRoyaltiesForPurchase(purchase.id);
-          if (calculation.totalRoyaltyCents > 0) {
-            await royaltyDistributionService.distributeRoyalties(purchase.id, calculation);
-            log.info('[Webhook] Royalties distributed', {
-              purchaseId: purchase.id,
-              totalRoyaltyCents: calculation.totalRoyaltyCents,
-              recipientCount: calculation.breakdown.length,
-            });
+          const purchase = await db.marketplacePurchase.findUnique({
+            where: { userId_itemId: { userId, itemId } }
+          });
+
+          if (purchase) {
+            const calculation = await royaltyCalculationService.calculateRoyaltiesForPurchase(purchase.id);
+            if (calculation.totalRoyaltyCents > 0) {
+              await royaltyDistributionService.distributeRoyalties(purchase.id, calculation);
+              log.info('[Webhook] Royalties distributed', {
+                purchaseId: purchase.id,
+                totalRoyaltyCents: calculation.totalRoyaltyCents,
+                recipientCount: calculation.breakdown.length,
+              });
+            }
           }
         } catch (error) {
           // Log but don't fail the purchase - royalties can be retried
@@ -886,13 +922,17 @@ export const webhookHandlers: Record<string, WebhookHandler> = {
       // Get the pipeline product
       const product = await db.pipelineProduct.findUnique({
         where: { id: pipelineProductId },
-        include: { creator: { include: { creatorAccount: true } } }
       });
 
       if (!product) {
         log.warn('[Webhook] Pipeline product not found', { productId: pipelineProductId });
         return;
       }
+
+      // Get creator's account if they have one
+      const creatorAccount = await db.creatorAccount.findUnique({
+        where: { userId: product.creatorId },
+      });
 
       // Calculate fees
       const amount = session.amount_total || 0;
@@ -951,9 +991,9 @@ export const webhookHandlers: Record<string, WebhookHandler> = {
       }
 
       // Update creator account earnings if they have one
-      if (product.creator?.creatorAccount) {
+      if (creatorAccount) {
         await db.creatorAccount.update({
-          where: { id: product.creator.creatorAccount.id },
+          where: { id: creatorAccount.id },
           data: {
             totalEarnings: { increment: creatorEarnings },
             pendingPayout: { increment: creatorEarnings },
@@ -979,7 +1019,7 @@ export const webhookHandlers: Record<string, WebhookHandler> = {
       const customer = await requireStripe().customers.retrieve(session.customer as string);
       if (customer.deleted) return;
 
-      const userId = customer.metadata?.userId;
+      const userId = (customer as Stripe.Customer).metadata?.userId;
       if (!userId) return;
 
       // Get package and creator info
@@ -1135,20 +1175,9 @@ export const webhookHandlers: Record<string, WebhookHandler> = {
       }
     });
 
-    // Update royalty distribution status if this is a royalty transfer
-    // Transfer ID is stored in royalty_distributions table
-    try {
-      await db.royaltyDistribution.updateMany({
-        where: { stripeTransferId: transfer.id },
-        data: {
-          transferStatus: 'completed',
-          transferredAt: new Date(),
-        },
-      });
-    } catch (error) {
-      // Not all transfers are royalty distributions
-      log.debug('[Webhook] No royalty distribution found for transfer:', { transferId: transfer.id });
-    }
+    // Note: Royalty distribution tracking would go here when the model is added
+    // For now, the transfer is recorded via creator account payout tracking
+    log.debug('[Webhook] Transfer recorded', { transferId: transfer.id });
 
     log.info('[Webhook] Payout recorded', {
       userId: creatorAccount.userId,
@@ -1160,19 +1189,13 @@ export const webhookHandlers: Record<string, WebhookHandler> = {
     const transfer = event.data.object as Stripe.Transfer;
     log.warn('[Webhook] Transfer failed:', { transferId: transfer.id });
 
-    // Update royalty distribution status
-    try {
-      await db.royaltyDistribution.updateMany({
-        where: { stripeTransferId: transfer.id },
-        data: {
-          transferStatus: 'failed',
-          errorMessage: 'Stripe transfer failed',
-          retryCount: { increment: 1 },
-        },
-      });
-    } catch (error) {
-      log.debug('[Webhook] No royalty distribution found for failed transfer:', { transferId: transfer.id });
-    }
+    // Note: Royalty distribution failure tracking would go here when the model is added
+    // For now, log the failure for monitoring
+    log.error('[Webhook] Transfer failed - manual investigation may be required', {
+      transferId: transfer.id,
+      destination: transfer.destination,
+      amount: transfer.amount,
+    });
   },
 
   'payout.paid': async (event) => {

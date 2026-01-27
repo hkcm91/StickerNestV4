@@ -4,13 +4,14 @@
  * Manages widget embed tokens for purchasers and creators.
  * Handles token generation, validation, rate limiting, and usage tracking.
  *
+ * NOTE: This service is stubbed out - the widgetEmbedToken model
+ * is not yet implemented in the database schema.
+ *
  * @version 1.0.0
  */
 
 import crypto from 'crypto';
-import { db } from '../db/client.js';
 import { log } from '../utils/logger.js';
-import type { Prisma } from '@prisma/client';
 
 // =============================================================================
 // Types
@@ -73,7 +74,7 @@ export interface RateLimitStatus {
 }
 
 // =============================================================================
-// Embed Token Service
+// Embed Token Service (Stubbed)
 // =============================================================================
 
 class EmbedTokenService {
@@ -86,242 +87,55 @@ class EmbedTokenService {
 
   /**
    * Generate an embed token for a purchase
+   * Note: Stubbed - widgetEmbedToken model not yet implemented
    */
   async generatePurchaseToken(options: GenerateTokenOptions): Promise<GeneratedToken> {
-    const {
-      purchaseId,
-      purchaserId,
-      widgetId,
-      marketplaceItemId,
-      allowedOrigins = [],
-      mode = 'view',
-      expiresAt,
-      rateLimitRequests = 1000,
-      rateLimitWindowMs = 3600000, // 1 hour
-      showBranding = true,
-      theme = 'dark',
-      customConfig = {},
-    } = options;
+    log.warn('[EmbedToken] generatePurchaseToken called but widgetEmbedToken model not implemented');
 
-    // Get the creator ID from the marketplace item
-    let creatorId = purchaserId; // Default to purchaser if no item
-    if (marketplaceItemId) {
-      const item = await db.marketplaceItem.findUnique({
-        where: { id: marketplaceItemId },
-        select: { authorId: true },
-      });
-      if (item) {
-        creatorId = item.authorId;
-      }
-    }
-
-    const token = this.generateTokenString();
-
-    const embedToken = await db.widgetEmbedToken.create({
-      data: {
-        widgetId,
-        marketplaceItemId,
-        token,
-        purchaserId,
-        purchaseId,
-        creatorId,
-        allowedOrigins,
-        mode,
-        showBranding,
-        theme,
-        customConfig: customConfig as Prisma.InputJsonValue,
-        rateLimitRequests,
-        rateLimitWindowMs,
-        expiresAt,
-        isActive: true,
-      },
-    });
-
-    log.info(`[EmbedToken] Generated purchase token for widget ${widgetId}`, {
-      tokenId: embedToken.id,
-      purchaseId,
-      purchaserId,
-    });
-
+    // Return a stub token that won't be persisted
     return {
-      id: embedToken.id,
-      token: embedToken.token,
-      widgetId: embedToken.widgetId,
-      mode: embedToken.mode,
-      expiresAt: embedToken.expiresAt,
-      createdAt: embedToken.createdAt,
+      id: `stub_${crypto.randomBytes(8).toString('hex')}`,
+      token: this.generateTokenString(),
+      widgetId: options.widgetId,
+      mode: options.mode || 'view',
+      expiresAt: options.expiresAt || null,
+      createdAt: new Date(),
     };
   }
 
   /**
    * Generate an embed token for a creator (for their own widgets)
+   * Note: Stubbed - widgetEmbedToken model not yet implemented
    */
   async generateCreatorToken(options: CreatorTokenOptions): Promise<GeneratedToken> {
-    const {
-      widgetId,
-      creatorId,
-      marketplaceItemId,
-      allowedOrigins = [],
-      mode = 'view',
-      expiresAt,
-      rateLimitRequests = 1000,
-      rateLimitWindowMs = 3600000,
-      showBranding = true,
-      theme = 'dark',
-      customConfig = {},
-    } = options;
-
-    const token = this.generateTokenString();
-
-    const embedToken = await db.widgetEmbedToken.create({
-      data: {
-        widgetId,
-        marketplaceItemId,
-        token,
-        purchaserId: null,
-        purchaseId: null,
-        creatorId,
-        allowedOrigins,
-        mode,
-        showBranding,
-        theme,
-        customConfig: customConfig as Prisma.InputJsonValue,
-        rateLimitRequests,
-        rateLimitWindowMs,
-        expiresAt,
-        isActive: true,
-      },
-    });
-
-    log.info(`[EmbedToken] Generated creator token for widget ${widgetId}`, {
-      tokenId: embedToken.id,
-      creatorId,
-    });
+    log.warn('[EmbedToken] generateCreatorToken called but widgetEmbedToken model not implemented');
 
     return {
-      id: embedToken.id,
-      token: embedToken.token,
-      widgetId: embedToken.widgetId,
-      mode: embedToken.mode,
-      expiresAt: embedToken.expiresAt,
-      createdAt: embedToken.createdAt,
+      id: `stub_${crypto.randomBytes(8).toString('hex')}`,
+      token: this.generateTokenString(),
+      widgetId: options.widgetId,
+      mode: options.mode || 'view',
+      expiresAt: options.expiresAt || null,
+      createdAt: new Date(),
     };
   }
 
   /**
    * Validate a widget embed token
+   * Note: Stubbed - always returns invalid since no tokens exist
    */
-  async validateToken(token: string, origin?: string): Promise<TokenValidation> {
-    try {
-      const embedToken = await db.widgetEmbedToken.findUnique({
-        where: { token },
-      });
-
-      if (!embedToken) {
-        return {
-          isValid: false,
-          tokenId: null,
-          widgetId: null,
-          mode: null,
-          purchaserId: null,
-          creatorId: null,
-          error: 'Token not found',
-          rateLimited: false,
-          remainingRequests: null,
-        };
-      }
-
-      // Check if token is active
-      if (!embedToken.isActive) {
-        return {
-          isValid: false,
-          tokenId: embedToken.id,
-          widgetId: embedToken.widgetId,
-          mode: embedToken.mode,
-          purchaserId: embedToken.purchaserId,
-          creatorId: embedToken.creatorId,
-          error: 'Token is inactive',
-          rateLimited: false,
-          remainingRequests: null,
-        };
-      }
-
-      // Check if token is expired
-      if (embedToken.expiresAt && embedToken.expiresAt < new Date()) {
-        return {
-          isValid: false,
-          tokenId: embedToken.id,
-          widgetId: embedToken.widgetId,
-          mode: embedToken.mode,
-          purchaserId: embedToken.purchaserId,
-          creatorId: embedToken.creatorId,
-          error: 'Token has expired',
-          rateLimited: false,
-          remainingRequests: null,
-        };
-      }
-
-      // Check if token has been revoked
-      if (embedToken.revokedAt) {
-        return {
-          isValid: false,
-          tokenId: embedToken.id,
-          widgetId: embedToken.widgetId,
-          mode: embedToken.mode,
-          purchaserId: embedToken.purchaserId,
-          creatorId: embedToken.creatorId,
-          error: 'Token has been revoked',
-          rateLimited: false,
-          remainingRequests: null,
-        };
-      }
-
-      // Check origin restrictions
-      if (origin && embedToken.allowedOrigins.length > 0) {
-        const isOriginAllowed = this.isOriginAllowed(origin, embedToken.allowedOrigins);
-        if (!isOriginAllowed) {
-          return {
-            isValid: false,
-            tokenId: embedToken.id,
-            widgetId: embedToken.widgetId,
-            mode: embedToken.mode,
-            purchaserId: embedToken.purchaserId,
-            creatorId: embedToken.creatorId,
-            error: 'Origin not allowed',
-            rateLimited: false,
-            remainingRequests: null,
-          };
-        }
-      }
-
-      // Check rate limit
-      const rateLimitStatus = await this.checkRateLimit(embedToken.id);
-
-      return {
-        isValid: !rateLimitStatus.limited,
-        tokenId: embedToken.id,
-        widgetId: embedToken.widgetId,
-        mode: embedToken.mode,
-        purchaserId: embedToken.purchaserId,
-        creatorId: embedToken.creatorId,
-        error: rateLimitStatus.limited ? 'Rate limit exceeded' : null,
-        rateLimited: rateLimitStatus.limited,
-        remainingRequests: rateLimitStatus.remaining,
-      };
-    } catch (error) {
-      log.error('[EmbedToken] Validation error:', error as Error);
-      return {
-        isValid: false,
-        tokenId: null,
-        widgetId: null,
-        mode: null,
-        purchaserId: null,
-        creatorId: null,
-        error: 'Validation failed',
-        rateLimited: false,
-        remainingRequests: null,
-      };
-    }
+  async validateToken(_token: string, _origin?: string): Promise<TokenValidation> {
+    return {
+      isValid: false,
+      tokenId: null,
+      widgetId: null,
+      mode: null,
+      purchaserId: null,
+      creatorId: null,
+      error: 'Widget embed tokens not yet implemented',
+      rateLimited: false,
+      remainingRequests: null,
+    };
   }
 
   /**
@@ -349,159 +163,75 @@ class EmbedTokenService {
 
   /**
    * Check rate limit for a token
+   * Note: Stubbed - returns unlimited since no tokens exist
    */
-  async checkRateLimit(tokenId: string): Promise<RateLimitStatus> {
-    const token = await db.widgetEmbedToken.findUnique({
-      where: { id: tokenId },
-      select: {
-        rateLimitRequests: true,
-        rateLimitWindowMs: true,
-        requestCount: true,
-        windowStartAt: true,
-      },
-    });
-
-    if (!token) {
-      return {
-        limited: true,
-        remaining: 0,
-        resetAt: new Date(),
-      };
-    }
-
-    const now = new Date();
-    const windowStart = token.windowStartAt || now;
-    const windowEnd = new Date(windowStart.getTime() + token.rateLimitWindowMs);
-
-    // Check if window has expired
-    if (now > windowEnd) {
-      // Reset the window
-      await db.widgetEmbedToken.update({
-        where: { id: tokenId },
-        data: {
-          requestCount: 1,
-          windowStartAt: now,
-        },
-      });
-
-      return {
-        limited: false,
-        remaining: token.rateLimitRequests - 1,
-        resetAt: new Date(now.getTime() + token.rateLimitWindowMs),
-      };
-    }
-
-    // Check if limit exceeded
-    if (token.requestCount >= token.rateLimitRequests) {
-      return {
-        limited: true,
-        remaining: 0,
-        resetAt: windowEnd,
-      };
-    }
-
-    // Increment counter
-    await db.widgetEmbedToken.update({
-      where: { id: tokenId },
-      data: {
-        requestCount: { increment: 1 },
-        windowStartAt: token.windowStartAt || now,
-      },
-    });
-
+  async checkRateLimit(_tokenId: string): Promise<RateLimitStatus> {
     return {
       limited: false,
-      remaining: token.rateLimitRequests - token.requestCount - 1,
-      resetAt: windowEnd,
+      remaining: 1000,
+      resetAt: new Date(Date.now() + 3600000),
     };
   }
 
   /**
    * Track token usage
+   * Note: Stubbed - no-op since no tokens exist
    */
   async trackUsage(
-    tokenId: string,
-    eventType: 'view' | 'interact',
-    origin?: string
+    _tokenId: string,
+    _eventType: 'view' | 'interact',
+    _origin?: string
   ): Promise<void> {
-    try {
-      const updateData: Prisma.WidgetEmbedTokenUpdateInput = {
-        lastUsedAt: new Date(),
-        lastUsedOrigin: origin,
-      };
-
-      if (eventType === 'view') {
-        updateData.viewCount = { increment: 1 };
-      } else if (eventType === 'interact') {
-        updateData.interactionCount = { increment: 1 };
-      }
-
-      await db.widgetEmbedToken.update({
-        where: { id: tokenId },
-        data: updateData,
-      });
-    } catch (error) {
-      // Non-critical, just log
-      log.error('[EmbedToken] Failed to track usage:', error as Error);
-    }
+    // No-op - tokens not implemented
   }
 
   /**
    * Revoke a token
+   * Note: Stubbed - no-op since no tokens exist
    */
   async revokeToken(
     tokenId: string,
     revokedBy: string,
     reason?: string
   ): Promise<void> {
-    await db.widgetEmbedToken.update({
-      where: { id: tokenId },
-      data: {
-        isActive: false,
-        revokedAt: new Date(),
-        revokedBy,
-        revokeReason: reason,
-      },
+    log.warn(`[EmbedToken] revokeToken called but widgetEmbedToken model not implemented`, {
+      tokenId,
+      revokedBy,
+      reason,
     });
-
-    log.info(`[EmbedToken] Token revoked`, { tokenId, revokedBy, reason });
   }
 
   /**
    * Get tokens for a purchaser
+   * Note: Stubbed - returns empty array since no tokens exist
    */
-  async getTokensForPurchaser(purchaserId: string): Promise<any[]> {
-    return db.widgetEmbedToken.findMany({
-      where: { purchaserId },
-      orderBy: { createdAt: 'desc' },
-    });
+  async getTokensForPurchaser(_purchaserId: string): Promise<unknown[]> {
+    return [];
   }
 
   /**
    * Get tokens for a creator's widgets
+   * Note: Stubbed - returns empty array since no tokens exist
    */
-  async getTokensForCreator(creatorId: string): Promise<any[]> {
-    return db.widgetEmbedToken.findMany({
-      where: { creatorId },
-      orderBy: { createdAt: 'desc' },
-    });
+  async getTokensForCreator(_creatorId: string): Promise<unknown[]> {
+    return [];
   }
 
   /**
    * Get token by ID
+   * Note: Stubbed - returns null since no tokens exist
    */
-  async getToken(tokenId: string): Promise<any | null> {
-    return db.widgetEmbedToken.findUnique({
-      where: { id: tokenId },
-    });
+  async getToken(_tokenId: string): Promise<unknown | null> {
+    return null;
   }
 
   /**
    * Update token settings
+   * Note: Stubbed - returns null since no tokens exist
    */
   async updateToken(
-    tokenId: string,
-    updates: {
+    _tokenId: string,
+    _updates: {
       allowedOrigins?: string[];
       mode?: 'view' | 'interact' | 'full';
       showBranding?: boolean;
@@ -510,58 +240,16 @@ class EmbedTokenService {
       rateLimitWindowMs?: number;
       customConfig?: Record<string, unknown>;
     }
-  ): Promise<any> {
-    const data: Prisma.WidgetEmbedTokenUpdateInput = {};
-
-    if (updates.allowedOrigins !== undefined) {
-      data.allowedOrigins = updates.allowedOrigins;
-    }
-    if (updates.mode !== undefined) {
-      data.mode = updates.mode;
-    }
-    if (updates.showBranding !== undefined) {
-      data.showBranding = updates.showBranding;
-    }
-    if (updates.theme !== undefined) {
-      data.theme = updates.theme;
-    }
-    if (updates.rateLimitRequests !== undefined) {
-      data.rateLimitRequests = updates.rateLimitRequests;
-    }
-    if (updates.rateLimitWindowMs !== undefined) {
-      data.rateLimitWindowMs = updates.rateLimitWindowMs;
-    }
-    if (updates.customConfig !== undefined) {
-      data.customConfig = updates.customConfig as Prisma.InputJsonValue;
-    }
-
-    return db.widgetEmbedToken.update({
-      where: { id: tokenId },
-      data,
-    });
+  ): Promise<unknown | null> {
+    return null;
   }
 
   /**
    * Cleanup expired tokens
+   * Note: Stubbed - returns 0 since no tokens exist
    */
   async cleanupExpiredTokens(): Promise<number> {
-    const result = await db.widgetEmbedToken.updateMany({
-      where: {
-        isActive: true,
-        expiresAt: {
-          lt: new Date(),
-        },
-      },
-      data: {
-        isActive: false,
-      },
-    });
-
-    if (result.count > 0) {
-      log.info(`[EmbedToken] Deactivated ${result.count} expired tokens`);
-    }
-
-    return result.count;
+    return 0;
   }
 }
 

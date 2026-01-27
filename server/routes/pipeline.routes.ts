@@ -968,7 +968,7 @@ router.get('/embed/:slug', optionalAuth, async (req: Request, res: Response) => 
         tagline: product.tagline,
         definition: product.definition,
         isFree: product.isFree,
-        oneTimePrice: product.oneTimePrice?.toNumber() || 0,
+        oneTimePrice: product.oneTimePrice || 0,
         requiresPurchase: product.requiresPurchase,
         isPublished: product.isPublished,
         allowAnonymousUse: product.allowAnonymousUse,
@@ -984,28 +984,29 @@ router.get('/embed/:slug', optionalAuth, async (req: Request, res: Response) => 
         where: {
           slug,
           itemType: 'pipeline',
-          status: 'published',
+          isPublished: true,
         },
         select: {
           id: true,
           slug: true,
           name: true,
-          tagline: true,
-          pipelineDefinition: true,
+          shortDescription: true,
+          metadata: true,
           isFree: true,
-          price: true,
+          oneTimePrice: true,
         },
       });
 
       if (marketplaceItem) {
+        const itemMetadata = (marketplaceItem.metadata as Record<string, unknown>) || {};
         productData = {
           id: marketplaceItem.id,
           slug: marketplaceItem.slug,
           name: marketplaceItem.name,
-          tagline: marketplaceItem.tagline,
-          definition: marketplaceItem.pipelineDefinition,
+          tagline: marketplaceItem.shortDescription,
+          definition: itemMetadata.pipelineDefinition as any,
           isFree: marketplaceItem.isFree,
-          oneTimePrice: marketplaceItem.price || 0,
+          oneTimePrice: marketplaceItem.oneTimePrice || 0,
           requiresPurchase: !marketplaceItem.isFree,
           isPublished: true,
           allowAnonymousUse: marketplaceItem.isFree, // Free items allow anonymous
@@ -1471,7 +1472,7 @@ router.post('/:id/checkout', authenticate, async (req: Request, res: Response) =
       where: { id: product.creatorId },
       include: { creatorAccount: true }
     });
-    const creatorConnectId = creator?.creatorAccount?.stripeConnectId || null;
+    const creatorConnectId = creator?.creatorAccount?.stripeAccountId || null;
 
     // Create Stripe checkout session
     const checkout = await createPipelinePurchaseCheckout(

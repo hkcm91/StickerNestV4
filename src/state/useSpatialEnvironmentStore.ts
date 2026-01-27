@@ -410,19 +410,19 @@ export const SCENE_PRESETS: Record<AmbientSceneType, { scene: AmbientSceneConfig
     },
     environment: {
       lighting: {
-        ambient: { intensity: 0.2, color: '#ffffff' },
-        directional: { intensity: 0.2, color: '#aaaaff', position: [0, 10, 0], castShadow: false },
+        ambient: { intensity: 0.4, color: '#e0e0ff' }, // Brighter, blue-tinted ambient
+        directional: { intensity: 0.6, color: '#ffccaa', position: [5, 10, 5], castShadow: true }, // Warm directional light
         points: [],
         environmentMap: null,
-        environmentIntensity: 0.3,
+        environmentIntensity: 0.5,
       },
-      background: { type: 'solid', color: '#000510' },
-      floor: { type: 'none', height: -1, color: '#000000', gridColor: '#000000', gridSize: 1, reflectivity: 0, opacity: 0, size: 0, shape: 'infinite' },
-      fog: { enabled: false, type: 'exponential', color: '#000010', near: 30, far: 80, density: 0.005 },
+      background: { type: 'solid', color: '#0e0e24' }, // Deep purple/blue background
+      floor: { type: 'grid', height: -2, color: '#0e0e24', gridColor: '#4444aa', gridSize: 2, reflectivity: 0.2, opacity: 0.4, size: 40, shape: 'circular' }, // Added subtle floor grid
+      fog: { enabled: true, type: 'exponential', color: '#0e0e24', near: 20, far: 60, density: 0.012 }, // Matching fog
       filters: {
-        bloom: { enabled: true, intensity: 1.2, threshold: 0.3, radius: 0.8 },
-        vignette: { enabled: true, offset: 0.5, darkness: 0.4 },
-        colorGrading: { enabled: false, saturation: 1, contrast: 1, brightness: 1, tint: '#ffffff' },
+        bloom: { enabled: true, intensity: 1.5, threshold: 0.2, radius: 0.8 }, // Stronger bloom for stars
+        vignette: { enabled: true, offset: 0.4, darkness: 0.5 },
+        colorGrading: { enabled: true, saturation: 1.2, contrast: 1.1, brightness: 1.0, tint: '#ffffff' }, // Boost saturation
         depthOfField: { enabled: false, focusDistance: 2, focalLength: 0.05, bokehScale: 2 },
       },
     },

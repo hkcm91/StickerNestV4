@@ -14,7 +14,6 @@ import { log } from '../utils/logger.js';
 import { marketplaceItemsService } from '../services/marketplace-items.service.js';
 import { marketplacePurchaseService } from '../services/marketplace-purchase.service.js';
 import { marketplaceDiscoveryService } from '../services/marketplace-discovery.service.js';
-import { embedTokenService } from '../services/embed-token.service.js';
 import type { MarketplaceItemListQuery } from '../schemas/marketplace-items.schema.js';
 import Stripe from 'stripe';
 
@@ -25,7 +24,7 @@ let stripe: Stripe | null = null;
 const getStripe = () => {
   if (!stripe && process.env.STRIPE_SECRET_KEY) {
     stripe = new Stripe(process.env.STRIPE_SECRET_KEY, {
-      apiVersion: '2024-06-20',
+      apiVersion: '2025-12-15.clover' as Stripe.LatestApiVersion,
     });
   }
   return stripe;
@@ -53,22 +52,22 @@ router.get('/featured', browseLimiter, asyncHandler(async (req, res) => {
     id: item.id,
     slug: item.slug,
     name: item.name,
-    tagline: item.tagline || item.description?.substring(0, 100),
+    tagline: item.shortDescription || item.description?.substring(0, 100),
     description: item.description,
     thumbnailUrl: item.thumbnailUrl,
-    previewImages: item.previewImages || [],
+    previewImages: item.previewUrls || [],
     category: item.category,
     tags: item.tags || [],
-    price: item.price,
-    currency: item.currency || 'USD',
-    priceMonthly: item.priceMonthly,
-    priceYearly: item.priceYearly,
-    isFree: item.price === 0,
+    price: item.oneTimePrice || 0,
+    currency: 'USD',
+    priceMonthly: item.monthlyPrice,
+    priceYearly: item.yearlyPrice,
+    isFree: item.isFree,
     isFeatured: item.isFeatured,
     rating: item.rating,
     ratingCount: item.ratingCount,
-    downloadCount: item.downloadCount,
-    creator: item.creator,
+    downloadCount: item.downloads,
+    creator: item.author,
     createdAt: item.createdAt,
     updatedAt: item.updatedAt,
   }));
@@ -85,13 +84,26 @@ router.get('/featured', browseLimiter, asyncHandler(async (req, res) => {
  * @access Public
  */
 router.get('/catalog', browseLimiter, asyncHandler(async (req, res) => {
+  const sortMap: Record<string, 'popular' | 'recent' | 'rating' | 'price' | 'downloads'> = {
+    'popular': 'popular',
+    'newest': 'recent',
+    'price_asc': 'price',
+    'price_desc': 'price',
+  };
+  const sortOrderMap: Record<string, 'asc' | 'desc'> = {
+    'price_asc': 'asc',
+    'price_desc': 'desc',
+  };
+  const sortParam = (req.query.sort as string) || 'popular';
+
   const query: MarketplaceItemListQuery = {
     itemType: 'pipeline',
     search: req.query.search as string,
     category: req.query.category as string,
     minPrice: req.query.minPrice ? parseFloat(req.query.minPrice as string) : undefined,
     maxPrice: req.query.maxPrice ? parseFloat(req.query.maxPrice as string) : undefined,
-    sort: (req.query.sort as 'popular' | 'newest' | 'price_asc' | 'price_desc') || 'popular',
+    sortBy: sortMap[sortParam] || 'popular',
+    sortOrder: sortOrderMap[sortParam] || 'desc',
     page: parseInt(req.query.page as string) || 1,
     pageSize: parseInt(req.query.pageSize as string) || 20,
   };
@@ -110,22 +122,22 @@ router.get('/catalog', browseLimiter, asyncHandler(async (req, res) => {
     id: item.id,
     slug: item.slug,
     name: item.name,
-    tagline: item.tagline || item.description?.substring(0, 100),
+    tagline: item.shortDescription || item.description?.substring(0, 100),
     description: item.description,
     thumbnailUrl: item.thumbnailUrl,
-    previewImages: item.previewImages || [],
+    previewImages: item.previewUrls || [],
     category: item.category,
     tags: item.tags || [],
-    price: item.price,
-    currency: item.currency || 'USD',
-    priceMonthly: item.priceMonthly,
-    priceYearly: item.priceYearly,
-    isFree: item.price === 0,
+    price: item.oneTimePrice || 0,
+    currency: 'USD',
+    priceMonthly: item.monthlyPrice,
+    priceYearly: item.yearlyPrice,
+    isFree: item.isFree,
     isFeatured: item.isFeatured,
     rating: item.rating,
     ratingCount: item.ratingCount,
-    downloadCount: item.downloadCount,
-    creator: item.creator,
+    downloadCount: item.downloads,
+    creator: item.author,
     createdAt: item.createdAt,
     updatedAt: item.updatedAt,
   }));
@@ -147,7 +159,7 @@ router.get('/categories', browseLimiter, asyncHandler(async (_req, res) => {
     by: ['category'],
     where: {
       itemType: 'pipeline',
-      status: 'published',
+      isPublished: true,
     },
     _count: true,
   });
@@ -186,39 +198,42 @@ router.get('/products/:slug', browseLimiter, asyncHandler(async (req, res) => {
   // Get related items
   const related = await marketplaceDiscoveryService.getRelated(item.id, 4);
 
+  // Extract extended data from metadata
+  const metadata = (item.metadata as Record<string, unknown>) || {};
+
   // Transform to detailed product format
   const product = {
     id: item.id,
     slug: item.slug,
     name: item.name,
-    tagline: item.tagline || item.description?.substring(0, 100),
+    tagline: item.shortDescription || item.description?.substring(0, 100),
     description: item.description,
     thumbnailUrl: item.thumbnailUrl,
-    previewImages: item.previewImages || [],
+    previewImages: item.previewUrls || [],
     previewVideo: item.previewVideo,
     category: item.category,
     tags: item.tags || [],
-    price: item.price,
-    currency: item.currency || 'USD',
-    priceMonthly: item.priceMonthly,
-    priceYearly: item.priceYearly,
-    isFree: item.price === 0,
+    price: item.oneTimePrice || 0,
+    currency: 'USD',
+    priceMonthly: item.monthlyPrice,
+    priceYearly: item.yearlyPrice,
+    isFree: item.isFree,
     isFeatured: item.isFeatured,
     rating: item.rating,
     ratingCount: item.ratingCount,
-    downloadCount: item.downloadCount,
-    creator: item.creator,
+    downloadCount: item.downloads,
+    creator: item.author,
     createdAt: item.createdAt,
     updatedAt: item.updatedAt,
-    // Pipeline-specific data
-    pipelineDefinition: item.pipelineDefinition,
-    widgets: item.widgetDefinition?.widgets || [],
-    features: item.features || [],
-    changelog: item.changelog || [],
-    supportUrl: item.supportUrl,
-    documentationUrl: item.documentationUrl,
+    // Pipeline-specific data from metadata
+    pipelineDefinition: metadata.pipelineDefinition || null,
+    widgets: (metadata.widgetDefinition as Record<string, unknown>)?.widgets || [],
+    features: metadata.features || [],
+    changelog: metadata.changelog || [],
+    supportUrl: metadata.supportUrl || null,
+    documentationUrl: metadata.documentationUrl || null,
     // Demo data for try-before-buy
-    hasDemoData: !!(item as any).demoData,
+    hasDemoData: !!metadata.demoData,
   };
 
   res.json({
@@ -229,7 +244,7 @@ router.get('/products/:slug', browseLimiter, asyncHandler(async (req, res) => {
       slug: r.slug,
       name: r.name,
       thumbnailUrl: r.thumbnailUrl,
-      price: r.price,
+      price: r.oneTimePrice || 0,
       rating: r.rating,
     })),
   });
@@ -246,12 +261,11 @@ router.get('/products/:slug/demo-data', browseLimiter, asyncHandler(async (req, 
   const item = await db.marketplaceItem.findFirst({
     where: {
       OR: [{ slug }, { id: slug }],
-      status: 'published',
+      isPublished: true,
     },
     select: {
       id: true,
-      demoData: true,
-      pipelineDefinition: true,
+      metadata: true,
     },
   });
 
@@ -263,11 +277,12 @@ router.get('/products/:slug/demo-data', browseLimiter, asyncHandler(async (req, 
     return;
   }
 
+  const metadata = (item.metadata as Record<string, unknown>) || {};
   res.json({
     success: true,
     data: {
-      demoData: (item.demoData as Record<string, unknown>) || {},
-      pipelineDefinition: item.pipelineDefinition,
+      demoData: (metadata.demoData as Record<string, unknown>) || {},
+      pipelineDefinition: metadata.pipelineDefinition || null,
     },
   });
 }));
@@ -296,11 +311,6 @@ router.post('/checkout', checkoutLimiter, optionalAuth, asyncHandler(async (req,
   // Get the product
   const item = await db.marketplaceItem.findUnique({
     where: { id: productId },
-    include: {
-      creator: {
-        select: { id: true, displayName: true, stripeAccountId: true },
-      },
-    },
   });
 
   if (!item) {
@@ -312,7 +322,7 @@ router.post('/checkout', checkoutLimiter, optionalAuth, asyncHandler(async (req,
   }
 
   // Handle free products
-  if (item.price === 0) {
+  if (item.isFree || item.oneTimePrice === 0) {
     if (!userId) {
       res.status(401).json({
         success: false,
@@ -346,14 +356,14 @@ router.post('/checkout', checkoutLimiter, optionalAuth, asyncHandler(async (req,
   }
 
   // Determine price based on purchase type
-  let priceAmount = item.price;
+  let priceAmount = item.oneTimePrice || 0;
   let mode: 'payment' | 'subscription' = 'payment';
 
-  if (purchaseType === 'monthly' && item.priceMonthly) {
-    priceAmount = item.priceMonthly;
+  if (purchaseType === 'monthly' && item.monthlyPrice) {
+    priceAmount = item.monthlyPrice;
     mode = 'subscription';
-  } else if (purchaseType === 'yearly' && item.priceYearly) {
-    priceAmount = item.priceYearly;
+  } else if (purchaseType === 'yearly' && item.yearlyPrice) {
+    priceAmount = item.yearlyPrice;
     mode = 'subscription';
   }
 
@@ -365,10 +375,10 @@ router.post('/checkout', checkoutLimiter, optionalAuth, asyncHandler(async (req,
     line_items: [
       {
         price_data: {
-          currency: item.currency?.toLowerCase() || 'usd',
+          currency: 'usd',
           product_data: {
             name: item.name,
-            description: item.tagline || item.description?.substring(0, 500),
+            description: item.shortDescription || item.description?.substring(0, 500) || '',
             images: item.thumbnailUrl ? [item.thumbnailUrl] : [],
           },
           unit_amount: Math.round(priceAmount * 100),
@@ -397,16 +407,8 @@ router.post('/checkout', checkoutLimiter, optionalAuth, asyncHandler(async (req,
     sessionParams.customer_email = email;
   }
 
-  // Connect payment to creator's Stripe account if they have one (for 85/15 split)
-  if (item.creator?.stripeAccountId) {
-    const platformFee = Math.round(priceAmount * 100 * 0.15); // 15% platform fee
-    sessionParams.payment_intent_data = {
-      application_fee_amount: platformFee,
-      transfer_data: {
-        destination: item.creator.stripeAccountId,
-      },
-    };
-  }
+  // Note: Creator Stripe connect is not yet implemented
+  // The creatorId field doesn't exist in the current schema
 
   try {
     const session = await stripeInstance.checkout.sessions.create(sessionParams);
@@ -448,7 +450,7 @@ router.get('/checkout/session/:sessionId', asyncHandler(async (req, res) => {
             slug: true,
             name: true,
             thumbnailUrl: true,
-            price: true,
+            oneTimePrice: true,
           },
         },
       },
@@ -470,7 +472,7 @@ router.get('/checkout/session/:sessionId', asyncHandler(async (req, res) => {
           slug: purchase.item.slug,
           name: purchase.item.name,
           thumbnailUrl: purchase.item.thumbnailUrl,
-          price: purchase.item.price,
+          price: purchase.item.oneTimePrice || 0,
         },
         purchaseId: purchase.id,
         status: 'completed',
@@ -492,10 +494,14 @@ router.get('/checkout/session/:sessionId', asyncHandler(async (req, res) => {
   try {
     const session = await stripeInstance.checkout.sessions.retrieve(sessionId);
 
-    // Get the purchase record
-    const purchase = await db.marketplacePurchase.findFirst({
+    // Get the purchase record - use payment intent ID since that's what we store
+    const paymentIntentId = typeof session.payment_intent === 'string'
+      ? session.payment_intent
+      : session.payment_intent?.id;
+
+    const purchase = paymentIntentId ? await db.marketplacePurchase.findFirst({
       where: {
-        stripeCheckoutSessionId: sessionId,
+        stripePaymentIntentId: paymentIntentId,
       },
       include: {
         item: {
@@ -504,11 +510,11 @@ router.get('/checkout/session/:sessionId', asyncHandler(async (req, res) => {
             slug: true,
             name: true,
             thumbnailUrl: true,
-            price: true,
+            oneTimePrice: true,
           },
         },
       },
-    });
+    }) : null;
 
     res.json({
       success: true,
@@ -518,7 +524,7 @@ router.get('/checkout/session/:sessionId', asyncHandler(async (req, res) => {
           slug: purchase.item.slug,
           name: purchase.item.name,
           thumbnailUrl: purchase.item.thumbnailUrl,
-          price: purchase.item.price,
+          price: purchase.item.oneTimePrice || 0,
         } : {
           id: session.metadata?.productId,
           slug: session.metadata?.productSlug,
@@ -561,64 +567,31 @@ router.get('/library', authenticate, asyncHandler(async (req, res) => {
           id: true,
           slug: true,
           name: true,
-          tagline: true,
+          shortDescription: true,
           thumbnailUrl: true,
-          price: true,
-          creator: {
-            select: { id: true, displayName: true },
-          },
+          oneTimePrice: true,
         },
       },
     },
-    orderBy: { createdAt: 'desc' },
+    orderBy: { purchasedAt: 'desc' },
   });
 
-  // Get embed tokens for each purchase
-  const purchasesWithTokens = await Promise.all(
-    purchases.map(async (purchase) => {
-      const tokens = await db.widgetEmbedToken.findMany({
-        where: {
-          purchaseId: purchase.id,
-          isActive: true,
-        },
-        select: {
-          id: true,
-          token: true,
-          viewCount: true,
-          interactionCount: true,
-          allowedOrigins: true,
-          theme: true,
-          showBranding: true,
-          createdAt: true,
-        },
-        take: 1,
-      });
-
-      return {
-        id: purchase.id,
-        status: purchase.status,
-        purchasedAt: purchase.createdAt,
-        product: {
-          id: purchase.item.id,
-          slug: purchase.item.slug,
-          name: purchase.item.name,
-          tagline: purchase.item.tagline,
-          thumbnailUrl: purchase.item.thumbnailUrl,
-          price: purchase.item.price,
-          creator: purchase.item.creator,
-        },
-        embedToken: tokens[0] ? {
-          id: tokens[0].id,
-          token: tokens[0].token,
-          viewCount: tokens[0].viewCount,
-          interactionCount: tokens[0].interactionCount,
-          allowedOrigins: tokens[0].allowedOrigins,
-          theme: tokens[0].theme || 'system',
-          showBranding: tokens[0].showBranding ?? true,
-        } : null,
-      };
-    })
-  );
+  // Map purchases to response format
+  // Note: Widget embed tokens not yet implemented
+  const purchasesWithTokens = purchases.map((purchase) => ({
+    id: purchase.id,
+    status: purchase.status,
+    purchasedAt: purchase.purchasedAt,
+    product: {
+      id: purchase.item.id,
+      slug: purchase.item.slug,
+      name: purchase.item.name,
+      tagline: purchase.item.shortDescription,
+      thumbnailUrl: purchase.item.thumbnailUrl,
+      price: purchase.item.oneTimePrice || 0,
+    },
+    embedToken: null, // Widget embed tokens feature coming soon
+  }));
 
   res.json({
     success: true,
@@ -664,14 +637,11 @@ router.get('/library/:slug', authenticate, asyncHandler(async (req, res) => {
           id: true,
           slug: true,
           name: true,
-          tagline: true,
+          shortDescription: true,
           description: true,
           thumbnailUrl: true,
-          price: true,
-          pipelineDefinition: true,
-          creator: {
-            select: { id: true, displayName: true },
-          },
+          oneTimePrice: true,
+          metadata: true,
         },
       },
     },
@@ -685,51 +655,25 @@ router.get('/library/:slug', authenticate, asyncHandler(async (req, res) => {
     return;
   }
 
-  // Get or create embed token
-  let embedToken = await db.widgetEmbedToken.findFirst({
-    where: {
-      purchaseId: purchase.id,
-      isActive: true,
-    },
-  });
-
-  if (!embedToken) {
-    // Create a new token
-    embedToken = await embedTokenService.generatePurchaseToken({
-      purchaseId: purchase.id,
-      purchaserId: userId,
-      widgetId: purchase.item.id,
-      marketplaceItemId: purchase.itemId,
-      mode: 'full',
-    });
-  }
-
+  // Note: Widget embed tokens not yet implemented
+  const purchaseMetadata = (purchase.item.metadata as Record<string, unknown>) || {};
   res.json({
     success: true,
     data: {
       id: purchase.id,
       status: purchase.status,
-      purchasedAt: purchase.createdAt,
+      purchasedAt: purchase.purchasedAt,
       product: {
         id: purchase.item.id,
         slug: purchase.item.slug,
         name: purchase.item.name,
-        tagline: purchase.item.tagline,
+        tagline: purchase.item.shortDescription,
         description: purchase.item.description,
         thumbnailUrl: purchase.item.thumbnailUrl,
-        price: purchase.item.price,
-        pipelineDefinition: purchase.item.pipelineDefinition,
-        creator: purchase.item.creator,
+        price: purchase.item.oneTimePrice || 0,
+        pipelineDefinition: purchaseMetadata.pipelineDefinition || null,
       },
-      embedToken: {
-        id: embedToken.id,
-        token: embedToken.token,
-        viewCount: embedToken.viewCount,
-        interactionCount: embedToken.interactionCount || 0,
-        allowedOrigins: embedToken.allowedOrigins,
-        theme: embedToken.theme || 'system',
-        showBranding: embedToken.showBranding ?? true,
-      },
+      embedToken: null, // Widget embed tokens feature coming soon
     },
   });
 }));
@@ -738,49 +682,13 @@ router.get('/library/:slug', authenticate, asyncHandler(async (req, res) => {
  * @route PUT /api/store/embed-tokens/:tokenId
  * @desc Update embed token settings
  * @access Private
+ * @note Widget embed tokens feature not yet implemented
  */
 router.put('/embed-tokens/:tokenId', authenticate, asyncHandler(async (req, res) => {
-  const userId = req.user!.userId;
-  const { tokenId } = req.params;
-  const { theme, showBranding, allowedOrigins } = req.body;
-
-  // Verify ownership
-  const token = await db.widgetEmbedToken.findFirst({
-    where: {
-      id: tokenId,
-      purchaserId: userId,
-    },
-  });
-
-  if (!token) {
-    res.status(404).json({
-      success: false,
-      error: 'Token not found',
-    });
-    return;
-  }
-
-  // Update token
-  const updatedToken = await db.widgetEmbedToken.update({
-    where: { id: tokenId },
-    data: {
-      ...(theme !== undefined && { theme }),
-      ...(showBranding !== undefined && { showBranding }),
-      ...(allowedOrigins !== undefined && { allowedOrigins }),
-    },
-  });
-
-  res.json({
-    success: true,
-    data: {
-      id: updatedToken.id,
-      token: updatedToken.token,
-      viewCount: updatedToken.viewCount,
-      interactionCount: updatedToken.interactionCount || 0,
-      allowedOrigins: updatedToken.allowedOrigins,
-      theme: updatedToken.theme || 'system',
-      showBranding: updatedToken.showBranding ?? true,
-    },
+  // Widget embed tokens not yet implemented
+  res.status(501).json({
+    success: false,
+    error: 'Widget embed tokens feature coming soon',
   });
 }));
 

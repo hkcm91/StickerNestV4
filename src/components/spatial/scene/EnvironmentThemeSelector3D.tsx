@@ -73,6 +73,13 @@ const THEMES: ThemeOption[] = [
     color: '#0ea5e9',
     description: 'Realistic view from orbit',
   },
+  {
+    type: 'colorful-starfield',
+    name: 'Starfield',
+    icon: '✨',
+    color: '#ff4444',
+    description: 'Colorful twinkling stars',
+  },
 ];
 
 // ============================================================================

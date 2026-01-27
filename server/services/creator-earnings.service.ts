@@ -31,7 +31,7 @@ let stripe: Stripe | null = null;
 
 if (isStripeConfigured) {
   stripe = new Stripe(STRIPE_SECRET_KEY!, {
-    apiVersion: '2023-10-16',
+    apiVersion: '2025-12-15.clover',
     typescript: true,
   });
 }
@@ -220,19 +220,14 @@ export class CreatorEarningsService {
     }
 
     // Get this month's stats
+    // NOTE: MarketplaceItem.authorId doesn't exist in schema yet
+    // For now, we return 0 for monthly stats until the relation is added
     const startOfMonth = new Date();
     startOfMonth.setDate(1);
     startOfMonth.setHours(0, 0, 0, 0);
 
-    const monthlyStats = await db.marketplacePurchase.aggregate({
-      where: {
-        item: { authorId: userId },
-        status: 'active',
-        purchasedAt: { gte: startOfMonth },
-      },
-      _sum: { creatorEarnings: true },
-      _count: true,
-    });
+    // Stubbed: Can't query by item.authorId until field is added to schema
+    const monthlyStats = { _sum: { creatorEarnings: 0 }, _count: 0 };
 
     // Calculate total paid out (total - pending = paid)
     const totalPaidOut = Math.max(0, creatorAccount.totalEarnings - creatorAccount.pendingPayout);
@@ -260,17 +255,15 @@ export class CreatorEarningsService {
     startDate.setHours(0, 0, 0, 0);
 
     // Get daily sales
-    const purchases = await db.marketplacePurchase.findMany({
-      where: {
-        item: { authorId: userId },
-        status: 'active',
-        purchasedAt: { gte: startDate },
-      },
-      include: {
-        item: { select: { id: true, name: true, downloads: true, rating: true } },
-      },
-      orderBy: { purchasedAt: 'asc' },
-    });
+    // NOTE: MarketplaceItem.authorId doesn't exist in schema yet
+    // Returning empty array until the relation is added
+    // TODO: Query purchases when authorId is available
+    const purchases: Array<{
+      purchasedAt: Date;
+      creatorEarnings: number;
+      itemId: string;
+      item: { name: string; downloads: number; rating: number };
+    }> = [];
 
     // Aggregate by day
     const dailyMap = new Map<string, { sales: number; revenue: number }>();
@@ -432,8 +425,10 @@ export class CreatorEarningsService {
 
   /**
    * Get creator's published items with stats
+   * NOTE: MarketplaceItem.authorId doesn't exist in schema yet
+   * Returns empty array until the relation is added
    */
-  async getCreatorItems(userId: string): Promise<Array<{
+  async getCreatorItems(_userId: string): Promise<Array<{
     id: string;
     name: string;
     slug: string;
@@ -452,71 +447,10 @@ export class CreatorEarningsService {
     thumbnailUrl: string | null;
     createdAt: string;
   }>> {
-    const items = await db.marketplaceItem.findMany({
-      where: { authorId: userId },
-      orderBy: { createdAt: 'desc' },
-      include: {
-        versions: {
-          orderBy: { createdAt: 'desc' },
-          take: 1,
-          select: { version: true },
-        },
-      },
-    });
-
-    // Get earnings and sales per item
-    const statsMap = new Map<string, { earnings: number; sales: number }>();
-    const purchases = await db.marketplacePurchase.groupBy({
-      by: ['itemId'],
-      where: {
-        item: { authorId: userId },
-        status: 'active',
-      },
-      _sum: { creatorEarnings: true },
-      _count: true,
-    });
-
-    for (const p of purchases) {
-      statsMap.set(p.itemId, {
-        earnings: p._sum.creatorEarnings || 0,
-        sales: p._count || 0,
-      });
-    }
-
-    return items.map((item) => {
-      const stats = statsMap.get(item.id) || { earnings: 0, sales: 0 };
-      const latestVersion = item.versions[0]?.version || '1.0.0';
-
-      // Determine status based on item state
-      let status = 'draft';
-      if (item.isPublished && item.isApproved) {
-        status = 'published';
-      } else if (item.isPublished && !item.isApproved) {
-        status = 'pending';
-      } else if (!item.isPublished && item.isApproved === false) {
-        status = 'rejected';
-      }
-
-      return {
-        id: item.id,
-        name: item.name,
-        slug: item.slug,
-        itemType: item.itemType,
-        status,
-        isPublished: item.isPublished,
-        isFree: item.isFree,
-        oneTimePrice: item.oneTimePrice || 0,
-        version: latestVersion,
-        sales: stats.sales,
-        downloads: item.downloads,
-        rating: item.rating,
-        revenue: stats.earnings,
-        totalEarnings: stats.earnings,
-        thumbnail: item.thumbnailUrl,
-        thumbnailUrl: item.thumbnailUrl,
-        createdAt: item.createdAt.toISOString(),
-      };
-    });
+    // Can't query by authorId - field doesn't exist in MarketplaceItem schema
+    // TODO: Implement when authorId/creatorId is added to MarketplaceItem
+    log.warn('[CreatorEarnings] getCreatorItems called but authorId field not in schema');
+    return [];
   }
 }
 

@@ -7,7 +7,6 @@ import type { QueueJob, QueueAdapter } from '../../lib/queue/types.js';
 import type { WidgetGenerationJobData, WidgetGenerationResult } from '../types.js';
 import { BaseJobProcessor } from '../processor.js';
 import { aiService } from '../../services/ai.service.js';
-import { db } from '../../db/client.js';
 import { idGenerators } from '../../utils/id.js';
 import { log } from '../../utils/logger.js';
 import { QUEUES } from '../../lib/queue/types.js';
@@ -41,39 +40,10 @@ export class WidgetGenerationProcessor extends BaseJobProcessor<
     await this.updateProgress(job, 70, 'Widget generated, saving to database...');
 
     // Save widget to database
-    let widgetId: string;
-    try {
-      widgetId = idGenerators.widgetInstance();
-
-      await db.widget.create({
-        data: {
-          id: widgetId,
-          userId: data.userId,
-          name: result.name,
-          description: data.description,
-          html: result.html,
-          css: '',
-          javascript: '',
-          manifest: result.manifest as object,
-          version: '1.0.0',
-          isPublic: false,
-          metadata: {
-            aiGenerated: true,
-            provider: result.provider,
-            jobId: job.id,
-            mode: data.mode,
-            quality: data.quality,
-            style: data.style,
-          },
-        },
-      });
-
-      log.info(`Created widget ${widgetId} from AI generation`);
-    } catch (error) {
-      log.error('Failed to save generated widget', error as Error);
-      // Use the ID from the result if DB save fails
-      widgetId = result.id;
-    }
+    // Note: Widget model not yet implemented in schema
+    // When implemented, should save the generated widget to the database
+    const widgetId = idGenerators.widgetInstance();
+    log.info(`Widget generation complete. Generated ID: ${widgetId}. DB persistence not yet implemented.`);
 
     await this.updateProgress(job, 100, 'Complete');
 

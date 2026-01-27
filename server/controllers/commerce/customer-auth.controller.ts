@@ -63,7 +63,7 @@ export async function sendMagicLink(req: Request, res: Response, next: NextFunct
 
     const creator = await db.user.findUnique({
       where: { id: input.creatorId },
-      select: { id: true, displayName: true },
+      select: { id: true, username: true },
     });
 
     if (!creator) {
@@ -96,8 +96,9 @@ export async function sendMagicLink(req: Request, res: Response, next: NextFunct
     // Store hashed token in database
     await db.magicLinkToken.create({
       data: {
-        token: tokenHash, // Store hash for security
-        customerId: customer.id,
+        tokenHash, // Store hash for security
+        email: customer.email,
+        creatorId: input.creatorId,
         expiresAt,
         redirectUrl: input.redirectUrl,
       },
@@ -110,7 +111,7 @@ export async function sendMagicLink(req: Request, res: Response, next: NextFunct
     const emailResult = await emailService.sendMagicLinkEmail(
       input.email,
       magicLinkUrl,
-      creator.displayName || 'StickerNest Creator'
+      creator.username || 'StickerNest Creator'
     );
 
     // Log without sensitive data
@@ -142,12 +143,7 @@ export async function verifyMagicLink(req: Request, res: Response, next: NextFun
     const tokenHash = hashToken(token);
 
     const magicLink = await db.magicLinkToken.findUnique({
-      where: { token: tokenHash },
-      include: {
-        customer: {
-          select: { id: true, email: true, name: true, avatarUrl: true, creatorId: true },
-        },
-      },
+      where: { tokenHash },
     });
 
     if (!magicLink) {
@@ -162,13 +158,26 @@ export async function verifyMagicLink(req: Request, res: Response, next: NextFun
       throw new AppError('Link has expired', 400);
     }
 
+    // Look up customer by email and creatorId
+    const customer = await db.canvasCustomer.findFirst({
+      where: {
+        email: magicLink.email,
+        creatorId: magicLink.creatorId,
+      },
+      select: { id: true, email: true, name: true, avatarUrl: true, creatorId: true },
+    });
+
+    if (!customer) {
+      throw new AppError('Customer not found', 404);
+    }
+
     await db.magicLinkToken.update({
       where: { id: magicLink.id },
       data: { usedAt: new Date() },
     });
 
     await db.canvasCustomer.update({
-      where: { id: magicLink.customerId },
+      where: { id: customer.id },
       data: {
         emailVerified: true,
         lastSeenAt: new Date(),
@@ -183,15 +192,16 @@ export async function verifyMagicLink(req: Request, res: Response, next: NextFun
 
     await db.customerSession.create({
       data: {
-        token: sessionTokenHash, // Store hash, not plaintext
-        customerId: magicLink.customerId,
+        tokenHash: sessionTokenHash, // Store hash, not plaintext
+        customerId: customer.id,
+        creatorId: customer.creatorId,
         expiresAt,
         userAgent: req.headers['user-agent'],
         ipAddress: req.ip,
       },
     });
 
-    logger.info({ customerId: magicLink.customerId }, 'Customer logged in via magic link');
+    logger.info({ customerId: customer.id }, 'Customer logged in via magic link');
 
     // Set httpOnly cookie instead of returning token in response
     res.cookie('customer_session', sessionToken, COOKIE_OPTIONS);
@@ -200,10 +210,10 @@ export async function verifyMagicLink(req: Request, res: Response, next: NextFun
       success: true,
       expiresAt: expiresAt.toISOString(),
       customer: {
-        id: magicLink.customer.id,
-        email: magicLink.customer.email,
-        name: magicLink.customer.name,
-        avatarUrl: magicLink.customer.avatarUrl,
+        id: customer.id,
+        email: customer.email,
+        name: customer.name,
+        avatarUrl: customer.avatarUrl,
       },
       redirectUrl: magicLink.redirectUrl,
       // SECURITY: Token not returned in response, stored in httpOnly cookie
@@ -242,7 +252,7 @@ export async function getCustomerSession(req: Request, res: Response, next: Next
     const tokenHash = hashToken(token);
 
     const session = await db.customerSession.findUnique({
-      where: { token: tokenHash },
+      where: { tokenHash },
       include: {
         customer: {
           select: { id: true, email: true, name: true, avatarUrl: true },
@@ -285,7 +295,7 @@ export async function logoutCustomer(req: Request, res: Response, next: NextFunc
     if (token) {
       const tokenHash = hashToken(token);
       await db.customerSession.deleteMany({
-        where: { token: tokenHash },
+        where: { tokenHash },
       });
     }
 
@@ -322,7 +332,7 @@ export async function checkAccess(req: Request, res: Response, next: NextFunctio
     if (token) {
       const tokenHash = hashToken(token);
       const session = await db.customerSession.findUnique({
-        where: { token: tokenHash },
+        where: { tokenHash },
         include: { customer: true },
       });
 
@@ -394,7 +404,7 @@ export async function getCustomerOrders(req: Request, res: Response, next: NextF
 
     const tokenHash = hashToken(token);
     const session = await db.customerSession.findUnique({
-      where: { token: tokenHash },
+      where: { tokenHash },
     });
 
     if (!session || session.expiresAt < new Date()) {
@@ -475,8 +485,9 @@ export async function loginCustomer(req: Request, res: Response, next: NextFunct
 
     await db.customerSession.create({
       data: {
-        token: sessionTokenHash, // Store hash, not plaintext
+        tokenHash: sessionTokenHash, // Store hash, not plaintext
         customerId: customer.id,
+        creatorId: customer.creatorId,
         expiresAt,
         userAgent: req.headers['user-agent'],
         ipAddress: req.ip,
@@ -550,7 +561,7 @@ export async function registerCustomer(req: Request, res: Response, next: NextFu
         email: email.toLowerCase(),
         name: name || null,
         creatorId,
-        authProvider: password ? 'password' : 'magic_link',
+        authProvider: password ? 'email_password' : 'magic_link',
         passwordHash,
         emailVerified: false,
       },
@@ -564,8 +575,9 @@ export async function registerCustomer(req: Request, res: Response, next: NextFu
 
     await db.customerSession.create({
       data: {
-        token: sessionTokenHash, // Store hash, not plaintext
+        tokenHash: sessionTokenHash, // Store hash, not plaintext
         customerId: customer.id,
+        creatorId,
         expiresAt,
         userAgent: req.headers['user-agent'],
         ipAddress: req.ip,
@@ -610,7 +622,7 @@ async function validateCustomerSession(
 
   const tokenHash = hashToken(token);
   const session = await db.customerSession.findUnique({
-    where: { token: tokenHash },
+    where: { tokenHash },
     include: includeCustomer ? { customer: true } : undefined,
   });
 
@@ -630,6 +642,7 @@ export async function getCustomerProfile(req: Request, res: Response, next: Next
   try {
     const { session, customer } = (await validateCustomerSession(req, res, true))!;
 
+    const metadata = (customer.metadata as Record<string, unknown>) || {};
     res.json({
       success: true,
       customer: {
@@ -638,7 +651,7 @@ export async function getCustomerProfile(req: Request, res: Response, next: Next
         name: customer.name,
         avatarUrl: customer.avatarUrl,
         emailVerified: customer.emailVerified,
-        preferences: customer.preferences || {
+        preferences: (metadata.preferences as Record<string, boolean>) || {
           productUpdates: true,
           orderNotifications: true,
           marketing: false,
@@ -676,17 +689,24 @@ export async function updateCustomerProfile(req: Request, res: Response, next: N
       newPasswordHash = await hashPassword(newPassword);
     }
 
+    // Get current metadata to merge preferences
+    const current = await db.canvasCustomer.findUnique({
+      where: { id: session.customerId },
+    });
+    const currentMetadata = (current?.metadata as Record<string, unknown>) || {};
+
     const updated = await db.canvasCustomer.update({
       where: { id: session.customerId },
       data: {
         ...(name !== undefined && { name }),
-        ...(preferences && { preferences }),
+        ...(preferences && { metadata: { ...currentMetadata, preferences } }),
         ...(newPasswordHash && { passwordHash: newPasswordHash }),
       },
     });
 
     logger.info({ customerId: session.customerId }, 'Customer profile updated');
 
+    const updatedMetadata = (updated.metadata as Record<string, unknown>) || {};
     res.json({
       success: true,
       customer: {
@@ -694,7 +714,7 @@ export async function updateCustomerProfile(req: Request, res: Response, next: N
         email: updated.email,
         name: updated.name,
         avatarUrl: updated.avatarUrl,
-        preferences: updated.preferences,
+        preferences: updatedMetadata.preferences || {},
       },
     });
   } catch (error) {
@@ -760,9 +780,9 @@ export async function getCustomerSubscription(req: Request, res: Response, next:
     // Get available plans (from creator's products)
     const plans = await db.canvasProduct.findMany({
       where: {
-        creatorId: session.customer.creatorId,
+        creatorId: customer.creatorId,
         productType: 'subscription',
-        status: 'active',
+        active: true,
       },
       orderBy: { priceCents: 'asc' },
     });
@@ -925,7 +945,7 @@ export async function getCustomerCart(req: Request, res: Response, next: NextFun
       where: { id: { in: productIds } },
     });
 
-    const productMap = new Map(products.map((p: { id: string }) => [p.id, p]));
+    const productMap = new Map(products.map(p => [p.id, p]));
 
     const items = cartData
       .map((item: CartItemInput) => {

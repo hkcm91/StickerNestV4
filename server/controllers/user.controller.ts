@@ -181,6 +181,7 @@ export const updateProfile = asyncHandler(async (req: Request, res: Response) =>
   // Update user
   const updatedUser = await db.user.update({
     where: { id: userId },
+    data: updateData,
     select: {
       id: true,
       username: true,

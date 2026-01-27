@@ -102,7 +102,7 @@ export interface ContentValidationResult {
 
 export interface PayoutEligibility {
   eligible: boolean;
-  holdDays: number;
+  holdDays: number;  // Days to hold before payout is released
   minimumMet: boolean;
   accountStatus: 'active' | 'pending' | 'restricted';
   reason?: string;
@@ -147,12 +147,14 @@ export class CommercePolicyService {
 
     const monthlyRevenue = await this.getCreatorMonthlyRevenue(userId, thirtyDaysAgo);
 
-    if (monthlyRevenue >= 500000 && creatorAccount.isVerified) {
+    // Partner tier: $5000+/month average (isVerified check removed - field not in schema)
+    if (monthlyRevenue >= 500000) {
       return 'partner';
     }
 
-    // Check for pro tier ($500+/month OR pro subscription)
-    if (monthlyRevenue >= 50000 || creatorAccount.hasPremiumSubscription) {
+    // Check for pro tier ($500+/month)
+    // Note: hasPremiumSubscription field not in schema - using revenue only
+    if (monthlyRevenue >= 50000) {
       return 'pro';
     }
 
@@ -534,7 +536,7 @@ export class CommercePolicyService {
     }
 
     // Check usage limit
-    if (coupon.maxUses && coupon.usedCount >= coupon.maxUses) {
+    if (coupon.usageLimit && coupon.usageCount >= coupon.usageLimit) {
       return { valid: false, discountCents: 0, reason: 'Coupon usage limit reached' };
     }
 
@@ -547,11 +549,9 @@ export class CommercePolicyService {
       };
     }
 
-    // Check product restriction (if stored in metadata)
-    const metadata = coupon.metadata as Record<string, any> | null;
-    if (metadata?.productIds && productId) {
-      const allowedProducts = metadata.productIds as string[];
-      if (!allowedProducts.includes(productId)) {
+    // Check product restriction (productIds is a direct field, not in metadata)
+    if (coupon.productIds && coupon.productIds.length > 0 && productId) {
+      if (!coupon.productIds.includes(productId)) {
         return { valid: false, discountCents: 0, reason: 'Coupon not valid for this product' };
       }
     }
@@ -589,14 +589,14 @@ export class CommercePolicyService {
         where: { id: orderId },
         select: {
           id: true,
-          amountPaid: true,
+          priceAmount: true,
           status: true,
           purchasedAt: true,
           item: { select: { itemType: true } },
         },
       }).then(order => order ? {
         id: order.id,
-        amountCents: order.amountPaid,
+        amountCents: order.priceAmount,
         status: order.status,
         createdAt: order.purchasedAt,
         downloadCount: 0, // Marketplace tracks downloads differently
@@ -673,27 +673,19 @@ export class CommercePolicyService {
       startDate.setDate(startDate.getDate() - 30);
     }
 
-    const [marketplaceRevenue, storefrontRevenue] = await Promise.all([
-      db.marketplacePurchase.aggregate({
-        where: {
-          item: { authorId: userId },
-          status: 'active',
-          purchasedAt: { gte: startDate },
-        },
-        _sum: { creatorEarnings: true },
-      }),
-      db.canvasOrder.aggregate({
-        where: {
-          creatorId: userId,
-          status: 'paid',
-          createdAt: { gte: startDate },
-        },
-        _sum: { amountCents: true },
-      }),
-    ]);
+    // Note: MarketplaceItem doesn't have authorId field in current schema
+    // So we can only count storefront revenue for now
+    const storefrontRevenue = await db.canvasOrder.aggregate({
+      where: {
+        creatorId: userId,
+        status: 'paid',
+        createdAt: { gte: startDate },
+      },
+      _sum: { amountCents: true },
+    });
 
-    return (marketplaceRevenue._sum.creatorEarnings || 0) +
-           (storefrontRevenue._sum.amountCents || 0);
+    // TODO: Add marketplace revenue once MarketplaceItem has authorId/creatorId field
+    return storefrontRevenue._sum.amountCents || 0;
   }
 
   private containsProhibitedWords(text: string): boolean {

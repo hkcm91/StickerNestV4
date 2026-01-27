@@ -11,11 +11,42 @@ import { useHaloDocumentStore } from '../state/useHaloDocumentStore';
 import { searchApi } from '../services/api/search';
 import type { EventBus } from './EventBus';
 
+/** Widget permissions for API access */
+export type WidgetPermission =
+  | 'social:read'      // Read feed, profiles, following/followers lists
+  | 'social:write'     // Follow/unfollow users
+  | 'document:read'    // Read documents
+  | 'document:write'   // Create/update/delete documents
+  | 'storage:read'     // Read widget storage
+  | 'storage:write';   // Write widget storage
+
 export interface ApiHandlerContext {
   widgetInstanceId: string;
   widgetName: string;
   canvasId: string;
   eventBus: EventBus;
+  /** Permissions granted to this widget for API calls */
+  permissions?: WidgetPermission[];
+}
+
+/**
+ * Check if context has required permission
+ * Returns true if permissions are not specified (backwards compatibility)
+ * or if the required permission is in the list
+ */
+function hasPermission(context: ApiHandlerContext, permission: WidgetPermission): boolean {
+  // If permissions not specified, allow all (backwards compatibility)
+  if (!context.permissions) return true;
+  return context.permissions.includes(permission);
+}
+
+/**
+ * Throw error if permission is missing
+ */
+function requirePermission(context: ApiHandlerContext, permission: WidgetPermission, action: string): void {
+  if (!hasPermission(context, permission)) {
+    throw new Error(`Permission denied: ${action} requires '${permission}' permission`);
+  }
 }
 
 /**
@@ -24,7 +55,7 @@ export interface ApiHandlerContext {
 export async function handleSocialApiRequest(
   action: string,
   data: any,
-  _context: ApiHandlerContext
+  context: ApiHandlerContext
 ): Promise<any> {
   switch (action) {
     case 'social:getFeed': {
@@ -77,12 +108,18 @@ export async function handleSocialApiRequest(
     }
 
     case 'social:follow': {
+      // Require write permission for follow action
+      requirePermission(context, 'social:write', action);
+
       const socialStore = useSocialStore.getState();
       await socialStore.followUser(data.userId);
       return { success: true };
     }
 
     case 'social:unfollow': {
+      // Require write permission for unfollow action
+      requirePermission(context, 'social:write', action);
+
       const socialStore = useSocialStore.getState();
       await socialStore.unfollowUser(data.userId);
       return { success: true };
@@ -226,6 +263,9 @@ export async function handleDocumentApiRequest(
     }
 
     case 'document:create': {
+      // Require write permission for document creation
+      requirePermission(context, 'document:write', action);
+
       const { title, content, contentType, category, tags, sourceType } = data || {};
       console.log('[SandboxApiHandlers] 📄 Creating document:', { title, contentType, category });
 
@@ -257,6 +297,9 @@ export async function handleDocumentApiRequest(
     }
 
     case 'document:update': {
+      // Require write permission for document updates
+      requirePermission(context, 'document:write', action);
+
       const { id, updates } = data || {};
       if (!id) {
         throw new Error('document:update requires id');
@@ -278,6 +321,9 @@ export async function handleDocumentApiRequest(
     }
 
     case 'document:delete': {
+      // Require write permission for document deletion
+      requirePermission(context, 'document:write', action);
+
       const { id } = data || {};
       if (!id) {
         throw new Error('document:delete requires id');
@@ -317,6 +363,9 @@ export async function handleDocumentApiRequest(
     }
 
     case 'document:toggleStarred': {
+      // Require write permission for starring documents
+      requirePermission(context, 'document:write', action);
+
       const { id } = data || {};
       if (!id) {
         throw new Error('document:toggleStarred requires id');
@@ -326,6 +375,9 @@ export async function handleDocumentApiRequest(
     }
 
     case 'document:toggleArchived': {
+      // Require write permission for archiving documents
+      requirePermission(context, 'document:write', action);
+
       const { id } = data || {};
       if (!id) {
         throw new Error('document:toggleArchived requires id');

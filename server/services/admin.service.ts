@@ -6,6 +6,12 @@
  * - Approval/rejection workflow
  * - User verification
  * - Featured item management
+ *
+ * Note: Many features are stubbed out pending database migration.
+ * The following are not yet implemented in production:
+ * - isApproved, approvedAt, approvedBy, rejectedAt, rejectionReason fields on MarketplaceItem
+ * - marketplaceReviewLog table
+ * - creatorId/author relation on MarketplaceItem
  */
 
 import { db } from '../db/client.js';
@@ -26,12 +32,8 @@ export interface ReviewQueueItem {
   isFree: boolean;
   oneTimePrice: number | null;
   submittedAt: Date;
-  author: {
-    id: string;
-    displayName: string;
-    email: string;
-    isVerified: boolean;
-  };
+  // Author info not available - creatorId column doesn't exist in production yet
+  author: null;
   stats: {
     previousItems: number;
     totalSales: number;
@@ -71,14 +73,15 @@ export interface AdminStats {
 export class AdminService {
   /**
    * Check if user is an admin
+   * Note: Role is stored in the profiles table (Supabase auth)
    */
   async isAdmin(userId: string): Promise<boolean> {
-    const user = await db.user.findUnique({
+    const profile = await db.profiles.findUnique({
       where: { id: userId },
       select: { role: true },
     });
 
-    return user?.role === 'admin' || user?.role === 'moderator';
+    return profile?.role === 'admin' || profile?.role === 'moderator';
   }
 
   /**
@@ -93,6 +96,7 @@ export class AdminService {
 
   /**
    * Get items pending review
+   * Note: Review workflow not yet implemented - returns all published items
    */
   async getReviewQueue(
     limit: number = 20,
@@ -101,8 +105,6 @@ export class AdminService {
   ): Promise<{ items: ReviewQueueItem[]; total: number }> {
     const where: Record<string, unknown> = {
       isPublished: true,
-      isApproved: false,
-      rejectedAt: null,
     };
 
     if (itemType) {
@@ -112,16 +114,6 @@ export class AdminService {
     const [items, total] = await Promise.all([
       db.marketplaceItem.findMany({
         where,
-        include: {
-          author: {
-            select: {
-              id: true,
-              displayName: true,
-              email: true,
-              isVerified: true,
-            },
-          },
-        },
         orderBy: { createdAt: 'asc' },
         skip: offset,
         take: limit,
@@ -129,53 +121,34 @@ export class AdminService {
       db.marketplaceItem.count({ where }),
     ]);
 
-    // Get author stats
-    const result: ReviewQueueItem[] = await Promise.all(
-      items.map(async (item) => {
-        const [previousItems, salesCount] = await Promise.all([
-          db.marketplaceItem.count({
-            where: {
-              authorId: item.authorId,
-              isApproved: true,
-            },
-          }),
-          db.marketplacePurchase.count({
-            where: {
-              item: { authorId: item.authorId },
-              status: 'active',
-            },
-          }),
-        ]);
-
-        return {
-          id: item.id,
-          name: item.name,
-          slug: item.slug,
-          itemType: item.itemType,
-          description: item.description || '',
-          thumbnailUrl: item.thumbnailUrl,
-          isFree: item.isFree,
-          oneTimePrice: item.oneTimePrice,
-          submittedAt: item.createdAt,
-          author: item.author,
-          stats: {
-            previousItems,
-            totalSales: salesCount,
-          },
-        };
-      })
-    );
+    const result: ReviewQueueItem[] = items.map((item) => ({
+      id: item.id,
+      name: item.name,
+      slug: item.slug,
+      itemType: item.itemType,
+      description: item.description || '',
+      thumbnailUrl: item.thumbnailUrl,
+      isFree: item.isFree,
+      oneTimePrice: item.oneTimePrice,
+      submittedAt: item.createdAt,
+      author: null,
+      stats: {
+        previousItems: 0,
+        totalSales: 0,
+      },
+    }));
 
     return { items: result, total };
   }
 
   /**
    * Approve an item
+   * Note: Approval workflow not yet implemented in schema
    */
   async approveItem(
     reviewerId: string,
     itemId: string,
-    notes?: string
+    _notes?: string
   ): Promise<void> {
     await this.requireAdmin(reviewerId);
 
@@ -187,36 +160,19 @@ export class AdminService {
       throw new NotFoundError('Item', itemId);
     }
 
-    await db.$transaction([
-      db.marketplaceItem.update({
-        where: { id: itemId },
-        data: {
-          isApproved: true,
-          approvedAt: new Date(),
-          approvedBy: reviewerId,
-        },
-      }),
-      db.marketplaceReviewLog.create({
-        data: {
-          itemId,
-          reviewerId,
-          action: 'approve',
-          notes,
-        },
-      }),
-    ]);
-
-    log.info(`[Admin] Item ${itemId} approved by ${reviewerId}`);
+    // Approval fields not yet in schema - log for now
+    log.info(`[Admin] Item ${itemId} would be approved by ${reviewerId} (not yet implemented)`);
   }
 
   /**
    * Reject an item
+   * Note: Rejection workflow not yet implemented in schema
    */
   async rejectItem(
     reviewerId: string,
     itemId: string,
     reason: string,
-    notes?: string
+    _notes?: string
   ): Promise<void> {
     await this.requireAdmin(reviewerId);
 
@@ -228,39 +184,19 @@ export class AdminService {
       throw new NotFoundError('Item', itemId);
     }
 
-    await db.$transaction([
-      db.marketplaceItem.update({
-        where: { id: itemId },
-        data: {
-          isPublished: false,
-          rejectedAt: new Date(),
-          rejectionReason: reason,
-        },
-      }),
-      db.marketplaceReviewLog.create({
-        data: {
-          itemId,
-          reviewerId,
-          action: 'reject',
-          reason,
-          notes,
-        },
-      }),
-    ]);
-
-    log.info(`[Admin] Item ${itemId} rejected by ${reviewerId}: ${reason}`);
-
-    // TODO: Send notification to creator
+    // Rejection fields not yet in schema - log for now
+    log.info(`[Admin] Item ${itemId} would be rejected by ${reviewerId}: ${reason} (not yet implemented)`);
   }
 
   /**
    * Request changes on an item
+   * Note: Review workflow not yet implemented in schema
    */
   async requestChanges(
     reviewerId: string,
     itemId: string,
     reason: string,
-    notes?: string
+    _notes?: string
   ): Promise<void> {
     await this.requireAdmin(reviewerId);
 
@@ -272,31 +208,17 @@ export class AdminService {
       throw new NotFoundError('Item', itemId);
     }
 
-    await db.marketplaceReviewLog.create({
-      data: {
-        itemId,
-        reviewerId,
-        action: 'request_changes',
-        reason,
-        notes,
-      },
-    });
-
-    log.info(`[Admin] Changes requested for item ${itemId} by ${reviewerId}`);
-
-    // TODO: Send notification to creator
+    // Review log not yet in schema - log for now
+    log.info(`[Admin] Changes would be requested for item ${itemId} by ${reviewerId}: ${reason} (not yet implemented)`);
   }
 
   /**
    * Get review history for an item
+   * Note: Review log not yet implemented in schema
    */
-  async getReviewHistory(itemId: string): Promise<ReviewDecision[]> {
-    const logs = await db.marketplaceReviewLog.findMany({
-      where: { itemId },
-      orderBy: { createdAt: 'desc' },
-    });
-
-    return logs;
+  async getReviewHistory(_itemId: string): Promise<ReviewDecision[]> {
+    // marketplaceReviewLog not yet in schema
+    return [];
   }
 
   /**
@@ -313,7 +235,6 @@ export class AdminService {
       where: { id: itemId },
       data: {
         isFeatured: featured,
-        featuredAt: featured ? new Date() : null,
       },
     });
 
@@ -322,15 +243,15 @@ export class AdminService {
 
   /**
    * Verify a creator
+   * Note: Verification status is stored in the profiles table
    */
   async verifyCreator(adminId: string, userId: string): Promise<void> {
     await this.requireAdmin(adminId);
 
-    await db.user.update({
+    await db.profiles.update({
       where: { id: userId },
       data: {
-        isVerified: true,
-        verifiedAt: new Date(),
+        is_verified: true,
       },
     });
 
@@ -339,40 +260,12 @@ export class AdminService {
 
   /**
    * Get admin dashboard stats
+   * Note: Some stats not available due to missing schema fields
    */
   async getDashboardStats(): Promise<AdminStats> {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
-    const [
-      pendingReviews,
-      approvedToday,
-      rejectedToday,
-      totalItems,
-      totalCreators,
-      revenueData,
-    ] = await Promise.all([
+    const [totalItems, totalCreators, revenueData] = await Promise.all([
       db.marketplaceItem.count({
-        where: {
-          isPublished: true,
-          isApproved: false,
-          rejectedAt: null,
-        },
-      }),
-      db.marketplaceReviewLog.count({
-        where: {
-          action: 'approve',
-          createdAt: { gte: today },
-        },
-      }),
-      db.marketplaceReviewLog.count({
-        where: {
-          action: 'reject',
-          createdAt: { gte: today },
-        },
-      }),
-      db.marketplaceItem.count({
-        where: { isPublished: true, isApproved: true },
+        where: { isPublished: true },
       }),
       db.creatorAccount.count({
         where: { status: 'active' },
@@ -384,9 +277,9 @@ export class AdminService {
     ]);
 
     return {
-      pendingReviews,
-      approvedToday,
-      rejectedToday,
+      pendingReviews: 0, // Not yet implemented
+      approvedToday: 0, // Not yet implemented
+      rejectedToday: 0, // Not yet implemented
       totalItems,
       totalCreators,
       totalRevenue: revenueData._sum.platformFee || 0,
@@ -395,23 +288,13 @@ export class AdminService {
 
   /**
    * Get flagged/reported items
+   * Note: Reporting system not yet implemented
    */
   async getFlaggedItems(limit: number = 20): Promise<ReviewQueueItem[]> {
-    // This would query a reports table - simplified for now
+    // This would query a reports table - not yet implemented
     const items = await db.marketplaceItem.findMany({
       where: {
         isPublished: true,
-        // Would filter by report count > 0
-      },
-      include: {
-        author: {
-          select: {
-            id: true,
-            displayName: true,
-            email: true,
-            isVerified: true,
-          },
-        },
       },
       take: limit,
     });
@@ -426,7 +309,7 @@ export class AdminService {
       isFree: item.isFree,
       oneTimePrice: item.oneTimePrice,
       submittedAt: item.createdAt,
-      author: item.author,
+      author: null,
       stats: {
         previousItems: 0,
         totalSales: 0,

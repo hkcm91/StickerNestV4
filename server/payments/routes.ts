@@ -5,8 +5,8 @@
  */
 
 import { Router, Request, Response } from 'express';
-import type { SubscriptionTier, BillingInterval } from '../../src/payments/types';
-import { getTierConfig, getTierLimits } from '../../src/payments/tiers';
+import type { SubscriptionTier, BillingInterval } from './types.js';
+import { getTierConfig, getTierLimits } from './tiers.js';
 import {
   getOrCreateCustomer,
   createSubscriptionCheckout,

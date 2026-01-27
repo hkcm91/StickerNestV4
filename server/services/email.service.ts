@@ -504,7 +504,7 @@ class EmailService {
   ): Promise<EmailResult> {
     const user = await db.user.findUnique({
       where: { id: userId },
-      select: { email: true, name: true },
+      select: { email: true, username: true },
     });
 
     if (!user?.email) {
@@ -514,7 +514,7 @@ class EmailService {
 
     const template = templates.paymentFailed;
     const data = {
-      userName: user.name || 'there',
+      userName: user.username || 'there',
       amount: options?.amount,
       retryUrl: options?.retryUrl || `${this.appUrl}/settings/billing`,
     };
@@ -537,7 +537,7 @@ class EmailService {
   ): Promise<EmailResult> {
     const user = await db.user.findUnique({
       where: { id: userId },
-      select: { email: true, name: true },
+      select: { email: true, username: true },
     });
 
     if (!user?.email) {
@@ -546,7 +546,7 @@ class EmailService {
 
     const template = templates.paymentSuccessful;
     const data = {
-      userName: user.name || 'there',
+      userName: user.username || 'there',
       amount,
       itemName,
     };
@@ -568,7 +568,7 @@ class EmailService {
   ): Promise<EmailResult> {
     const user = await db.user.findUnique({
       where: { id: userId },
-      select: { email: true, name: true },
+      select: { email: true, username: true },
     });
 
     if (!user?.email) {
@@ -577,7 +577,7 @@ class EmailService {
 
     const template = templates.creatorPayout;
     const data = {
-      userName: user.name || 'there',
+      userName: user.username || 'there',
       amount,
     };
 

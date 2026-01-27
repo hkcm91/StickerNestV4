@@ -67,23 +67,12 @@ function isOriginAllowed(origin: string, allowedOrigins: string[]): boolean {
 
 /**
  * Get allowed origins for a token
+ * Note: Widget embed tokens not yet implemented, returns null
  */
-async function getAllowedOriginsForToken(token: string): Promise<string[] | null> {
-  try {
-    const embedToken = await db.widgetEmbedToken.findUnique({
-      where: { token },
-      select: { allowedOrigins: true, isActive: true },
-    });
-
-    if (!embedToken || !embedToken.isActive) {
-      return null;
-    }
-
-    return embedToken.allowedOrigins;
-  } catch (error) {
-    log.error('[EmbedCors] Failed to get token origins:', error as Error);
-    return null;
-  }
+async function getAllowedOriginsForToken(_token: string): Promise<string[] | null> {
+  // Widget embed tokens feature not yet implemented
+  // When implemented, this should query the widgetEmbedToken table
+  return null;
 }
 
 // =============================================================================

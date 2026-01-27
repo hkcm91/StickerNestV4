@@ -53,60 +53,59 @@ function ColorfulStarfieldSky({ intensity = 1 }: ColorfulStarfieldSkyProps) {
           return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
         }
 
-        float hash3(vec3 p) {
-          return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453);
+        // 3D Noise for dynamic background
+        float noise3D(vec3 p) {
+          return fract(sin(dot(p, vec3(12.9898, 78.233, 128.85))) * 43758.5453);
         }
 
-        // Star field with color variation
+        // Star field with VIBRANT color variation
         vec3 colorfulStars(vec2 uv, float density, float threshold, float size, float seed) {
           vec2 cell = floor(uv * density);
           vec2 offset = fract(uv * density) - 0.5;
 
           float starVal = hash(cell + vec2(seed, seed * 2.0));
-          float brightness = step(threshold, starVal);
+          
+          // Only render if above threshold
+          if (starVal < threshold) return vec3(0.0);
 
-          // Distance from center for soft glow
+          // Increased star size relative to cell
           float dist = length(offset);
-          float glow = brightness * smoothstep(size * 2.5, 0.0, dist) * (0.3 + 0.7 * starVal);
+          
+          // Larger glow
+          float glow = max(0.0, 1.0 - dist * 4.0 / size); 
+          glow = pow(glow, 2.0);
 
-          // Core brightness
-          float core = brightness * smoothstep(size, 0.0, dist) * (0.5 + 0.5 * starVal);
+          // Brighter core
+          float core = max(0.0, 1.0 - dist * 10.0 / size);
+          core = pow(core, 3.0);
 
-          // Twinkling effect
-          float twinkle = 0.7 + 0.3 * sin(uTime * (2.0 + starVal * 3.0) + starVal * 100.0);
+          // Aggressive twinkle
+          float twinkleSpeed = 3.0; // Faster twinkle
+          float twinklePhase = starVal * 20.0;
+          float twinkle = 0.5 + 0.5 * sin(uTime * twinkleSpeed + twinklePhase);
+          twinkle = pow(twinkle, 2.0); // Spikier twinkle
 
-          // Color variation based on star position
+          // Highly saturated colors
           float colorSeed = hash(cell + vec2(100.0, 200.0));
           vec3 starColor = vec3(1.0);
 
-          // Assign different colors based on hash
-          if (colorSeed < 0.15) {
-            // Red/Orange stars
-            starColor = vec3(1.0, 0.3, 0.2);
-          } else if (colorSeed < 0.30) {
-            // Orange/Yellow stars
-            starColor = vec3(1.0, 0.6, 0.1);
-          } else if (colorSeed < 0.45) {
-            // Yellow stars
-            starColor = vec3(1.0, 0.9, 0.2);
-          } else if (colorSeed < 0.60) {
-            // Green stars
-            starColor = vec3(0.2, 1.0, 0.3);
-          } else if (colorSeed < 0.75) {
-            // Blue/Cyan stars
-            starColor = vec3(0.2, 0.5, 1.0);
-          } else if (colorSeed < 0.85) {
-            // Deep Blue stars
-            starColor = vec3(0.3, 0.3, 1.0);
+          if (colorSeed < 0.2) {
+             starColor = vec3(1.0, 0.2, 0.2); // Ruby Red
+          } else if (colorSeed < 0.4) {
+             starColor = vec3(1.0, 0.8, 0.0); // Gold
+          } else if (colorSeed < 0.6) {
+             starColor = vec3(0.1, 1.0, 0.2); // Emerald Green
+          } else if (colorSeed < 0.8) {
+             starColor = vec3(0.0, 0.5, 1.0); // Sapphire Blue
+          } else if (colorSeed < 0.9) {
+             starColor = vec3(0.8, 0.0, 1.0); // Amethyst Purple
           } else {
-            // White stars
-            starColor = vec3(1.0, 1.0, 1.0);
+             starColor = vec3(1.0, 1.0, 1.0); // Diamond White
           }
 
-          // Combine glow and core with twinkling
-          float finalBrightness = (glow * 0.6 + core * 1.5) * twinkle;
-
-          return starColor * finalBrightness;
+          // Combine
+          float brightness = (glow * 0.5 + core * 2.0) * twinkle;
+          return starColor * brightness;
         }
 
         void main() {
@@ -114,50 +113,43 @@ function ColorfulStarfieldSky({ intensity = 1 }: ColorfulStarfieldSkyProps) {
           float theta = atan(pos.z, pos.x);
           float phi = acos(pos.y);
 
-          // Dark blue gradient sky (like the screenshot)
-          // Darker at bottom, slightly lighter blue at top
-          float heightGradient = pos.y; // -1 to 1
+          // Distinctive Gradient Background (Royal Blue to Deep Purple)
+          // Gradient based on height (pos.y)
+          vec3 topColor = vec3(0.02, 0.02, 0.1); // Deep Purple Zenith
+          vec3 midColor = vec3(0.05, 0.0, 0.15); // Rich Purple Horizon
+          vec3 bottomColor = vec3(0.0, 0.05, 0.1); // Deep Teal Nadir
+          
+          vec3 skyColor = mix(midColor, topColor, smoothstep(0.0, 1.0, pos.y));
+          skyColor = mix(skyColor, bottomColor, smoothstep(0.0, -1.0, pos.y));
 
-          // Base dark blue colors
-          vec3 topColor = vec3(0.05, 0.08, 0.15);      // Darker blue at top
-          vec3 midColor = vec3(0.02, 0.04, 0.10);      // Mid blue
-          vec3 bottomColor = vec3(0.01, 0.02, 0.05);   // Very dark blue at bottom
+          // Variable Star UV mapping
+          vec2 starUV = vec2(theta * 4.0, phi * 2.0); // Adjusted aspect
 
-          // Create gradient
-          vec3 skyColor;
-          if (heightGradient > 0.0) {
-            skyColor = mix(midColor, topColor, smoothstep(0.0, 1.0, heightGradient));
-          } else {
-            skyColor = mix(bottomColor, midColor, smoothstep(-1.0, 0.0, heightGradient));
-          }
-
-          // Add subtle variation
-          float noise = hash3(pos * 10.0);
-          skyColor += vec3(noise * 0.01);
-
-          // Star UV coordinates
-          vec2 starUV = vec2(theta * 2.0, phi * 2.0);
-
-          // Multiple layers of colorful stars with different densities
           vec3 stars = vec3(0.0);
 
-          // Large bright stars - sparse
-          stars += colorfulStars(starUV, 6.0, 0.98, 0.15, 1.0) * 1.5;
+          // Giant Hero Stars (Very sparse, huge, colorful)
+          stars += colorfulStars(starUV, 4.0, 0.97, 1.5, 10.0);
 
-          // Medium stars - moderate density
-          stars += colorfulStars(starUV * 1.3, 12.0, 0.97, 0.12, 2.0) * 1.0;
+          // Big Bright Stars
+          stars += colorfulStars(starUV * 1.5, 8.0, 0.95, 1.0, 20.0);
 
-          // Small stars - dense
-          stars += colorfulStars(starUV * 1.7, 25.0, 0.95, 0.10, 3.0) * 0.7;
+          // Medium Dense Stars
+          stars += colorfulStars(starUV * 2.5, 20.0, 0.92, 0.7, 30.0);
 
-          // Tiny stars - very dense background
-          stars += colorfulStars(starUV * 2.2, 50.0, 0.93, 0.08, 4.0) * 0.4;
+          // Background Dust Stars (White/Blue mix)
+          float dustVal = hash(floor(starUV * 50.0));
+          if (dustVal > 0.95) {
+             float dustTwinkle = 0.8 + 0.2 * sin(uTime * 5.0 + dustVal * 100.0);
+             stars += vec3(0.5, 0.6, 1.0) * dustTwinkle * 0.2;
+          }
 
-          // Very faint star dust
-          stars += colorfulStars(starUV * 3.0, 100.0, 0.90, 0.06, 5.0) * 0.2;
-
-          // Combine sky and stars
+          // Final Composite
           vec3 finalColor = skyColor + stars * uIntensity;
+
+          // Slight vignette/atmosphere
+          float horizon = 1.0 - abs(pos.y);
+          grid_fog: // Label just for structure
+          finalColor += vec3(0.1, 0.0, 0.2) * pow(horizon, 4.0) * 0.3;
 
           gl_FragColor = vec4(finalColor, 1.0);
         }

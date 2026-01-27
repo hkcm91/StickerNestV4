@@ -112,6 +112,7 @@ router.get(
  * @route GET /api/marketplace/purchases/:itemId/embed-tokens
  * @desc Get embed tokens for a purchased item
  * @access Private
+ * @note Widget embed tokens feature not yet implemented
  */
 router.get('/purchases/:itemId/embed-tokens', authenticate, async (req, res) => {
   try {
@@ -130,8 +131,6 @@ router.get('/purchases/:itemId/embed-tokens', authenticate, async (req, res) => 
           select: {
             id: true,
             name: true,
-            widgetDefId: true,
-            widgetId: true,
           },
         },
       },
@@ -144,62 +143,13 @@ router.get('/purchases/:itemId/embed-tokens', authenticate, async (req, res) => 
       });
     }
 
-    // Get all embed tokens for this purchase
-    const tokens = await db.widgetEmbedToken.findMany({
-      where: {
-        purchaseId: purchase.id,
-        purchaserId: userId,
-        isActive: true,
-      },
-      orderBy: { createdAt: 'desc' },
-    });
-
-    // If no tokens exist yet, this shouldn't happen if purchase webhook worked
-    // but handle gracefully
-    if (tokens.length === 0) {
-      // Try to create a token for them
-      const widgetId = purchase.item?.widgetDefId || purchase.item?.widgetId;
-      if (widgetId) {
-        const { embedTokenService } = await import('../services/embed-token.service.js');
-        const newToken = await embedTokenService.generatePurchaseToken({
-          purchaseId: purchase.id,
-          purchaserId: userId,
-          widgetId,
-          marketplaceItemId: purchase.itemId,
-          mode: 'full',
-        });
-
-        return res.json({
-          success: true,
-          tokens: [{
-            id: newToken.id,
-            token: newToken.token,
-            widgetId: newToken.widgetId,
-            mode: newToken.mode,
-            expiresAt: newToken.expiresAt,
-            createdAt: newToken.createdAt,
-            viewCount: 0,
-            isActive: true,
-          }],
-          itemName: purchase.item?.name,
-        });
-      }
-    }
-
+    // Widget embed tokens not yet implemented
+    // Return empty tokens for now - this feature requires widgetEmbedToken model
     res.json({
       success: true,
-      tokens: tokens.map(t => ({
-        id: t.id,
-        token: t.token,
-        widgetId: t.widgetId,
-        mode: t.mode,
-        allowedOrigins: t.allowedOrigins,
-        expiresAt: t.expiresAt,
-        createdAt: t.createdAt,
-        viewCount: t.viewCount,
-        isActive: t.isActive,
-      })),
+      tokens: [],
       itemName: purchase.item?.name,
+      message: 'Widget embed tokens feature coming soon',
     });
   } catch (error) {
     log.error('[Marketplace] Failed to get embed tokens:', error as Error);
