@@ -169,3 +169,27 @@ export {
 } from './Parrot/ParrotWidget';
 export type { ParrotProps } from './Parrot/ParrotWidget';
 
+export {
+  MediaScreen3DWidget,
+  MediaScreen3DManifest,
+  MediaScreen3D,
+  MediaControllerWidget,
+  MediaControllerManifest,
+  MediaControllerWidgetHTML,
+  ScreenFrameModel,
+  ScreenDisplayModel,
+  ScreenControlsModel,
+  useMediaTexture,
+  usePlaylist,
+  SCREEN_DIMENSIONS,
+  SCREEN_COLORS,
+  MEDIA_EVENT_TYPES,
+} from './MediaScreen3D';
+export type {
+  MediaScreen3DProps,
+  PlaylistItem,
+  Playlist,
+  MediaScreenState,
+  MediaPlaybackStatePayload,
+} from './MediaScreen3D';
+
