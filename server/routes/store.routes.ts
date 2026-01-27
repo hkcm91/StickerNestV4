@@ -495,7 +495,7 @@ router.get('/checkout/session/:sessionId', asyncHandler(async (req, res) => {
     // Get the purchase record
     const purchase = await db.marketplacePurchase.findFirst({
       where: {
-        stripeSessionId: sessionId,
+        stripeCheckoutSessionId: sessionId,
       },
       include: {
         item: {

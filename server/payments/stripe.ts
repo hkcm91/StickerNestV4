@@ -842,8 +842,9 @@ export const webhookHandlers: Record<string, WebhookHandler> = {
     const session = event.data.object as Stripe.Checkout.Session;
     log.info('[Webhook] Checkout completed:', { sessionId: session.id });
 
-    // Check if this is a marketplace item purchase (new system)
-    const itemId = session.metadata?.itemId;
+    // Check if this is a marketplace item purchase
+    // Store routes use 'productId', other paths may use 'itemId'
+    const itemId = session.metadata?.itemId || session.metadata?.productId;
     if (itemId) {
       const purchase = await marketplacePurchaseService.completePurchase(
         session.id,
