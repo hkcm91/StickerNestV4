@@ -126,6 +126,9 @@ const EarthOrbitEnvironment = React.lazy(() =>
 const RoomComposerRendererComponent = React.lazy(() =>
   import('./RoomComposerRenderer').then((m) => ({ default: m.RoomComposerRenderer }))
 );
+const ColorfulStarfieldEnvironment = React.lazy(() =>
+  import('./ColorfulStarfieldEnvironment').then((m) => ({ default: m.ColorfulStarfieldEnvironment }))
+);
 
 export interface AmbientSceneRendererProps {
   /** Override scene intensity */
@@ -235,6 +238,14 @@ export function AmbientSceneRenderer({
 
           {ambientScene.type === 'room-composer' && (
             <RoomComposerRendererComponent />
+          )}
+
+          {ambientScene.type === 'colorful-starfield' && (
+            <ColorfulStarfieldEnvironment
+              intensity={intensity}
+              showParticles={options.showParticles ?? true}
+              particleCount={options.particleCount ?? 200}
+            />
           )}
         </group>
       </Suspense>

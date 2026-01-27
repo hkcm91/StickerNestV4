@@ -173,7 +173,7 @@ export interface FogConfig {
 // Ambient Scene Types - Immersive 3D environment themes
 // ============================================================================
 
-export type AmbientSceneType = 'cosmos' | 'forest' | 'galaxy' | 'interior' | 'earth-orbit' | 'room-composer';
+export type AmbientSceneType = 'cosmos' | 'forest' | 'galaxy' | 'interior' | 'earth-orbit' | 'room-composer' | 'colorful-starfield';
 
 export interface AmbientSceneConfig {
   /** The active ambient scene */
@@ -207,6 +207,8 @@ export interface AmbientSceneConfig {
     rotationSpeed?: number;
     showClouds?: boolean;
     showAtmosphere?: boolean;
+    // Colorful Starfield options
+    particleCount?: number;
   };
 }
 
@@ -394,6 +396,35 @@ export const SCENE_PRESETS: Record<AmbientSceneType, { scene: AmbientSceneConfig
       },
       background: { type: 'solid', color: '#1a1a2e' },
       floor: { type: 'grid', height: -1, color: '#1a1a2e', gridColor: '#333355', gridSize: 1, reflectivity: 0, opacity: 1, size: 50, shape: 'infinite' },
+    },
+  },
+  'colorful-starfield': {
+    scene: {
+      type: 'colorful-starfield',
+      intensity: 1.0,
+      animate: true,
+      options: {
+        showParticles: true,
+        particleCount: 200,
+      },
+    },
+    environment: {
+      lighting: {
+        ambient: { intensity: 0.2, color: '#ffffff' },
+        directional: { intensity: 0.2, color: '#aaaaff', position: [0, 10, 0], castShadow: false },
+        points: [],
+        environmentMap: null,
+        environmentIntensity: 0.3,
+      },
+      background: { type: 'solid', color: '#000510' },
+      floor: { type: 'none', height: -1, color: '#000000', gridColor: '#000000', gridSize: 1, reflectivity: 0, opacity: 0, size: 0, shape: 'infinite' },
+      fog: { enabled: false, type: 'exponential', color: '#000010', near: 30, far: 80, density: 0.005 },
+      filters: {
+        bloom: { enabled: true, intensity: 1.2, threshold: 0.3, radius: 0.8 },
+        vignette: { enabled: true, offset: 0.5, darkness: 0.4 },
+        colorGrading: { enabled: false, saturation: 1, contrast: 1, brightness: 1, tint: '#ffffff' },
+        depthOfField: { enabled: false, focusDistance: 2, focalLength: 0.05, bokehScale: 2 },
+      },
     },
   },
 };
