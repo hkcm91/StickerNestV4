@@ -11,6 +11,7 @@ import { db } from '../db/client.js';
 import { authenticate, optionalAuth } from '../middleware/auth.middleware.js';
 import { NotFoundError, AuthorizationError, ValidationError } from '../utils/AppErrors.js';
 import { log } from '../utils/logger.js';
+import { hasEntitlement } from '../core/entitlements/index.js';
 import type { Prisma } from '@prisma/client';
 
 const router = Router();
@@ -439,18 +440,11 @@ router.get('/:slugOrId', optionalAuth, async (req: Request, res: Response) => {
       });
     }
 
-    // Check if user has purchased
+    // Check if user has purchased - using core entitlements
     let hasPurchased = false;
     if (userId) {
-      const purchase = await db.pipelinePurchase.findUnique({
-        where: {
-          productId_userId: {
-            productId: product.id,
-            userId
-          }
-        }
-      });
-      hasPurchased = !!purchase && purchase.status === 'active';
+      const entitlement = await hasEntitlement(userId, product.id, 'pipeline_product');
+      hasPurchased = entitlement.hasAccess && entitlement.source !== 'creator';
     }
 
     // Increment view count (if not owner)
@@ -723,21 +717,14 @@ router.post('/:slugOrId/session', optionalAuth, async (req: Request, res: Respon
     );
 
     // Check purchase status if required
+    // Use core entitlements for access check
     let hasPurchased = false;
-    let purchase = null;
     if (userId) {
-      const purchaseRecord = await db.pipelinePurchase.findUnique({
-        where: {
-          productId_userId: {
-            productId: product.id,
-            userId
-          }
-        }
-      });
-      hasPurchased = !!purchaseRecord && purchaseRecord.status === 'active';
-      purchase = purchaseRecord;
+      const entitlement = await hasEntitlement(userId, product.id, 'pipeline_product');
+      hasPurchased = entitlement.hasAccess && entitlement.source !== 'creator';
     }
 
+    // canUse is now derived from entitlement check (which already considers isFree, purchase, creator, etc.)
     const canUse = product.isFree || hasPurchased || product.creatorId === userId || !product.requiresPurchase;
 
     res.json({
@@ -1289,17 +1276,9 @@ router.post('/:id/checkout', authenticate, async (req: Request, res: Response) =
       });
     }
 
-    // Check if already purchased
-    const existingPurchase = await db.pipelinePurchase.findUnique({
-      where: {
-        productId_userId: {
-          productId: id,
-          userId
-        }
-      }
-    });
-
-    if (existingPurchase && existingPurchase.status === 'active') {
+    // Check if already purchased - using core entitlements
+    const entitlement = await hasEntitlement(userId, id, 'pipeline_product');
+    if (entitlement.hasAccess && entitlement.source === 'purchase') {
       return res.status(400).json({
         success: false,
         error: 'You have already purchased this pipeline'

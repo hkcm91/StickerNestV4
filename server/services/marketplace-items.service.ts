@@ -1,6 +1,7 @@
 import { db } from '../db/client.js';
 import { idGenerators } from '../utils/id.js';
 import { NotFoundError, ForbiddenError, ConflictError } from '../utils/AppErrors.js';
+import { hasEntitlement } from '../core/entitlements/index.js';
 import type {
   CreateMarketplaceItemInput,
   UpdateMarketplaceItemInput,
@@ -687,45 +688,50 @@ export class MarketplaceItemsService {
 
   /**
    * Check ownership of an item
+   *
+   * Uses core/entitlements for access check - the single source of truth.
    */
   async checkOwnership(userId: string, itemId: string): Promise<{
     owned: boolean;
     purchase?: { id: string; purchasedAt: string };
   }> {
-    const item = await db.marketplaceItem.findUnique({
-      where: { id: itemId },
-    });
+    // Use core entitlements - THE source of truth for access
+    const entitlement = await hasEntitlement(userId, itemId, 'marketplace_item');
 
-    if (!item) {
-      throw new NotFoundError('Marketplace item', itemId);
+    if (!entitlement.hasAccess) {
+      // Check if item exists (for proper error)
+      const item = await db.marketplaceItem.findUnique({
+        where: { id: itemId },
+        select: { id: true },
+      });
+
+      if (!item) {
+        throw new NotFoundError('Marketplace item', itemId);
+      }
+
+      return { owned: false };
     }
 
-    // Free items are always "owned"
-    if (item.isFree) {
-      return { owned: true };
+    // If entitled via purchase, include purchase details
+    if (entitlement.details?.purchaseId) {
+      const purchase = await db.marketplacePurchase.findUnique({
+        where: { id: entitlement.details.purchaseId },
+        select: { id: true, purchasedAt: true },
+      });
+
+      if (purchase) {
+        return {
+          owned: true,
+          purchase: {
+            id: purchase.id,
+            purchasedAt: purchase.purchasedAt.toISOString(),
+          },
+        };
+      }
     }
 
-    // Check for existing purchase
-    const purchase = await db.marketplacePurchase.findUnique({
-      where: {
-        userId_itemId: {
-          userId,
-          itemId,
-        },
-      },
-    });
-
-    if (purchase && purchase.status === 'active') {
-      return {
-        owned: true,
-        purchase: {
-          id: purchase.id,
-          purchasedAt: purchase.purchasedAt.toISOString(),
-        },
-      };
-    }
-
-    return { owned: false };
+    // Entitled via other means (free claim, creator, etc.)
+    return { owned: true };
   }
 
   /**
