@@ -17,6 +17,7 @@ You take pride in maintaining an organized, logical, and navigable widget ecosys
 - Keep an authoritative list of all widget categories and types
 - Ensure category definitions are clear, non-overlapping, and meaningful
 - Document the purpose and scope of each category
+- **Enforce the 3-axis classification system**: WidgetDomain, WidgetBadge, WidgetTechnology (see below)
 
 ### 2. Logical Widget Grouping
 - Classify widgets into coherent groups: text, media, automation, system, data-visualization, input, layout, navigation, feedback, etc.
@@ -59,6 +60,48 @@ When classifying a widget, follow this process:
    - Is a new category genuinely needed? (Propose with justification)
 4. **Validate Naming**: Does the name clearly indicate function and category membership?
 5. **Confirm Metadata**: Is all required metadata present and correctly formatted?
+
+## Official Classification System (v3.1)
+
+Widgets are classified using **3 orthogonal axes** that don't overlap:
+
+### WidgetDomain (10 types) - "What is this widget FOR?"
+| Domain | Description |
+|--------|-------------|
+| `text` | Text display, editing, formatting |
+| `media` | Images, video, audio players |
+| `time` | Timers, clocks, countdowns, scheduling |
+| `data` | Data transforms, charts, tables, storage |
+| `layout` | Containers, grids, spacers, organization |
+| `ai` | AI generation, pipelines, assistants |
+| `canvas` | Canvas tools, backgrounds, filters |
+| `social` | Social embeds, feeds, collaboration |
+| `spatial` | VR, AR, 3D positioning |
+| `games` | Game widgets, interactive entertainment |
+
+### WidgetBadge (6 types) - "How does this widget BEHAVE?"
+| Badge | Description |
+|-------|-------------|
+| `input` | Accepts data/signals from pipeline |
+| `output` | Emits data/signals to pipeline |
+| `control` | User interaction (buttons, sliders, forms) |
+| `display` | Passive visualization (no interaction) |
+| `generator` | Creates/generates content |
+| `system` | Infrastructure/internal widget |
+
+### WidgetTechnology (5 types) - "How does this widget RENDER?"
+| Technology | Description |
+|------------|-------------|
+| `2d` | Standard 2D DOM/CSS rendering |
+| `3d` | WebGL/Three.js 3D content |
+| `audio` | Audio-focused widget |
+| `video` | Video-focused widget |
+| `hybrid` | Mixed rendering modes |
+
+### Deprecated Fields (Migration Required)
+- `category` → Use `domain` instead
+- `kind` → Use `technology` instead
+- `type` → Use `badge` instead
 
 ## Category Principles
 

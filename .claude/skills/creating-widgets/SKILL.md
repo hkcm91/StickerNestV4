@@ -295,20 +295,58 @@ export { MyWidget };
 | `outputs` | Record | Output port definitions |
 | `capabilities` | object | `{ draggable, resizable, rotatable }` |
 
-### Widget Kinds
+### Widget Classification (v3.1)
+
+Widgets are classified using **3 orthogonal axes**:
+
+#### WidgetDomain (what the widget is FOR)
+| Domain | Use Case |
+|--------|----------|
+| `text` | Text display, editing, formatting |
+| `media` | Images, video, audio players |
+| `time` | Timers, clocks, countdowns |
+| `data` | Data transforms, charts, storage |
+| `layout` | Containers, grids, organization |
+| `ai` | AI generation, pipelines, assistants |
+| `canvas` | Canvas tools, backgrounds, filters |
+| `social` | Social embeds, feeds, collaboration |
+| `spatial` | VR, AR, 3D positioning |
+| `games` | Game widgets, interactive entertainment |
+
+#### WidgetBadge (how the widget BEHAVES)
+| Badge | Use Case |
+|-------|----------|
+| `input` | Accepts data/signals from pipeline |
+| `output` | Emits data/signals to pipeline |
+| `control` | User interaction (buttons, sliders) |
+| `display` | Passive visualization |
+| `generator` | Creates/generates content |
+| `system` | Infrastructure/internal |
+
+#### WidgetTechnology (how the widget RENDERS)
+| Technology | Use Case |
+|------------|----------|
+| `2d` | Standard 2D DOM/CSS rendering |
+| `3d` | WebGL/Three.js 3D content |
+| `audio` | Audio-focused widget |
+| `video` | Video-focused widget |
+| `hybrid` | Mixed rendering modes |
+
+### Deprecated: Widget Kinds
+The following kinds are deprecated but still supported:
 
 | Kind | Use Case |
 |------|----------|
-| `display` | Static content, data display |
-| `interactive` | User input, buttons, forms |
-| `container` | Groups other widgets |
-| `view` | Data visualization (table, cards, wiki) |
-| `ai` | AI-powered widgets |
-| `bridge` | External service connections |
-| `2d` | 2D graphics, canvas |
-| `3d` | Three.js, 3D content |
-| `audio` | Audio players, visualizers |
-| `video` | Video players |
+| `display` | → Use `domain` + `badge: 'display'` |
+| `interactive` | → Use `domain` + `badge: 'control'` |
+| `container` | → Use `domain: 'layout'` |
+| `view` | → Use `domain: 'data'` + `badge: 'display'` |
+| `ai` | → Use `domain: 'ai'` |
+| `bridge` | → Use `domain` based on bridged service |
+| `2d` | → Use `technology: '2d'` |
+| `3d` | → Use `technology: '3d'` |
+| `audio` | → Use `technology: 'audio'` |
+| `video` | → Use `technology: 'video'` |
 
 ### Data Binding Configuration
 
