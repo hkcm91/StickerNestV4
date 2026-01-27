@@ -32,6 +32,7 @@ import {
 } from './middleware';
 import { getUsageService } from './usage';
 import { db } from '../db/client.js';
+import { hasEntitlement } from '../core/entitlements/index.js';
 
 const router = Router();
 
@@ -416,39 +417,31 @@ router.get('/creator/earnings', requireAuth(), requireFeature('marketplace'), as
 
 /**
  * GET /api/payments/widgets/:packageId/ownership
- * Check widget ownership
+ * Check widget ownership - using core entitlements
  */
 router.get('/widgets/:packageId/ownership', requireAuth(), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { packageId } = req.params;
+    const userId = req.user!.id;
 
-    // Check if user owns this widget (either purchased or is the author)
-    const [purchase, widgetPackage] = await Promise.all([
-      db.widgetPurchase.findUnique({
-        where: {
-          userId_packageId: {
-            userId: req.user!.id,
-            packageId,
-          }
-        }
-      }),
+    // Use core entitlements - THE source of truth for access
+    const [entitlement, widgetPackage] = await Promise.all([
+      hasEntitlement(userId, packageId, 'widget_package'),
       db.widgetPackage.findUnique({
         where: { id: packageId },
         select: { authorId: true, isFree: true }
       })
     ]);
 
-    // User owns if: they purchased it, they're the author, or it's free
-    const owned = !!(
-      purchase?.status === 'active' ||
-      widgetPackage?.authorId === req.user!.id ||
-      widgetPackage?.isFree
-    );
+    // Derive response from entitlement result
+    const isAuthor = widgetPackage?.authorId === userId;
+    const purchaseType = entitlement.source === 'subscription' ? 'subscription' :
+                         entitlement.source === 'purchase' ? 'one_time' : null;
 
     res.json({
-      owned,
-      purchaseType: purchase?.purchaseType || null,
-      isAuthor: widgetPackage?.authorId === req.user!.id,
+      owned: entitlement.hasAccess,
+      purchaseType,
+      isAuthor,
       isFree: widgetPackage?.isFree || false,
     });
   } catch (error) {

@@ -11,6 +11,12 @@ import { db } from '../db/client.js';
 import { authenticate, optionalAuth } from '../middleware/auth.middleware.js';
 import { NotFoundError, AuthorizationError, ValidationError } from '../utils/AppErrors.js';
 import { log } from '../utils/logger.js';
+import { hasEntitlement, getEntitlements } from '../core/entitlements/index.js';
+import {
+  getOrCreateCustomer,
+  createPipelinePurchaseCheckout,
+  isStripeConfigured,
+} from '../payments/stripe.js';
 import type { Prisma } from '@prisma/client';
 
 const router = Router();
@@ -439,18 +445,11 @@ router.get('/:slugOrId', optionalAuth, async (req: Request, res: Response) => {
       });
     }
 
-    // Check if user has purchased
+    // Check if user has purchased - using core entitlements
     let hasPurchased = false;
     if (userId) {
-      const purchase = await db.pipelinePurchase.findUnique({
-        where: {
-          productId_userId: {
-            productId: product.id,
-            userId
-          }
-        }
-      });
-      hasPurchased = !!purchase && purchase.status === 'active';
+      const entitlement = await hasEntitlement(userId, product.id, 'pipeline_product');
+      hasPurchased = entitlement.hasAccess && entitlement.source !== 'creator';
     }
 
     // Increment view count (if not owner)
@@ -723,21 +722,14 @@ router.post('/:slugOrId/session', optionalAuth, async (req: Request, res: Respon
     );
 
     // Check purchase status if required
+    // Use core entitlements for access check
     let hasPurchased = false;
-    let purchase = null;
     if (userId) {
-      const purchaseRecord = await db.pipelinePurchase.findUnique({
-        where: {
-          productId_userId: {
-            productId: product.id,
-            userId
-          }
-        }
-      });
-      hasPurchased = !!purchaseRecord && purchaseRecord.status === 'active';
-      purchase = purchaseRecord;
+      const entitlement = await hasEntitlement(userId, product.id, 'pipeline_product');
+      hasPurchased = entitlement.hasAccess && entitlement.source !== 'creator';
     }
 
+    // canUse is now derived from entitlement check (which already considers isFree, purchase, creator, etc.)
     const canUse = product.isFree || hasPurchased || product.creatorId === userId || !product.requiresPurchase;
 
     res.json({
@@ -922,34 +914,123 @@ router.get('/session/:sessionId', optionalAuth, async (req: Request, res: Respon
 
 /**
  * GET /api/pipelines/embed/:slug
- * Get pipeline for embedding (public endpoint)
+ * Get pipeline for embedding
+ *
+ * Option B: Embeds check purchase status.
+ * - Free products: Anyone can use
+ * - Paid products: Must be logged in AND have purchased (or be creator)
+ * - Preview mode: Shows product info but no definition if not entitled
  */
-router.get('/embed/:slug', async (req: Request, res: Response) => {
+router.get('/embed/:slug', optionalAuth, async (req: Request, res: Response) => {
   try {
     const { slug } = req.params;
     const { token, anonId, session: sessionId, theme } = req.query;
     const origin = req.get('origin');
+    const userId = req.user?.userId;
 
-    // Find the product
-    const product = await db.pipelineProduct.findUnique({
+    // =========================================================================
+    // PRODUCT LOOKUP
+    // =========================================================================
+    // StickerNest has TWO parallel product systems:
+    // 1. PipelineProduct table (managed via /api/pipelines/*)
+    // 2. MarketplaceItem with itemType='pipeline' (sold via /api/store/*)
+    //
+    // We check BOTH to support products from either system.
+    // =========================================================================
+
+    // First, try PipelineProduct table
+    let product = await db.pipelineProduct.findUnique({
       where: { slug }
     });
 
-    if (!product || !product.isPublished) {
+    // Normalize product data for consistent handling
+    let productData: {
+      id: string;
+      slug: string;
+      name: string;
+      tagline: string | null;
+      definition: unknown;
+      isFree: boolean;
+      oneTimePrice: number;
+      requiresPurchase: boolean;
+      isPublished: boolean;
+      allowAnonymousUse: boolean;
+      defaultTheme: string;
+      showBranding: boolean;
+      source: 'pipeline_product' | 'marketplace_item';
+    } | null = null;
+
+    if (product && product.isPublished) {
+      productData = {
+        id: product.id,
+        slug: product.slug,
+        name: product.name,
+        tagline: product.tagline,
+        definition: product.definition,
+        isFree: product.isFree,
+        oneTimePrice: product.oneTimePrice?.toNumber() || 0,
+        requiresPurchase: product.requiresPurchase,
+        isPublished: product.isPublished,
+        allowAnonymousUse: product.allowAnonymousUse,
+        defaultTheme: product.defaultTheme || 'system',
+        showBranding: product.showBranding,
+        source: 'pipeline_product',
+      };
+    }
+
+    // If not found in PipelineProduct, try MarketplaceItem with itemType='pipeline'
+    if (!productData) {
+      const marketplaceItem = await db.marketplaceItem.findFirst({
+        where: {
+          slug,
+          itemType: 'pipeline',
+          status: 'published',
+        },
+        select: {
+          id: true,
+          slug: true,
+          name: true,
+          tagline: true,
+          pipelineDefinition: true,
+          isFree: true,
+          price: true,
+        },
+      });
+
+      if (marketplaceItem) {
+        productData = {
+          id: marketplaceItem.id,
+          slug: marketplaceItem.slug,
+          name: marketplaceItem.name,
+          tagline: marketplaceItem.tagline,
+          definition: marketplaceItem.pipelineDefinition,
+          isFree: marketplaceItem.isFree,
+          oneTimePrice: marketplaceItem.price || 0,
+          requiresPurchase: !marketplaceItem.isFree,
+          isPublished: true,
+          allowAnonymousUse: marketplaceItem.isFree, // Free items allow anonymous
+          defaultTheme: 'system',
+          showBranding: true,
+          source: 'marketplace_item',
+        };
+      }
+    }
+
+    if (!productData) {
       return res.status(404).json({
         success: false,
         error: 'Pipeline not found'
       });
     }
 
-    // If token provided, validate it
+    // If token provided, validate it (only for PipelineProduct)
     let embedToken = null;
-    if (token) {
+    if (token && productData.source === 'pipeline_product') {
       embedToken = await db.pipelineEmbedToken.findUnique({
         where: { token: token as string }
       });
 
-      if (!embedToken || !embedToken.isActive || embedToken.productId !== product.id) {
+      if (!embedToken || !embedToken.isActive || embedToken.productId !== productData.id) {
         return res.status(403).json({
           success: false,
           error: 'Invalid embed token'
@@ -979,33 +1060,90 @@ router.get('/embed/:slug', async (req: Request, res: Response) => {
       });
     }
 
-    // Get or create session (anonymous)
-    let session = null;
-    if (sessionId) {
-      session = await db.pipelineSession.findUnique({
-        where: { id: sessionId as string }
+    // =========================================================================
+    // ENTITLEMENT CHECK (Option B)
+    // =========================================================================
+    // For paid products, check if user has access via core entitlements.
+    // This ensures: purchase, subscription, creator access, or free claim.
+    // The hasEntitlement function checks BOTH PipelinePurchase AND
+    // MarketplacePurchase tables to support both product systems.
+    // =========================================================================
+
+    let canUse = false;
+    let previewMode = false;
+    let entitlementSource: string | null = null;
+
+    if (productData.isFree || !productData.requiresPurchase) {
+      // Free or doesn't require purchase - everyone can use
+      canUse = true;
+    } else if (userId) {
+      // Paid product + logged in user - check entitlement
+      // The hasEntitlement function checks both PipelinePurchase and MarketplacePurchase
+      const entitlement = await hasEntitlement(userId, productData.id, 'pipeline_product');
+      canUse = entitlement.hasAccess;
+      entitlementSource = entitlement.source;
+
+      if (!canUse) {
+        previewMode = true;
+      }
+    } else {
+      // Paid product + anonymous user - preview only
+      previewMode = true;
+    }
+
+    // If embed token has forceAuth and user isn't authenticated, deny
+    if (embedToken?.forceAuth && !userId) {
+      return res.status(401).json({
+        success: false,
+        error: 'Authentication required for this embed',
+        requiresAuth: true
       });
     }
 
-    if (!session && (anonId || product.allowAnonymousUse)) {
-      session = await getOrCreateSession(
-        product.id,
-        undefined,
-        anonId as string || `embed_${crypto.randomBytes(8).toString('hex')}`,
-        origin
-      );
+    // Get or create session only if user can actually use the pipeline
+    // Sessions are only supported for PipelineProduct (they use PipelineSession table)
+    let session = null;
+    if (canUse && productData.source === 'pipeline_product') {
+      if (sessionId) {
+        session = await db.pipelineSession.findUnique({
+          where: { id: sessionId as string }
+        });
+      }
+
+      if (!session) {
+        if (userId) {
+          // Authenticated user session
+          session = await getOrCreateSession(productData.id, userId, undefined, origin);
+        } else if (anonId || productData.allowAnonymousUse) {
+          // Anonymous session (only for free products that allow it)
+          session = await getOrCreateSession(
+            productData.id,
+            undefined,
+            anonId as string || `embed_${crypto.randomBytes(8).toString('hex')}`,
+            origin
+          );
+        }
+      }
     }
 
-    // Increment product view count
-    await db.pipelineProduct.update({
-      where: { id: product.id },
-      data: { viewCount: { increment: 1 } }
-    });
+    // Increment product view count (only for PipelineProduct)
+    if (productData.source === 'pipeline_product') {
+      await db.pipelineProduct.update({
+        where: { id: productData.id },
+        data: { viewCount: { increment: 1 } }
+      });
+    } else {
+      // For MarketplaceItem, increment downloads (serves as view count)
+      await db.marketplaceItem.update({
+        where: { id: productData.id },
+        data: { downloads: { increment: 1 } }
+      });
+    }
 
     // Determine embed config
     const embedConfig = {
-      theme: (embedToken?.theme || theme || product.defaultTheme) as string,
-      showBranding: embedToken?.showBranding ?? product.showBranding,
+      theme: (embedToken?.theme || theme || productData.defaultTheme) as string,
+      showBranding: embedToken?.showBranding ?? productData.showBranding,
       allowStateSync: embedToken?.allowStateSync ?? true,
       customBranding: embedToken?.customBranding
     };
@@ -1013,14 +1151,16 @@ router.get('/embed/:slug', async (req: Request, res: Response) => {
     res.json({
       success: true,
       product: {
-        id: product.id,
-        slug: product.slug,
-        name: product.name,
-        tagline: product.tagline,
-        definition: product.definition,
-        isFree: product.isFree,
-        oneTimePrice: product.oneTimePrice,
-        requiresPurchase: product.requiresPurchase
+        id: productData.id,
+        slug: productData.slug,
+        name: productData.name,
+        tagline: productData.tagline,
+        // Only return definition if user can use the pipeline
+        definition: canUse ? productData.definition : null,
+        isFree: productData.isFree,
+        oneTimePrice: productData.oneTimePrice,
+        requiresPurchase: productData.requiresPurchase,
+        source: productData.source, // Let client know which system this came from
       },
       session: session ? {
         id: session.id,
@@ -1029,8 +1169,12 @@ router.get('/embed/:slug', async (req: Request, res: Response) => {
         lastActiveAt: session.lastActiveAt.toISOString()
       } : null,
       embedConfig,
-      canUse: product.isFree || !product.requiresPurchase,
-      requiresPurchase: product.requiresPurchase && !product.isFree
+      // Access control response
+      canUse,
+      previewMode,
+      requiresPurchase: productData.requiresPurchase && !productData.isFree,
+      isAuthenticated: !!userId,
+      entitlementSource
     });
 
   } catch (error) {
@@ -1289,33 +1433,63 @@ router.post('/:id/checkout', authenticate, async (req: Request, res: Response) =
       });
     }
 
-    // Check if already purchased
-    const existingPurchase = await db.pipelinePurchase.findUnique({
-      where: {
-        productId_userId: {
-          productId: id,
-          userId
-        }
-      }
-    });
-
-    if (existingPurchase && existingPurchase.status === 'active') {
+    // Check if already purchased - using core entitlements
+    const entitlement = await hasEntitlement(userId, id, 'pipeline_product');
+    if (entitlement.hasAccess && entitlement.source === 'purchase') {
       return res.status(400).json({
         success: false,
         error: 'You have already purchased this pipeline'
       });
     }
 
-    // For now, return a placeholder - Stripe integration would go here
-    // In production, you would create a Stripe checkout session
+    // Check if Stripe is configured
+    if (!isStripeConfigured) {
+      return res.status(503).json({
+        success: false,
+        error: 'Payment processing is not configured. Please contact support.'
+      });
+    }
 
-    const checkoutSessionId = `checkout_${crypto.randomBytes(16).toString('hex')}`;
+    // Get user details for Stripe customer
+    const user = await db.user.findUnique({
+      where: { id: userId },
+      select: { id: true, email: true, username: true }
+    });
+
+    if (!user?.email) {
+      return res.status(400).json({
+        success: false,
+        error: 'User email is required for checkout'
+      });
+    }
+
+    // Get or create Stripe customer
+    const customer = await getOrCreateCustomer(userId, user.email, user.username);
+
+    // Get creator's Stripe Connect ID if they have one
+    const creator = await db.user.findUnique({
+      where: { id: product.creatorId },
+      include: { creatorAccount: true }
+    });
+    const creatorConnectId = creator?.creatorAccount?.stripeConnectId || null;
+
+    // Create Stripe checkout session
+    const checkout = await createPipelinePurchaseCheckout(
+      customer.id,
+      product.id,
+      product.name,
+      product.oneTimePrice, // Already in cents
+      creatorConnectId,
+      userId,
+      sessionId,
+      successUrl,
+      cancelUrl
+    );
 
     res.json({
       success: true,
-      checkoutUrl: `${process.env.APP_URL}/checkout/${checkoutSessionId}?pipeline=${id}`,
-      checkoutSessionId,
-      message: 'Stripe checkout integration placeholder - implement with real Stripe in production'
+      checkoutUrl: checkout.url,
+      checkoutSessionId: checkout.sessionId
     });
 
   } catch (error) {
@@ -1412,38 +1586,35 @@ router.post('/:id/purchase/complete', authenticate, async (req: Request, res: Re
 /**
  * GET /api/pipelines/purchases
  * List user's purchased pipelines
+ *
+ * Uses core getEntitlements() to fetch from BOTH:
+ * - PipelinePurchase table (direct pipeline purchases)
+ * - MarketplacePurchase for items with itemType='pipeline' (store purchases)
  */
 router.get('/purchases', authenticate, async (req: Request, res: Response) => {
   try {
     const userId = req.user!.userId;
 
-    const purchases = await db.pipelinePurchase.findMany({
-      where: { userId },
-      include: {
-        product: {
-          select: {
-            id: true,
-            slug: true,
-            name: true,
-            tagline: true,
-            thumbnailUrl: true,
-            currentVersion: true
-          }
-        }
-      },
-      orderBy: { purchasedAt: 'desc' }
+    // Use core entitlements to get all pipeline purchases from both systems
+    const entitlements = await getEntitlements(userId, {
+      itemType: 'pipeline_product',
+      activeOnly: false, // Include all statuses for purchase history
     });
 
     res.json({
       success: true,
-      purchases: purchases.map(p => ({
-        id: p.id,
-        product: p.product,
-        status: p.status,
-        purchaseType: p.purchaseType,
-        priceAmount: p.priceAmount,
-        licenseKey: p.licenseKey,
-        purchasedAt: p.purchasedAt.toISOString()
+      purchases: entitlements.map(e => ({
+        id: e.id,
+        product: {
+          id: e.itemId,
+          slug: e.item?.slug,
+          name: e.item?.name,
+          thumbnailUrl: e.item?.thumbnailUrl,
+        },
+        status: e.status,
+        purchaseType: e.source === 'subscription' ? 'subscription' : 'one_time',
+        purchasedAt: e.createdAt.toISOString(),
+        expiresAt: e.expiresAt?.toISOString() || null,
       }))
     });
 

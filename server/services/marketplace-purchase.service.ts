@@ -424,10 +424,15 @@ export class MarketplacePurchaseService {
 
     // Retrieve session to get metadata
     const session = await stripeClient.checkout.sessions.retrieve(sessionId);
-    const { itemId, userId, purchaseType, creatorConnectId } = session.metadata || {};
+    const metadata = session.metadata || {};
+    // Store routes use 'productId', other paths may use 'itemId'
+    const itemId = metadata.itemId || metadata.productId;
+    const userId = metadata.userId;
+    const purchaseType = metadata.purchaseType;
+    const creatorConnectId = metadata.creatorConnectId;
 
     if (!itemId || !userId) {
-      log.warn('[Purchase] Missing metadata in checkout session', { sessionId });
+      log.warn('[Purchase] Missing metadata in checkout session', { sessionId, metadata });
       return;
     }
 
@@ -449,6 +454,7 @@ export class MarketplacePurchaseService {
           status: 'active',
           priceAmount: amount,
           stripePaymentIntentId: paymentIntentId,
+          stripeCheckoutSessionId: sessionId,
           stripeSubscriptionId: subscriptionId,
           creatorEarnings,
           platformFee,
@@ -461,6 +467,7 @@ export class MarketplacePurchaseService {
           status: 'active',
           priceAmount: amount,
           stripePaymentIntentId: paymentIntentId,
+          stripeCheckoutSessionId: sessionId,
           stripeSubscriptionId: subscriptionId,
           creatorEarnings,
           platformFee,
