@@ -1,0 +1,86 @@
+{
+  "id": "voice-notes-widget",
+  "name": "Voice Notes",
+  "version": "1.0.0",
+  "kind": "audio",
+  "entry": "index.html",
+  "description": "Record voice notes with playback capabilities. Saves audio to database and can send recordings to Speech-to-Text widget for transcription. Supports pause/resume and audio visualization.",
+  "author": "StickerNest",
+  "tags": ["audio", "voice", "recording", "notes", "pipeline", "speech"],
+  "inputs": {
+    "startRecording": {
+      "type": "trigger",
+      "description": "Start recording audio"
+    },
+    "stopRecording": {
+      "type": "trigger",
+      "description": "Stop current recording"
+    },
+    "pauseRecording": {
+      "type": "trigger",
+      "description": "Pause current recording"
+    },
+    "resumeRecording": {
+      "type": "trigger",
+      "description": "Resume paused recording"
+    },
+    "playRecording": {
+      "type": "object",
+      "portType": "audio",
+      "description": "Play a recording { id?: string, url?: string }"
+    },
+    "deleteRecording": {
+      "type": "string",
+      "description": "Delete recording by ID"
+    }
+  },
+  "outputs": {
+    "recordingStarted": {
+      "type": "object",
+      "description": "Emitted when recording starts { id, timestamp }"
+    },
+    "recordingStopped": {
+      "type": "object",
+      "portType": "audio",
+      "description": "Emitted when recording stops { id, url, duration, blob }"
+    },
+    "sendToTranscription": {
+      "type": "object",
+      "portType": "audio",
+      "description": "Send recording to Speech-to-Text { id, url, blob, duration }"
+    },
+    "sendToDatabase": {
+      "type": "object",
+      "description": "Send recording to database { action, recording }"
+    },
+    "recordingDeleted": {
+      "type": "string",
+      "description": "Emitted when recording is deleted"
+    },
+    "audioLevel": {
+      "type": "number",
+      "description": "Real-time audio level (0-1) during recording"
+    }
+  },
+  "events": {
+    "listens": ["audio:play-requested", "transcription:request"],
+    "emits": ["voice:recording-started", "voice:recording-stopped", "voice:recording-saved"]
+  },
+  "io": {
+    "inputs": ["audio.record", "action.trigger"],
+    "outputs": ["audio.recorded", "audio.level"]
+  },
+  "capabilities": {
+    "draggable": true,
+    "resizable": true,
+    "rotatable": false
+  },
+  "size": {
+    "width": 360,
+    "height": 480,
+    "minWidth": 300,
+    "minHeight": 380,
+    "maxWidth": 500,
+    "maxHeight": 700
+  }
+}

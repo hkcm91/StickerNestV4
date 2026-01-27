@@ -1,0 +1,82 @@
+{
+  "id": "ai-chat-organizer",
+  "name": "AI Chat Organizer",
+  "version": "1.0.0",
+  "kind": "interactive",
+  "entry": "index.html",
+  "description": "AI-powered chat bot that receives text from multiple sources (OCR, Speech-to-Text, user input), organizes notes using AI, and saves to connected databases. Central hub for note organization pipeline.",
+  "author": "StickerNest",
+  "tags": ["ai", "chat", "notes", "organizer", "pipeline", "database", "text"],
+  "inputs": {
+    "receiveText": {
+      "type": "object",
+      "portType": "text",
+      "description": "Receive text from any source { text, source, timestamp, metadata? }"
+    },
+    "receiveOCRText": {
+      "type": "object",
+      "portType": "text",
+      "description": "Receive extracted text from OCR widget { text, imageUrl?, confidence? }"
+    },
+    "receiveTranscription": {
+      "type": "object",
+      "portType": "text",
+      "description": "Receive transcribed text from Speech-to-Text { text, audioUrl?, duration? }"
+    },
+    "setApiKey": {
+      "type": "object",
+      "description": "Set API key { provider: 'openai'|'anthropic', apiKey }"
+    },
+    "setCategory": {
+      "type": "string",
+      "description": "Set default category for incoming notes"
+    },
+    "clearConversation": {
+      "type": "trigger",
+      "description": "Clear the conversation history"
+    }
+  },
+  "outputs": {
+    "noteSaved": {
+      "type": "object",
+      "description": "Emitted when a note is saved { id, title, content, category, tags }"
+    },
+    "noteOrganized": {
+      "type": "object",
+      "description": "Emitted when AI organizes a note { original, organized, suggestions }"
+    },
+    "aiResponse": {
+      "type": "object",
+      "description": "Emitted when AI responds { message, context }"
+    },
+    "sendToDatabase": {
+      "type": "object",
+      "description": "Send note to connected database widget { action: 'save'|'update'|'delete', note }"
+    },
+    "requestClarification": {
+      "type": "object",
+      "description": "Request clarification from user { question, context }"
+    }
+  },
+  "events": {
+    "listens": ["ocr:text-extracted", "speech:transcribed", "note:create-requested"],
+    "emits": ["note:saved", "note:organized", "ai:response"]
+  },
+  "io": {
+    "inputs": ["text.set", "data.set"],
+    "outputs": ["note.saved", "data.changed"]
+  },
+  "capabilities": {
+    "draggable": true,
+    "resizable": true,
+    "rotatable": false
+  },
+  "size": {
+    "width": 420,
+    "height": 600,
+    "minWidth": 350,
+    "minHeight": 450,
+    "maxWidth": 700,
+    "maxHeight": 900
+  }
+}

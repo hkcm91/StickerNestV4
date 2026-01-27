@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Note Organizer Pipeline</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      min-height: 100vh;
+      background: linear-gradient(145deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+      color: #fff;
+      padding: 24px;
+    }
+
+    .container {
+      max-width: 800px;
+      margin: 0 auto;
+    }
+
+    h1 {
+      font-size: 24px;
+      font-weight: 600;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    h1 .icon {
+      width: 40px;
+      height: 40px;
+      background: linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%);
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+    }
+
+    .subtitle {
+      font-size: 14px;
+      color: rgba(255, 255, 255, 0.6);
+      margin-bottom: 32px;
+    }
+
+    .pipeline-diagram {
+      background: rgba(0, 0, 0, 0.3);
+      border-radius: 16px;
+      padding: 24px;
+      margin-bottom: 32px;
+    }
+
+    .diagram-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.7);
+      margin-bottom: 20px;
+    }
+
+    .diagram {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .diagram-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+    }
+
+    .widget-box {
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 12px;
+      padding: 16px 20px;
+      text-align: center;
+      min-width: 140px;
+    }
+
+    .widget-box.ocr {
+      background: linear-gradient(135deg, rgba(6, 182, 212, 0.3), rgba(6, 182, 212, 0.1));
+      border: 1px solid rgba(6, 182, 212, 0.4);
+    }
+
+    .widget-box.organizer {
+      background: linear-gradient(135deg, rgba(139, 92, 246, 0.3), rgba(139, 92, 246, 0.1));
+      border: 1px solid rgba(139, 92, 246, 0.4);
+    }
+
+    .widget-box.voice {
+      background: linear-gradient(135deg, rgba(239, 68, 68, 0.3), rgba(239, 68, 68, 0.1));
+      border: 1px solid rgba(239, 68, 68, 0.4);
+    }
+
+    .widget-box.speech {
+      background: linear-gradient(135deg, rgba(168, 85, 247, 0.3), rgba(168, 85, 247, 0.1));
+      border: 1px solid rgba(168, 85, 247, 0.4);
+    }
+
+    .widget-box.database {
+      background: linear-gradient(135deg, rgba(34, 197, 94, 0.3), rgba(34, 197, 94, 0.1));
+      border: 1px solid rgba(34, 197, 94, 0.4);
+    }
+
+    .widget-name {
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+
+    .widget-role {
+      font-size: 10px;
+      color: rgba(255, 255, 255, 0.5);
+    }
+
+    .arrow {
+      font-size: 20px;
+      color: rgba(255, 255, 255, 0.4);
+    }
+
+    .arrow-down {
+      display: flex;
+      justify-content: center;
+      padding: 10px 0;
+    }
+
+    .section {
+      background: rgba(0, 0, 0, 0.2);
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 20px;
+    }
+
+    .section-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.8);
+      margin-bottom: 12px;
+    }
+
+    .connection-list {
+      list-style: none;
+    }
+
+    .connection-list li {
+      padding: 10px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .connection-list li:last-child {
+      border-bottom: none;
+    }
+
+    .connection-from {
+      color: #67e8f9;
+    }
+
+    .connection-to {
+      color: #86efac;
+    }
+
+    .connection-arrow {
+      color: rgba(255, 255, 255, 0.4);
+    }
+
+    .widget-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 12px;
+    }
+
+    .widget-card {
+      background: rgba(255, 255, 255, 0.05);
+      border-radius: 10px;
+      padding: 16px;
+    }
+
+    .widget-card-title {
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .widget-card-title .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+
+    .widget-card-title .dot.ocr { background: #06b6d4; }
+    .widget-card-title .dot.organizer { background: #8b5cf6; }
+    .widget-card-title .dot.voice { background: #ef4444; }
+    .widget-card-title .dot.speech { background: #a855f7; }
+    .widget-card-title .dot.database { background: #22c55e; }
+
+    .widget-card-desc {
+      font-size: 11px;
+      color: rgba(255, 255, 255, 0.5);
+      line-height: 1.5;
+    }
+
+    .usage-steps {
+      counter-reset: step;
+      list-style: none;
+    }
+
+    .usage-steps li {
+      padding: 10px 0;
+      padding-left: 32px;
+      position: relative;
+      font-size: 13px;
+      color: rgba(255, 255, 255, 0.8);
+    }
+
+    .usage-steps li::before {
+      counter-increment: step;
+      content: counter(step);
+      position: absolute;
+      left: 0;
+      top: 10px;
+      width: 20px;
+      height: 20px;
+      background: rgba(139, 92, 246, 0.3);
+      border-radius: 50%;
+      font-size: 11px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #c4b5fd;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>
+      <div class="icon">AI</div>
+      Note Organizer Pipeline
+    </h1>
+    <p class="subtitle">Complete AI-powered note organization system with 5 interconnected widgets</p>
+
+    <div class="pipeline-diagram">
+      <div class="diagram-title">Data Flow Diagram</div>
+      <div class="diagram">
+        <div class="diagram-row">
+          <div class="widget-box ocr">
+            <div class="widget-name">OCR Scanner</div>
+            <div class="widget-role">Image to Text</div>
+          </div>
+          <span class="arrow">→</span>
+          <div class="widget-box organizer">
+            <div class="widget-name">AI Chat Organizer</div>
+            <div class="widget-role">Central Hub</div>
+          </div>
+          <span class="arrow">→</span>
+          <div class="widget-box database">
+            <div class="widget-name">Notes Database</div>
+            <div class="widget-role">Storage</div>
+          </div>
+        </div>
+        <div class="diagram-row">
+          <div class="widget-box voice">
+            <div class="widget-name">Voice Notes</div>
+            <div class="widget-role">Audio Recording</div>
+          </div>
+          <span class="arrow">→</span>
+          <div class="widget-box speech">
+            <div class="widget-name">Speech to Text</div>
+            <div class="widget-role">Transcription</div>
+          </div>
+          <span class="arrow">↑</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Included Widgets</div>
+      <div class="widget-list">
+        <div class="widget-card">
+          <div class="widget-card-title">
+            <span class="dot organizer"></span>
+            AI Chat Organizer
+          </div>
+          <div class="widget-card-desc">Central hub that receives text from all sources, uses AI to categorize and organize notes, and saves to database.</div>
+        </div>
+        <div class="widget-card">
+          <div class="widget-card-title">
+            <span class="dot ocr"></span>
+            OCR Scanner
+          </div>
+          <div class="widget-card-desc">Upload images or capture photos to extract text using AI-powered OCR. Supports Tesseract.js and cloud APIs.</div>
+        </div>
+        <div class="widget-card">
+          <div class="widget-card-title">
+            <span class="dot voice"></span>
+            Voice Notes
+          </div>
+          <div class="widget-card-desc">Record voice notes with real-time waveform visualization. Saves audio and sends to transcription.</div>
+        </div>
+        <div class="widget-card">
+          <div class="widget-card-title">
+            <span class="dot speech"></span>
+            Speech to Text
+          </div>
+          <div class="widget-card-desc">Transcribe audio to text using Web Speech API or cloud services like OpenAI Whisper.</div>
+        </div>
+        <div class="widget-card">
+          <div class="widget-card-title">
+            <span class="dot database"></span>
+            Notes Database
+          </div>
+          <div class="widget-card-desc">Centralized storage for all notes and recordings. Search, filter, and export your organized notes.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Pipeline Connections</div>
+      <ul class="connection-list">
+        <li>
+          <span class="connection-from">OCR Scanner</span>
+          <span class="connection-arrow">→</span>
+          <span class="connection-to">AI Chat Organizer</span>
+          (extracted text)
+        </li>
+        <li>
+          <span class="connection-from">Voice Notes</span>
+          <span class="connection-arrow">→</span>
+          <span class="connection-to">Speech to Text</span>
+          (audio recording)
+        </li>
+        <li>
+          <span class="connection-from">Speech to Text</span>
+          <span class="connection-arrow">→</span>
+          <span class="connection-to">AI Chat Organizer</span>
+          (transcribed text)
+        </li>
+        <li>
+          <span class="connection-from">AI Chat Organizer</span>
+          <span class="connection-arrow">→</span>
+          <span class="connection-to">Notes Database</span>
+          (organized notes)
+        </li>
+        <li>
+          <span class="connection-from">Voice Notes</span>
+          <span class="connection-arrow">→</span>
+          <span class="connection-to">Notes Database</span>
+          (recording metadata)
+        </li>
+      </ul>
+    </div>
+
+    <div class="section">
+      <div class="section-title">How to Use</div>
+      <ol class="usage-steps">
+        <li>Capture text by uploading/taking photos in <strong>OCR Scanner</strong> or recording in <strong>Voice Notes</strong></li>
+        <li>OCR text automatically flows to <strong>AI Chat Organizer</strong></li>
+        <li>Voice recordings are transcribed by <strong>Speech to Text</strong></li>
+        <li>Transcribed text flows to <strong>AI Chat Organizer</strong></li>
+        <li>AI analyzes and suggests categories, tags, and titles for your notes</li>
+        <li>Click "Save" to store organized notes in <strong>Notes Database</strong></li>
+        <li>Browse, search, and export all your notes from the database</li>
+      </ol>
+    </div>
+  </div>
+
+  <script>
+    const API = window.WidgetAPI;
+
+    API.onMount(function(context) {
+      console.log('[AI-Note-Organizer-Pipeline] Prefab documentation loaded');
+    });
+  </script>
+</body>
+</html>

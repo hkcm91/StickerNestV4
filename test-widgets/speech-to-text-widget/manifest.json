@@ -1,0 +1,79 @@
+{
+  "id": "speech-to-text-widget",
+  "name": "Speech to Text",
+  "version": "1.0.0",
+  "kind": "interactive",
+  "entry": "index.html",
+  "description": "AI-powered speech-to-text transcription. Receives audio from Voice Notes widget or file uploads, transcribes using AI, and sends text to connected widgets like AI Chat Organizer. Supports multiple languages and real-time transcription.",
+  "author": "StickerNest",
+  "tags": ["speech", "transcription", "ai", "audio", "text", "pipeline"],
+  "inputs": {
+    "transcribeAudio": {
+      "type": "object",
+      "portType": "audio",
+      "description": "Receive audio to transcribe { id?, url?, blob?, duration? }"
+    },
+    "setApiKey": {
+      "type": "object",
+      "description": "Set API key { provider: 'openai'|'deepgram'|'assemblyai', apiKey }"
+    },
+    "setLanguage": {
+      "type": "string",
+      "description": "Set transcription language code (e.g., 'en', 'es', 'fr')"
+    },
+    "cancelTranscription": {
+      "type": "trigger",
+      "description": "Cancel current transcription"
+    },
+    "clearHistory": {
+      "type": "trigger",
+      "description": "Clear transcription history"
+    }
+  },
+  "outputs": {
+    "transcriptionComplete": {
+      "type": "object",
+      "portType": "text",
+      "description": "Emitted when transcription completes { text, audioId, duration, confidence }"
+    },
+    "sendToOrganizer": {
+      "type": "object",
+      "portType": "text",
+      "description": "Send transcription to AI Chat Organizer { text, source: 'speech-to-text', audioUrl, duration }"
+    },
+    "transcriptionProgress": {
+      "type": "object",
+      "description": "Emitted with transcription progress { progress, status }"
+    },
+    "transcriptionFailed": {
+      "type": "object",
+      "description": "Emitted when transcription fails { error, audioId }"
+    },
+    "partialTranscription": {
+      "type": "object",
+      "portType": "text",
+      "description": "Emitted during real-time transcription { text, isFinal }"
+    }
+  },
+  "events": {
+    "listens": ["voice:transcription-requested", "audio:transcribe-requested"],
+    "emits": ["speech:transcribed", "speech:transcription-started", "speech:transcription-failed"]
+  },
+  "io": {
+    "inputs": ["audio.set", "action.trigger"],
+    "outputs": ["text.transcribed"]
+  },
+  "capabilities": {
+    "draggable": true,
+    "resizable": true,
+    "rotatable": false
+  },
+  "size": {
+    "width": 400,
+    "height": 520,
+    "minWidth": 340,
+    "minHeight": 420,
+    "maxWidth": 600,
+    "maxHeight": 800
+  }
+}

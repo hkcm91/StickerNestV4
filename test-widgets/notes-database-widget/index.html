@@ -1,0 +1,1216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Notes Database</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      background: linear-gradient(145deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+      color: #fff;
+      overflow: hidden;
+    }
+
+    /* Header */
+    .header {
+      padding: 12px 16px;
+      background: rgba(0, 0, 0, 0.3);
+      backdrop-filter: blur(10px);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-shrink: 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .header h1 {
+      font-size: 15px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 1;
+    }
+
+    .header h1 .icon {
+      width: 28px;
+      height: 28px;
+      background: linear-gradient(135deg, #22c55e 0%, #16a34a 100%);
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+    }
+
+    .header-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: transparent;
+      color: #fff;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.2s;
+    }
+
+    .header-btn:hover {
+      background: rgba(255, 255, 255, 0.1);
+    }
+
+    .header-btn svg {
+      width: 16px;
+      height: 16px;
+    }
+
+    /* Stats Bar */
+    .stats-bar {
+      padding: 10px 16px;
+      background: rgba(0, 0, 0, 0.2);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      display: flex;
+      gap: 16px;
+      font-size: 12px;
+    }
+
+    .stat {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .stat-value {
+      font-weight: 600;
+      color: #22c55e;
+    }
+
+    .stat-label {
+      color: rgba(255, 255, 255, 0.5);
+    }
+
+    .sync-status {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: rgba(255, 255, 255, 0.5);
+    }
+
+    .sync-status.synced {
+      color: #22c55e;
+    }
+
+    .sync-dot {
+      width: 6px;
+      height: 6px;
+      background: currentColor;
+      border-radius: 50%;
+    }
+
+    /* Search & Filter */
+    .toolbar {
+      padding: 12px 16px;
+      background: rgba(0, 0, 0, 0.2);
+      display: flex;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .search-input {
+      flex: 1;
+      padding: 10px 14px 10px 36px;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 10px;
+      background: rgba(0, 0, 0, 0.3);
+      color: #fff;
+      font-size: 13px;
+      position: relative;
+    }
+
+    .search-input:focus {
+      outline: none;
+      border-color: #22c55e;
+    }
+
+    .search-wrapper {
+      position: relative;
+      flex: 1;
+    }
+
+    .search-icon {
+      position: absolute;
+      left: 12px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 16px;
+      height: 16px;
+      color: rgba(255, 255, 255, 0.4);
+    }
+
+    .filter-select {
+      padding: 10px 14px;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 10px;
+      background: rgba(0, 0, 0, 0.3);
+      color: #fff;
+      font-size: 13px;
+      cursor: pointer;
+      min-width: 120px;
+    }
+
+    /* Tabs */
+    .tabs {
+      display: flex;
+      padding: 0 16px;
+      background: rgba(0, 0, 0, 0.2);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    .tab {
+      padding: 12px 20px;
+      font-size: 13px;
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.5);
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      transition: all 0.2s;
+    }
+
+    .tab:hover {
+      color: rgba(255, 255, 255, 0.8);
+    }
+
+    .tab.active {
+      color: #22c55e;
+      border-bottom-color: #22c55e;
+    }
+
+    /* Notes List */
+    .notes-container {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px;
+    }
+
+    .notes-container::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    .notes-container::-webkit-scrollbar-track {
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .notes-container::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.2);
+      border-radius: 3px;
+    }
+
+    .note-card {
+      background: rgba(255, 255, 255, 0.05);
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 10px;
+      cursor: pointer;
+      transition: all 0.2s;
+      border: 1px solid transparent;
+    }
+
+    .note-card:hover {
+      background: rgba(255, 255, 255, 0.08);
+      border-color: rgba(255, 255, 255, 0.1);
+    }
+
+    .note-card.selected {
+      background: rgba(34, 197, 94, 0.1);
+      border-color: rgba(34, 197, 94, 0.3);
+    }
+
+    .note-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+
+    .note-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: #fff;
+      flex: 1;
+      line-height: 1.3;
+    }
+
+    .note-source {
+      font-size: 10px;
+      padding: 3px 8px;
+      border-radius: 10px;
+      background: rgba(139, 92, 246, 0.2);
+      color: #c4b5fd;
+      margin-left: 8px;
+      flex-shrink: 0;
+    }
+
+    .note-source.ocr {
+      background: rgba(6, 182, 212, 0.2);
+      color: #67e8f9;
+    }
+
+    .note-source.voice {
+      background: rgba(239, 68, 68, 0.2);
+      color: #fca5a5;
+    }
+
+    .note-source.user {
+      background: rgba(34, 197, 94, 0.2);
+      color: #86efac;
+    }
+
+    .note-preview {
+      font-size: 12px;
+      color: rgba(255, 255, 255, 0.6);
+      line-height: 1.5;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      margin-bottom: 10px;
+    }
+
+    .note-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .note-tags {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      flex: 1;
+    }
+
+    .note-tag {
+      font-size: 10px;
+      padding: 3px 8px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 8px;
+      color: rgba(255, 255, 255, 0.7);
+    }
+
+    .note-meta {
+      font-size: 10px;
+      color: rgba(255, 255, 255, 0.4);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .note-actions {
+      display: flex;
+      gap: 4px;
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+
+    .note-card:hover .note-actions {
+      opacity: 1;
+    }
+
+    .note-action {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      border: none;
+      background: rgba(255, 255, 255, 0.1);
+      color: rgba(255, 255, 255, 0.6);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.2s;
+    }
+
+    .note-action:hover {
+      background: rgba(255, 255, 255, 0.15);
+      color: #fff;
+    }
+
+    .note-action.delete:hover {
+      background: rgba(239, 68, 68, 0.3);
+      color: #ef4444;
+    }
+
+    .note-action svg {
+      width: 14px;
+      height: 14px;
+    }
+
+    /* Recording Card */
+    .recording-card {
+      background: rgba(239, 68, 68, 0.1);
+      border: 1px solid rgba(239, 68, 68, 0.2);
+    }
+
+    .recording-icon {
+      width: 36px;
+      height: 36px;
+      background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-right: 12px;
+      flex-shrink: 0;
+    }
+
+    .recording-icon svg {
+      width: 18px;
+      height: 18px;
+      color: #fff;
+    }
+
+    /* Empty State */
+    .empty-state {
+      text-align: center;
+      padding: 60px 20px;
+      color: rgba(255, 255, 255, 0.4);
+    }
+
+    .empty-state svg {
+      width: 64px;
+      height: 64px;
+      margin-bottom: 16px;
+      opacity: 0.4;
+    }
+
+    .empty-state p {
+      font-size: 14px;
+      margin-bottom: 8px;
+    }
+
+    .empty-state span {
+      font-size: 12px;
+      opacity: 0.7;
+    }
+
+    /* Detail Modal */
+    .modal-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(0, 0, 0, 0.7);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      padding: 20px;
+    }
+
+    .modal-overlay.visible {
+      display: flex;
+    }
+
+    .modal {
+      background: linear-gradient(145deg, #1e1e2e 0%, #2d2d44 100%);
+      border-radius: 16px;
+      width: 100%;
+      max-width: 480px;
+      max-height: 80vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .modal-header {
+      padding: 16px 20px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .modal-title {
+      font-size: 16px;
+      font-weight: 600;
+    }
+
+    .modal-close {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      border: none;
+      background: rgba(255, 255, 255, 0.1);
+      color: #fff;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .modal-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px;
+    }
+
+    .modal-content {
+      background: rgba(0, 0, 0, 0.3);
+      border-radius: 10px;
+      padding: 16px;
+      font-size: 14px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      margin-bottom: 16px;
+    }
+
+    .modal-meta {
+      font-size: 12px;
+      color: rgba(255, 255, 255, 0.5);
+    }
+
+    .modal-meta-row {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%) translateY(100px);
+      background: rgba(0, 0, 0, 0.9);
+      color: #fff;
+      padding: 12px 20px;
+      border-radius: 8px;
+      font-size: 13px;
+      opacity: 0;
+      transition: all 0.3s;
+      z-index: 1000;
+    }
+
+    .toast.visible {
+      transform: translateX(-50%) translateY(0);
+      opacity: 1;
+    }
+
+    .toast.success {
+      border-left: 3px solid #22c55e;
+    }
+
+    .toast.error {
+      border-left: 3px solid #ef4444;
+    }
+
+    .toast.info {
+      border-left: 3px solid #3b82f6;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>
+      <div class="icon">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+          <polyline points="14,2 14,8 20,8"/>
+          <line x1="16" y1="13" x2="8" y2="13"/>
+          <line x1="16" y1="17" x2="8" y2="17"/>
+        </svg>
+      </div>
+      Notes Database
+    </h1>
+    <button class="header-btn" id="refreshBtn" title="Refresh">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <polyline points="23,4 23,10 17,10"/>
+        <polyline points="1,20 1,14 7,14"/>
+        <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+      </svg>
+    </button>
+    <button class="header-btn" id="exportBtn" title="Export">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+        <polyline points="17,8 12,3 7,8"/>
+        <line x1="12" y1="3" x2="12" y2="15"/>
+      </svg>
+    </button>
+  </div>
+
+  <div class="stats-bar">
+    <div class="stat">
+      <span class="stat-value" id="notesCount">0</span>
+      <span class="stat-label">Notes</span>
+    </div>
+    <div class="stat">
+      <span class="stat-value" id="recordingsCount">0</span>
+      <span class="stat-label">Recordings</span>
+    </div>
+    <div class="stat">
+      <span class="stat-value" id="categoriesCount">0</span>
+      <span class="stat-label">Categories</span>
+    </div>
+    <div class="sync-status" id="syncStatus">
+      <span class="sync-dot"></span>
+      <span>Local</span>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <div class="search-wrapper">
+      <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="11" cy="11" r="8"/>
+        <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+      </svg>
+      <input type="text" class="search-input" id="searchInput" placeholder="Search notes...">
+    </div>
+    <select class="filter-select" id="categoryFilter">
+      <option value="">All Categories</option>
+      <option value="general">General</option>
+      <option value="ideas">Ideas</option>
+      <option value="tasks">Tasks</option>
+      <option value="research">Research</option>
+      <option value="meetings">Meetings</option>
+      <option value="journal">Journal</option>
+    </select>
+  </div>
+
+  <div class="tabs">
+    <div class="tab active" data-tab="notes">Notes</div>
+    <div class="tab" data-tab="recordings">Recordings</div>
+    <div class="tab" data-tab="all">All</div>
+  </div>
+
+  <div class="notes-container" id="notesContainer">
+    <div class="empty-state" id="emptyState">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+        <polyline points="14,2 14,8 20,8"/>
+        <line x1="16" y1="13" x2="8" y2="13"/>
+        <line x1="16" y1="17" x2="8" y2="17"/>
+      </svg>
+      <p>No notes yet</p>
+      <span>Notes from AI Organizer will appear here</span>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="modalOverlay">
+    <div class="modal">
+      <div class="modal-header">
+        <div class="modal-title" id="modalTitle">Note Details</div>
+        <button class="modal-close" id="modalClose">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="modal-content" id="modalContent"></div>
+        <div class="modal-meta">
+          <div class="modal-meta-row">
+            <span>Category:</span>
+            <span id="modalCategory">-</span>
+          </div>
+          <div class="modal-meta-row">
+            <span>Tags:</span>
+            <span id="modalTags">-</span>
+          </div>
+          <div class="modal-meta-row">
+            <span>Source:</span>
+            <span id="modalSource">-</span>
+          </div>
+          <div class="modal-meta-row">
+            <span>Created:</span>
+            <span id="modalDate">-</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    // =====================================================
+    // NOTES DATABASE WIDGET
+    // =====================================================
+
+    const API = window.WidgetAPI;
+
+    // State
+    const state = {
+      notes: [],
+      recordings: [],
+      activeTab: 'notes',
+      searchQuery: '',
+      categoryFilter: '',
+      selectedNoteId: null
+    };
+
+    // Elements
+    const notesContainer = document.getElementById('notesContainer');
+    const emptyState = document.getElementById('emptyState');
+    const searchInput = document.getElementById('searchInput');
+    const categoryFilter = document.getElementById('categoryFilter');
+    const refreshBtn = document.getElementById('refreshBtn');
+    const exportBtn = document.getElementById('exportBtn');
+    const tabs = document.querySelectorAll('.tab');
+    const notesCount = document.getElementById('notesCount');
+    const recordingsCount = document.getElementById('recordingsCount');
+    const categoriesCount = document.getElementById('categoriesCount');
+    const syncStatus = document.getElementById('syncStatus');
+    const modalOverlay = document.getElementById('modalOverlay');
+    const modalClose = document.getElementById('modalClose');
+    const modalTitle = document.getElementById('modalTitle');
+    const modalContent = document.getElementById('modalContent');
+    const modalCategory = document.getElementById('modalCategory');
+    const modalTags = document.getElementById('modalTags');
+    const modalSource = document.getElementById('modalSource');
+    const modalDate = document.getElementById('modalDate');
+    const toastEl = document.getElementById('toast');
+
+    // =====================================================
+    // WIDGET LIFECYCLE
+    // =====================================================
+
+    API.onMount(function(context) {
+      console.log('[Notes-Database] Mounted with ID:', context.instanceId);
+
+      // Restore state
+      if (context.state) {
+        if (context.state.notes) {
+          state.notes = context.state.notes;
+        }
+        if (context.state.recordings) {
+          state.recordings = context.state.recordings;
+        }
+      }
+
+      updateStats();
+      renderItems();
+    });
+
+    // =====================================================
+    // PIPELINE INPUTS
+    // =====================================================
+
+    // Save note
+    API.onInput('saveNote', (data) => {
+      console.log('[Notes-Database] Received save note:', data);
+      if (data.action === 'save' && data.note) {
+        saveNote(data.note);
+      }
+    });
+
+    // Update note
+    API.onInput('updateNote', (data) => {
+      if (data.action === 'update' && data.note) {
+        updateNote(data.note);
+      }
+    });
+
+    // Delete note
+    API.onInput('deleteNote', (id) => {
+      deleteNote(id);
+    });
+
+    // Save recording
+    API.onInput('saveRecording', (data) => {
+      console.log('[Notes-Database] Received save recording:', data);
+      if (data.action === 'save' && data.recording) {
+        saveRecording(data.recording);
+      }
+    });
+
+    // Filter by category
+    API.onInput('filterByCategory', (category) => {
+      categoryFilter.value = category;
+      state.categoryFilter = category;
+      renderItems();
+    });
+
+    // Filter by tag
+    API.onInput('filterByTag', (tag) => {
+      state.searchQuery = `#${tag}`;
+      searchInput.value = state.searchQuery;
+      renderItems();
+    });
+
+    // Search
+    API.onInput('search', (query) => {
+      state.searchQuery = query;
+      searchInput.value = query;
+      renderItems();
+    });
+
+    // Refresh
+    API.onInput('refresh', () => {
+      refreshData();
+    });
+
+    // Listen for canvas events
+    API.onEvent('note:saved', (payload) => {
+      saveNote(payload);
+    });
+
+    API.onEvent('note:updated', (payload) => {
+      updateNote(payload);
+    });
+
+    API.onEvent('note:deleted', (payload) => {
+      deleteNote(payload.id || payload);
+    });
+
+    API.onEvent('voice:recording-saved', (payload) => {
+      saveRecording(payload);
+    });
+
+    // =====================================================
+    // DATA OPERATIONS
+    // =====================================================
+
+    function saveNote(note) {
+      // Check if note already exists
+      const existingIndex = state.notes.findIndex(n => n.id === note.id);
+
+      const noteData = {
+        id: note.id || `note-${Date.now()}`,
+        title: note.title || 'Untitled',
+        content: note.content || '',
+        category: note.category || 'general',
+        tags: note.tags || [],
+        source: note.source || 'User',
+        createdAt: note.createdAt || new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      };
+
+      if (existingIndex >= 0) {
+        state.notes[existingIndex] = { ...state.notes[existingIndex], ...noteData };
+      } else {
+        state.notes.unshift(noteData);
+      }
+
+      saveState();
+      updateStats();
+      renderItems();
+
+      // Emit output
+      API.emitOutput('noteSaved', {
+        id: noteData.id,
+        title: noteData.title,
+        savedAt: noteData.updatedAt
+      });
+      API.emit('database:note-saved', noteData, 'canvas');
+
+      showToast('Note saved', 'success');
+    }
+
+    function updateNote(note) {
+      const index = state.notes.findIndex(n => n.id === note.id);
+      if (index >= 0) {
+        state.notes[index] = {
+          ...state.notes[index],
+          ...note,
+          updatedAt: new Date().toISOString()
+        };
+        saveState();
+        updateStats();
+        renderItems();
+
+        API.emitOutput('noteUpdated', {
+          id: note.id,
+          title: state.notes[index].title,
+          updatedAt: state.notes[index].updatedAt
+        });
+        API.emit('database:note-updated', state.notes[index], 'canvas');
+
+        showToast('Note updated', 'success');
+      }
+    }
+
+    function deleteNote(id) {
+      const index = state.notes.findIndex(n => n.id === id);
+      if (index >= 0) {
+        state.notes.splice(index, 1);
+        saveState();
+        updateStats();
+        renderItems();
+
+        API.emitOutput('noteDeleted', id);
+        API.emit('database:note-deleted', { id }, 'canvas');
+
+        showToast('Note deleted', 'info');
+      }
+    }
+
+    function saveRecording(recording) {
+      const existingIndex = state.recordings.findIndex(r => r.id === recording.id);
+
+      const recordingData = {
+        id: recording.id || `rec-${Date.now()}`,
+        name: recording.name || 'Voice Note',
+        duration: recording.duration || 0,
+        mimeType: recording.mimeType || 'audio/webm',
+        createdAt: recording.createdAt || new Date().toISOString()
+      };
+
+      if (existingIndex >= 0) {
+        state.recordings[existingIndex] = recordingData;
+      } else {
+        state.recordings.unshift(recordingData);
+      }
+
+      saveState();
+      updateStats();
+      renderItems();
+
+      showToast('Recording saved', 'success');
+    }
+
+    function deleteRecording(id) {
+      const index = state.recordings.findIndex(r => r.id === id);
+      if (index >= 0) {
+        state.recordings.splice(index, 1);
+        saveState();
+        updateStats();
+        renderItems();
+        showToast('Recording deleted', 'info');
+      }
+    }
+
+    function refreshData() {
+      // In a real implementation, this would sync with Supabase
+      updateStats();
+      renderItems();
+      showToast('Data refreshed', 'info');
+    }
+
+    function exportData() {
+      const data = {
+        notes: state.notes,
+        recordings: state.recordings,
+        exportedAt: new Date().toISOString()
+      };
+
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `notes-export-${Date.now()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+
+      API.emitOutput('exportData', { notes: state.notes, recordings: state.recordings, format: 'json' });
+      showToast('Data exported', 'success');
+    }
+
+    // =====================================================
+    // UI FUNCTIONS
+    // =====================================================
+
+    function getFilteredItems() {
+      let items = [];
+
+      if (state.activeTab === 'notes' || state.activeTab === 'all') {
+        items = [...items, ...state.notes.map(n => ({ ...n, type: 'note' }))];
+      }
+
+      if (state.activeTab === 'recordings' || state.activeTab === 'all') {
+        items = [...items, ...state.recordings.map(r => ({ ...r, type: 'recording' }))];
+      }
+
+      // Filter by category
+      if (state.categoryFilter) {
+        items = items.filter(item =>
+          item.type === 'note' && item.category === state.categoryFilter
+        );
+      }
+
+      // Filter by search
+      if (state.searchQuery) {
+        const query = state.searchQuery.toLowerCase();
+        items = items.filter(item => {
+          if (item.type === 'note') {
+            const titleMatch = item.title?.toLowerCase().includes(query);
+            const contentMatch = item.content?.toLowerCase().includes(query);
+            const tagMatch = query.startsWith('#')
+              ? item.tags?.some(t => t.toLowerCase() === query.slice(1))
+              : item.tags?.some(t => t.toLowerCase().includes(query));
+            return titleMatch || contentMatch || tagMatch;
+          } else {
+            return item.name?.toLowerCase().includes(query);
+          }
+        });
+      }
+
+      // Sort by date
+      items.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+
+      return items;
+    }
+
+    function renderItems() {
+      const items = getFilteredItems();
+
+      if (items.length === 0) {
+        notesContainer.innerHTML = '';
+        emptyState.style.display = 'block';
+        notesContainer.appendChild(emptyState);
+        return;
+      }
+
+      emptyState.style.display = 'none';
+
+      notesContainer.innerHTML = items.map(item => {
+        if (item.type === 'note') {
+          return renderNoteCard(item);
+        } else {
+          return renderRecordingCard(item);
+        }
+      }).join('');
+    }
+
+    function renderNoteCard(note) {
+      const sourceClass = getSourceClass(note.source);
+      return `
+        <div class="note-card" data-id="${note.id}" data-type="note">
+          <div class="note-header">
+            <div class="note-title">${escapeHtml(note.title)}</div>
+            <div class="note-source ${sourceClass}">${note.source || 'User'}</div>
+          </div>
+          <div class="note-preview">${escapeHtml(note.content || '')}</div>
+          <div class="note-footer">
+            <div class="note-tags">
+              ${(note.tags || []).slice(0, 3).map(tag => `<span class="note-tag">#${escapeHtml(tag)}</span>`).join('')}
+            </div>
+            <div class="note-actions">
+              <button class="note-action" data-action="view" data-id="${note.id}" title="View">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                  <circle cx="12" cy="12" r="3"/>
+                </svg>
+              </button>
+              <button class="note-action delete" data-action="delete" data-id="${note.id}" title="Delete">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polyline points="3,6 5,6 21,6"/>
+                  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+          <div class="note-meta" style="margin-top: 8px;">
+            <span>${note.category || 'general'}</span>
+            <span>${formatDate(note.createdAt)}</span>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderRecordingCard(recording) {
+      return `
+        <div class="note-card recording-card" data-id="${recording.id}" data-type="recording">
+          <div style="display: flex; align-items: center;">
+            <div class="recording-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+              </svg>
+            </div>
+            <div style="flex: 1;">
+              <div class="note-title">${escapeHtml(recording.name)}</div>
+              <div class="note-meta">
+                <span>${formatDuration(recording.duration)}</span>
+                <span>${formatDate(recording.createdAt)}</span>
+              </div>
+            </div>
+            <div class="note-actions" style="opacity: 1;">
+              <button class="note-action delete" data-action="delete-recording" data-id="${recording.id}" title="Delete">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polyline points="3,6 5,6 21,6"/>
+                  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function getSourceClass(source) {
+      if (!source) return 'user';
+      const s = source.toLowerCase();
+      if (s.includes('ocr')) return 'ocr';
+      if (s.includes('voice') || s.includes('speech')) return 'voice';
+      return 'user';
+    }
+
+    function updateStats() {
+      notesCount.textContent = state.notes.length;
+      recordingsCount.textContent = state.recordings.length;
+
+      const categories = new Set(state.notes.map(n => n.category).filter(Boolean));
+      categoriesCount.textContent = categories.size;
+
+      // Emit stats
+      API.emitOutput('statsUpdated', {
+        totalNotes: state.notes.length,
+        totalRecordings: state.recordings.length,
+        categories: Array.from(categories)
+      });
+    }
+
+    function showNoteDetail(note) {
+      modalTitle.textContent = note.title;
+      modalContent.textContent = note.content;
+      modalCategory.textContent = note.category || '-';
+      modalTags.textContent = (note.tags || []).map(t => '#' + t).join(', ') || '-';
+      modalSource.textContent = note.source || '-';
+      modalDate.textContent = new Date(note.createdAt).toLocaleString();
+
+      modalOverlay.classList.add('visible');
+
+      // Emit selection
+      API.emitOutput('noteSelected', { note });
+    }
+
+    function formatDuration(seconds) {
+      const mins = Math.floor(seconds / 60);
+      const secs = seconds % 60;
+      return `${mins}:${String(secs).padStart(2, '0')}`;
+    }
+
+    function formatDate(isoString) {
+      if (!isoString) return '-';
+      const date = new Date(isoString);
+      const now = new Date();
+      const diffDays = Math.floor((now - date) / (1000 * 60 * 60 * 24));
+
+      if (diffDays === 0) return 'Today';
+      if (diffDays === 1) return 'Yesterday';
+      if (diffDays < 7) return `${diffDays}d ago`;
+
+      return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    }
+
+    function showToast(message, type = 'info') {
+      toastEl.textContent = message;
+      toastEl.className = `toast ${type} visible`;
+      setTimeout(() => {
+        toastEl.classList.remove('visible');
+      }, 3000);
+    }
+
+    function saveState() {
+      API.setState({
+        notes: state.notes,
+        recordings: state.recordings
+      });
+    }
+
+    function escapeHtml(text) {
+      if (!text) return '';
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    // =====================================================
+    // EVENT LISTENERS
+    // =====================================================
+
+    // Search input
+    searchInput.addEventListener('input', (e) => {
+      state.searchQuery = e.target.value;
+      renderItems();
+    });
+
+    // Category filter
+    categoryFilter.addEventListener('change', (e) => {
+      state.categoryFilter = e.target.value;
+      renderItems();
+    });
+
+    // Tabs
+    tabs.forEach(tab => {
+      tab.addEventListener('click', () => {
+        tabs.forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        state.activeTab = tab.dataset.tab;
+        renderItems();
+      });
+    });
+
+    // Refresh button
+    refreshBtn.addEventListener('click', refreshData);
+
+    // Export button
+    exportBtn.addEventListener('click', exportData);
+
+    // Note actions
+    notesContainer.addEventListener('click', (e) => {
+      const card = e.target.closest('.note-card');
+      const actionBtn = e.target.closest('[data-action]');
+
+      if (actionBtn) {
+        const action = actionBtn.dataset.action;
+        const id = actionBtn.dataset.id;
+
+        switch (action) {
+          case 'view':
+            const note = state.notes.find(n => n.id === id);
+            if (note) showNoteDetail(note);
+            break;
+          case 'delete':
+            if (confirm('Delete this note?')) {
+              deleteNote(id);
+            }
+            break;
+          case 'delete-recording':
+            if (confirm('Delete this recording?')) {
+              deleteRecording(id);
+            }
+            break;
+        }
+        return;
+      }
+
+      if (card) {
+        const id = card.dataset.id;
+        const type = card.dataset.type;
+
+        if (type === 'note') {
+          const note = state.notes.find(n => n.id === id);
+          if (note) showNoteDetail(note);
+        }
+      }
+    });
+
+    // Modal close
+    modalClose.addEventListener('click', () => {
+      modalOverlay.classList.remove('visible');
+    });
+
+    modalOverlay.addEventListener('click', (e) => {
+      if (e.target === modalOverlay) {
+        modalOverlay.classList.remove('visible');
+      }
+    });
+  </script>
+</body>
+</html>
