@@ -9,6 +9,8 @@ import { useSocialStore } from '../state/useSocialStore';
 import { useNotificationStore } from '../state/useNotificationStore';
 import { useHaloDocumentStore } from '../state/useHaloDocumentStore';
 import { searchApi } from '../services/api/search';
+import { requestWidgetConsent, checkRememberedConsent } from '../state/useWidgetConsentStore';
+import type { ConsentActionType } from '../components/WidgetConsentDialog';
 import type { EventBus } from './EventBus';
 
 /** Widget permissions for API access */
@@ -22,6 +24,8 @@ export type WidgetPermission =
 
 export interface ApiHandlerContext {
   widgetInstanceId: string;
+  /** Widget ID from manifest (e.g., 'stickernest.notes' or 'third-party.my-widget') */
+  widgetId: string;
   widgetName: string;
   canvasId: string;
   eventBus: EventBus;
@@ -41,9 +45,73 @@ function hasPermission(context: ApiHandlerContext, permission: WidgetPermission)
 }
 
 /**
- * Throw error if permission is missing
+ * Map permission types to consent action types
+ */
+const PERMISSION_TO_CONSENT_ACTION: Record<string, ConsentActionType> = {
+  'social:write': 'social:follow',
+  'document:write': 'document:create',
+  'storage:write': 'storage:write',
+};
+
+/**
+ * Check permission, requesting user consent for third-party widgets if needed.
+ * Built-in widgets (stickernest.*) get automatic approval.
+ * Third-party widgets will show a consent dialog if they don't have the permission.
+ */
+async function requirePermissionWithConsent(
+  context: ApiHandlerContext,
+  permission: WidgetPermission,
+  action: string,
+  actionDescription?: string,
+  actionDetails?: Record<string, unknown>
+): Promise<void> {
+  // Built-in widgets always have permission
+  if (context.widgetId.startsWith('stickernest.')) {
+    return;
+  }
+
+  // Check if widget has declared permission
+  if (hasPermission(context, permission)) {
+    return;
+  }
+
+  // For third-party widgets without declared permission, request consent
+  const consentActionType = PERMISSION_TO_CONSENT_ACTION[permission] || ('document:create' as ConsentActionType);
+
+  // First check if we have a remembered decision
+  const remembered = checkRememberedConsent(context.widgetId, consentActionType);
+  if (remembered !== null) {
+    if (!remembered) {
+      throw new Error(`Permission denied: ${action} was blocked by user`);
+    }
+    return; // User previously approved
+  }
+
+  // Request consent from user
+  const allowed = await requestWidgetConsent({
+    widgetInstanceId: context.widgetInstanceId,
+    widgetId: context.widgetId,
+    widgetName: context.widgetName,
+    actionType: consentActionType,
+    actionDescription: actionDescription || `This widget wants to perform: ${action}`,
+    actionDetails,
+    allowRemember: true,
+  });
+
+  if (!allowed) {
+    throw new Error(`Permission denied: ${action} was blocked by user`);
+  }
+}
+
+/**
+ * Throw error if permission is missing (synchronous version for backwards compatibility)
  */
 function requirePermission(context: ApiHandlerContext, permission: WidgetPermission, action: string): void {
+  // Built-in widgets always have permission
+  if (context.widgetId?.startsWith('stickernest.')) {
+    return;
+  }
+
   if (!hasPermission(context, permission)) {
     throw new Error(`Permission denied: ${action} requires '${permission}' permission`);
   }
@@ -108,8 +176,14 @@ export async function handleSocialApiRequest(
     }
 
     case 'social:follow': {
-      // Require write permission for follow action
-      requirePermission(context, 'social:write', action);
+      // Require write permission with consent for follow action
+      await requirePermissionWithConsent(
+        context,
+        'social:write',
+        action,
+        `Follow user @${data.userId?.slice(0, 8) || 'unknown'}`,
+        { userId: data.userId }
+      );
 
       const socialStore = useSocialStore.getState();
       await socialStore.followUser(data.userId);
@@ -117,8 +191,14 @@ export async function handleSocialApiRequest(
     }
 
     case 'social:unfollow': {
-      // Require write permission for unfollow action
-      requirePermission(context, 'social:write', action);
+      // Require write permission with consent for unfollow action
+      await requirePermissionWithConsent(
+        context,
+        'social:write',
+        action,
+        `Unfollow user @${data.userId?.slice(0, 8) || 'unknown'}`,
+        { userId: data.userId }
+      );
 
       const socialStore = useSocialStore.getState();
       await socialStore.unfollowUser(data.userId);
@@ -321,13 +401,20 @@ export async function handleDocumentApiRequest(
     }
 
     case 'document:delete': {
-      // Require write permission for document deletion
-      requirePermission(context, 'document:write', action);
-
       const { id } = data || {};
       if (!id) {
         throw new Error('document:delete requires id');
       }
+
+      // Require write permission with consent for document deletion (high-risk)
+      await requirePermissionWithConsent(
+        context,
+        'document:write',
+        action,
+        `Permanently delete document (ID: ${id.slice(0, 8)}...)`,
+        { documentId: id }
+      );
+
       const success = await store.deleteDocument(id);
 
       if (success) {

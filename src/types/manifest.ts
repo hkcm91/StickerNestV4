@@ -52,6 +52,13 @@ export interface WidgetManifest {
   size?: WidgetSizeConfig;
   /** Content types this widget can handle from the Content Vault */
   contentTypes?: WidgetContentTypeDeclaration[];
+  /**
+   * Permissions required by this widget.
+   * Third-party widgets must declare permissions they need.
+   * Built-in widgets (stickernest.*) get full permissions by default.
+   * @example ['social:read', 'social:write', 'storage:read']
+   */
+  permissions?: string[];
 }
 
 /** Declaration of content types a widget can handle */

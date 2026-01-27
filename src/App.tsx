@@ -31,6 +31,8 @@ import { useCanvasManager } from './services/canvasManager';
 import { useSocialStore } from './state/useSocialStore';
 import { initializeHaloDocumentStore } from './state/useHaloDocumentStore';
 import { DatabaseManagerSlideout } from './components/DatabaseManager';
+import { WidgetConsentDialog } from './components/WidgetConsentDialog';
+import { useWidgetConsentStore } from './state/useWidgetConsentStore';
 import { initGameAudio } from './utils/gameAudio';
 import './App.css';
 
@@ -229,6 +231,11 @@ const App: React.FC = () => {
     toggleDebugPanel: () => setActiveTab(prev => prev === 'debug' ? 'canvas' : 'debug'),
   });
 
+  // Widget consent dialog state
+  const pendingConsentRequest = useWidgetConsentStore((state) => state.pendingRequest);
+  const approveConsentRequest = useWidgetConsentStore((state) => state.approveRequest);
+  const denyConsentRequest = useWidgetConsentStore((state) => state.denyRequest);
+
   // Initialize audio on first user interaction to comply with browser autoplay policy
   useEffect(() => {
     const handleInteraction = () => {
@@ -368,6 +375,18 @@ const App: React.FC = () => {
         {/* Database Manager Slideout - Global */}
         <DatabaseManagerSlideout />
       </DefaultLayout>
+
+      {/* Widget Consent Dialog - shown when widgets request sensitive permissions */}
+      <WidgetConsentDialog
+        request={pendingConsentRequest}
+        onApprove={approveConsentRequest}
+        onDeny={denyConsentRequest}
+        onClose={() => {
+          if (pendingConsentRequest) {
+            denyConsentRequest(pendingConsentRequest.requestId, false);
+          }
+        }}
+      />
     </>
   );
 };
