@@ -67,6 +67,8 @@ outputs: {
 
 ## Port Types
 
+### Basic Types (Legacy)
+
 | Type | Description | Compatible With |
 |------|-------------|-----------------|
 | `trigger` | Signal with no data (void) | `trigger`, `any` |
@@ -77,12 +79,59 @@ outputs: {
 | `array` | JSON array | `array`, `any` |
 | `any` | Accepts anything | All types |
 
+### Semantic Port Types (v3.1 - NEW)
+
+The new `portType` field enables richer type checking:
+
+```typescript
+inputs: {
+  backgroundImage: {
+    type: 'string',
+    portType: 'image',  // ← Semantic type
+    description: 'Background image URL'
+  }
+}
+```
+
+#### Type Hierarchy
+
+| Category | Types |
+|----------|-------|
+| **Text** | `text`, `richtext`, `code`, `json`, `markdown` |
+| **Numeric** | `integer`, `float`, `percentage`, `timestamp`, `duration` |
+| **Media** | `image`, `video`, `audio`, `lottie`, `svg`, `color`, `gradient` |
+| **Reference** | `url`, `email`, `asset_ref`, `widget_ref`, `entity_ref` |
+| **Temporal** | `date`, `datetime`, `time` |
+| **Spatial** | `point2d`, `point3d`, `rect`, `vector2`, `vector3` |
+| **Signal** | `trigger`, `event`, `stream` |
+
+#### Composite Types
+
+```typescript
+'image[]'              // Array of images
+'string?'              // Optional string
+'(string|number)'      // Union type
+'enum:red,green,blue'  // Enum type
+```
+
+### Type Compatibility Levels (v3.1)
+
+| Level | Description | UI Feedback |
+|-------|-------------|-------------|
+| **EXACT** | Same type | ✅ Green |
+| **SUBTYPE** | Child to parent (image → url) | ✅ Green |
+| **COERCIBLE** | Safe conversion (number → string) | ✅ Green |
+| **LOSSY** | Data loss possible (float → integer) | ⚠️ Warning |
+| **INCOMPATIBLE** | Cannot connect | 🚫 Blocked |
+
 ### Type Compatibility Rules
 
 1. **Exact match**: Same types always connect
 2. **Any accepts all**: `any` input accepts any output type
 3. **Any outputs to all**: `any` output connects to any input
 4. **Trigger is special**: Only connects to `trigger` or `any`
+5. **Subtype inheritance**: `image` → `url` is allowed (image extends url)
+6. **Coercible types**: `number` → `string` is safe (implicit conversion)
 
 ---
 
@@ -465,7 +514,8 @@ export const DataProcessorManifest: WidgetManifest = {
 ## Reference Files
 
 - **Port types**: `src/types/manifest.ts` (WidgetInputSchema, WidgetOutputSchema)
+- **Semantic port types (v3.1)**: `src/types/portTypes.ts` (type hierarchy, compatibility checking)
 - **Pipeline runtime**: `src/runtime/PipelineRuntime.ts`
 - **Port compatibility**: `src/runtime/PortCompatibility.ts`
 - **Event bus**: `src/runtime/EventBus.ts`
-- **Protocol spec**: `Docs/WIDGET-PROTOCOL-SPEC.md`
+- **Protocol spec**: `docs/WIDGET-PROTOCOL-SPEC.md`

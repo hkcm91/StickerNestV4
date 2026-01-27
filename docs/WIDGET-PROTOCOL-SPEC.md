@@ -1,8 +1,8 @@
 # StickerNest Widget Protocol Specification
 
-**Version:** 3.0.0
+**Version:** 3.1.0
 **Status:** Stable
-**Last Updated:** 2025-12-03
+**Last Updated:** 2026-01-27
 
 ---
 
@@ -10,13 +10,16 @@
 
 1. [Overview](#1-overview)
 2. [Widget Manifest](#2-widget-manifest)
-3. [Capability System](#3-capability-system)
-4. [Event Bus Contract](#4-event-bus-contract)
-5. [Widget Lifecycle](#5-widget-lifecycle)
-6. [Sandbox Communication](#6-sandbox-communication)
-7. [Pipeline Connections](#7-pipeline-connections)
-8. [Validation & Quality](#8-validation--quality)
-9. [Versioning & Migration](#9-versioning--migration)
+3. [Widget Classification](#3-widget-classification) *(NEW in 3.1)*
+4. [Port Type System](#4-port-type-system) *(NEW in 3.1)*
+5. [Widget State Schema](#5-widget-state-schema) *(NEW in 3.1)*
+6. [Capability System](#6-capability-system)
+7. [Event Bus Contract](#7-event-bus-contract)
+8. [Widget Lifecycle](#8-widget-lifecycle)
+9. [Sandbox Communication](#9-sandbox-communication)
+10. [Pipeline Connections](#10-pipeline-connections)
+11. [Validation & Quality](#11-validation--quality)
+12. [Versioning & Migration](#12-versioning--migration)
 
 ---
 
@@ -221,7 +224,276 @@ interface WidgetCapabilities {
 
 ---
 
-## 3. Capability System
+## 3. Widget Classification (NEW in 3.1)
+
+### 3.1 Classification Axes
+
+Widgets are classified along three **orthogonal axes** that don't overlap:
+
+| Axis | Purpose | Question Answered |
+|------|---------|-------------------|
+| **WidgetDomain** | Discoverability | "What is this widget FOR?" |
+| **WidgetBadge** | Behavior indicator | "How does this widget BEHAVE?" |
+| **WidgetTechnology** | Technical rendering | "How does this widget RENDER?" |
+
+### 3.2 WidgetDomain (10 types)
+
+The primary category for organizing widgets in the library:
+
+| Domain | Description | Examples |
+|--------|-------------|----------|
+| `text` | Text display, editing, formatting | RichTextEditor, MarkdownViewer |
+| `media` | Images, video, audio players | ImageGallery, AudioPlayer |
+| `time` | Timers, clocks, countdowns, scheduling | CountdownTimer, WorldClock |
+| `data` | Data transforms, charts, tables, storage | DataTable, PieChart |
+| `layout` | Containers, grids, spacers, organization | GridContainer, Accordion |
+| `ai` | AI generation, pipelines, assistants | AIChat, ImageGenerator |
+| `canvas` | Canvas tools, backgrounds, filters | BackgroundSelector, GridOverlay |
+| `social` | Social embeds, feeds, collaboration | TwitterEmbed, CommentThread |
+| `spatial` | VR, AR, 3D positioning | Spatial3DViewer, ARPlacement |
+| `games` | Game widgets, interactive entertainment | DiceRoller, ScoreBoard |
+
+### 3.3 WidgetBadge (6 types)
+
+Visual indicator shown in UI to quickly communicate widget behavior:
+
+| Badge | Description | Icon Suggestion |
+|-------|-------------|-----------------|
+| `input` | Accepts data/signals from pipeline | ⬇️ Arrow down |
+| `output` | Emits data/signals to pipeline | ⬆️ Arrow up |
+| `control` | User interaction (buttons, sliders, forms) | 🎛️ Control knobs |
+| `display` | Passive visualization (no interaction) | 👁️ Eye |
+| `generator` | Creates/generates content | ✨ Sparkles |
+| `system` | Infrastructure/internal widget | ⚙️ Gear |
+
+### 3.4 WidgetTechnology (5 types)
+
+Technical rendering mode for performance and compatibility:
+
+| Technology | Description | Performance Note |
+|------------|-------------|------------------|
+| `2d` | Standard 2D DOM/CSS rendering | Lowest overhead |
+| `3d` | WebGL/Three.js 3D content | GPU-intensive |
+| `audio` | Audio-focused widget | Audio API required |
+| `video` | Video-focused widget | Codec support varies |
+| `hybrid` | Mixed rendering modes | May need multiple contexts |
+
+### 3.5 Manifest Classification Fields
+
+```json
+{
+  "id": "my-widget",
+  "name": "My Widget",
+  "domain": "data",           // NEW: Primary categorization
+  "badge": "display",         // NEW: Behavior indicator
+  "technology": "2d",         // NEW: Replaces 'kind'
+  "category": "data",         // DEPRECATED: Use 'domain' instead
+  "kind": "2d"                // DEPRECATED: Use 'technology' instead
+}
+```
+
+### 3.6 Migration from Old Categories
+
+| Old Field | Old Value | New Field | New Value |
+|-----------|-----------|-----------|-----------|
+| `category: "display"` | - | `domain` | `"text"` or `"media"` |
+| `category: "controls"` | - | `domain` | Context-dependent + `badge: "control"` |
+| `category: "utility"` | - | `domain` | Determine actual purpose |
+| `kind: "2d"` | - | `technology` | `"2d"` |
+| `kind: "interactive"` | - | `badge` | `"control"` |
+
+---
+
+## 4. Port Type System (NEW in 3.1)
+
+### 4.1 Overview
+
+The port type system enables "lego snap" modularity by defining semantic types for pipeline connections. When ports have defined types, the system can validate compatibility and warn users about potential issues.
+
+### 4.2 Type Hierarchy
+
+```
+Tier 1: Primitives
+├── string, number, boolean, object, null, any, void
+
+Tier 2: Semantic Types (extend primitives)
+├── Text: text, richtext, code, json, markdown
+├── Numeric: integer, float, percentage, timestamp, duration
+├── Media: image, video, audio, lottie, svg, color, gradient
+├── Reference: url, email, asset_ref, widget_ref, entity_ref
+├── Temporal: date, datetime, time
+├── Spatial: point2d, point3d, rect, vector2, vector3, bounds
+└── Signal: trigger, event, stream
+
+Tier 3: Composite Types (notation)
+├── Arrays: image[]
+├── Optional: string?
+├── Union: (string|number)
+└── Enum: enum:red,green,blue
+```
+
+### 4.3 Type Compatibility Levels
+
+| Level | Description | UI Feedback |
+|-------|-------------|-------------|
+| **EXACT** | Same type | ✅ Green connection |
+| **SUBTYPE** | Child to parent (image → url) | ✅ Green connection |
+| **COERCIBLE** | Safe conversion (number → string) | ✅ Green connection |
+| **LOSSY** | Data loss possible (float → integer) | ⚠️ Yellow warning |
+| **INCOMPATIBLE** | Cannot connect | 🚫 Red, blocked |
+
+### 4.4 Port Definition with Types
+
+```json
+{
+  "io": {
+    "inputs": [
+      {
+        "id": "backgroundImage",
+        "name": "Background Image",
+        "type": "string",
+        "portType": "image",
+        "description": "URL of background image"
+      }
+    ],
+    "outputs": [
+      {
+        "id": "selectedColor",
+        "name": "Selected Color",
+        "type": "string",
+        "portType": "color",
+        "description": "Hex color value"
+      }
+    ]
+  }
+}
+```
+
+### 4.5 Type Compatibility Examples
+
+| From | To | Level | Reason |
+|------|----|-------|--------|
+| `image` | `image` | EXACT | Same type |
+| `image` | `url` | SUBTYPE | image inherits from url |
+| `number` | `string` | COERCIBLE | Safe string conversion |
+| `float` | `integer` | LOSSY | Decimal truncation |
+| `boolean` | `image` | INCOMPATIBLE | No valid conversion |
+
+### 4.6 Runtime Type Checking
+
+Type checking is **opt-in** to maintain backward compatibility:
+
+```typescript
+// Enable strict type checking in PipelineRuntime
+const runtime = new PipelineRuntime(eventBus, {
+  strictTypeChecking: true,      // Block incompatible connections
+  warnOnLossyConnections: true,  // Warn on data loss
+  logTypeErrors: true            // Log to console
+});
+```
+
+---
+
+## 5. Widget State Schema (NEW in 3.1)
+
+### 5.1 Overview
+
+Widget state schemas provide typed, validated persistence for widget state. Schemas define what state fields a widget has, their types, defaults, and where they should be persisted.
+
+### 5.2 State Schema in Manifest
+
+```json
+{
+  "id": "color-picker",
+  "name": "Color Picker",
+  "stateSchema": {
+    "version": 1,
+    "fields": [
+      {
+        "name": "selectedColor",
+        "type": "color",
+        "default": "#8b5cf6",
+        "persistence": "canvas",
+        "description": "Currently selected color"
+      },
+      {
+        "name": "recentColors",
+        "type": "array",
+        "default": [],
+        "persistence": "user",
+        "description": "Recently used colors (synced across canvases)"
+      },
+      {
+        "name": "isExpanded",
+        "type": "boolean",
+        "default": false,
+        "persistence": "ephemeral",
+        "description": "UI expansion state (not persisted)"
+      }
+    ]
+  }
+}
+```
+
+### 5.3 Persistence Levels
+
+| Level | Storage | Scope | Example Use |
+|-------|---------|-------|-------------|
+| `ephemeral` | Memory only | Runtime | Hover states, temporary UI |
+| `session` | sessionStorage | Browser tab | Form drafts |
+| `canvas` | Canvas save | Per-canvas | Widget configuration |
+| `user` | User profile | Cross-canvas | Preferences, recent items |
+| `global` | Server | All users | Leaderboards, shared state |
+
+### 5.4 State Field Types
+
+| Type | Description | Default Example |
+|------|-------------|-----------------|
+| `string` | Text value | `""` |
+| `number` | Numeric value | `0` |
+| `boolean` | True/false | `false` |
+| `array` | List of values | `[]` |
+| `object` | Key-value map | `{}` |
+| `color` | Hex/RGB color | `"#ffffff"` |
+| `date` | ISO date string | `null` |
+| `url` | URL string | `""` |
+| `enum` | Enumerated value | First enum value |
+
+### 5.5 State Migrations
+
+When schema versions change, migrations update old state:
+
+```json
+{
+  "stateSchema": {
+    "version": 2,
+    "fields": [...],
+    "migrations": [
+      {
+        "fromVersion": 1,
+        "toVersion": 2,
+        "transforms": [
+          { "type": "rename", "from": "color", "to": "selectedColor" },
+          { "type": "add", "field": "opacity", "default": 1.0 },
+          { "type": "delete", "field": "legacyField" }
+        ]
+      }
+    ]
+  }
+}
+```
+
+### 5.6 Benefits of State Schemas
+
+1. **Validation**: State is validated on load/save
+2. **Defaults**: Missing fields get sensible defaults
+3. **Migrations**: Schema changes are handled gracefully
+4. **Type Safety**: TypeScript integration for development
+5. **Persistence Control**: Fine-grained control over what persists where
+
+---
+
+## 6. Capability System
 
 ### 3.1 Overview
 
@@ -330,7 +602,7 @@ confidence = typeCompatible * 0.5 + domainMatch * 0.3 + entityMatch * 0.2
 
 ---
 
-## 4. Event Bus Contract
+## 7. Event Bus Contract
 
 ### 4.1 Event Structure
 
@@ -441,7 +713,7 @@ function shouldProcessEvent(event: Event): boolean {
 
 ---
 
-## 5. Widget Lifecycle
+## 8. Widget Lifecycle
 
 ### 5.1 Lifecycle Phases
 
@@ -494,7 +766,7 @@ window.parent.postMessage({
 
 ---
 
-## 6. Sandbox Communication (Protocol v3.0)
+## 9. Sandbox Communication (Protocol v3.0)
 
 ### 6.1 Message Protocol
 
@@ -659,7 +931,7 @@ window.addEventListener('message', (event) => {
 
 ---
 
-## 7. Pipeline Connections
+## 10. Pipeline Connections
 
 ### 7.1 Pipeline Structure
 
@@ -712,7 +984,7 @@ When a widget emits an output:
 
 ---
 
-## 8. Validation & Quality
+## 11. Validation & Quality
 
 ### 8.1 Validation Overview
 
@@ -773,7 +1045,7 @@ When adding widgets, the library checks for duplicates:
 
 ---
 
-## 9. Versioning & Migration
+## 12. Versioning & Migration
 
 ### 9.1 Protocol Version
 
@@ -954,5 +1226,6 @@ StickerNest provides CSS custom properties for consistent theming:
 
 | Version | Date | Changes |
 |---------|------|---------|
+| 3.1.0 | 2026-01-27 | Added: Widget Classification (WidgetDomain, WidgetBadge, WidgetTechnology), Port Type System with semantic types and compatibility checking, Widget State Schema with typed persistence and migrations |
 | 3.0.0 | 2025-12-03 | Protocol v3.0: postMessage-only, io format, validation required |
 | 1.0.0 | 2025-11-29 | Initial specification |

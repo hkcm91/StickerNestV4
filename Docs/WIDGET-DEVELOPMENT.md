@@ -2,9 +2,11 @@
 
 This guide covers how to create widgets and common issues/fixes encountered during development.
 
+**Last Updated:** 2026-01-27 (Protocol v3.1)
+
 ---
 
-## Widget Protocol v3.0 Overview
+## Widget Protocol v3.1 Overview
 
 Widgets in StickerNest v2 are self-contained HTML/JS applications that run in sandboxed iframes and communicate with the host application via the **postMessage API**. This is a critical change from earlier versions.
 
@@ -26,7 +28,7 @@ public/test-widgets/my-widget/
   index.html
 ```
 
-### 2. Manifest Template (v3.0 - io format)
+### 2. Manifest Template (v3.1 - with Classification & Port Types)
 
 ```json
 {
@@ -35,7 +37,11 @@ public/test-widgets/my-widget/
     "version": "1.0.0",
     "description": "What this widget does",
     "entry": "index.html",
-    "category": "utility",
+
+    "domain": "data",
+    "badge": "control",
+    "technology": "2d",
+
     "size": {
         "defaultWidth": 220,
         "defaultHeight": 200,
@@ -44,12 +50,19 @@ public/test-widgets/my-widget/
     },
     "io": {
         "inputs": [
-            { "id": "trigger", "name": "Trigger", "type": "event", "description": "Triggers this widget" },
-            { "id": "data", "name": "Data", "type": "any", "description": "Receives data from other widgets" }
+            { "id": "trigger", "name": "Trigger", "type": "event", "portType": "trigger", "description": "Triggers this widget" },
+            { "id": "data", "name": "Data", "type": "any", "portType": "object", "description": "Receives data from other widgets" }
         ],
         "outputs": [
-            { "id": "result", "name": "Result", "type": "any", "description": "Output from this widget" },
-            { "id": "clicked", "name": "Clicked", "type": "void", "description": "Emitted when clicked" }
+            { "id": "result", "name": "Result", "type": "any", "portType": "object", "description": "Output from this widget" },
+            { "id": "clicked", "name": "Clicked", "type": "void", "portType": "trigger", "description": "Emitted when clicked" }
+        ]
+    },
+
+    "stateSchema": {
+        "version": 1,
+        "fields": [
+            { "name": "inputValue", "type": "string", "default": "", "persistence": "canvas" }
         ]
     }
 }
@@ -62,6 +75,20 @@ public/test-widgets/my-widget/
 - `size`: Recommended for proper layout
 - `io.inputs[]`: Events this widget can RECEIVE
 - `io.outputs[]`: Events this widget can EMIT
+
+**New in v3.1 - Widget Classification:**
+- `domain`: What the widget is FOR (text, media, time, data, layout, ai, canvas, social, spatial, games)
+- `badge`: How it BEHAVES (input, output, control, display, generator, system)
+- `technology`: How it RENDERS (2d, 3d, audio, video, hybrid)
+
+**New in v3.1 - Semantic Port Types:**
+- `portType`: Add to input/output definitions for type-safe connections
+- Common types: `trigger`, `text`, `number`, `image`, `color`, `url`, `json`, `array`
+- The system will warn if incompatible types are connected
+
+**New in v3.1 - State Schema:**
+- `stateSchema`: Define typed state fields with defaults and persistence levels
+- `persistence`: Where state is saved (ephemeral, session, canvas, user, global)
 
 ### 3. Widget HTML Template (Protocol v3.0)
 
