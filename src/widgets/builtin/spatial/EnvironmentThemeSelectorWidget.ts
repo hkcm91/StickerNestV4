@@ -6,9 +6,9 @@
  * - Cosmos: Purple geometric meshes, aurora, nebulae
  * - Forest: Procedural trees, grass, fireflies
  * - Galaxy: Deep space milky way, shooting stars
- * - Galaxy: Deep space milky way, shooting stars
  * - Interior: Cozy explorable room
  * - Earth Orbit: Realistic Earth view from space
+ * - Colorful Starfield: Dark blue sky with twinkling colorful stars
  *
  * Features:
  * - Visual preview cards for each theme
@@ -27,7 +27,7 @@ export const EnvironmentThemeSelectorWidgetManifest: WidgetManifest = {
   kind: 'control',
   category: 'spatial',
   entry: 'index.html',
-  description: 'Switch between immersive 3D environment themes: Cosmos, Forest, Galaxy, and Interior',
+  description: 'Switch between immersive 3D environment themes: Cosmos, Forest, Galaxy, Interior, Earth Orbit, and Colorful Starfield',
   author: 'StickerNest',
   tags: ['spatial', 'environment', 'theme', 'vr', 'ar', '3d', 'scene', 'atmosphere'],
   inputs: {},
@@ -270,6 +270,37 @@ export const EnvironmentThemeSelectorWidgetHTML = `
       color: #8b5cf6;
       font-size: 10px;
       font-weight: bold;
+    }
+
+    .theme-preview.colorful-starfield {
+      background: linear-gradient(180deg, #0d1120 0%, #050810 50%, #020408 100%);
+    }
+    .theme-preview.colorful-starfield::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background-image:
+        radial-gradient(2px 2px at 20% 30%, #ff4444, transparent),
+        radial-gradient(2px 2px at 40% 70%, #44ff44, transparent),
+        radial-gradient(2px 2px at 60% 20%, #4444ff, transparent),
+        radial-gradient(3px 3px at 70% 50%, #ffaa44, transparent),
+        radial-gradient(2px 2px at 30% 80%, #44ffff, transparent),
+        radial-gradient(2px 2px at 80% 30%, #ff44ff, transparent),
+        radial-gradient(2px 2px at 15% 50%, #ffff44, transparent),
+        radial-gradient(1px 1px at 50% 40%, white, transparent),
+        radial-gradient(1px 1px at 90% 80%, white, transparent),
+        radial-gradient(1px 1px at 10% 10%, white, transparent);
+      animation: twinkle 3s ease-in-out infinite;
+    }
+    .theme-preview.colorful-starfield::after {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: radial-gradient(ellipse at 50% 50%, rgba(20, 30, 60, 0.3) 0%, transparent 60%);
+    }
+    @keyframes twinkle {
+      0%, 100% { opacity: 0.8; }
+      50% { opacity: 1; }
     }
 
     .theme-info {
@@ -521,6 +552,14 @@ export const EnvironmentThemeSelectorWidgetHTML = `
             <div class="theme-desc">Composer Room</div>
           </div>
         </div>
+
+        <div class="theme-card" data-theme="colorful-starfield">
+          <div class="theme-preview colorful-starfield"></div>
+          <div class="theme-info">
+            <div class="theme-name">Starfield</div>
+            <div class="theme-desc">Colorful twinkling stars</div>
+          </div>
+        </div>
       </div>
 
       <!-- Scene Settings -->
@@ -657,6 +696,10 @@ export const EnvironmentThemeSelectorWidgetHTML = `
         ],
         'room-composer': [
           { key: 'debug', label: 'Debug Info', type: 'toggle' } // Placeholder options
+        ],
+        'colorful-starfield': [
+          { key: 'showParticles', label: 'Floating Particles', type: 'toggle' },
+          { key: 'particleCount', label: 'Particle Count', type: 'slider', min: 50, max: 500, step: 50 },
         ],
       };
 
