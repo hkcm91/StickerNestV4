@@ -1002,6 +1002,40 @@ export const webhookHandlers: Record<string, WebhookHandler> = {
         });
       }
 
+      // Send email notification to creator
+      try {
+        const creator = await db.user.findUnique({
+          where: { id: product.creatorId },
+          select: { email: true, username: true },
+        });
+
+        const buyer = await db.user.findUnique({
+          where: { id: userId },
+          select: { email: true },
+        });
+
+        if (creator?.email) {
+          const orderNumber = `PL-${purchase.id.slice(0, 8).toUpperCase()}`;
+          await emailService.sendCreatorOrderNotification(
+            creator.email,
+            {
+              creatorName: creator.username || 'Creator',
+              orderNumber,
+              productName: product.name,
+              customerEmail: buyer?.email || 'Anonymous',
+              amountCents: amount,
+            }
+          );
+          log.info('[Webhook] Creator notification email sent for pipeline purchase', {
+            creatorId: product.creatorId,
+            productId: pipelineProductId,
+          });
+        }
+      } catch (emailError) {
+        // Don't fail the purchase if email fails
+        log.error('[Webhook] Failed to send creator notification email', { error: emailError });
+      }
+
       log.info('[Webhook] Pipeline purchase completed', {
         purchaseId: purchase.id,
         productId: pipelineProductId,

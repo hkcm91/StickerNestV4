@@ -195,7 +195,7 @@ model Pipeline {
 
 model MarketplaceItem {
   id                   String                   @id @default(cuid())
-  creatorId            String                   @map("creator_id")
+  creatorId            String?                  @map("creator_id")
   slug                 String                   @unique
   name                 String
   description          String?
@@ -228,7 +228,7 @@ model MarketplaceItem {
   updatedAt            DateTime                 @updatedAt @map("updated_at")
   comments             MarketplaceComment[]
   versions             MarketplaceItemVersion[]
-  creator              User                     @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  creator              User?                    @relation(fields: [creatorId], references: [id], onDelete: SetNull)
   purchases            MarketplacePurchase[]
   ratings              MarketplaceRating[]
   stickers             Sticker[]

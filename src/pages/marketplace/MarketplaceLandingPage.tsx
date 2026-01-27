@@ -319,6 +319,9 @@ export const MarketplaceLandingPage: React.FC = () => {
           <Link to="/store/category/productivity" style={styles.secondaryButton}>
             See Examples
           </Link>
+          <Link to="/publish/pipeline" style={styles.secondaryButton}>
+            Become a Creator
+          </Link>
         </div>
       </section>
 
@@ -404,6 +407,32 @@ export const MarketplaceLandingPage: React.FC = () => {
             <p style={styles.stepDescription}>
               Get your embed code and paste it into Notion. Your widget is now live and interactive.
             </p>
+          </div>
+        </div>
+      </section>
+
+      {/* For Creators */}
+      <section style={styles.section}>
+        <div style={{
+          padding: 48,
+          background: 'linear-gradient(135deg, rgba(139, 92, 246, 0.1) 0%, rgba(99, 102, 241, 0.05) 100%)',
+          borderRadius: 24,
+          border: '1px solid rgba(139, 92, 246, 0.2)',
+          textAlign: 'center',
+        }}>
+          <h2 style={{ ...styles.sectionTitle, marginBottom: 12, fontSize: 28 }}>
+            Are You a Creator?
+          </h2>
+          <p style={{ color: '#94a3b8', fontSize: 16, marginBottom: 32, maxWidth: 500, marginLeft: 'auto', marginRight: 'auto' }}>
+            Build and sell your own widget pipelines. Reach thousands of users and earn money from your creations.
+          </p>
+          <div style={{ display: 'flex', gap: 16, justifyContent: 'center', flexWrap: 'wrap' }}>
+            <Link to="/publish/pipeline" style={styles.primaryButton}>
+              Publish a Pipeline
+            </Link>
+            <Link to="/creator" style={styles.secondaryButton}>
+              Creator Dashboard
+            </Link>
           </div>
         </div>
       </section>

@@ -318,6 +318,13 @@ export const MarketplaceHeader: React.FC<MarketplaceHeaderProps> = ({
                       My Library
                     </Link>
                     <Link
+                      to="/creator"
+                      style={styles.dropdownItem}
+                      onClick={() => setShowDropdown(false)}
+                    >
+                      Creator Dashboard
+                    </Link>
+                    <Link
                       to="/store/account"
                       style={styles.dropdownItem}
                       onClick={() => setShowDropdown(false)}

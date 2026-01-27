@@ -32,8 +32,7 @@ model User {
   followers            Follow[]              @relation("UserFollowers")
   inviteTokens         InviteToken[]
   marketplaceComments  MarketplaceComment[]
-  // marketplaceItems excluded - creator_id column doesn't exist in production yet
-  // marketplaceItems     MarketplaceItem[]
+  marketplaceItems     MarketplaceItem[]
   marketplacePurchases MarketplacePurchase[]
   marketplaceRatings   MarketplaceRating[]
   notifications        Notification[]
@@ -338,8 +337,7 @@ model PipelinePurchase {
 
 model MarketplaceItem {
   id                   String                   @id @default(cuid())
-  // creatorId excluded - column doesn't exist in production yet
-  // creatorId            String                   @map("creator_id")
+  creatorId            String?                  @map("creator_id")
   slug                 String                   @unique
   name                 String
   description          String?
@@ -372,13 +370,12 @@ model MarketplaceItem {
   updatedAt            DateTime                 @updatedAt @map("updated_at")
   comments             MarketplaceComment[]
   versions             MarketplaceItemVersion[]
-  // creator excluded - column doesn't exist in production yet
-  // creator              User                     @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  creator              User?                    @relation(fields: [creatorId], references: [id], onDelete: SetNull)
   purchases            MarketplacePurchase[]
   ratings              MarketplaceRating[]
   stickers             Sticker[]
 
-  // @@index([creatorId]) - excluded, column doesn't exist
+  @@index([creatorId])
   @@index([itemType])
   @@index([category])
   @@index([isPublished])
