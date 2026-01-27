@@ -11,7 +11,7 @@ import { db } from '../db/client.js';
 import { authenticate, optionalAuth } from '../middleware/auth.middleware.js';
 import { NotFoundError, AuthorizationError, ValidationError } from '../utils/AppErrors.js';
 import { log } from '../utils/logger.js';
-import { hasEntitlement } from '../core/entitlements/index.js';
+import { hasEntitlement, getEntitlements } from '../core/entitlements/index.js';
 import {
   getOrCreateCustomer,
   createPipelinePurchaseCheckout,
@@ -1586,38 +1586,35 @@ router.post('/:id/purchase/complete', authenticate, async (req: Request, res: Re
 /**
  * GET /api/pipelines/purchases
  * List user's purchased pipelines
+ *
+ * Uses core getEntitlements() to fetch from BOTH:
+ * - PipelinePurchase table (direct pipeline purchases)
+ * - MarketplacePurchase for items with itemType='pipeline' (store purchases)
  */
 router.get('/purchases', authenticate, async (req: Request, res: Response) => {
   try {
     const userId = req.user!.userId;
 
-    const purchases = await db.pipelinePurchase.findMany({
-      where: { userId },
-      include: {
-        product: {
-          select: {
-            id: true,
-            slug: true,
-            name: true,
-            tagline: true,
-            thumbnailUrl: true,
-            currentVersion: true
-          }
-        }
-      },
-      orderBy: { purchasedAt: 'desc' }
+    // Use core entitlements to get all pipeline purchases from both systems
+    const entitlements = await getEntitlements(userId, {
+      itemType: 'pipeline_product',
+      activeOnly: false, // Include all statuses for purchase history
     });
 
     res.json({
       success: true,
-      purchases: purchases.map(p => ({
-        id: p.id,
-        product: p.product,
-        status: p.status,
-        purchaseType: p.purchaseType,
-        priceAmount: p.priceAmount,
-        licenseKey: p.licenseKey,
-        purchasedAt: p.purchasedAt.toISOString()
+      purchases: entitlements.map(e => ({
+        id: e.id,
+        product: {
+          id: e.itemId,
+          slug: e.item?.slug,
+          name: e.item?.name,
+          thumbnailUrl: e.item?.thumbnailUrl,
+        },
+        status: e.status,
+        purchaseType: e.source === 'subscription' ? 'subscription' : 'one_time',
+        purchasedAt: e.createdAt.toISOString(),
+        expiresAt: e.expiresAt?.toISOString() || null,
       }))
     });
 

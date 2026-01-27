@@ -130,7 +130,11 @@ export async function getEntitlements(
   }
 
   // Get pipeline product purchases
+  // StickerNest has TWO systems for pipelines:
+  // 1. PipelinePurchase table (via /api/pipelines/*)
+  // 2. MarketplacePurchase for items with itemType='pipeline' (via /api/store/*)
   if (!itemType || itemType === 'pipeline_product') {
+    // Check PipelinePurchase table
     const pipelinePurchases = await db.pipelinePurchase.findMany({
       where: {
         userId,
@@ -167,6 +171,52 @@ export async function getEntitlements(
           thumbnailUrl: purchase.product.thumbnailUrl,
         },
       });
+    }
+
+    // Also check MarketplacePurchase for items with itemType='pipeline'
+    const storePipelinePurchases = await db.marketplacePurchase.findMany({
+      where: {
+        userId,
+        ...(activeOnly ? { status: 'active' } : {}),
+        item: {
+          itemType: 'pipeline',
+        },
+      },
+      include: {
+        item: {
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            thumbnailUrl: true,
+          },
+        },
+      },
+      orderBy: { purchasedAt: 'desc' },
+      take: limit,
+      skip: offset,
+    });
+
+    for (const purchase of storePipelinePurchases) {
+      // Avoid duplicates if somehow both tables have the same item
+      const isDuplicate = entitlements.some(e => e.itemId === purchase.itemId);
+      if (!isDuplicate) {
+        entitlements.push({
+          id: purchase.id,
+          userId: purchase.userId,
+          itemId: purchase.itemId,
+          itemType: 'pipeline_product',
+          source: purchase.purchaseType === 'subscription' ? 'subscription' : 'purchase',
+          status: purchase.status as 'active' | 'expired' | 'canceled' | 'refunded',
+          expiresAt: purchase.expiresAt || purchase.currentPeriodEnd,
+          createdAt: purchase.purchasedAt,
+          item: {
+            name: purchase.item.name,
+            slug: purchase.item.slug,
+            thumbnailUrl: purchase.item.thumbnailUrl,
+          },
+        });
+      }
     }
   }
 
@@ -206,8 +256,18 @@ export async function countEntitlements(
   }
 
   if (!itemType || itemType === 'pipeline_product') {
+    // Count from PipelinePurchase table
     count += await db.pipelinePurchase.count({
       where: { userId, ...whereActive },
+    });
+
+    // Also count store-based pipeline purchases
+    count += await db.marketplacePurchase.count({
+      where: {
+        userId,
+        ...whereActive,
+        item: { itemType: 'pipeline' },
+      },
     });
   }
 
