@@ -25,6 +25,10 @@ export type { VRToolHubProps, VRToolType as VRToolHubToolType } from './VRToolHu
 export { VRToolHubSleek } from './VRToolHubSleek';
 export type { VRToolHubSleekProps } from './VRToolHubSleek';
 
+// Wrist Menu (wrist-mounted menu for hand tracking)
+export { WristMenu } from './WristMenu';
+export type { WristMenuProps, WristMenuAction } from './WristMenu';
+
 // Widget 3D Handles (resize, rotate, move)
 export { Widget3DHandles } from './widget-handles';
 export type {
