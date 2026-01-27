@@ -107,6 +107,8 @@ export interface CreatorActions {
   fetchEarnings: () => Promise<void>;
   fetchAnalytics: (days?: number) => Promise<void>;
   fetchItems: () => Promise<void>;
+  updatePipeline: (id: string, updates: Partial<CreatorItem>) => Promise<{ success: boolean; error?: string }>;
+  deletePipeline: (id: string) => Promise<{ success: boolean; error?: string }>;
   startOnboarding: (email?: string, country?: string) => Promise<string | null>;
   requestPayout: () => Promise<{ success: boolean; error?: string } | null>;
   getDashboardLink: () => Promise<string | null>;
@@ -224,6 +226,61 @@ export const useCreatorStore = create<CreatorState & CreatorActions>()((set, get
         error: error instanceof Error ? error.message : 'Failed to fetch items',
         isLoadingItems: false,
       });
+    }
+  },
+
+  updatePipeline: async (id: string, updates: Partial<CreatorItem>) => {
+    set({ isLoading: true, error: null });
+    try {
+      const response = await fetch(`/api/pipelines/${id}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        credentials: 'include',
+        body: JSON.stringify(updates),
+      });
+
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({ error: 'Update failed' }));
+        throw new Error(error.error || error.message || 'Update failed');
+      }
+
+      // Refresh items after update
+      await get().fetchItems();
+      set({ isLoading: false });
+      return { success: true };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to update pipeline';
+      set({ error: message, isLoading: false });
+      return { success: false, error: message };
+    }
+  },
+
+  deletePipeline: async (id: string) => {
+    set({ isLoading: true, error: null });
+    try {
+      const response = await fetch(`/api/pipelines/${id}`, {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        credentials: 'include',
+      });
+
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({ error: 'Delete failed' }));
+        throw new Error(error.error || error.message || 'Delete failed');
+      }
+
+      // Refresh items after delete
+      await get().fetchItems();
+      set({ isLoading: false });
+      return { success: true };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to delete pipeline';
+      set({ error: message, isLoading: false });
+      return { success: false, error: message };
     }
   },
 

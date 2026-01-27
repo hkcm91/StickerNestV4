@@ -2,11 +2,15 @@
  * StickerNest v2 - Creator Items List
  *
  * Displays creator's published marketplace items with management options.
+ * Includes edit and delete functionality for pipeline items.
  */
 
-import React, { useState } from 'react';
-import { useCreatorStore } from '../../state/useCreatorStore';
+import React, { useState, useCallback } from 'react';
+import { useCreatorStore, type CreatorItem } from '../../state/useCreatorStore';
 import { useNavigate } from 'react-router-dom';
+import { request } from '../../services/api/client';
+import { PipelineEditModal } from './PipelineEditModal';
+import { DeleteConfirmationModal } from './DeleteConfirmationModal';
 
 // ==================
 // Types
@@ -161,6 +165,10 @@ const styles: Record<string, React.CSSProperties> = {
     cursor: 'pointer',
     transition: 'all 0.2s ease',
   },
+  deleteActionButton: {
+    borderColor: 'rgba(239, 68, 68, 0.3)',
+    color: '#ef4444',
+  },
   priceTag: {
     fontSize: 14,
     fontWeight: 600,
@@ -248,11 +256,38 @@ function getItemTypeIcon(type: string): string {
 // Component
 // ==================
 
+// Pipeline data interface for edit modal
+interface PipelineData {
+  id: string;
+  slug: string;
+  name: string;
+  tagline?: string | null;
+  description?: string | null;
+  definition?: Record<string, unknown> | null;
+  category?: string;
+  tags?: string[];
+  isFree: boolean;
+  oneTimePrice?: number | null;
+  allowAnonymousUse?: boolean;
+  persistAnonymousState?: boolean;
+  requiresPurchase?: boolean;
+  isPublished?: boolean;
+}
+
 export const CreatorItemsList: React.FC = () => {
   const navigate = useNavigate();
   const { items, isLoadingItems, fetchItems } = useCreatorStore();
   const [sortBy, setSortBy] = useState<SortOption>('newest');
   const [statusFilter, setStatusFilter] = useState<ItemStatus | 'all'>('all');
+
+  // Edit modal state
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [selectedPipeline, setSelectedPipeline] = useState<PipelineData | null>(null);
+  const [isLoadingPipeline, setIsLoadingPipeline] = useState(false);
+
+  // Delete modal state
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [itemToDelete, setItemToDelete] = useState<CreatorItem | null>(null);
 
   // Sort and filter items
   const filteredItems = React.useMemo(() => {
@@ -289,8 +324,92 @@ export const CreatorItemsList: React.FC = () => {
     navigate('/marketplace/publish');
   };
 
-  const handleEditItem = (itemId: string) => {
-    navigate(`/marketplace/edit/${itemId}`);
+  // Open edit modal for pipeline items
+  const handleEditPipeline = useCallback(async (item: CreatorItem) => {
+    if (item.itemType !== 'pipeline') {
+      // For non-pipeline items, navigate to generic edit page
+      navigate(`/marketplace/edit/${item.id}`);
+      return;
+    }
+
+    setIsLoadingPipeline(true);
+    try {
+      // Fetch full pipeline data including definition
+      // The pipeline routes return { success, product: {...} } directly at root level
+      const response = await request<{
+        success: boolean;
+        product: PipelineData;
+      }>(`/pipelines/${item.id}`, {
+        method: 'GET',
+        requiresAuth: true,
+      });
+
+      // Handle both ApiResponse wrapper pattern and direct pattern
+      const product = (response as any).product || (response as any).data?.product;
+      if (response.success && product) {
+        setSelectedPipeline(product);
+        setEditModalOpen(true);
+      }
+    } catch (err) {
+      console.error('Failed to load pipeline:', err);
+    } finally {
+      setIsLoadingPipeline(false);
+    }
+  }, [navigate]);
+
+  // Close edit modal
+  const handleCloseEditModal = useCallback(() => {
+    setEditModalOpen(false);
+    setSelectedPipeline(null);
+  }, []);
+
+  // Handle save from edit modal - refresh items list
+  const handleSaveEdit = useCallback(() => {
+    fetchItems();
+  }, [fetchItems]);
+
+  // Open delete confirmation modal
+  const handleDeleteItem = useCallback((item: CreatorItem) => {
+    setItemToDelete(item);
+    setDeleteModalOpen(true);
+  }, []);
+
+  // Close delete modal
+  const handleCloseDeleteModal = useCallback(() => {
+    setDeleteModalOpen(false);
+    setItemToDelete(null);
+  }, []);
+
+  // Confirm delete action
+  const handleConfirmDelete = useCallback(async () => {
+    if (!itemToDelete) return;
+
+    // Different endpoint based on item type
+    const endpoint = itemToDelete.itemType === 'pipeline'
+      ? `/pipelines/${itemToDelete.id}`
+      : `/store/items/${itemToDelete.id}`;
+
+    const response = await request<{ success: boolean; error?: string }>( endpoint, {
+      method: 'DELETE',
+      requiresAuth: true,
+    });
+
+    // Handle both response patterns
+    const errorMsg = (response as any).error?.message || (response as any).error || 'Failed to delete item';
+    if (!response.success) {
+      throw new Error(errorMsg);
+    }
+
+    // Refresh items list after successful delete
+    fetchItems();
+  }, [itemToDelete, fetchItems]);
+
+  const handleEditItem = (item: CreatorItem) => {
+    if (item.itemType === 'pipeline') {
+      handleEditPipeline(item);
+    } else {
+      navigate(`/marketplace/edit/${item.id}`);
+    }
   };
 
   const handleViewItem = (slug: string) => {
@@ -425,14 +544,22 @@ export const CreatorItemsList: React.FC = () => {
                 style={styles.actionButton}
                 title="View listing"
               >
-                👁️
+                View
               </button>
               <button
-                onClick={() => handleEditItem(item.id)}
+                onClick={() => handleEditItem(item)}
                 style={styles.actionButton}
                 title="Edit item"
+                disabled={isLoadingPipeline}
               >
-                ✏️
+                {isLoadingPipeline ? '...' : 'Edit'}
+              </button>
+              <button
+                onClick={() => handleDeleteItem(item)}
+                style={{ ...styles.actionButton, ...styles.deleteActionButton }}
+                title="Delete item"
+              >
+                Delete
               </button>
             </div>
           </div>
@@ -446,6 +573,33 @@ export const CreatorItemsList: React.FC = () => {
             No items match the current filter
           </p>
         </div>
+      )}
+
+      {/* Pipeline Edit Modal */}
+      {selectedPipeline && (
+        <PipelineEditModal
+          pipeline={selectedPipeline}
+          isOpen={editModalOpen}
+          onClose={handleCloseEditModal}
+          onSave={handleSaveEdit}
+        />
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {itemToDelete && (
+        <DeleteConfirmationModal
+          isOpen={deleteModalOpen}
+          onClose={handleCloseDeleteModal}
+          onConfirm={handleConfirmDelete}
+          title="Delete Item"
+          itemName={itemToDelete.name}
+          itemType={itemToDelete.itemType.replace('_', ' ')}
+          warning={
+            itemToDelete.sales && itemToDelete.sales > 0
+              ? 'This item has active purchases. You may not be able to delete it.'
+              : undefined
+          }
+        />
       )}
     </div>
   );

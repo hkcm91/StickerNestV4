@@ -71,6 +71,7 @@ export { verificationApi } from './verification';
 export { oauthApi } from './oauth';
 export { commerceApi, productsApi, checkoutApi, ordersApi, formsApi, customerAuthApi, creatorCommerceApi } from './commerce';
 export { storeApi, type StorePipelineProduct, type StoreCatalogFilters, type StorePurchase, type StoreEmbedToken, type DemoDataset } from './store';
+export { pipelinesApi, type PipelinePurchase, type PipelineProduct, type EmbedToken } from './pipelines';
 
 // Import for combined API object
 import { request } from './client';
@@ -91,6 +92,7 @@ import { verificationApi } from './verification';
 import { oauthApi } from './oauth';
 import { commerceApi } from './commerce';
 import { storeApi } from './store';
+import { pipelinesApi } from './pipelines';
 
 /**
  * Generic GET request
@@ -170,6 +172,7 @@ export const api = {
   oauth: oauthApi,
   commerce: commerceApi,
   store: storeApi,
+  pipelines: pipelinesApi,
 };
 
 export default api;
