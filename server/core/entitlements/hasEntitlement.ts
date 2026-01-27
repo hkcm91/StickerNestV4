@@ -395,8 +395,14 @@ async function checkPipelineProductEntitlement(
   includeGracePeriod: boolean,
   gracePeriodDays: number
 ): Promise<EntitlementCheckResult> {
-  // 1. Check if user is the creator
-  const product = await db.pipelineProduct.findUnique({
+  // StickerNest has TWO parallel product systems:
+  // 1. PipelineProduct table (used by /api/pipelines/* routes)
+  // 2. MarketplaceItem table with itemType='pipeline' (used by /api/store/* routes)
+  //
+  // We need to check BOTH systems since the frontend uses the store system.
+
+  // First, try the PipelineProduct table
+  const pipelineProduct = await db.pipelineProduct.findUnique({
     where: { id: productId },
     select: {
       id: true,
@@ -406,7 +412,92 @@ async function checkPipelineProductEntitlement(
     },
   });
 
-  if (!product) {
+  if (pipelineProduct) {
+    // Creator always has access
+    if (pipelineProduct.creatorId === userId) {
+      return {
+        hasAccess: true,
+        source: 'creator',
+        details: null,
+      };
+    }
+
+    // Free products that don't require purchase
+    if (pipelineProduct.isFree && !pipelineProduct.requiresPurchase) {
+      return {
+        hasAccess: true,
+        source: 'free_claim',
+        details: null,
+      };
+    }
+
+    // Check for PipelinePurchase
+    const pipelinePurchase = await db.pipelinePurchase.findUnique({
+      where: {
+        productId_userId: { productId, userId },
+      },
+      select: {
+        id: true,
+        status: true,
+        purchaseType: true,
+        expiresAt: true,
+        currentPeriodEnd: true,
+      },
+    });
+
+    if (pipelinePurchase) {
+      const result = evaluatePurchaseStatus(pipelinePurchase, pipelineProduct.isFree, includeGracePeriod, gracePeriodDays);
+      if (result) return result;
+    }
+  }
+
+  // Also check the MarketplaceItem system (store-based pipeline sales)
+  // The productId might be a MarketplaceItem ID where itemType='pipeline'
+  const marketplaceItem = await db.marketplaceItem.findFirst({
+    where: {
+      OR: [
+        { id: productId },
+        { slug: productId }, // Support slug-based lookup too
+      ],
+      itemType: 'pipeline',
+    },
+    select: {
+      id: true,
+      isFree: true,
+      // Note: creatorId is not on MarketplaceItem schema yet
+    },
+  });
+
+  if (marketplaceItem) {
+    // Check for MarketplacePurchase
+    const marketplacePurchase = await db.marketplacePurchase.findUnique({
+      where: {
+        userId_itemId: { userId, itemId: marketplaceItem.id },
+      },
+      select: {
+        id: true,
+        status: true,
+        purchaseType: true,
+        expiresAt: true,
+        currentPeriodEnd: true,
+      },
+    });
+
+    if (marketplacePurchase) {
+      const result = evaluatePurchaseStatus(marketplacePurchase, marketplaceItem.isFree, includeGracePeriod, gracePeriodDays);
+      if (result) return result;
+    }
+
+    // Free items in store
+    if (marketplaceItem.isFree) {
+      // Need to check if they've "claimed" it (have a purchase record)
+      // If no purchase record exists for a free item, they haven't claimed it yet
+      // Return not_purchased so they go through the claim flow
+    }
+  }
+
+  // Product not found in either system
+  if (!pipelineProduct && !marketplaceItem) {
     return {
       hasAccess: false,
       source: null,
@@ -415,115 +506,99 @@ async function checkPipelineProductEntitlement(
     };
   }
 
-  // Creator always has access
-  if (product.creatorId === userId) {
-    return {
-      hasAccess: true,
-      source: 'creator',
-      details: null,
-    };
-  }
-
-  // Free products that don't require purchase
-  if (product.isFree && !product.requiresPurchase) {
-    return {
-      hasAccess: true,
-      source: 'free_claim',
-      details: null,
-    };
-  }
-
-  // 2. Check for purchase
-  const purchase = await db.pipelinePurchase.findUnique({
-    where: {
-      productId_userId: { productId, userId },
-    },
-    select: {
-      id: true,
-      status: true,
-      purchaseType: true,
-      expiresAt: true,
-      currentPeriodEnd: true,
-    },
-  });
-
-  if (purchase) {
-    if (purchase.status === 'active') {
-      if (purchase.purchaseType === 'subscription' && purchase.currentPeriodEnd) {
-        const now = new Date();
-        const periodEnd = new Date(purchase.currentPeriodEnd);
-
-        if (now > periodEnd) {
-          if (includeGracePeriod) {
-            const graceEnd = new Date(periodEnd);
-            graceEnd.setDate(graceEnd.getDate() + gracePeriodDays);
-
-            if (now <= graceEnd) {
-              return {
-                hasAccess: true,
-                source: 'subscription',
-                details: {
-                  expiresAt: periodEnd,
-                  inGracePeriod: true,
-                  purchaseId: purchase.id,
-                  status: 'active',
-                },
-              };
-            }
-          }
-
-          return {
-            hasAccess: false,
-            source: null,
-            details: { expiresAt: periodEnd, purchaseId: purchase.id, status: 'expired' },
-            reason: 'expired',
-          };
-        }
-      }
-
-      const source = purchase.purchaseType === 'subscription' ? 'subscription' :
-                     (product.isFree ? 'free_claim' : 'purchase');
-
-      return {
-        hasAccess: true,
-        source,
-        details: {
-          expiresAt: purchase.currentPeriodEnd || purchase.expiresAt,
-          purchaseId: purchase.id,
-          status: 'active',
-        },
-      };
-    }
-
-    if (purchase.status === 'canceled' && purchase.currentPeriodEnd) {
-      const now = new Date();
-      const periodEnd = new Date(purchase.currentPeriodEnd);
-
-      if (now <= periodEnd) {
-        return {
-          hasAccess: true,
-          source: 'subscription',
-          details: { expiresAt: periodEnd, purchaseId: purchase.id, status: 'canceled' },
-        };
-      }
-    }
-
-    if (purchase.status === 'refunded') {
-      return {
-        hasAccess: false,
-        source: null,
-        details: { purchaseId: purchase.id, status: 'refunded' },
-        reason: 'refunded',
-      };
-    }
-  }
-
   return {
     hasAccess: false,
     source: null,
     details: null,
     reason: 'not_purchased',
   };
+}
+
+/**
+ * Helper to evaluate purchase status consistently across both systems
+ */
+function evaluatePurchaseStatus(
+  purchase: {
+    id: string;
+    status: string;
+    purchaseType: string;
+    expiresAt: Date | null;
+    currentPeriodEnd: Date | null;
+  },
+  isFree: boolean,
+  includeGracePeriod: boolean,
+  gracePeriodDays: number
+): EntitlementCheckResult | null {
+  if (purchase.status === 'active') {
+    if (purchase.purchaseType === 'subscription' && purchase.currentPeriodEnd) {
+      const now = new Date();
+      const periodEnd = new Date(purchase.currentPeriodEnd);
+
+      if (now > periodEnd) {
+        if (includeGracePeriod) {
+          const graceEnd = new Date(periodEnd);
+          graceEnd.setDate(graceEnd.getDate() + gracePeriodDays);
+
+          if (now <= graceEnd) {
+            return {
+              hasAccess: true,
+              source: 'subscription',
+              details: {
+                expiresAt: periodEnd,
+                inGracePeriod: true,
+                purchaseId: purchase.id,
+                status: 'active',
+              },
+            };
+          }
+        }
+
+        return {
+          hasAccess: false,
+          source: null,
+          details: { expiresAt: periodEnd, purchaseId: purchase.id, status: 'expired' },
+          reason: 'expired',
+        };
+      }
+    }
+
+    const source = purchase.purchaseType === 'subscription' ? 'subscription' :
+                   (isFree ? 'free_claim' : 'purchase');
+
+    return {
+      hasAccess: true,
+      source,
+      details: {
+        expiresAt: purchase.currentPeriodEnd || purchase.expiresAt,
+        purchaseId: purchase.id,
+        status: 'active',
+      },
+    };
+  }
+
+  if (purchase.status === 'canceled' && purchase.currentPeriodEnd) {
+    const now = new Date();
+    const periodEnd = new Date(purchase.currentPeriodEnd);
+
+    if (now <= periodEnd) {
+      return {
+        hasAccess: true,
+        source: 'subscription',
+        details: { expiresAt: periodEnd, purchaseId: purchase.id, status: 'canceled' },
+      };
+    }
+  }
+
+  if (purchase.status === 'refunded') {
+    return {
+      hasAccess: false,
+      source: null,
+      details: { purchaseId: purchase.id, status: 'refunded' },
+      reason: 'refunded',
+    };
+  }
+
+  return null; // Continue checking other sources
 }
 
 async function checkCanvasEntitlement(

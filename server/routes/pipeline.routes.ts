@@ -928,26 +928,109 @@ router.get('/embed/:slug', optionalAuth, async (req: Request, res: Response) => 
     const origin = req.get('origin');
     const userId = req.user?.userId;
 
-    // Find the product
-    const product = await db.pipelineProduct.findUnique({
+    // =========================================================================
+    // PRODUCT LOOKUP
+    // =========================================================================
+    // StickerNest has TWO parallel product systems:
+    // 1. PipelineProduct table (managed via /api/pipelines/*)
+    // 2. MarketplaceItem with itemType='pipeline' (sold via /api/store/*)
+    //
+    // We check BOTH to support products from either system.
+    // =========================================================================
+
+    // First, try PipelineProduct table
+    let product = await db.pipelineProduct.findUnique({
       where: { slug }
     });
 
-    if (!product || !product.isPublished) {
+    // Normalize product data for consistent handling
+    let productData: {
+      id: string;
+      slug: string;
+      name: string;
+      tagline: string | null;
+      definition: unknown;
+      isFree: boolean;
+      oneTimePrice: number;
+      requiresPurchase: boolean;
+      isPublished: boolean;
+      allowAnonymousUse: boolean;
+      defaultTheme: string;
+      showBranding: boolean;
+      source: 'pipeline_product' | 'marketplace_item';
+    } | null = null;
+
+    if (product && product.isPublished) {
+      productData = {
+        id: product.id,
+        slug: product.slug,
+        name: product.name,
+        tagline: product.tagline,
+        definition: product.definition,
+        isFree: product.isFree,
+        oneTimePrice: product.oneTimePrice?.toNumber() || 0,
+        requiresPurchase: product.requiresPurchase,
+        isPublished: product.isPublished,
+        allowAnonymousUse: product.allowAnonymousUse,
+        defaultTheme: product.defaultTheme || 'system',
+        showBranding: product.showBranding,
+        source: 'pipeline_product',
+      };
+    }
+
+    // If not found in PipelineProduct, try MarketplaceItem with itemType='pipeline'
+    if (!productData) {
+      const marketplaceItem = await db.marketplaceItem.findFirst({
+        where: {
+          slug,
+          itemType: 'pipeline',
+          status: 'published',
+        },
+        select: {
+          id: true,
+          slug: true,
+          name: true,
+          tagline: true,
+          pipelineDefinition: true,
+          isFree: true,
+          price: true,
+        },
+      });
+
+      if (marketplaceItem) {
+        productData = {
+          id: marketplaceItem.id,
+          slug: marketplaceItem.slug,
+          name: marketplaceItem.name,
+          tagline: marketplaceItem.tagline,
+          definition: marketplaceItem.pipelineDefinition,
+          isFree: marketplaceItem.isFree,
+          oneTimePrice: marketplaceItem.price || 0,
+          requiresPurchase: !marketplaceItem.isFree,
+          isPublished: true,
+          allowAnonymousUse: marketplaceItem.isFree, // Free items allow anonymous
+          defaultTheme: 'system',
+          showBranding: true,
+          source: 'marketplace_item',
+        };
+      }
+    }
+
+    if (!productData) {
       return res.status(404).json({
         success: false,
         error: 'Pipeline not found'
       });
     }
 
-    // If token provided, validate it
+    // If token provided, validate it (only for PipelineProduct)
     let embedToken = null;
-    if (token) {
+    if (token && productData.source === 'pipeline_product') {
       embedToken = await db.pipelineEmbedToken.findUnique({
         where: { token: token as string }
       });
 
-      if (!embedToken || !embedToken.isActive || embedToken.productId !== product.id) {
+      if (!embedToken || !embedToken.isActive || embedToken.productId !== productData.id) {
         return res.status(403).json({
           success: false,
           error: 'Invalid embed token'
@@ -982,18 +1065,21 @@ router.get('/embed/:slug', optionalAuth, async (req: Request, res: Response) => 
     // =========================================================================
     // For paid products, check if user has access via core entitlements.
     // This ensures: purchase, subscription, creator access, or free claim.
+    // The hasEntitlement function checks BOTH PipelinePurchase AND
+    // MarketplacePurchase tables to support both product systems.
     // =========================================================================
 
     let canUse = false;
     let previewMode = false;
     let entitlementSource: string | null = null;
 
-    if (product.isFree || !product.requiresPurchase) {
+    if (productData.isFree || !productData.requiresPurchase) {
       // Free or doesn't require purchase - everyone can use
       canUse = true;
     } else if (userId) {
       // Paid product + logged in user - check entitlement
-      const entitlement = await hasEntitlement(userId, product.id, 'pipeline_product');
+      // The hasEntitlement function checks both PipelinePurchase and MarketplacePurchase
+      const entitlement = await hasEntitlement(userId, productData.id, 'pipeline_product');
       canUse = entitlement.hasAccess;
       entitlementSource = entitlement.source;
 
@@ -1015,8 +1101,9 @@ router.get('/embed/:slug', optionalAuth, async (req: Request, res: Response) => 
     }
 
     // Get or create session only if user can actually use the pipeline
+    // Sessions are only supported for PipelineProduct (they use PipelineSession table)
     let session = null;
-    if (canUse) {
+    if (canUse && productData.source === 'pipeline_product') {
       if (sessionId) {
         session = await db.pipelineSession.findUnique({
           where: { id: sessionId as string }
@@ -1026,11 +1113,11 @@ router.get('/embed/:slug', optionalAuth, async (req: Request, res: Response) => 
       if (!session) {
         if (userId) {
           // Authenticated user session
-          session = await getOrCreateSession(product.id, userId, undefined, origin);
-        } else if (anonId || product.allowAnonymousUse) {
+          session = await getOrCreateSession(productData.id, userId, undefined, origin);
+        } else if (anonId || productData.allowAnonymousUse) {
           // Anonymous session (only for free products that allow it)
           session = await getOrCreateSession(
-            product.id,
+            productData.id,
             undefined,
             anonId as string || `embed_${crypto.randomBytes(8).toString('hex')}`,
             origin
@@ -1039,16 +1126,24 @@ router.get('/embed/:slug', optionalAuth, async (req: Request, res: Response) => 
       }
     }
 
-    // Increment product view count
-    await db.pipelineProduct.update({
-      where: { id: product.id },
-      data: { viewCount: { increment: 1 } }
-    });
+    // Increment product view count (only for PipelineProduct)
+    if (productData.source === 'pipeline_product') {
+      await db.pipelineProduct.update({
+        where: { id: productData.id },
+        data: { viewCount: { increment: 1 } }
+      });
+    } else {
+      // For MarketplaceItem, increment downloads (serves as view count)
+      await db.marketplaceItem.update({
+        where: { id: productData.id },
+        data: { downloads: { increment: 1 } }
+      });
+    }
 
     // Determine embed config
     const embedConfig = {
-      theme: (embedToken?.theme || theme || product.defaultTheme) as string,
-      showBranding: embedToken?.showBranding ?? product.showBranding,
+      theme: (embedToken?.theme || theme || productData.defaultTheme) as string,
+      showBranding: embedToken?.showBranding ?? productData.showBranding,
       allowStateSync: embedToken?.allowStateSync ?? true,
       customBranding: embedToken?.customBranding
     };
@@ -1056,15 +1151,16 @@ router.get('/embed/:slug', optionalAuth, async (req: Request, res: Response) => 
     res.json({
       success: true,
       product: {
-        id: product.id,
-        slug: product.slug,
-        name: product.name,
-        tagline: product.tagline,
+        id: productData.id,
+        slug: productData.slug,
+        name: productData.name,
+        tagline: productData.tagline,
         // Only return definition if user can use the pipeline
-        definition: canUse ? product.definition : null,
-        isFree: product.isFree,
-        oneTimePrice: product.oneTimePrice,
-        requiresPurchase: product.requiresPurchase
+        definition: canUse ? productData.definition : null,
+        isFree: productData.isFree,
+        oneTimePrice: productData.oneTimePrice,
+        requiresPurchase: productData.requiresPurchase,
+        source: productData.source, // Let client know which system this came from
       },
       session: session ? {
         id: session.id,
@@ -1076,7 +1172,7 @@ router.get('/embed/:slug', optionalAuth, async (req: Request, res: Response) => 
       // Access control response
       canUse,
       previewMode,
-      requiresPurchase: product.requiresPurchase && !product.isFree,
+      requiresPurchase: productData.requiresPurchase && !productData.isFree,
       isAuthenticated: !!userId,
       entitlementSource
     });
