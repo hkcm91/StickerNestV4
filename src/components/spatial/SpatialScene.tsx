@@ -25,6 +25,7 @@ import { ARHitTest, ARPlacedObject } from './ARHitTest';
 import { VRTeleport } from './VRTeleport';
 import {
   VRToolHubSleek,
+  WristMenu,
   Spatial3DWidgetLibrary,
   type XRToolType,
   RoomVisualizer,
@@ -366,6 +367,35 @@ export function SpatialScene() {
           onUndo={handleUndo}
           onRedo={handleRedo}
           onSettings={handleSettings}
+        />
+      )}
+
+      {/* Wrist Menu - Hand tracking wrist-mounted menu (available in all 3D modes) */}
+      {is3DMode && (
+        <WristMenu
+          hand="left"
+          accentColor="#8b5cf6"
+          actions={[
+            {
+              id: 'add-widget',
+              icon: '⊞',
+              label: 'Add',
+              color: '#8b5cf6',
+              onClick: handleAddWidget,
+            },
+            {
+              id: 'undo',
+              icon: '↩',
+              label: 'Undo',
+              onClick: handleUndo,
+            },
+            {
+              id: 'redo',
+              icon: '↪',
+              label: 'Redo',
+              onClick: handleRedo,
+            },
+          ]}
         />
       )}
 

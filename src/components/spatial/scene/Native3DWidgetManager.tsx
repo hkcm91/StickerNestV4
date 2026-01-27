@@ -30,12 +30,14 @@
  * - stickernest.aquarium -> Aquarium3D
  */
 
-import { useEffect, useMemo, useRef, useCallback } from 'react';
+import { useEffect, useMemo, useRef, useCallback, useState } from 'react';
+import { useThree } from '@react-three/fiber';
 import { VRShooterGame } from '../widgets';
 import { FrisbeeGolfGame } from '../widgets/FrisbeeGolfGame';
 import { DartBoardGame } from '../widgets/DartBoardGame';
 import { toSpatialPosition } from '../../../utils/spatialCoordinates';
 import { useCanvasStore } from '../../../state/useCanvasStore';
+import { calculateGrabbableSpawnPosition, calculateWidgetSpawnPosition, calculateMultiPartSpawnPositions } from '../../../utils/vrSpawnUtils';
 import { RealWorldPortal3D } from '../../../widgets/builtin/spatial/RealWorldPortalWidget';
 import { ARPortal3D } from '../../../widgets/builtin/spatial/ARPortalWidget';
 import { TeleportSpots3D } from '../../../widgets/builtin/spatial/TeleportSpotsWidget';
@@ -79,11 +81,17 @@ export interface Native3DWidgetManagerProps {
 // ============================================================================
 
 export function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DWidgetManagerProps) {
+  // Get Three.js camera for VR-aware positioning
+  const { camera } = useThree();
+
   // Track previous widget count to detect changes
   const prevWidgetCountRef = useRef(widgets.length);
   const prevTargetCountRef = useRef(0);
   const renderCountRef = useRef(0);
   renderCountRef.current++;
+
+  // Track if we've calculated VR positions (do this once when widgets spawn)
+  const [vrPositionsCalculated, setVRPositionsCalculated] = useState(false);
 
   // ============================================================================
   // VR Crash Recovery
@@ -321,6 +329,27 @@ export function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DW
     return map;
   }, [targetPracticeWidgets, realWorldPortalWidgets, arPortalWidgets]);
 
+  // Calculate VR-aware positions for grabbable widgets
+  // These should spawn within arm's reach when added in VR mode
+  const vrGrabbablePositions = useMemo(() => {
+    const positions = new Map<string, [number, number, number]>();
+
+    // Bubble Wand - grabbable, spawn on user's right side
+    bubbleWandWidgets.forEach((widget, index) => {
+      const spawnResult = calculateGrabbableSpawnPosition(camera, 'right', index);
+      positions.set(widget.id, spawnResult.position.toArray());
+    });
+
+    // Snare Drum - needs multi-part spawn (drum + 2 sticks)
+    // For now, just spawn drum within reach, sticks handled by widget itself
+    snareDrumWidgets.forEach((widget, index) => {
+      const spawnResult = calculateWidgetSpawnPosition(camera, index);
+      positions.set(widget.id, spawnResult.position.toArray());
+    });
+
+    return positions;
+  }, [camera, bubbleWandWidgets, snareDrumWidgets]);
+
   // Debug: Log on every render to track widget count changes
   console.log('[Native3DWidgetManager] RENDER:', {
     totalWidgets: widgets.length,
@@ -437,20 +466,24 @@ export function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DW
           </Widget3DErrorBoundary>
         )}
 
-        {/* Bubble Wand instances */}
-        {bubbleWandWidgets.map((widget, index) => (
-          <Widget3DErrorBoundary
-            key={widget.id}
-            widgetId={widget.id}
-            widgetDefId={widget.widgetDefId}
-            widgetName="Bubble Wand"
-            position={[0 + index * 0.5, 1.2, -0.8]}
-          >
-            <group position={[0 + index * 0.5, 1.2, -0.8]}>
-              <BubbleWand3D />
-            </group>
-          </Widget3DErrorBoundary>
-        ))}
+        {/* Bubble Wand instances - spawns within arm's reach */}
+        {bubbleWandWidgets.map((widget, index) => {
+          const vrPosition = vrGrabbablePositions.get(widget.id);
+          const position: [number, number, number] = vrPosition || [0 + index * 0.5, 1.2, -0.8];
+          return (
+            <Widget3DErrorBoundary
+              key={widget.id}
+              widgetId={widget.id}
+              widgetDefId={widget.widgetDefId}
+              widgetName="Bubble Wand"
+              position={position}
+            >
+              <group position={position}>
+                <BubbleWand3D />
+              </group>
+            </Widget3DErrorBoundary>
+          );
+        })}
 
         {/* Home Builder instances */}
         {homeBuilderWidgets.map((widget, index) => {
@@ -509,24 +542,28 @@ export function Native3DWidgetManager({ widgets, enabled, onGameEnd }: Native3DW
           );
         })}
 
-        {/* Snare Drum instances */}
-        {snareDrumWidgets.map((widget, index) => (
-          <Widget3DErrorBoundary
-            key={widget.id}
-            widgetId={widget.id}
-            widgetDefId={widget.widgetDefId}
-            widgetName="Snare Drum"
-            position={[0 + index * 0.8, 0.9, -0.6]}
-          >
-            <SnareDrum3D
-              position={[0 + index * 0.8, 0.9, -0.6]}
-              volume={0.8}
-              onHit={(hit) => {
-                console.log(`[SnareDrum ${widget.id}] Hit! velocity=${hit.velocity}, articulation=${hit.articulation}`);
-              }}
-            />
-          </Widget3DErrorBoundary>
-        ))}
+        {/* Snare Drum instances - spawns within arm's reach */}
+        {snareDrumWidgets.map((widget, index) => {
+          const vrPosition = vrGrabbablePositions.get(widget.id);
+          const position: [number, number, number] = vrPosition || [0 + index * 0.8, 0.9, -0.6];
+          return (
+            <Widget3DErrorBoundary
+              key={widget.id}
+              widgetId={widget.id}
+              widgetDefId={widget.widgetDefId}
+              widgetName="Snare Drum"
+              position={position}
+            >
+              <SnareDrum3D
+                position={position}
+                volume={0.8}
+                onHit={(hit) => {
+                  console.log(`[SnareDrum ${widget.id}] Hit! velocity=${hit.velocity}, articulation=${hit.articulation}`);
+                }}
+              />
+            </Widget3DErrorBoundary>
+          );
+        })}
 
         {/* Environment Theme Selector instances */}
         {environmentThemeSelectorWidgets.map((widget, index) => (
