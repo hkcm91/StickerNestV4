@@ -207,7 +207,14 @@ import {
 } from './win98';
 
 // Storybook Widget (Page-Based Graphic Novel Container)
-import { StorybookWidget, GraphicNovelTemplatesWidget, AutoPageTurnerWidget } from './storybook';
+import {
+  StorybookWidget,
+  GraphicNovelTemplatesWidget,
+  AutoPageTurnerWidget,
+  StoryTextListWidget,
+  StoryPlayerWidget,
+  StoryAudioRecorderWidget,
+} from './storybook';
 
 // Game Map Widget (Interactive Grid-Based Map Builder)
 import { GameMapBuiltinWidget } from './gamemap';
@@ -417,6 +424,10 @@ export const BUILTIN_WIDGETS: Record<string, BuiltinWidget> = {
   'stickernest.storybook': StorybookWidget,
   'stickernest.graphic-novel-templates': GraphicNovelTemplatesWidget,
   'stickernest.auto-page-turner': AutoPageTurnerWidget,
+  // Storybook Pipeline Widgets (Text → Player → Audio)
+  'stickernest.story-text-list': StoryTextListWidget,
+  'stickernest.story-player': StoryPlayerWidget,
+  'stickernest.story-audio-recorder': StoryAudioRecorderWidget,
 
   // Game Map Widget (Interactive Grid-Based Map Builder)
   'stickernest.game-map': GameMapBuiltinWidget,
@@ -607,6 +618,10 @@ export {
   StorybookWidget,
   GraphicNovelTemplatesWidget,
   AutoPageTurnerWidget,
+  // Storybook Pipeline Widgets
+  StoryTextListWidget,
+  StoryPlayerWidget,
+  StoryAudioRecorderWidget,
   // Game Map Widget
   GameMapBuiltinWidget,
   // Imaging Widgets
