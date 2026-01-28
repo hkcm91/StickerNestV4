@@ -14,6 +14,14 @@ import {
   selectActiveJobs,
   selectFeatureStats,
 } from '../state/useDevDashboardStore';
+import {
+  getAllRoutes,
+  getRoutesGroupedByCategory,
+  getRouteStats,
+  categoryMeta,
+  type RouteCategory,
+  type RouteDefinition,
+} from '../router/routeRegistry';
 
 // ==================
 // Styles
@@ -254,6 +262,114 @@ const styles = {
     color: 'var(--sn-text-primary, #e2e8f0)',
     fontSize: '12px',
   },
+  // Pages Directory styles
+  pagesSection: {
+    marginTop: '24px',
+  },
+  pagesCategoryGroup: {
+    marginBottom: '16px',
+  },
+  pagesCategoryHeader: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '8px',
+    marginBottom: '8px',
+    cursor: 'pointer',
+    userSelect: 'none' as const,
+  },
+  pagesCategoryBadge: (color: string) => ({
+    display: 'inline-block',
+    padding: '2px 8px',
+    borderRadius: '4px',
+    fontSize: '11px',
+    fontWeight: 600,
+    background: `${color}20`,
+    color: color,
+    textTransform: 'uppercase' as const,
+  }),
+  pagesList: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
+    gap: '8px',
+  },
+  pageItem: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '10px',
+    padding: '10px 12px',
+    background: 'var(--sn-bg-tertiary, #2d2d44)',
+    borderRadius: '8px',
+    cursor: 'pointer',
+    transition: 'all 0.15s ease',
+    textDecoration: 'none',
+    color: 'inherit',
+    border: '1px solid transparent',
+  },
+  pageItemHover: {
+    background: 'var(--sn-bg-tertiary, #3d3d54)',
+    borderColor: 'var(--sn-accent-primary, #8b5cf6)',
+  },
+  pageIcon: {
+    fontSize: '18px',
+    width: '28px',
+    height: '28px',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    background: 'var(--sn-bg-secondary, #1a1a2e)',
+    borderRadius: '6px',
+  },
+  pageInfo: {
+    flex: 1,
+    minWidth: 0,
+  },
+  pageName: {
+    fontWeight: 500,
+    fontSize: '13px',
+    marginBottom: '2px',
+    whiteSpace: 'nowrap' as const,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+  },
+  pagePath: {
+    fontSize: '11px',
+    color: 'var(--sn-text-tertiary, #64748b)',
+    fontFamily: 'monospace',
+    whiteSpace: 'nowrap' as const,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+  },
+  pageAuthBadge: {
+    fontSize: '10px',
+    padding: '2px 6px',
+    borderRadius: '4px',
+    background: '#f59e0b20',
+    color: '#f59e0b',
+    fontWeight: 500,
+  },
+  pagesSearch: {
+    width: '100%',
+    padding: '10px 14px',
+    background: 'var(--sn-bg-tertiary, #2d2d44)',
+    border: '1px solid var(--sn-border-primary, #2d2d44)',
+    borderRadius: '8px',
+    color: 'var(--sn-text-primary, #e2e8f0)',
+    fontSize: '14px',
+    marginBottom: '16px',
+  },
+  pagesStatsRow: {
+    display: 'flex',
+    gap: '16px',
+    marginBottom: '16px',
+    flexWrap: 'wrap' as const,
+  },
+  pagesStatItem: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '6px',
+    fontSize: '13px',
+    color: 'var(--sn-text-secondary, #94a3b8)',
+  },
 };
 
 // ==================
@@ -381,6 +497,151 @@ const JobItem: React.FC<{
         >
           Cancel
         </button>
+      )}
+    </div>
+  );
+};
+
+// ==================
+// Pages Directory Component
+// ==================
+
+const PagesDirectory: React.FC = () => {
+  const navigate = useNavigate();
+  const [searchQuery, setSearchQuery] = useState('');
+  const [collapsedCategories, setCollapsedCategories] = useState<Set<RouteCategory>>(new Set());
+  const [hoveredPage, setHoveredPage] = useState<string | null>(null);
+
+  const routesByCategory = getRoutesGroupedByCategory();
+  const stats = getRouteStats();
+
+  const toggleCategory = (category: RouteCategory) => {
+    setCollapsedCategories(prev => {
+      const next = new Set(prev);
+      if (next.has(category)) {
+        next.delete(category);
+      } else {
+        next.add(category);
+      }
+      return next;
+    });
+  };
+
+  const filteredRoutes = searchQuery
+    ? getAllRoutes().filter(route =>
+        route.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        route.path.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        route.description.toLowerCase().includes(searchQuery.toLowerCase())
+      )
+    : null;
+
+  const handleNavigate = (route: RouteDefinition) => {
+    if (route.isRedirect && route.redirectTo) {
+      navigate(route.redirectTo);
+    } else if (route.path.includes(':')) {
+      // For routes with params, show an alert or navigate to a demo
+      const demoPath = route.path
+        .replace(':canvasId', 'demo-canvas')
+        .replace(':slug', 'demo')
+        .replace(':username', 'demo-user')
+        .replace(':id', '1')
+        .replace(':token', 'demo-token')
+        .replace(':workflowId', 'demo-workflow')
+        .replace(':widgetDefId', 'counter')
+        .replace(':widgetId', 'demo-widget');
+      navigate(demoPath);
+    } else {
+      navigate(route.path);
+    }
+  };
+
+  const renderRouteItem = (route: RouteDefinition) => (
+    <div
+      key={route.path}
+      style={{
+        ...styles.pageItem,
+        ...(hoveredPage === route.path ? styles.pageItemHover : {}),
+      }}
+      onClick={() => handleNavigate(route)}
+      onMouseEnter={() => setHoveredPage(route.path)}
+      onMouseLeave={() => setHoveredPage(null)}
+    >
+      <div style={styles.pageIcon}>{route.icon || '📄'}</div>
+      <div style={styles.pageInfo}>
+        <div style={styles.pageName}>{route.name}</div>
+        <div style={styles.pagePath}>{route.path}</div>
+      </div>
+      {route.requiresAuth && (
+        <span style={styles.pageAuthBadge}>Auth</span>
+      )}
+    </div>
+  );
+
+  return (
+    <div style={styles.pagesSection}>
+      {/* Search */}
+      <input
+        type="text"
+        placeholder="Search pages by name, path, or description..."
+        style={styles.pagesSearch}
+        value={searchQuery}
+        onChange={(e) => setSearchQuery(e.target.value)}
+      />
+
+      {/* Stats */}
+      <div style={styles.pagesStatsRow}>
+        <div style={styles.pagesStatItem}>
+          <strong>{stats.total}</strong> total pages
+        </div>
+        <div style={styles.pagesStatItem}>
+          <span style={{ color: '#22c55e' }}>{stats.public}</span> public
+        </div>
+        <div style={styles.pagesStatItem}>
+          <span style={{ color: '#f59e0b' }}>{stats.requiresAuth}</span> require auth
+        </div>
+      </div>
+
+      {/* Search Results */}
+      {filteredRoutes ? (
+        <div>
+          <div style={{ marginBottom: '12px', color: 'var(--sn-text-secondary)', fontSize: '13px' }}>
+            Found {filteredRoutes.length} matching pages
+          </div>
+          <div style={styles.pagesList}>
+            {filteredRoutes.map(renderRouteItem)}
+          </div>
+        </div>
+      ) : (
+        /* Grouped by Category */
+        Object.entries(routesByCategory).map(([category, routes]) => {
+          if (routes.length === 0) return null;
+          const meta = categoryMeta[category as RouteCategory];
+          const isCollapsed = collapsedCategories.has(category as RouteCategory);
+
+          return (
+            <div key={category} style={styles.pagesCategoryGroup}>
+              <div
+                style={styles.pagesCategoryHeader}
+                onClick={() => toggleCategory(category as RouteCategory)}
+              >
+                <span style={{ color: 'var(--sn-text-secondary)' }}>
+                  {isCollapsed ? '▶' : '▼'}
+                </span>
+                <span style={styles.pagesCategoryBadge(meta.color)}>
+                  {meta.label}
+                </span>
+                <span style={{ fontSize: '12px', color: 'var(--sn-text-tertiary)' }}>
+                  ({routes.length} pages)
+                </span>
+              </div>
+              {!isCollapsed && (
+                <div style={styles.pagesList}>
+                  {routes.map(renderRouteItem)}
+                </div>
+              )}
+            </div>
+          );
+        })
       )}
     </div>
   );
@@ -646,6 +907,17 @@ export const DevDashboardPage: React.FC = () => {
             </div>
           )}
         </div>
+      </div>
+
+      {/* Pages Directory */}
+      <div style={{ ...styles.card, marginTop: '24px' }}>
+        <div style={styles.cardTitle}>
+          <span>Pages Directory</span>
+          <span style={{ fontSize: '14px', color: 'var(--sn-text-secondary)' }}>
+            All app routes in one place
+          </span>
+        </div>
+        <PagesDirectory />
       </div>
     </div>
   );
