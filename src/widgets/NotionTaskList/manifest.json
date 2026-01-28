@@ -1,0 +1,54 @@
+{
+  "id": "stickernest.notion-task-list",
+  "name": "Notion Task List",
+  "version": "1.0.0",
+  "kind": "interactive",
+  "entry": "index.tsx",
+  "description": "Display and manage tasks from a Notion database with filtering, sorting, and real-time sync",
+  "author": "StickerNest",
+  "tags": ["notion", "tasks", "productivity", "data-binding", "bridge", "integration"],
+  "inputs": {
+    "theme": {
+      "type": "string",
+      "description": "Theme mode: light or dark",
+      "default": "dark"
+    },
+    "databaseId": {
+      "type": "string",
+      "description": "Notion database ID to connect to",
+      "required": true
+    }
+  },
+  "outputs": {
+    "task:selected": {
+      "type": "object",
+      "description": "Emitted when a task is clicked"
+    },
+    "tasks:refreshed": {
+      "type": "object",
+      "description": "Emitted when tasks are refreshed"
+    }
+  },
+  "capabilities": {
+    "draggable": true,
+    "resizable": true,
+    "rotatable": false,
+    "network": true,
+    "storage": true
+  },
+  "dataBinding": {
+    "enabled": true,
+    "sourceType": "bridge.notion",
+    "requiredFields": ["task_name"],
+    "optionalFields": ["description", "status", "priority", "due_date", "tags", "completed", "url"]
+  },
+  "size": {
+    "width": 400,
+    "height": 600,
+    "minWidth": 320,
+    "minHeight": 400,
+    "maxWidth": 800,
+    "maxHeight": 1200,
+    "scaleMode": "resize"
+  }
+}
