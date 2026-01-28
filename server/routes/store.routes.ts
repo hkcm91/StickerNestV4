@@ -14,6 +14,7 @@ import { log } from '../utils/logger.js';
 import { marketplaceItemsService } from '../services/marketplace-items.service.js';
 import { marketplacePurchaseService } from '../services/marketplace-purchase.service.js';
 import { marketplaceDiscoveryService } from '../services/marketplace-discovery.service.js';
+import { getEmbedTokenService } from '../services/embed-token.service.js';
 import type { MarketplaceItemListQuery } from '../schemas/marketplace-items.schema.js';
 import Stripe from 'stripe';
 
@@ -555,6 +556,7 @@ router.get('/checkout/session/:sessionId', asyncHandler(async (req, res) => {
  */
 router.get('/library', authenticate, asyncHandler(async (req, res) => {
   const userId = req.user!.userId;
+  const embedTokenService = getEmbedTokenService();
 
   const purchases = await db.marketplacePurchase.findMany({
     where: {
@@ -570,28 +572,63 @@ router.get('/library', authenticate, asyncHandler(async (req, res) => {
           shortDescription: true,
           thumbnailUrl: true,
           oneTimePrice: true,
+          widgetId: true,
         },
       },
     },
     orderBy: { purchasedAt: 'desc' },
   });
 
-  // Map purchases to response format
-  // Note: Widget embed tokens not yet implemented
-  const purchasesWithTokens = purchases.map((purchase) => ({
-    id: purchase.id,
-    status: purchase.status,
-    purchasedAt: purchase.purchasedAt,
-    product: {
-      id: purchase.item.id,
-      slug: purchase.item.slug,
-      name: purchase.item.name,
-      tagline: purchase.item.shortDescription,
-      thumbnailUrl: purchase.item.thumbnailUrl,
-      price: purchase.item.oneTimePrice || 0,
-    },
-    embedToken: null, // Widget embed tokens feature coming soon
-  }));
+  // Map purchases to response format with embed tokens
+  const purchasesWithTokens = await Promise.all(
+    purchases.map(async (purchase) => {
+      // Get or create embed token for this purchase
+      let tokens = await embedTokenService.getTokensForPurchase(purchase.id);
+
+      // Auto-generate token if none exists
+      if (tokens.length === 0 && purchase.item.widgetId) {
+        const newToken = await embedTokenService.generatePurchaseToken({
+          purchaseId: purchase.id,
+          purchaserId: userId,
+          widgetId: purchase.item.widgetId,
+          marketplaceItemId: purchase.item.id,
+          mode: 'view',
+        });
+        tokens = [{
+          id: newToken.id,
+          token: newToken.token,
+          widgetId: newToken.widgetId,
+          mode: newToken.mode,
+          expiresAt: newToken.expiresAt,
+          createdAt: newToken.createdAt,
+        }] as any;
+      }
+
+      const primaryToken = tokens[0] || null;
+
+      return {
+        id: purchase.id,
+        status: purchase.status,
+        purchasedAt: purchase.purchasedAt,
+        product: {
+          id: purchase.item.id,
+          slug: purchase.item.slug,
+          name: purchase.item.name,
+          tagline: purchase.item.shortDescription,
+          thumbnailUrl: purchase.item.thumbnailUrl,
+          price: purchase.item.oneTimePrice || 0,
+        },
+        embedToken: primaryToken
+          ? {
+              id: primaryToken.id,
+              token: primaryToken.token,
+              widgetId: primaryToken.widgetId,
+              mode: primaryToken.mode,
+            }
+          : null,
+      };
+    })
+  );
 
   res.json({
     success: true,
@@ -607,13 +644,14 @@ router.get('/library', authenticate, asyncHandler(async (req, res) => {
 router.get('/library/:slug', authenticate, asyncHandler(async (req, res) => {
   const userId = req.user!.userId;
   const { slug } = req.params;
+  const embedTokenService = getEmbedTokenService();
 
   // Find the item first
   const item = await db.marketplaceItem.findFirst({
     where: {
       OR: [{ slug }, { id: slug }],
     },
-    select: { id: true },
+    select: { id: true, widgetId: true },
   });
 
   if (!item) {
@@ -642,6 +680,7 @@ router.get('/library/:slug', authenticate, asyncHandler(async (req, res) => {
           thumbnailUrl: true,
           oneTimePrice: true,
           metadata: true,
+          widgetId: true,
         },
       },
     },
@@ -655,8 +694,34 @@ router.get('/library/:slug', authenticate, asyncHandler(async (req, res) => {
     return;
   }
 
-  // Note: Widget embed tokens not yet implemented
+  // Get or create embed token for this purchase
+  let tokens = await embedTokenService.getTokensForPurchase(purchase.id);
+
+  // Auto-generate token if none exists
+  if (tokens.length === 0 && purchase.item.widgetId) {
+    const newToken = await embedTokenService.generatePurchaseToken({
+      purchaseId: purchase.id,
+      purchaserId: userId,
+      widgetId: purchase.item.widgetId,
+      marketplaceItemId: purchase.item.id,
+      mode: 'view',
+    });
+    tokens = [{
+      id: newToken.id,
+      token: newToken.token,
+      widgetId: newToken.widgetId,
+      mode: newToken.mode,
+      allowedOrigins: [],
+      showBranding: true,
+      theme: 'dark',
+      expiresAt: newToken.expiresAt,
+      createdAt: newToken.createdAt,
+    }] as any;
+  }
+
+  const primaryToken = tokens[0] || null;
   const purchaseMetadata = (purchase.item.metadata as Record<string, unknown>) || {};
+
   res.json({
     success: true,
     data: {
@@ -673,7 +738,17 @@ router.get('/library/:slug', authenticate, asyncHandler(async (req, res) => {
         price: purchase.item.oneTimePrice || 0,
         pipelineDefinition: purchaseMetadata.pipelineDefinition || null,
       },
-      embedToken: null, // Widget embed tokens feature coming soon
+      embedToken: primaryToken
+        ? {
+            id: primaryToken.id,
+            token: primaryToken.token,
+            widgetId: primaryToken.widgetId,
+            mode: primaryToken.mode,
+            allowedOrigins: primaryToken.allowedOrigins || [],
+            showBranding: primaryToken.showBranding ?? true,
+            theme: primaryToken.theme || 'dark',
+          }
+        : null,
     },
   });
 }));
@@ -682,13 +757,60 @@ router.get('/library/:slug', authenticate, asyncHandler(async (req, res) => {
  * @route PUT /api/store/embed-tokens/:tokenId
  * @desc Update embed token settings
  * @access Private
- * @note Widget embed tokens feature not yet implemented
  */
 router.put('/embed-tokens/:tokenId', authenticate, asyncHandler(async (req, res) => {
-  // Widget embed tokens not yet implemented
-  res.status(501).json({
-    success: false,
-    error: 'Widget embed tokens feature coming soon',
+  const userId = req.user!.userId;
+  const { tokenId } = req.params;
+  const { allowedOrigins, mode, showBranding, theme } = req.body;
+  const embedTokenService = getEmbedTokenService();
+
+  // Get the token to verify ownership
+  const token = await embedTokenService.getToken(tokenId);
+
+  if (!token) {
+    res.status(404).json({
+      success: false,
+      error: 'Token not found',
+    });
+    return;
+  }
+
+  // Verify user owns this token
+  if (token.purchaserId !== userId && token.creatorId !== userId) {
+    res.status(403).json({
+      success: false,
+      error: 'You do not have permission to modify this token',
+    });
+    return;
+  }
+
+  // Update the token
+  const updatedToken = await embedTokenService.updateToken(tokenId, {
+    allowedOrigins: allowedOrigins,
+    mode: mode,
+    showBranding: showBranding,
+    theme: theme,
+  });
+
+  if (!updatedToken) {
+    res.status(500).json({
+      success: false,
+      error: 'Failed to update token',
+    });
+    return;
+  }
+
+  res.json({
+    success: true,
+    data: {
+      id: updatedToken.id,
+      token: updatedToken.token,
+      widgetId: updatedToken.widgetId,
+      mode: updatedToken.mode,
+      allowedOrigins: updatedToken.allowedOrigins,
+      showBranding: updatedToken.showBranding,
+      theme: updatedToken.theme,
+    },
   });
 }));
 

@@ -474,10 +474,14 @@ export class MarketplacePurchaseService {
         },
       });
 
-      // Increment download count
+      // Increment download/install count and total earnings
       await tx.marketplaceItem.update({
         where: { id: itemId },
-        data: { downloads: { increment: 1 } },
+        data: {
+          downloads: { increment: 1 },
+          installCount: { increment: 1 },
+          totalEarnings: { increment: amount },
+        },
       });
 
       // Update creator earnings if they have a creator account

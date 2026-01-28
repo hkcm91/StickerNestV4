@@ -5,6 +5,7 @@ import { authenticate } from '../middleware/auth.middleware.js';
 import { browseLimiter } from '../middleware/rateLimit.middleware.js';
 import { db } from '../db/client.js';
 import { log } from '../utils/logger.js';
+import { getEmbedTokenService } from '../services/embed-token.service.js';
 import { validateBody, validateQuery, validateParams } from '../middleware/validate.middleware.js';
 import {
   publishWidgetSchema,
@@ -112,7 +113,6 @@ router.get(
  * @route GET /api/marketplace/purchases/:itemId/embed-tokens
  * @desc Get embed tokens for a purchased item
  * @access Private
- * @note Widget embed tokens feature not yet implemented
  */
 router.get('/purchases/:itemId/embed-tokens', authenticate, async (req, res) => {
   try {
@@ -131,6 +131,7 @@ router.get('/purchases/:itemId/embed-tokens', authenticate, async (req, res) => 
           select: {
             id: true,
             name: true,
+            widgetId: true,
           },
         },
       },
@@ -143,13 +144,54 @@ router.get('/purchases/:itemId/embed-tokens', authenticate, async (req, res) => 
       });
     }
 
-    // Widget embed tokens not yet implemented
-    // Return empty tokens for now - this feature requires widgetEmbedToken model
+    // Get embed tokens for this purchase
+    const embedTokenService = getEmbedTokenService();
+    let tokens = await embedTokenService.getTokensForPurchase(purchase.id);
+
+    // If no tokens exist yet, generate one automatically
+    if (tokens.length === 0 && purchase.item?.widgetId) {
+      const newToken = await embedTokenService.generatePurchaseToken({
+        purchaseId: purchase.id,
+        purchaserId: userId,
+        widgetId: purchase.item.widgetId,
+        marketplaceItemId: itemId,
+        mode: 'view',
+        allowedOrigins: [],
+      });
+
+      tokens = [{
+        id: newToken.id,
+        token: newToken.token,
+        widgetId: newToken.widgetId,
+        mode: newToken.mode,
+        expiresAt: newToken.expiresAt,
+        createdAt: newToken.createdAt,
+        allowedOrigins: [],
+        showBranding: true,
+        theme: 'dark',
+        viewCount: 0,
+        interactionCount: 0,
+        isActive: true,
+      }] as any;
+    }
+
     res.json({
       success: true,
-      tokens: [],
+      tokens: tokens.map((t) => ({
+        id: t.id,
+        token: t.token,
+        widgetId: t.widgetId,
+        mode: t.mode,
+        allowedOrigins: t.allowedOrigins,
+        showBranding: t.showBranding,
+        theme: t.theme,
+        viewCount: t.viewCount,
+        interactionCount: t.interactionCount,
+        expiresAt: t.expiresAt,
+        createdAt: t.createdAt,
+        isActive: t.isActive,
+      })),
       itemName: purchase.item?.name,
-      message: 'Widget embed tokens feature coming soon',
     });
   } catch (error) {
     log.error('[Marketplace] Failed to get embed tokens:', error as Error);
