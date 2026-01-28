@@ -1,0 +1,166 @@
+{
+  "id": "ai-note-organizer-pipeline",
+  "name": "AI Note Organizer Pipeline",
+  "version": "1.0.0",
+  "kind": "prefab",
+  "description": "Complete AI-powered note organization system. Includes AI Chat Organizer, OCR Scanner, Voice Notes recorder, Speech-to-Text transcription, and Notes Database. All widgets are pre-connected for seamless note capture and organization workflow.",
+  "author": "StickerNest",
+  "tags": ["pipeline", "prefab", "ai", "notes", "organizer", "ocr", "voice", "transcription", "database"],
+  "prefab": {
+    "widgets": [
+      {
+        "widgetId": "ai-chat-organizer",
+        "instanceId": "organizer-main",
+        "position": { "x": 420, "y": 50 },
+        "config": {
+          "provider": "local",
+          "defaultCategory": "general"
+        }
+      },
+      {
+        "widgetId": "ocr-widget",
+        "instanceId": "ocr-scanner",
+        "position": { "x": 50, "y": 50 },
+        "config": {
+          "provider": "local"
+        }
+      },
+      {
+        "widgetId": "voice-notes-widget",
+        "instanceId": "voice-recorder",
+        "position": { "x": 50, "y": 400 },
+        "config": {}
+      },
+      {
+        "widgetId": "speech-to-text-widget",
+        "instanceId": "transcriber",
+        "position": { "x": 420, "y": 400 },
+        "config": {
+          "provider": "webspeech",
+          "language": "en-US"
+        }
+      },
+      {
+        "widgetId": "notes-database-widget",
+        "instanceId": "database",
+        "position": { "x": 850, "y": 50 },
+        "config": {}
+      }
+    ],
+    "connections": [
+      {
+        "id": "ocr-to-organizer",
+        "description": "OCR extracted text flows to AI Organizer",
+        "from": {
+          "widgetInstanceId": "ocr-scanner",
+          "output": "sendToOrganizer"
+        },
+        "to": {
+          "widgetInstanceId": "organizer-main",
+          "input": "receiveOCRText"
+        }
+      },
+      {
+        "id": "voice-to-transcriber",
+        "description": "Voice recordings flow to Speech-to-Text",
+        "from": {
+          "widgetInstanceId": "voice-recorder",
+          "output": "sendToTranscription"
+        },
+        "to": {
+          "widgetInstanceId": "transcriber",
+          "input": "transcribeAudio"
+        }
+      },
+      {
+        "id": "transcriber-to-organizer",
+        "description": "Transcribed text flows to AI Organizer",
+        "from": {
+          "widgetInstanceId": "transcriber",
+          "output": "sendToOrganizer"
+        },
+        "to": {
+          "widgetInstanceId": "organizer-main",
+          "input": "receiveTranscription"
+        }
+      },
+      {
+        "id": "organizer-to-database",
+        "description": "Organized notes flow to Database",
+        "from": {
+          "widgetInstanceId": "organizer-main",
+          "output": "sendToDatabase"
+        },
+        "to": {
+          "widgetInstanceId": "database",
+          "input": "saveNote"
+        }
+      },
+      {
+        "id": "voice-to-database",
+        "description": "Voice recordings metadata flows to Database",
+        "from": {
+          "widgetInstanceId": "voice-recorder",
+          "output": "sendToDatabase"
+        },
+        "to": {
+          "widgetInstanceId": "database",
+          "input": "saveRecording"
+        }
+      }
+    ],
+    "layout": {
+      "type": "grid",
+      "columns": 3,
+      "spacing": 20,
+      "arrangement": [
+        ["ocr-scanner", "organizer-main", "database"],
+        ["voice-recorder", "transcriber", null]
+      ]
+    }
+  },
+  "documentation": {
+    "overview": "This pipeline creates a complete AI-powered note organization system with 5 interconnected widgets.",
+    "workflow": [
+      "1. Capture text via OCR (scan documents/photos) or Voice Notes (record audio)",
+      "2. OCR text is sent directly to the AI Chat Organizer",
+      "3. Voice recordings are sent to Speech-to-Text for transcription",
+      "4. Transcribed text flows to the AI Chat Organizer",
+      "5. AI Chat Organizer analyzes, categorizes, and organizes all incoming text",
+      "6. User can interact with AI to refine organization",
+      "7. Organized notes are saved to the Notes Database",
+      "8. Voice recording metadata is also saved to the Database"
+    ],
+    "widgets": {
+      "ai-chat-organizer": {
+        "role": "Central hub - receives all text, uses AI to organize and categorize notes",
+        "inputs": ["User text input", "OCR extracted text", "Transcribed speech"],
+        "outputs": ["Organized notes to database", "AI responses"]
+      },
+      "ocr-widget": {
+        "role": "Image-to-text converter using AI OCR",
+        "inputs": ["Image uploads", "Camera captures"],
+        "outputs": ["Extracted text to AI Organizer"]
+      },
+      "voice-notes-widget": {
+        "role": "Audio recorder with visualization",
+        "inputs": ["Microphone audio"],
+        "outputs": ["Audio to Speech-to-Text", "Recording metadata to Database"]
+      },
+      "speech-to-text-widget": {
+        "role": "Audio transcription using AI/Web Speech API",
+        "inputs": ["Audio from Voice Notes"],
+        "outputs": ["Transcribed text to AI Organizer"]
+      },
+      "notes-database-widget": {
+        "role": "Centralized storage viewer and manager",
+        "inputs": ["Notes from AI Organizer", "Recording metadata"],
+        "outputs": ["Export data", "Statistics"]
+      }
+    }
+  },
+  "capabilities": {
+    "draggable": false,
+    "resizable": false
+  }
+}

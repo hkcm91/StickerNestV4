@@ -1,0 +1,1090 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Voice Notes</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      background: linear-gradient(145deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+      color: #fff;
+      overflow: hidden;
+    }
+
+    /* Header */
+    .header {
+      padding: 12px 16px;
+      background: rgba(0, 0, 0, 0.3);
+      backdrop-filter: blur(10px);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-shrink: 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .header h1 {
+      font-size: 15px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 1;
+    }
+
+    .header h1 .icon {
+      width: 28px;
+      height: 28px;
+      background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+    }
+
+    .recording-indicator {
+      width: 10px;
+      height: 10px;
+      background: #ef4444;
+      border-radius: 50%;
+      display: none;
+      animation: pulse 1s infinite;
+    }
+
+    .recording-indicator.active {
+      display: block;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.5; transform: scale(1.2); }
+    }
+
+    /* Recording Area */
+    .recording-area {
+      padding: 24px 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+      background: rgba(0, 0, 0, 0.2);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    /* Waveform Visualization */
+    .waveform-container {
+      width: 100%;
+      height: 80px;
+      background: rgba(0, 0, 0, 0.3);
+      border-radius: 12px;
+      padding: 10px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .waveform {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      gap: 3px;
+    }
+
+    .waveform-bar {
+      width: 4px;
+      background: linear-gradient(to top, #ef4444, #f97316);
+      border-radius: 2px;
+      transition: height 0.1s ease;
+    }
+
+    .waveform-idle .waveform-bar {
+      height: 4px;
+      background: rgba(255, 255, 255, 0.3);
+    }
+
+    /* Timer */
+    .timer {
+      font-size: 42px;
+      font-weight: 300;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 2px;
+      color: rgba(255, 255, 255, 0.9);
+    }
+
+    .timer.recording {
+      color: #ef4444;
+    }
+
+    /* Record Button */
+    .record-btn-container {
+      position: relative;
+    }
+
+    .record-btn {
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      border: 3px solid rgba(255, 255, 255, 0.3);
+      background: transparent;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.3s;
+      position: relative;
+    }
+
+    .record-btn:hover {
+      border-color: rgba(255, 255, 255, 0.5);
+    }
+
+    .record-btn-inner {
+      width: 56px;
+      height: 56px;
+      background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+      border-radius: 50%;
+      transition: all 0.3s;
+    }
+
+    .record-btn.recording .record-btn-inner {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+    }
+
+    .record-btn.paused .record-btn-inner {
+      background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+    }
+
+    /* Secondary Controls */
+    .secondary-controls {
+      display: flex;
+      gap: 16px;
+    }
+
+    .control-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: rgba(255, 255, 255, 0.05);
+      color: #fff;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.2s;
+    }
+
+    .control-btn:hover {
+      background: rgba(255, 255, 255, 0.1);
+      border-color: rgba(255, 255, 255, 0.3);
+    }
+
+    .control-btn:disabled {
+      opacity: 0.3;
+      cursor: not-allowed;
+    }
+
+    .control-btn svg {
+      width: 18px;
+      height: 18px;
+    }
+
+    /* Recordings List */
+    .recordings-section {
+      flex: 1;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .recordings-header {
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(0, 0, 0, 0.2);
+    }
+
+    .recordings-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.7);
+    }
+
+    .recordings-count {
+      font-size: 11px;
+      padding: 4px 10px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 10px;
+      color: rgba(255, 255, 255, 0.6);
+    }
+
+    .recordings-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px;
+    }
+
+    .recordings-list::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    .recordings-list::-webkit-scrollbar-track {
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .recordings-list::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.2);
+      border-radius: 3px;
+    }
+
+    .recording-item {
+      background: rgba(255, 255, 255, 0.05);
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      transition: all 0.2s;
+    }
+
+    .recording-item:hover {
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    .recording-item.playing {
+      background: rgba(239, 68, 68, 0.1);
+      border: 1px solid rgba(239, 68, 68, 0.3);
+    }
+
+    .play-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      border: none;
+      background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+      color: #fff;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: all 0.2s;
+    }
+
+    .play-btn:hover {
+      transform: scale(1.05);
+    }
+
+    .play-btn svg {
+      width: 16px;
+      height: 16px;
+    }
+
+    .recording-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .recording-name {
+      font-size: 13px;
+      font-weight: 500;
+      margin-bottom: 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .recording-meta {
+      font-size: 11px;
+      color: rgba(255, 255, 255, 0.5);
+      display: flex;
+      gap: 12px;
+    }
+
+    .recording-actions {
+      display: flex;
+      gap: 6px;
+    }
+
+    .action-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      background: transparent;
+      color: rgba(255, 255, 255, 0.6);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.2s;
+    }
+
+    .action-btn:hover {
+      background: rgba(255, 255, 255, 0.1);
+      color: #fff;
+    }
+
+    .action-btn.transcribe {
+      color: #8b5cf6;
+      border-color: rgba(139, 92, 246, 0.3);
+    }
+
+    .action-btn.transcribe:hover {
+      background: rgba(139, 92, 246, 0.2);
+    }
+
+    .action-btn.delete:hover {
+      background: rgba(239, 68, 68, 0.2);
+      border-color: rgba(239, 68, 68, 0.4);
+      color: #ef4444;
+    }
+
+    .action-btn svg {
+      width: 14px;
+      height: 14px;
+    }
+
+    /* Empty State */
+    .empty-state {
+      text-align: center;
+      padding: 40px 20px;
+      color: rgba(255, 255, 255, 0.4);
+    }
+
+    .empty-state svg {
+      width: 48px;
+      height: 48px;
+      margin-bottom: 12px;
+      opacity: 0.5;
+    }
+
+    .empty-state p {
+      font-size: 13px;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%) translateY(100px);
+      background: rgba(0, 0, 0, 0.9);
+      color: #fff;
+      padding: 12px 20px;
+      border-radius: 8px;
+      font-size: 13px;
+      opacity: 0;
+      transition: all 0.3s;
+      z-index: 1000;
+    }
+
+    .toast.visible {
+      transform: translateX(-50%) translateY(0);
+      opacity: 1;
+    }
+
+    .toast.success {
+      border-left: 3px solid #22c55e;
+    }
+
+    .toast.error {
+      border-left: 3px solid #ef4444;
+    }
+
+    .toast.info {
+      border-left: 3px solid #3b82f6;
+    }
+
+    /* Playback Progress */
+    .playback-progress {
+      width: 100%;
+      height: 4px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 2px;
+      margin-top: 8px;
+      overflow: hidden;
+      display: none;
+    }
+
+    .recording-item.playing .playback-progress {
+      display: block;
+    }
+
+    .playback-progress-bar {
+      height: 100%;
+      background: #ef4444;
+      border-radius: 2px;
+      transition: width 0.1s linear;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>
+      <div class="icon">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+          <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+          <line x1="12" y1="19" x2="12" y2="23"/>
+          <line x1="8" y1="23" x2="16" y2="23"/>
+        </svg>
+      </div>
+      Voice Notes
+    </h1>
+    <div class="recording-indicator" id="recordingIndicator"></div>
+  </div>
+
+  <div class="recording-area">
+    <div class="waveform-container">
+      <div class="waveform waveform-idle" id="waveform">
+        <!-- Waveform bars will be generated dynamically -->
+      </div>
+    </div>
+
+    <div class="timer" id="timer">00:00</div>
+
+    <div class="record-btn-container">
+      <button class="record-btn" id="recordBtn" title="Start Recording">
+        <div class="record-btn-inner"></div>
+      </button>
+    </div>
+
+    <div class="secondary-controls">
+      <button class="control-btn" id="pauseBtn" disabled title="Pause">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="6" y="4" width="4" height="16"/>
+          <rect x="14" y="4" width="4" height="16"/>
+        </svg>
+      </button>
+      <button class="control-btn" id="cancelBtn" disabled title="Cancel">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <line x1="18" y1="6" x2="6" y2="18"/>
+          <line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <div class="recordings-section">
+    <div class="recordings-header">
+      <div class="recordings-title">Recordings</div>
+      <div class="recordings-count" id="recordingsCount">0 notes</div>
+    </div>
+    <div class="recordings-list" id="recordingsList">
+      <div class="empty-state" id="emptyState">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+          <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+          <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+          <line x1="12" y1="19" x2="12" y2="23"/>
+          <line x1="8" y1="23" x2="16" y2="23"/>
+        </svg>
+        <p>No recordings yet</p>
+        <p style="font-size: 11px; margin-top: 4px;">Tap the red button to start</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    // =====================================================
+    // VOICE NOTES WIDGET
+    // =====================================================
+
+    const API = window.WidgetAPI;
+
+    // State
+    const state = {
+      isRecording: false,
+      isPaused: false,
+      recordings: [],
+      currentRecording: null,
+      playingId: null,
+      mediaRecorder: null,
+      audioChunks: [],
+      audioContext: null,
+      analyser: null,
+      startTime: null,
+      elapsedTime: 0,
+      timerInterval: null
+    };
+
+    // Elements
+    const recordBtn = document.getElementById('recordBtn');
+    const pauseBtn = document.getElementById('pauseBtn');
+    const cancelBtn = document.getElementById('cancelBtn');
+    const timerEl = document.getElementById('timer');
+    const waveformEl = document.getElementById('waveform');
+    const recordingIndicator = document.getElementById('recordingIndicator');
+    const recordingsList = document.getElementById('recordingsList');
+    const recordingsCount = document.getElementById('recordingsCount');
+    const emptyState = document.getElementById('emptyState');
+    const toastEl = document.getElementById('toast');
+
+    // Create waveform bars
+    const NUM_BARS = 32;
+    for (let i = 0; i < NUM_BARS; i++) {
+      const bar = document.createElement('div');
+      bar.className = 'waveform-bar';
+      bar.style.height = '4px';
+      waveformEl.appendChild(bar);
+    }
+    const waveformBars = waveformEl.querySelectorAll('.waveform-bar');
+
+    // Audio elements pool
+    const audioPool = {};
+
+    // =====================================================
+    // WIDGET LIFECYCLE
+    // =====================================================
+
+    API.onMount(function(context) {
+      console.log('[Voice-Notes] Mounted with ID:', context.instanceId);
+
+      // Restore saved recordings
+      if (context.state?.recordings) {
+        state.recordings = context.state.recordings;
+        renderRecordingsList();
+      }
+    });
+
+    // =====================================================
+    // PIPELINE INPUTS
+    // =====================================================
+
+    API.onInput('startRecording', () => {
+      if (!state.isRecording) startRecording();
+    });
+
+    API.onInput('stopRecording', () => {
+      if (state.isRecording) stopRecording();
+    });
+
+    API.onInput('pauseRecording', () => {
+      if (state.isRecording && !state.isPaused) pauseRecording();
+    });
+
+    API.onInput('resumeRecording', () => {
+      if (state.isRecording && state.isPaused) resumeRecording();
+    });
+
+    API.onInput('playRecording', (data) => {
+      const recording = data.id
+        ? state.recordings.find(r => r.id === data.id)
+        : data.url ? { url: data.url, id: 'external' } : null;
+      if (recording) playRecording(recording);
+    });
+
+    API.onInput('deleteRecording', (id) => {
+      deleteRecording(id);
+    });
+
+    // Listen for canvas events
+    API.onEvent('audio:play-requested', (payload) => {
+      if (payload.url) {
+        playRecording({ url: payload.url, id: 'external' });
+      }
+    });
+
+    API.onEvent('transcription:request', (payload) => {
+      const recording = state.recordings.find(r => r.id === payload.id);
+      if (recording) {
+        sendToTranscription(recording);
+      }
+    });
+
+    // =====================================================
+    // RECORDING FUNCTIONS
+    // =====================================================
+
+    async function startRecording() {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+
+        // Setup MediaRecorder
+        state.mediaRecorder = new MediaRecorder(stream, {
+          mimeType: MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : 'audio/mp4'
+        });
+
+        state.audioChunks = [];
+
+        state.mediaRecorder.ondataavailable = (e) => {
+          if (e.data.size > 0) {
+            state.audioChunks.push(e.data);
+          }
+        };
+
+        state.mediaRecorder.onstop = () => {
+          stream.getTracks().forEach(track => track.stop());
+          finalizeRecording();
+        };
+
+        // Setup audio visualization
+        state.audioContext = new AudioContext();
+        const source = state.audioContext.createMediaStreamSource(stream);
+        state.analyser = state.audioContext.createAnalyser();
+        state.analyser.fftSize = 64;
+        source.connect(state.analyser);
+
+        // Start recording
+        state.mediaRecorder.start(100);
+        state.isRecording = true;
+        state.isPaused = false;
+        state.startTime = Date.now();
+        state.elapsedTime = 0;
+
+        // Update UI
+        recordBtn.classList.add('recording');
+        recordingIndicator.classList.add('active');
+        waveformEl.classList.remove('waveform-idle');
+        pauseBtn.disabled = false;
+        cancelBtn.disabled = false;
+
+        // Start timer
+        updateTimer();
+        state.timerInterval = setInterval(updateTimer, 100);
+
+        // Start visualization
+        visualize();
+
+        // Emit event
+        const recordingId = `voice-${Date.now()}`;
+        state.currentRecording = { id: recordingId };
+
+        API.emitOutput('recordingStarted', { id: recordingId, timestamp: Date.now() });
+        API.emit('voice:recording-started', { id: recordingId }, 'canvas');
+
+        showToast('Recording started', 'info');
+
+      } catch (error) {
+        console.error('[Voice-Notes] Microphone error:', error);
+        showToast('Could not access microphone', 'error');
+      }
+    }
+
+    function pauseRecording() {
+      if (state.mediaRecorder && state.isRecording) {
+        state.mediaRecorder.pause();
+        state.isPaused = true;
+        state.elapsedTime += Date.now() - state.startTime;
+
+        recordBtn.classList.add('paused');
+        pauseBtn.innerHTML = `
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polygon points="5,3 19,12 5,21"/>
+          </svg>
+        `;
+        pauseBtn.title = 'Resume';
+
+        showToast('Recording paused', 'info');
+      }
+    }
+
+    function resumeRecording() {
+      if (state.mediaRecorder && state.isPaused) {
+        state.mediaRecorder.resume();
+        state.isPaused = false;
+        state.startTime = Date.now();
+
+        recordBtn.classList.remove('paused');
+        pauseBtn.innerHTML = `
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="6" y="4" width="4" height="16"/>
+            <rect x="14" y="4" width="4" height="16"/>
+          </svg>
+        `;
+        pauseBtn.title = 'Pause';
+
+        showToast('Recording resumed', 'info');
+      }
+    }
+
+    function stopRecording() {
+      if (state.mediaRecorder && state.isRecording) {
+        state.mediaRecorder.stop();
+        state.isRecording = false;
+
+        clearInterval(state.timerInterval);
+        if (state.audioContext) {
+          state.audioContext.close();
+          state.audioContext = null;
+        }
+
+        // Reset UI
+        recordBtn.classList.remove('recording', 'paused');
+        recordingIndicator.classList.remove('active');
+        waveformEl.classList.add('waveform-idle');
+        pauseBtn.disabled = true;
+        cancelBtn.disabled = true;
+        pauseBtn.innerHTML = `
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="6" y="4" width="4" height="16"/>
+            <rect x="14" y="4" width="4" height="16"/>
+          </svg>
+        `;
+
+        // Reset waveform
+        waveformBars.forEach(bar => bar.style.height = '4px');
+      }
+    }
+
+    function cancelRecording() {
+      state.audioChunks = [];
+      state.currentRecording = null;
+      stopRecording();
+      timerEl.textContent = '00:00';
+      showToast('Recording cancelled', 'info');
+    }
+
+    function finalizeRecording() {
+      if (state.audioChunks.length === 0) return;
+
+      const mimeType = state.mediaRecorder.mimeType;
+      const blob = new Blob(state.audioChunks, { type: mimeType });
+      const url = URL.createObjectURL(blob);
+
+      const totalTime = state.isPaused
+        ? state.elapsedTime
+        : state.elapsedTime + (Date.now() - state.startTime);
+      const duration = Math.round(totalTime / 1000);
+
+      const recording = {
+        id: state.currentRecording?.id || `voice-${Date.now()}`,
+        name: `Voice Note ${state.recordings.length + 1}`,
+        url: url,
+        blob: blob,
+        duration: duration,
+        createdAt: new Date().toISOString(),
+        mimeType: mimeType
+      };
+
+      state.recordings.unshift(recording);
+      saveState();
+      renderRecordingsList();
+
+      // Reset timer
+      timerEl.textContent = '00:00';
+      timerEl.classList.remove('recording');
+
+      // Emit outputs
+      const outputData = {
+        id: recording.id,
+        url: recording.url,
+        duration: recording.duration,
+        blob: recording.blob
+      };
+
+      API.emitOutput('recordingStopped', outputData);
+      API.emit('voice:recording-stopped', outputData, 'canvas');
+
+      // Send to database
+      API.emitOutput('sendToDatabase', {
+        action: 'save',
+        recording: {
+          id: recording.id,
+          name: recording.name,
+          duration: recording.duration,
+          mimeType: recording.mimeType,
+          createdAt: recording.createdAt
+        }
+      });
+
+      showToast('Recording saved', 'success');
+    }
+
+    // =====================================================
+    // VISUALIZATION
+    // =====================================================
+
+    function visualize() {
+      if (!state.analyser || !state.isRecording) return;
+
+      const bufferLength = state.analyser.frequencyBinCount;
+      const dataArray = new Uint8Array(bufferLength);
+
+      function draw() {
+        if (!state.isRecording || state.isPaused) return;
+
+        requestAnimationFrame(draw);
+        state.analyser.getByteFrequencyData(dataArray);
+
+        // Map frequency data to waveform bars
+        const step = Math.floor(bufferLength / NUM_BARS);
+        for (let i = 0; i < NUM_BARS; i++) {
+          const value = dataArray[i * step];
+          const height = Math.max(4, (value / 255) * 60);
+          waveformBars[i].style.height = `${height}px`;
+        }
+
+        // Emit audio level
+        const avgLevel = dataArray.reduce((a, b) => a + b, 0) / bufferLength / 255;
+        API.emitOutput('audioLevel', avgLevel);
+      }
+
+      draw();
+    }
+
+    function updateTimer() {
+      const totalTime = state.isPaused
+        ? state.elapsedTime
+        : state.elapsedTime + (Date.now() - state.startTime);
+
+      const seconds = Math.floor(totalTime / 1000);
+      const minutes = Math.floor(seconds / 60);
+      const secs = seconds % 60;
+
+      timerEl.textContent = `${String(minutes).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+      timerEl.classList.add('recording');
+    }
+
+    // =====================================================
+    // PLAYBACK
+    // =====================================================
+
+    function playRecording(recording) {
+      // Stop any currently playing audio
+      if (state.playingId && audioPool[state.playingId]) {
+        audioPool[state.playingId].pause();
+        audioPool[state.playingId].currentTime = 0;
+        document.querySelector(`.recording-item[data-id="${state.playingId}"]`)?.classList.remove('playing');
+      }
+
+      // Create or get audio element
+      if (!audioPool[recording.id]) {
+        audioPool[recording.id] = new Audio(recording.url);
+      }
+
+      const audio = audioPool[recording.id];
+      state.playingId = recording.id;
+
+      const itemEl = document.querySelector(`.recording-item[data-id="${recording.id}"]`);
+      if (itemEl) itemEl.classList.add('playing');
+
+      audio.play();
+
+      audio.onended = () => {
+        state.playingId = null;
+        if (itemEl) itemEl.classList.remove('playing');
+      };
+
+      audio.ontimeupdate = () => {
+        if (itemEl) {
+          const progress = (audio.currentTime / audio.duration) * 100;
+          const progressBar = itemEl.querySelector('.playback-progress-bar');
+          if (progressBar) progressBar.style.width = `${progress}%`;
+        }
+      };
+    }
+
+    function stopPlayback(recordingId) {
+      if (audioPool[recordingId]) {
+        audioPool[recordingId].pause();
+        audioPool[recordingId].currentTime = 0;
+      }
+      state.playingId = null;
+      document.querySelector(`.recording-item[data-id="${recordingId}"]`)?.classList.remove('playing');
+    }
+
+    // =====================================================
+    // RECORDING MANAGEMENT
+    // =====================================================
+
+    function deleteRecording(id) {
+      const index = state.recordings.findIndex(r => r.id === id);
+      if (index !== -1) {
+        // Revoke URL to free memory
+        URL.revokeObjectURL(state.recordings[index].url);
+        state.recordings.splice(index, 1);
+        saveState();
+        renderRecordingsList();
+
+        API.emitOutput('recordingDeleted', id);
+        showToast('Recording deleted', 'info');
+      }
+    }
+
+    function sendToTranscription(recording) {
+      const data = {
+        id: recording.id,
+        url: recording.url,
+        blob: recording.blob,
+        duration: recording.duration,
+        name: recording.name
+      };
+
+      API.emitOutput('sendToTranscription', data);
+      API.emit('voice:transcription-requested', data, 'canvas');
+
+      showToast('Sent to transcription', 'success');
+    }
+
+    // =====================================================
+    // UI FUNCTIONS
+    // =====================================================
+
+    function renderRecordingsList() {
+      // Update count
+      recordingsCount.textContent = `${state.recordings.length} note${state.recordings.length !== 1 ? 's' : ''}`;
+
+      if (state.recordings.length === 0) {
+        recordingsList.innerHTML = '';
+        recordingsList.appendChild(emptyState);
+        emptyState.style.display = 'block';
+        return;
+      }
+
+      emptyState.style.display = 'none';
+      recordingsList.innerHTML = state.recordings.map(recording => `
+        <div class="recording-item" data-id="${recording.id}">
+          <button class="play-btn" data-action="play" data-id="${recording.id}">
+            <svg viewBox="0 0 24 24" fill="currentColor">
+              <polygon points="5,3 19,12 5,21"/>
+            </svg>
+          </button>
+          <div class="recording-info">
+            <div class="recording-name">${escapeHtml(recording.name)}</div>
+            <div class="recording-meta">
+              <span>${formatDuration(recording.duration)}</span>
+              <span>${formatDate(recording.createdAt)}</span>
+            </div>
+            <div class="playback-progress">
+              <div class="playback-progress-bar" style="width: 0%"></div>
+            </div>
+          </div>
+          <div class="recording-actions">
+            <button class="action-btn transcribe" data-action="transcribe" data-id="${recording.id}" title="Transcribe">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                <polyline points="14,2 14,8 20,8"/>
+                <line x1="16" y1="13" x2="8" y2="13"/>
+                <line x1="16" y1="17" x2="8" y2="17"/>
+              </svg>
+            </button>
+            <button class="action-btn delete" data-action="delete" data-id="${recording.id}" title="Delete">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="3,6 5,6 21,6"/>
+                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function formatDuration(seconds) {
+      const mins = Math.floor(seconds / 60);
+      const secs = seconds % 60;
+      return `${mins}:${String(secs).padStart(2, '0')}`;
+    }
+
+    function formatDate(isoString) {
+      const date = new Date(isoString);
+      const now = new Date();
+      const diffDays = Math.floor((now - date) / (1000 * 60 * 60 * 24));
+
+      if (diffDays === 0) return 'Today';
+      if (diffDays === 1) return 'Yesterday';
+      if (diffDays < 7) return `${diffDays} days ago`;
+
+      return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    }
+
+    function showToast(message, type = 'info') {
+      toastEl.textContent = message;
+      toastEl.className = `toast ${type} visible`;
+      setTimeout(() => {
+        toastEl.classList.remove('visible');
+      }, 3000);
+    }
+
+    function saveState() {
+      // Save without blob data (can't serialize)
+      const recordingsToSave = state.recordings.map(r => ({
+        id: r.id,
+        name: r.name,
+        duration: r.duration,
+        createdAt: r.createdAt,
+        mimeType: r.mimeType
+        // Note: URL and blob won't persist across sessions
+      }));
+
+      API.setState({ recordings: recordingsToSave });
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    // =====================================================
+    // EVENT LISTENERS
+    // =====================================================
+
+    // Record button
+    recordBtn.addEventListener('click', () => {
+      if (state.isRecording) {
+        stopRecording();
+      } else {
+        startRecording();
+      }
+    });
+
+    // Pause button
+    pauseBtn.addEventListener('click', () => {
+      if (state.isPaused) {
+        resumeRecording();
+      } else {
+        pauseRecording();
+      }
+    });
+
+    // Cancel button
+    cancelBtn.addEventListener('click', cancelRecording);
+
+    // Recordings list actions
+    recordingsList.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-action]');
+      if (!btn) return;
+
+      const action = btn.dataset.action;
+      const id = btn.dataset.id;
+      const recording = state.recordings.find(r => r.id === id);
+
+      switch (action) {
+        case 'play':
+          if (state.playingId === id) {
+            stopPlayback(id);
+          } else if (recording) {
+            playRecording(recording);
+          }
+          break;
+        case 'transcribe':
+          if (recording) sendToTranscription(recording);
+          break;
+        case 'delete':
+          if (confirm('Delete this recording?')) {
+            deleteRecording(id);
+          }
+          break;
+      }
+    });
+  </script>
+</body>
+</html>

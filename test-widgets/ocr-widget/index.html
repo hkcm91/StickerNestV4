@@ -1,0 +1,1088 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OCR Scanner</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      background: linear-gradient(145deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+      color: #fff;
+      overflow: hidden;
+    }
+
+    /* Header */
+    .header {
+      padding: 12px 16px;
+      background: rgba(0, 0, 0, 0.3);
+      backdrop-filter: blur(10px);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-shrink: 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .header h1 {
+      font-size: 15px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 1;
+    }
+
+    .header h1 .icon {
+      width: 28px;
+      height: 28px;
+      background: linear-gradient(135deg, #06b6d4 0%, #0891b2 100%);
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+    }
+
+    .header-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: transparent;
+      color: #fff;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      transition: all 0.2s;
+    }
+
+    .header-btn:hover {
+      background: rgba(255, 255, 255, 0.1);
+    }
+
+    .header-btn.active {
+      background: rgba(6, 182, 212, 0.3);
+      border-color: #06b6d4;
+    }
+
+    /* Settings Panel */
+    .settings-panel {
+      display: none;
+      padding: 16px;
+      background: rgba(0, 0, 0, 0.3);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      flex-shrink: 0;
+    }
+
+    .settings-panel.active {
+      display: block;
+    }
+
+    .settings-title {
+      font-size: 12px;
+      font-weight: 600;
+      margin-bottom: 12px;
+      color: rgba(255, 255, 255, 0.7);
+    }
+
+    .settings-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .settings-row:last-child {
+      margin-bottom: 0;
+    }
+
+    .settings-label {
+      font-size: 11px;
+      color: rgba(255, 255, 255, 0.5);
+      margin-bottom: 6px;
+    }
+
+    .settings-input {
+      flex: 1;
+      padding: 10px 12px;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 8px;
+      background: rgba(0, 0, 0, 0.3);
+      color: #fff;
+      font-size: 13px;
+    }
+
+    .settings-input:focus {
+      outline: none;
+      border-color: #06b6d4;
+    }
+
+    .settings-select {
+      padding: 10px 12px;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 8px;
+      background: rgba(0, 0, 0, 0.3);
+      color: #fff;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .save-btn {
+      padding: 10px 16px;
+      border: none;
+      border-radius: 8px;
+      background: #06b6d4;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .save-btn:hover {
+      background: #0891b2;
+    }
+
+    /* Content Area */
+    .content {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* Image Preview */
+    .image-area {
+      flex: 1;
+      min-height: 180px;
+      background: rgba(0, 0, 0, 0.3);
+      border: 2px dashed rgba(6, 182, 212, 0.3);
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.3s;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .image-area:hover {
+      border-color: rgba(6, 182, 212, 0.6);
+      background: rgba(6, 182, 212, 0.05);
+    }
+
+    .image-area.has-image {
+      border-style: solid;
+      border-color: rgba(6, 182, 212, 0.5);
+    }
+
+    .image-area.dragover {
+      border-color: #06b6d4;
+      background: rgba(6, 182, 212, 0.1);
+    }
+
+    .image-placeholder {
+      text-align: center;
+      color: rgba(255, 255, 255, 0.5);
+    }
+
+    .image-placeholder svg {
+      width: 48px;
+      height: 48px;
+      margin-bottom: 12px;
+      opacity: 0.5;
+    }
+
+    .image-placeholder p {
+      font-size: 13px;
+      margin-bottom: 4px;
+    }
+
+    .image-placeholder span {
+      font-size: 11px;
+      opacity: 0.7;
+    }
+
+    .preview-image {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      border-radius: 8px;
+    }
+
+    .image-overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(0, 0, 0, 0.7);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+    }
+
+    .image-area.processing .image-overlay {
+      display: flex;
+    }
+
+    .spinner {
+      width: 40px;
+      height: 40px;
+      border: 3px solid rgba(255, 255, 255, 0.2);
+      border-top-color: #06b6d4;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .processing-text {
+      font-size: 13px;
+      color: rgba(255, 255, 255, 0.8);
+    }
+
+    /* Action Buttons */
+    .actions {
+      display: flex;
+      gap: 10px;
+    }
+
+    .action-btn {
+      flex: 1;
+      padding: 12px 16px;
+      border: none;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: all 0.2s;
+    }
+
+    .action-btn.primary {
+      background: linear-gradient(135deg, #06b6d4 0%, #0891b2 100%);
+      color: #fff;
+    }
+
+    .action-btn.primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 15px rgba(6, 182, 212, 0.4);
+    }
+
+    .action-btn.secondary {
+      background: rgba(255, 255, 255, 0.1);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+
+    .action-btn.secondary:hover {
+      background: rgba(255, 255, 255, 0.15);
+    }
+
+    .action-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .action-btn svg {
+      width: 16px;
+      height: 16px;
+    }
+
+    /* Results Area */
+    .results {
+      background: rgba(0, 0, 0, 0.3);
+      border-radius: 12px;
+      padding: 16px;
+      display: none;
+    }
+
+    .results.visible {
+      display: block;
+    }
+
+    .results-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+
+    .results-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.7);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .confidence-badge {
+      padding: 4px 8px;
+      background: rgba(34, 197, 94, 0.2);
+      color: #22c55e;
+      border-radius: 10px;
+      font-size: 10px;
+      font-weight: 500;
+    }
+
+    .confidence-badge.medium {
+      background: rgba(245, 158, 11, 0.2);
+      color: #f59e0b;
+    }
+
+    .confidence-badge.low {
+      background: rgba(239, 68, 68, 0.2);
+      color: #ef4444;
+    }
+
+    .results-text {
+      background: rgba(0, 0, 0, 0.3);
+      border-radius: 8px;
+      padding: 12px;
+      font-size: 13px;
+      line-height: 1.6;
+      max-height: 150px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .results-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .result-btn {
+      flex: 1;
+      padding: 10px 14px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 8px;
+      background: transparent;
+      color: #fff;
+      font-size: 12px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: all 0.2s;
+    }
+
+    .result-btn:hover {
+      background: rgba(255, 255, 255, 0.1);
+    }
+
+    .result-btn.send {
+      background: rgba(139, 92, 246, 0.2);
+      border-color: rgba(139, 92, 246, 0.4);
+    }
+
+    .result-btn.send:hover {
+      background: rgba(139, 92, 246, 0.3);
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%) translateY(100px);
+      background: rgba(0, 0, 0, 0.9);
+      color: #fff;
+      padding: 12px 20px;
+      border-radius: 8px;
+      font-size: 13px;
+      opacity: 0;
+      transition: all 0.3s;
+      z-index: 1000;
+    }
+
+    .toast.visible {
+      transform: translateX(-50%) translateY(0);
+      opacity: 1;
+    }
+
+    .toast.success {
+      border-left: 3px solid #22c55e;
+    }
+
+    .toast.error {
+      border-left: 3px solid #ef4444;
+    }
+
+    .toast.info {
+      border-left: 3px solid #06b6d4;
+    }
+
+    /* Hidden file input */
+    #fileInput, #cameraInput {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>
+      <div class="icon">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+          <polyline points="14,2 14,8 20,8"/>
+          <line x1="16" y1="13" x2="8" y2="13"/>
+          <line x1="16" y1="17" x2="8" y2="17"/>
+          <polyline points="10,9 9,9 8,9"/>
+        </svg>
+      </div>
+      OCR Scanner
+    </h1>
+    <button class="header-btn" id="settingsBtn" title="Settings">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="12" cy="12" r="3"/>
+        <path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/>
+      </svg>
+    </button>
+  </div>
+
+  <div class="settings-panel" id="settingsPanel">
+    <div class="settings-title">OCR Configuration</div>
+    <div style="margin-bottom: 12px;">
+      <div class="settings-label">OCR Provider</div>
+      <div class="settings-row">
+        <select class="settings-select" id="providerSelect" style="flex: 1;">
+          <option value="local">Local (Tesseract.js)</option>
+          <option value="openai">OpenAI Vision</option>
+          <option value="google">Google Cloud Vision</option>
+        </select>
+      </div>
+    </div>
+    <div style="margin-bottom: 12px;">
+      <div class="settings-label">API Key (for cloud providers)</div>
+      <div class="settings-row">
+        <input type="password" class="settings-input" id="apiKeyInput" placeholder="Enter API key...">
+        <button class="save-btn" id="saveKeyBtn">Save</button>
+      </div>
+    </div>
+    <div>
+      <div class="settings-label">Language Hint</div>
+      <div class="settings-row">
+        <select class="settings-select" id="languageSelect" style="flex: 1;">
+          <option value="eng">English</option>
+          <option value="spa">Spanish</option>
+          <option value="fra">French</option>
+          <option value="deu">German</option>
+          <option value="jpn">Japanese</option>
+          <option value="chi_sim">Chinese (Simplified)</option>
+          <option value="kor">Korean</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <div class="content">
+    <div class="image-area" id="imageArea">
+      <div class="image-placeholder" id="placeholder">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+          <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+          <circle cx="8.5" cy="8.5" r="1.5"/>
+          <polyline points="21,15 16,10 5,21"/>
+        </svg>
+        <p>Drop an image here or click to upload</p>
+        <span>Supports JPG, PNG, GIF, WebP</span>
+      </div>
+      <img class="preview-image" id="previewImage" style="display: none;">
+      <div class="image-overlay">
+        <div class="spinner"></div>
+        <div class="processing-text">Extracting text...</div>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button class="action-btn secondary" id="uploadBtn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="17,8 12,3 7,8"/>
+          <line x1="12" y1="3" x2="12" y2="15"/>
+        </svg>
+        Upload
+      </button>
+      <button class="action-btn secondary" id="cameraBtn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+          <circle cx="12" cy="13" r="4"/>
+        </svg>
+        Camera
+      </button>
+      <button class="action-btn primary" id="scanBtn" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+          <polyline points="14,2 14,8 20,8"/>
+          <line x1="16" y1="13" x2="8" y2="13"/>
+          <line x1="16" y1="17" x2="8" y2="17"/>
+        </svg>
+        Scan
+      </button>
+    </div>
+
+    <div class="results" id="results">
+      <div class="results-header">
+        <div class="results-title">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+            <polyline points="14,2 14,8 20,8"/>
+          </svg>
+          Extracted Text
+        </div>
+        <div class="confidence-badge" id="confidenceBadge">High</div>
+      </div>
+      <div class="results-text" id="resultsText"></div>
+      <div class="results-actions">
+        <button class="result-btn" id="copyBtn">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+          </svg>
+          Copy
+        </button>
+        <button class="result-btn send" id="sendToOrganizerBtn">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="22" y1="2" x2="11" y2="13"/>
+            <polygon points="22,2 15,22 11,13 2,9 22,2"/>
+          </svg>
+          Send to Organizer
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <input type="file" id="fileInput" accept="image/*">
+  <input type="file" id="cameraInput" accept="image/*" capture="environment">
+
+  <div class="toast" id="toast"></div>
+
+  <!-- Tesseract.js for local OCR -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+
+  <script>
+    // =====================================================
+    // OCR SCANNER WIDGET
+    // =====================================================
+
+    const API = window.WidgetAPI;
+
+    // State
+    const state = {
+      imageUrl: null,
+      imageData: null,
+      extractedText: null,
+      confidence: null,
+      isProcessing: false,
+      provider: 'local',
+      apiKey: null,
+      language: 'eng'
+    };
+
+    // Elements
+    const imageArea = document.getElementById('imageArea');
+    const placeholder = document.getElementById('placeholder');
+    const previewImage = document.getElementById('previewImage');
+    const settingsBtn = document.getElementById('settingsBtn');
+    const settingsPanel = document.getElementById('settingsPanel');
+    const providerSelect = document.getElementById('providerSelect');
+    const apiKeyInput = document.getElementById('apiKeyInput');
+    const saveKeyBtn = document.getElementById('saveKeyBtn');
+    const languageSelect = document.getElementById('languageSelect');
+    const uploadBtn = document.getElementById('uploadBtn');
+    const cameraBtn = document.getElementById('cameraBtn');
+    const scanBtn = document.getElementById('scanBtn');
+    const fileInput = document.getElementById('fileInput');
+    const cameraInput = document.getElementById('cameraInput');
+    const results = document.getElementById('results');
+    const resultsText = document.getElementById('resultsText');
+    const confidenceBadge = document.getElementById('confidenceBadge');
+    const copyBtn = document.getElementById('copyBtn');
+    const sendToOrganizerBtn = document.getElementById('sendToOrganizerBtn');
+    const toastEl = document.getElementById('toast');
+
+    // =====================================================
+    // WIDGET LIFECYCLE
+    // =====================================================
+
+    API.onMount(function(context) {
+      console.log('[OCR-Widget] Mounted with ID:', context.instanceId);
+
+      // Restore state
+      if (context.state) {
+        if (context.state.provider) {
+          state.provider = context.state.provider;
+          providerSelect.value = state.provider;
+        }
+        if (context.state.apiKey) {
+          state.apiKey = context.state.apiKey;
+          apiKeyInput.value = '••••••••••••';
+        }
+        if (context.state.language) {
+          state.language = context.state.language;
+          languageSelect.value = state.language;
+        }
+      }
+    });
+
+    // =====================================================
+    // PIPELINE INPUTS
+    // =====================================================
+
+    // Receive image from pipeline
+    API.onInput('setImage', (data) => {
+      console.log('[OCR-Widget] Received image:', data);
+      if (data.url) {
+        loadImage(data.url);
+      }
+    });
+
+    // Set API key
+    API.onInput('setApiKey', (data) => {
+      state.apiKey = data.apiKey;
+      state.provider = data.provider || 'openai';
+      providerSelect.value = state.provider;
+      apiKeyInput.value = '••••••••••••';
+      saveState();
+      showToast('API key updated', 'success');
+    });
+
+    // Trigger processing
+    API.onInput('processImage', () => {
+      if (state.imageData && !state.isProcessing) {
+        processImage();
+      }
+    });
+
+    // Clear image
+    API.onInput('clearImage', () => {
+      clearImage();
+    });
+
+    // Listen for canvas events
+    API.onEvent('image:selected', (payload) => {
+      if (payload.url) loadImage(payload.url);
+    });
+
+    API.onEvent('image:captured', (payload) => {
+      if (payload.dataUrl) {
+        state.imageData = payload.dataUrl;
+        state.imageUrl = payload.dataUrl;
+        displayImage(payload.dataUrl);
+      }
+    });
+
+    // =====================================================
+    // IMAGE HANDLING
+    // =====================================================
+
+    function loadImage(url) {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        state.imageUrl = url;
+        // Convert to data URL for OCR
+        const canvas = document.createElement('canvas');
+        canvas.width = img.width;
+        canvas.height = img.height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0);
+        state.imageData = canvas.toDataURL('image/png');
+        displayImage(url);
+      };
+      img.onerror = () => {
+        showToast('Failed to load image', 'error');
+      };
+      img.src = url;
+    }
+
+    function displayImage(src) {
+      previewImage.src = src;
+      previewImage.style.display = 'block';
+      placeholder.style.display = 'none';
+      imageArea.classList.add('has-image');
+      scanBtn.disabled = false;
+      results.classList.remove('visible');
+    }
+
+    function clearImage() {
+      state.imageUrl = null;
+      state.imageData = null;
+      state.extractedText = null;
+      previewImage.style.display = 'none';
+      placeholder.style.display = 'flex';
+      imageArea.classList.remove('has-image');
+      scanBtn.disabled = true;
+      results.classList.remove('visible');
+    }
+
+    function handleFileSelect(file) {
+      if (!file || !file.type.startsWith('image/')) {
+        showToast('Please select an image file', 'error');
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        state.imageData = e.target.result;
+        state.imageUrl = e.target.result;
+        displayImage(e.target.result);
+      };
+      reader.readAsDataURL(file);
+    }
+
+    // =====================================================
+    // OCR PROCESSING
+    // =====================================================
+
+    async function processImage() {
+      if (!state.imageData || state.isProcessing) return;
+
+      state.isProcessing = true;
+      imageArea.classList.add('processing');
+      scanBtn.disabled = true;
+
+      // Emit processing started
+      API.emitOutput('processingStarted', { imageUrl: state.imageUrl });
+      API.emit('ocr:processing-started', { imageUrl: state.imageUrl }, 'canvas');
+
+      try {
+        let result;
+
+        switch (state.provider) {
+          case 'openai':
+            result = await processWithOpenAI();
+            break;
+          case 'google':
+            result = await processWithGoogle();
+            break;
+          default:
+            result = await processWithTesseract();
+        }
+
+        state.extractedText = result.text;
+        state.confidence = result.confidence;
+
+        // Display results
+        displayResults(result);
+
+        // Emit outputs
+        const outputData = {
+          text: result.text,
+          imageUrl: state.imageUrl,
+          confidence: result.confidence,
+          language: result.language || state.language
+        };
+
+        API.emitOutput('textExtracted', outputData);
+        API.emit('ocr:text-extracted', outputData, 'canvas');
+
+        showToast('Text extracted successfully', 'success');
+
+      } catch (error) {
+        console.error('[OCR-Widget] Error:', error);
+        API.emitOutput('processingFailed', { error: error.message, imageUrl: state.imageUrl });
+        API.emit('ocr:processing-failed', { error: error.message }, 'canvas');
+        showToast(`OCR failed: ${error.message}`, 'error');
+      }
+
+      state.isProcessing = false;
+      imageArea.classList.remove('processing');
+      scanBtn.disabled = false;
+    }
+
+    async function processWithTesseract() {
+      const { data } = await Tesseract.recognize(state.imageData, state.language, {
+        logger: (m) => {
+          if (m.status === 'recognizing text') {
+            const progress = Math.round(m.progress * 100);
+            document.querySelector('.processing-text').textContent = `Extracting text... ${progress}%`;
+          }
+        }
+      });
+
+      return {
+        text: data.text.trim(),
+        confidence: data.confidence / 100,
+        words: data.words?.length || 0
+      };
+    }
+
+    async function processWithOpenAI() {
+      if (!state.apiKey) {
+        throw new Error('OpenAI API key not configured');
+      }
+
+      const response = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${state.apiKey}`
+        },
+        body: JSON.stringify({
+          model: 'gpt-4-vision-preview',
+          messages: [{
+            role: 'user',
+            content: [
+              {
+                type: 'text',
+                text: 'Extract ALL text from this image. Return ONLY the extracted text, preserving the original formatting and line breaks. Do not add any commentary or explanation.'
+              },
+              {
+                type: 'image_url',
+                image_url: { url: state.imageData }
+              }
+            ]
+          }],
+          max_tokens: 4096
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error(`OpenAI API error: ${response.status}`);
+      }
+
+      const data = await response.json();
+      const text = data.choices[0].message.content.trim();
+
+      return {
+        text: text,
+        confidence: 0.95, // OpenAI doesn't provide confidence, estimate high
+        provider: 'openai'
+      };
+    }
+
+    async function processWithGoogle() {
+      if (!state.apiKey) {
+        throw new Error('Google API key not configured');
+      }
+
+      // Remove data URL prefix for Google API
+      const base64Image = state.imageData.replace(/^data:image\/\w+;base64,/, '');
+
+      const response = await fetch(`https://vision.googleapis.com/v1/images:annotate?key=${state.apiKey}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          requests: [{
+            image: { content: base64Image },
+            features: [{ type: 'TEXT_DETECTION', maxResults: 1 }]
+          }]
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error(`Google API error: ${response.status}`);
+      }
+
+      const data = await response.json();
+      const annotation = data.responses[0]?.textAnnotations?.[0];
+
+      if (!annotation) {
+        return { text: '', confidence: 0 };
+      }
+
+      return {
+        text: annotation.description.trim(),
+        confidence: 0.9, // Google doesn't always provide confidence
+        language: annotation.locale,
+        provider: 'google'
+      };
+    }
+
+    function displayResults(result) {
+      resultsText.textContent = result.text || 'No text detected';
+      results.classList.add('visible');
+
+      // Update confidence badge
+      const conf = result.confidence;
+      if (conf >= 0.8) {
+        confidenceBadge.textContent = `${Math.round(conf * 100)}% High`;
+        confidenceBadge.className = 'confidence-badge';
+      } else if (conf >= 0.5) {
+        confidenceBadge.textContent = `${Math.round(conf * 100)}% Medium`;
+        confidenceBadge.className = 'confidence-badge medium';
+      } else {
+        confidenceBadge.textContent = `${Math.round(conf * 100)}% Low`;
+        confidenceBadge.className = 'confidence-badge low';
+      }
+    }
+
+    // =====================================================
+    // UI FUNCTIONS
+    // =====================================================
+
+    function showToast(message, type = 'info') {
+      toastEl.textContent = message;
+      toastEl.className = `toast ${type} visible`;
+      setTimeout(() => {
+        toastEl.classList.remove('visible');
+      }, 3000);
+    }
+
+    function saveState() {
+      API.setState({
+        provider: state.provider,
+        apiKey: state.apiKey,
+        language: state.language
+      });
+    }
+
+    // =====================================================
+    // EVENT LISTENERS
+    // =====================================================
+
+    // Settings toggle
+    settingsBtn.addEventListener('click', () => {
+      settingsBtn.classList.toggle('active');
+      settingsPanel.classList.toggle('active');
+    });
+
+    // Save API key
+    saveKeyBtn.addEventListener('click', () => {
+      const key = apiKeyInput.value.trim();
+      if (key && key !== '••••••••••••') {
+        state.apiKey = key;
+        state.provider = providerSelect.value;
+        apiKeyInput.value = '••••••••••••';
+        saveState();
+        showToast('API key saved', 'success');
+      }
+    });
+
+    // Provider change
+    providerSelect.addEventListener('change', () => {
+      state.provider = providerSelect.value;
+      saveState();
+    });
+
+    // Language change
+    languageSelect.addEventListener('change', () => {
+      state.language = languageSelect.value;
+      saveState();
+    });
+
+    // Upload button
+    uploadBtn.addEventListener('click', () => {
+      fileInput.click();
+    });
+
+    // Camera button
+    cameraBtn.addEventListener('click', () => {
+      cameraInput.click();
+    });
+
+    // File input change
+    fileInput.addEventListener('change', (e) => {
+      if (e.target.files?.[0]) {
+        handleFileSelect(e.target.files[0]);
+      }
+    });
+
+    // Camera input change
+    cameraInput.addEventListener('change', (e) => {
+      if (e.target.files?.[0]) {
+        handleFileSelect(e.target.files[0]);
+      }
+    });
+
+    // Scan button
+    scanBtn.addEventListener('click', processImage);
+
+    // Copy button
+    copyBtn.addEventListener('click', () => {
+      if (state.extractedText) {
+        navigator.clipboard.writeText(state.extractedText);
+        showToast('Copied to clipboard', 'success');
+      }
+    });
+
+    // Send to organizer
+    sendToOrganizerBtn.addEventListener('click', () => {
+      if (state.extractedText) {
+        const data = {
+          text: state.extractedText,
+          source: 'OCR Widget',
+          imageUrl: state.imageUrl,
+          confidence: state.confidence
+        };
+
+        API.emitOutput('sendToOrganizer', data);
+        API.emit('ocr:text-extracted', data, 'canvas');
+
+        showToast('Sent to AI Organizer', 'success');
+      }
+    });
+
+    // Drag and drop
+    imageArea.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      imageArea.classList.add('dragover');
+    });
+
+    imageArea.addEventListener('dragleave', () => {
+      imageArea.classList.remove('dragover');
+    });
+
+    imageArea.addEventListener('drop', (e) => {
+      e.preventDefault();
+      imageArea.classList.remove('dragover');
+
+      const file = e.dataTransfer.files?.[0];
+      if (file) {
+        handleFileSelect(file);
+      }
+    });
+
+    // Click to upload
+    imageArea.addEventListener('click', (e) => {
+      if (e.target === imageArea || e.target === placeholder || placeholder.contains(e.target)) {
+        fileInput.click();
+      }
+    });
+
+    // Paste from clipboard
+    document.addEventListener('paste', (e) => {
+      const items = e.clipboardData?.items;
+      if (items) {
+        for (const item of items) {
+          if (item.type.startsWith('image/')) {
+            const file = item.getAsFile();
+            if (file) handleFileSelect(file);
+            break;
+          }
+        }
+      }
+    });
+  </script>
+</body>
+</html>

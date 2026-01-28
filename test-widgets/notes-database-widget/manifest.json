@@ -1,0 +1,91 @@
+{
+  "id": "notes-database-widget",
+  "name": "Notes Database",
+  "version": "1.0.0",
+  "kind": "interactive",
+  "entry": "index.html",
+  "description": "Centralized notes database viewer and manager. Displays all saved notes from AI Chat Organizer and other sources. Supports filtering, searching, tagging, and Supabase sync. Connect to external databases for persistent storage.",
+  "author": "StickerNest",
+  "tags": ["database", "notes", "storage", "supabase", "pipeline", "organizer"],
+  "inputs": {
+    "saveNote": {
+      "type": "object",
+      "description": "Save a note to the database { action: 'save', note: { id, title, content, category, tags } }"
+    },
+    "updateNote": {
+      "type": "object",
+      "description": "Update an existing note { action: 'update', note: { id, ... } }"
+    },
+    "deleteNote": {
+      "type": "string",
+      "description": "Delete note by ID"
+    },
+    "saveRecording": {
+      "type": "object",
+      "description": "Save audio recording metadata { action: 'save', recording: { id, name, duration, mimeType } }"
+    },
+    "filterByCategory": {
+      "type": "string",
+      "description": "Filter notes by category"
+    },
+    "filterByTag": {
+      "type": "string",
+      "description": "Filter notes by tag"
+    },
+    "search": {
+      "type": "string",
+      "description": "Search notes by keyword"
+    },
+    "refresh": {
+      "type": "trigger",
+      "description": "Refresh data from database"
+    }
+  },
+  "outputs": {
+    "noteSaved": {
+      "type": "object",
+      "description": "Emitted when note is saved { id, title, savedAt }"
+    },
+    "noteUpdated": {
+      "type": "object",
+      "description": "Emitted when note is updated { id, title, updatedAt }"
+    },
+    "noteDeleted": {
+      "type": "string",
+      "description": "Emitted when note is deleted (note ID)"
+    },
+    "noteSelected": {
+      "type": "object",
+      "description": "Emitted when a note is selected for viewing { note }"
+    },
+    "exportData": {
+      "type": "object",
+      "description": "Export notes data { notes, format }"
+    },
+    "statsUpdated": {
+      "type": "object",
+      "description": "Database statistics { totalNotes, totalRecordings, categories }"
+    }
+  },
+  "events": {
+    "listens": ["note:saved", "note:updated", "note:deleted", "voice:recording-saved"],
+    "emits": ["database:note-saved", "database:note-updated", "database:note-deleted", "database:synced"]
+  },
+  "io": {
+    "inputs": ["data.set", "action.trigger"],
+    "outputs": ["data.changed", "note.selected"]
+  },
+  "capabilities": {
+    "draggable": true,
+    "resizable": true,
+    "rotatable": false
+  },
+  "size": {
+    "width": 450,
+    "height": 600,
+    "minWidth": 380,
+    "minHeight": 480,
+    "maxWidth": 700,
+    "maxHeight": 900
+  }
+}

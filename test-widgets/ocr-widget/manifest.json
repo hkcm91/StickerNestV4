@@ -1,0 +1,70 @@
+{
+  "id": "ocr-widget",
+  "name": "OCR Scanner",
+  "version": "1.0.0",
+  "kind": "interactive",
+  "entry": "index.html",
+  "description": "AI-powered OCR widget that extracts text from images and photos. Supports camera capture and file upload. Sends extracted text to connected widgets like AI Chat Organizer.",
+  "author": "StickerNest",
+  "tags": ["ocr", "ai", "image", "text-extraction", "scanner", "pipeline"],
+  "inputs": {
+    "setImage": {
+      "type": "object",
+      "portType": "image",
+      "description": "Set image to process { url: string, name?: string }"
+    },
+    "setApiKey": {
+      "type": "object",
+      "description": "Set API key { provider: 'openai'|'google', apiKey }"
+    },
+    "processImage": {
+      "type": "trigger",
+      "description": "Trigger OCR processing on current image"
+    },
+    "clearImage": {
+      "type": "trigger",
+      "description": "Clear current image"
+    }
+  },
+  "outputs": {
+    "textExtracted": {
+      "type": "object",
+      "portType": "text",
+      "description": "Emitted when text is extracted { text, imageUrl, confidence, language? }"
+    },
+    "sendToOrganizer": {
+      "type": "object",
+      "portType": "text",
+      "description": "Send extracted text to AI Chat Organizer { text, source: 'ocr', imageUrl, confidence }"
+    },
+    "processingStarted": {
+      "type": "object",
+      "description": "Emitted when OCR processing starts { imageUrl }"
+    },
+    "processingFailed": {
+      "type": "object",
+      "description": "Emitted when OCR processing fails { error, imageUrl }"
+    }
+  },
+  "events": {
+    "listens": ["image:selected", "image:captured"],
+    "emits": ["ocr:text-extracted", "ocr:processing-started", "ocr:processing-failed"]
+  },
+  "io": {
+    "inputs": ["image.set", "action.trigger"],
+    "outputs": ["text.extracted", "ocr.result"]
+  },
+  "capabilities": {
+    "draggable": true,
+    "resizable": true,
+    "rotatable": false
+  },
+  "size": {
+    "width": 380,
+    "height": 520,
+    "minWidth": 320,
+    "minHeight": 400,
+    "maxWidth": 600,
+    "maxHeight": 800
+  }
+}
