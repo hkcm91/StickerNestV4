@@ -923,6 +923,7 @@ export class WidgetSandboxHost {
   private getApiHandlerContext(): ApiHandlerContext {
     return {
       widgetInstanceId: this.widgetInstance.id,
+      widgetId: this.manifest.id,
       widgetName: this.manifest.name,
       canvasId: this.widgetInstance.canvasId,
       eventBus: this.eventBus,
