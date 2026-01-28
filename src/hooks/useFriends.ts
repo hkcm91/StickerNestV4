@@ -5,7 +5,6 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { supabaseClient, isLocalDevMode } from '../services/supabaseClient';
-import { useFollowStore } from '../state/useFollowStore';
 import { useEventBus } from './useEventBus';
 
 // ============================================
@@ -100,7 +99,6 @@ export function useFriends(options: UseFriendsOptions = {}): UseFriendsReturn {
   const [error, setError] = useState<string | null>(null);
 
   const eventBus = useEventBus();
-  const followingIds = useFollowStore((s) => s.followingIds);
 
   // Load friends from database
   const loadFriends = useCallback(async (page = 1) => {
@@ -187,7 +185,7 @@ export function useFriends(options: UseFriendsOptions = {}): UseFriendsReturn {
 
   // Listen for follow events that might create/remove friendships
   useEffect(() => {
-    const unsubscribe = eventBus.subscribe((event) => {
+    const unsubscribe = eventBus.on('*', (event) => {
       if (event.type === 'social:follow-new' || event.type === 'social:follow-removed') {
         // Refresh friends list when follow status changes
         refresh();

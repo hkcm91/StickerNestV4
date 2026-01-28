@@ -57,7 +57,90 @@ export const COMMERCE_WIDGETS: Record<string, BuiltinWidget> = {
 };
 
 /**
+ * Widget IDs for the commerce pipeline
+ */
+export const COMMERCE_WIDGET_IDS = [
+  'stickernest.product-card',
+  'stickernest.lead-capture',
+  'stickernest.customer-login',
+  'stickernest.customer-gate',
+  'stickernest.product-gallery',
+  'stickernest.checkout-flow',
+  'stickernest.customer-dashboard',
+  'stickernest.storefront-layout',
+  'stickernest.coupon-input',
+] as const;
+
+/**
+ * Commerce Pipeline Preset (Unified Format)
+ *
+ * Full storefront with product browsing, checkout, coupons, and member area.
+ * Complete e-commerce flow from product discovery to post-purchase dashboard.
+ */
+export const COMMERCE_PIPELINE_PRESET = {
+  id: 'commerce-storefront-pipeline',
+  name: 'Full Storefront',
+  description: 'Complete e-commerce flow with products, checkout, coupons, and member dashboard',
+  version: '1.0.0',
+  widgets: COMMERCE_WIDGET_IDS,
+  connections: [
+    // Product Gallery → Checkout (buy button triggers checkout)
+    {
+      from: { widgetId: 'stickernest.product-gallery', port: 'onBuyClick' },
+      to: { widgetId: 'stickernest.checkout-flow', port: 'product' },
+    },
+    // Checkout → Dashboard (purchase complete updates dashboard)
+    {
+      from: { widgetId: 'stickernest.checkout-flow', port: 'onPurchaseComplete' },
+      to: { widgetId: 'stickernest.customer-dashboard', port: 'onPurchase' },
+    },
+    // Coupon → Checkout (validated coupons apply discount)
+    {
+      from: { widgetId: 'stickernest.coupon-input', port: 'onValidated' },
+      to: { widgetId: 'stickernest.checkout-flow', port: 'coupon' },
+    },
+    // Login → Dashboard (logged in users see their purchases)
+    {
+      from: { widgetId: 'stickernest.customer-login', port: 'onLogin' },
+      to: { widgetId: 'stickernest.customer-dashboard', port: 'onLogin' },
+    },
+    // Login → Gate (authentication unlocks gated content)
+    {
+      from: { widgetId: 'stickernest.customer-login', port: 'onLogin' },
+      to: { widgetId: 'stickernest.customer-gate', port: 'checkAccess' },
+    },
+    // Lead Capture → Gate (lead form submission unlocks content)
+    {
+      from: { widgetId: 'stickernest.lead-capture', port: 'onSubmit' },
+      to: { widgetId: 'stickernest.customer-gate', port: 'checkAccess' },
+    },
+    // Product Card → Gallery (card interactions update gallery selection)
+    {
+      from: { widgetId: 'stickernest.product-card', port: 'onBuyClick' },
+      to: { widgetId: 'stickernest.checkout-flow', port: 'product' },
+    },
+  ],
+  layout: {
+    positions: [
+      // Top row: Storefront layout and gallery
+      { widgetId: 'stickernest.storefront-layout', x: 50, y: 50 },
+      { widgetId: 'stickernest.product-gallery', x: 400, y: 50 },
+      { widgetId: 'stickernest.product-card', x: 800, y: 50 },
+      // Middle row: Checkout flow
+      { widgetId: 'stickernest.coupon-input', x: 50, y: 350 },
+      { widgetId: 'stickernest.checkout-flow', x: 300, y: 350 },
+      { widgetId: 'stickernest.lead-capture', x: 650, y: 350 },
+      // Bottom row: Member area
+      { widgetId: 'stickernest.customer-login', x: 50, y: 650 },
+      { widgetId: 'stickernest.customer-gate', x: 350, y: 650 },
+      { widgetId: 'stickernest.customer-dashboard', x: 650, y: 650 },
+    ],
+  },
+};
+
+/**
  * Recommended pipeline templates for common storefront patterns
+ * @deprecated Use COMMERCE_PIPELINE_PRESET for standard pipeline format
  */
 export const COMMERCE_PIPELINE_TEMPLATES = {
   /**

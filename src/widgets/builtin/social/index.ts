@@ -100,6 +100,74 @@ export const SOCIAL_WIDGETS: Record<string, BuiltinWidget> = {
 };
 
 /**
+ * Widget IDs for the social pipeline
+ */
+export const SOCIAL_WIDGET_IDS = [
+  'stickernest.comment-widget',
+  'stickernest.live-feed',
+  'stickernest.user-card',
+  'stickernest.presence',
+  'stickernest.notification',
+  'stickernest.live-chat',
+] as const;
+
+/**
+ * Social Pipeline Preset
+ *
+ * A pre-configured pipeline for social features on canvases.
+ * All widgets route user clicks to the UserCard for profile viewing.
+ *
+ * Flow: Activity Feed / Comments / Presence / Chat → UserCard (profile)
+ */
+export const SOCIAL_PIPELINE_PRESET = {
+  id: 'social-canvas-pipeline',
+  name: 'Social Canvas',
+  description: 'Social features for canvases: activity feed, comments, presence, chat, and notifications',
+  version: '1.0.0',
+  widgets: SOCIAL_WIDGET_IDS,
+  connections: [
+    // LiveFeed user clicks → UserCard (show profile)
+    {
+      from: { widgetId: 'stickernest.live-feed', port: 'user.clicked' },
+      to: { widgetId: 'stickernest.user-card', port: 'user.set' },
+    },
+    // CommentWidget user clicks → UserCard (show commenter profile)
+    {
+      from: { widgetId: 'stickernest.comment-widget', port: 'user.clicked' },
+      to: { widgetId: 'stickernest.user-card', port: 'user.set' },
+    },
+    // PresenceWidget user clicks → UserCard (show viewer profile)
+    {
+      from: { widgetId: 'stickernest.presence', port: 'user.clicked' },
+      to: { widgetId: 'stickernest.user-card', port: 'user.set' },
+    },
+    // NotificationWidget user clicks → UserCard (show notification actor profile)
+    {
+      from: { widgetId: 'stickernest.notification', port: 'user.clicked' },
+      to: { widgetId: 'stickernest.user-card', port: 'user.set' },
+    },
+    // UserCard message button → LiveChat (initiate conversation)
+    {
+      from: { widgetId: 'stickernest.user-card', port: 'message.clicked' },
+      to: { widgetId: 'stickernest.live-chat', port: 'user.set' },
+    },
+  ],
+  layout: {
+    positions: [
+      // Left column: Activity & Comments
+      { widgetId: 'stickernest.live-feed', x: 50, y: 50 },
+      { widgetId: 'stickernest.comment-widget', x: 50, y: 530 },
+      // Center: User Profile
+      { widgetId: 'stickernest.user-card', x: 400, y: 50 },
+      { widgetId: 'stickernest.notification', x: 400, y: 250 },
+      // Right column: Real-time
+      { widgetId: 'stickernest.presence', x: 750, y: 50 },
+      { widgetId: 'stickernest.live-chat', x: 750, y: 300 },
+    ],
+  },
+};
+
+/**
  * Get all social widget manifests
  */
 export function getSocialWidgetManifests() {

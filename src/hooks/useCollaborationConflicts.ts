@@ -297,7 +297,7 @@ export function useCollaborationConflicts(
       }
     };
 
-    const unsubscribe = eventBus.subscribe(handleCollaborationEvent);
+    const unsubscribe = eventBus.on('*', handleCollaborationEvent);
 
     return () => {
       unsubscribe();

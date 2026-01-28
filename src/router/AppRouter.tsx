@@ -49,6 +49,14 @@ const EmbedPipelinePage = lazyWithRetry(() => import('../pages/EmbedPipelinePage
 const PipelinePublisherPage = lazyWithRetry(() => import('../pages/PipelinePublisherPage'));
 const CreatorDashboardPage = lazyWithRetry(() => import('../pages/CreatorDashboardPage'));
 
+// Marketplace / Store pages
+const MarketplaceLandingPage = lazyWithRetry(() => import('../pages/marketplace/MarketplaceLandingPage'));
+const MarketplaceBrowsePage = lazyWithRetry(() => import('../pages/marketplace/MarketplaceBrowsePage'));
+const PipelineDetailPage = lazyWithRetry(() => import('../pages/marketplace/PipelineDetailPage'));
+const DemoCanvasPage = lazyWithRetry(() => import('../pages/marketplace/DemoCanvasPage'));
+const MyLibraryPage = lazyWithRetry(() => import('../pages/marketplace/MyLibraryPage'));
+const LibraryItemPage = lazyWithRetry(() => import('../pages/marketplace/LibraryItemPage'));
+
 // Loading component
 const LoadingSpinner: React.FC = () => (
   <div style={{
@@ -212,6 +220,49 @@ const router = createBrowserRouter([
       {
         path: 'marketplace/:id',
         element: <WidgetDetailPage />,
+      },
+      // Store / Marketplace Landing
+      {
+        path: 'store',
+        element: <MarketplaceLandingPage />,
+      },
+      // Store Browse with search and filters
+      {
+        path: 'store/browse',
+        element: <MarketplaceBrowsePage />,
+      },
+      // Store Category browse
+      {
+        path: 'store/category/:slug',
+        element: <MarketplaceBrowsePage />,
+      },
+      // Store Pipeline detail
+      {
+        path: 'store/pipeline/:slug',
+        element: <PipelineDetailPage />,
+      },
+      // Store Demo sandbox
+      {
+        path: 'store/demo/:slug',
+        element: <DemoCanvasPage />,
+      },
+      // My Library - purchased pipelines (requires auth)
+      {
+        path: 'store/library',
+        element: (
+          <RequireAuth>
+            <MyLibraryPage />
+          </RequireAuth>
+        ),
+      },
+      // Library item detail (requires auth)
+      {
+        path: 'store/library/:slug',
+        element: (
+          <RequireAuth>
+            <LibraryItemPage />
+          </RequireAuth>
+        ),
       },
       // Settings (authenticated)
       {

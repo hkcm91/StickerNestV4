@@ -60,22 +60,22 @@ export const BusinessCardDemoPage: React.FC = () => {
         // workflowOrchestrator.registerWorkflow(workflowDef); // If we could import it directly
 
         // Manual wiring for the demo since we don't have the full runtime
-        eventBus.subscribe('formflow:submitted', (payload: any) => {
+        eventBus.on('formflow:submitted', (event: any) => {
             addLog('Form submitted, triggering layout...');
             const layoutInputListener = (window as any)._inputListeners['formData'];
-            if (layoutInputListener) layoutInputListener(payload);
+            if (layoutInputListener) layoutInputListener(event.payload);
         });
 
-        eventBus.subscribe('businesscard:layout.ready', (payload: any) => {
+        eventBus.on('businesscard:layout.ready', (event: any) => {
             addLog('Layout ready, triggering image gen...');
             const imageInputListener = (window as any)._inputListeners['layoutConfig'];
-            if (imageInputListener) imageInputListener(payload.layoutConfig);
+            if (imageInputListener) imageInputListener(event.payload.layoutConfig);
         });
 
-        eventBus.subscribe('businesscard:image.ready', (payload: any) => {
+        eventBus.on('businesscard:image.ready', (event: any) => {
             addLog('Image ready, triggering preview...');
             const previewInputListener = (window as any)._inputListeners['imageUrl'];
-            if (previewInputListener) previewInputListener(payload.imageUrl);
+            if (previewInputListener) previewInputListener(event.payload.imageUrl);
         });
 
         // Initialize FormFlow with Schema

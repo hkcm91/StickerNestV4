@@ -47,7 +47,77 @@ export const SIGNIN_WIDGETS: Record<string, BuiltinWidget> = {
 };
 
 /**
+ * Widget IDs for the sign-in pipeline
+ */
+export const SIGNIN_WIDGET_IDS = [
+  'stickernest.customer-signin',
+  'stickernest.customer-profile',
+  'stickernest.customer-subscription',
+  'stickernest.customer-account-menu',
+] as const;
+
+/**
+ * Sign-In Pipeline Preset (Unified Format)
+ *
+ * Complete account management hub with menu navigation.
+ * Account menu serves as navigation hub connecting to all account widgets.
+ */
+export const SIGNIN_PIPELINE_PRESET = {
+  id: 'signin-account-hub-pipeline',
+  name: 'Account Hub',
+  description: 'Complete customer account management with sign-in, profile, and subscription',
+  version: '1.0.0',
+  widgets: SIGNIN_WIDGET_IDS,
+  connections: [
+    // Menu triggers SignIn dialog
+    {
+      from: { widgetId: 'stickernest.customer-account-menu', port: 'onSignInClick' },
+      to: { widgetId: 'stickernest.customer-signin', port: 'showLogin' },
+    },
+    // SignIn updates Menu state
+    {
+      from: { widgetId: 'stickernest.customer-signin', port: 'onLogin' },
+      to: { widgetId: 'stickernest.customer-account-menu', port: 'onLogin' },
+    },
+    // SignIn updates Profile widget
+    {
+      from: { widgetId: 'stickernest.customer-signin', port: 'onLogin' },
+      to: { widgetId: 'stickernest.customer-profile', port: 'onLogin' },
+    },
+    // SignIn updates Subscription widget
+    {
+      from: { widgetId: 'stickernest.customer-signin', port: 'onLogin' },
+      to: { widgetId: 'stickernest.customer-subscription', port: 'onLogin' },
+    },
+    // Menu navigates to Profile
+    {
+      from: { widgetId: 'stickernest.customer-account-menu', port: 'onProfileClick' },
+      to: { widgetId: 'stickernest.customer-profile', port: 'refresh' },
+    },
+    // Menu navigates to Subscription
+    {
+      from: { widgetId: 'stickernest.customer-account-menu', port: 'onSubscriptionClick' },
+      to: { widgetId: 'stickernest.customer-subscription', port: 'refresh' },
+    },
+    // Profile updates propagate to menu
+    {
+      from: { widgetId: 'stickernest.customer-profile', port: 'onProfileUpdate' },
+      to: { widgetId: 'stickernest.customer-account-menu', port: 'onLogin' },
+    },
+  ],
+  layout: {
+    positions: [
+      { widgetId: 'stickernest.customer-account-menu', x: 50, y: 50 },
+      { widgetId: 'stickernest.customer-signin', x: 400, y: 50 },
+      { widgetId: 'stickernest.customer-profile', x: 50, y: 250 },
+      { widgetId: 'stickernest.customer-subscription', x: 400, y: 250 },
+    ],
+  },
+};
+
+/**
  * Recommended pipeline templates for common sign-in patterns
+ * @deprecated Use SIGNIN_PIPELINE_PRESET for standard pipeline format
  */
 export const SIGNIN_PIPELINE_TEMPLATES = {
   /**

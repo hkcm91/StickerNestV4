@@ -133,7 +133,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
 
   // Listen for social events to add notifications
   useEffect(() => {
-    const unsubscribe = eventBus.subscribe((event) => {
+    const unsubscribe = eventBus.on('*', (event) => {
       if (event.type === 'social:friendship-new') {
         const payload = event.payload as { friendId: string; friendDisplayName?: string };
         const newNotification: Notification = {
