@@ -498,6 +498,16 @@ export const appRoutes: RouteDefinition[] = [
     icon: '📊',
     component: 'dev/TestReports',
   },
+  {
+    path: '/dev/notion-task-list',
+    name: 'Notion Task List Test',
+    description: 'Test Notion widget integration',
+    category: 'dev',
+    requiresAuth: false,
+    showInNav: true,
+    icon: '📝',
+    component: 'NotionTaskListTestPage',
+  },
 
   // ==================
   // DEMOS

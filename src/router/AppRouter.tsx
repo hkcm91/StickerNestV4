@@ -43,6 +43,7 @@ const LearningDashboardPage = lazyWithRetry(() => import('../pages/LearningDashb
 const WorkflowEditorPage = lazyWithRetry(() => import('../pages/WorkflowEditorPage'));
 const DevDashboardPage = lazyWithRetry(() => import('../pages/DevDashboardPage'));
 const TestReportsPage = lazyWithRetry(() => import('../pages/dev/TestReports'));
+const NotionTaskListTestPage = lazyWithRetry(() => import('../pages/NotionTaskListTestPage'));
 const PrivacyPolicyPage = lazyWithRetry(() => import('../pages/public/PrivacyPolicyPage'));
 const TermsOfUsePage = lazyWithRetry(() => import('../pages/public/TermsOfUsePage'));
 const EmbedPipelinePage = lazyWithRetry(() => import('../pages/EmbedPipelinePage'));
@@ -393,6 +394,11 @@ const router = createBrowserRouter([
       {
         path: 'dev/reports',
         element: <TestReportsPage />,
+      },
+      // Notion Task List Test - Test Notion widget integration
+      {
+        path: 'dev/notion-task-list',
+        element: <NotionTaskListTestPage />,
       },
       // Privacy Policy - Required for public integrations (Notion, etc.)
       {
