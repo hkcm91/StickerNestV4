@@ -213,8 +213,8 @@ export type {
 } from './MediaScreen3D';
 
 // Library Widgets (data-driven 3D assets)
-export { Book3D, useBook3D } from './Library/Book3D';
-export type { BookData, Book3DRef, Book3DProps } from './Library/Book3D';
+export { Book3D, useBook3D, Book3DWidget, Book3DWidgetManifest } from './Library';
+export type { BookData, Book3DRef, Book3DProps } from './Library';
 
 // ============================================================================
 // Widget Registry & Pipeline Preset
@@ -240,6 +240,7 @@ import { RetroTV3DWidget } from './RetroTV3D';
 import { YouTubePlaylistWidget } from './YouTubePlaylistWidget';
 import { ParrotWidget } from './Parrot/ParrotWidget';
 import { MediaScreen3DWidget, MediaControllerWidget } from './MediaScreen3D';
+import { Book3DWidget } from './Library';
 
 /**
  * All spatial widgets for registration
@@ -267,6 +268,8 @@ export const SPATIAL_WIDGETS: Record<string, BuiltinWidget> = {
   'stickernest.dart-board-game': DartBoardGameWidget,
   // Building Widgets
   'stickernest.home-builder': HomeBuilderWidget,
+  // Library Widgets (Data-driven 3D Assets)
+  'stickernest.book3d': Book3DWidget,
   // Navigation Widgets
   'stickernest.ar-portal': ARPortalWidget,
   'stickernest.real-world-portal': RealWorldPortalWidget,

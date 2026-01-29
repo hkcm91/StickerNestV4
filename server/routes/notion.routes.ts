@@ -19,13 +19,32 @@ const router = Router();
 // Dev Mode Auth Middleware
 // =============================================================================
 
+// SECURITY: Dev mode MUST be explicitly enabled and should NEVER be active in production
+// This requires both NODE_ENV !== 'production' AND an explicit DEV_MODE flag
 const DEV_USER_ID = 'dev-admin-001';
-const IS_DEV = process.env.NODE_ENV !== 'production';
+const IS_PRODUCTION = process.env.NODE_ENV === 'production';
+const DEV_MODE_ENABLED = process.env.ENABLE_DEV_AUTH === 'true';
+const IS_DEV = !IS_PRODUCTION && DEV_MODE_ENABLED;
+
+// Log warning if dev mode is enabled
+if (IS_DEV) {
+  log.warn('⚠️  DEV MODE AUTH ENABLED - Unauthenticated requests will be allowed with dev user fallback');
+  log.warn('⚠️  This should NEVER be enabled in production. Set NODE_ENV=production to disable.');
+}
+
+// Fail fast if someone tries to enable dev mode in production
+if (IS_PRODUCTION && DEV_MODE_ENABLED) {
+  const errorMsg = 'SECURITY ERROR: Cannot enable ENABLE_DEV_AUTH in production environment';
+  log.error(errorMsg);
+  throw new Error(errorMsg);
+}
 
 /**
  * Middleware that allows dev mode fallback for testing.
- * In development, if no valid JWT is provided, uses the dev user.
- * In production, requires valid JWT.
+ * In development (with explicit ENABLE_DEV_AUTH=true), if no valid JWT is provided, uses the dev user.
+ * In production or without ENABLE_DEV_AUTH, requires valid JWT.
+ *
+ * SECURITY: This should only be used in local development with ENABLE_DEV_AUTH=true
  */
 function authenticateWithDevFallback(req: Request, res: Response, next: NextFunction): void {
   // First try normal auth
@@ -39,7 +58,7 @@ function authenticateWithDevFallback(req: Request, res: Response, next: NextFunc
       return next();
     }
 
-    // In dev mode, check for dev user header or use default dev user
+    // In dev mode with explicit flag, check for dev user header or use default dev user
     if (IS_DEV) {
       const devUserId = req.headers['x-dev-user-id'] as string || DEV_USER_ID;
       req.user = {
@@ -51,7 +70,7 @@ function authenticateWithDevFallback(req: Request, res: Response, next: NextFunc
       return next();
     }
 
-    // In production, require auth
+    // In production or without dev mode flag, require auth
     res.status(401).json({
       success: false,
       error: 'Authentication required',
