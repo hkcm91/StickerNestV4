@@ -112,3 +112,12 @@ export type {
   UseGamepadInputOptions,
   UseGamepadInputReturn,
 } from './useGamepadInput';
+
+// Widget debug hooks
+export {
+  useWidgetConnectionStatus,
+  useWidgetDebugEvents,
+  useGlobalDebugEvents,
+  useDebugService,
+  useConnectionIndicator,
+} from './useWidgetDebug';
