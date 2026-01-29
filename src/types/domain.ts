@@ -102,13 +102,27 @@ export interface CanvasAccessSession {
 
 export type WidgetKind = "2d" | "3d" | "audio" | "video" | "hybrid" | "container" | "display" | "interactive";
 
-export interface WidgetCapabilities {
-  draggable: boolean;
-  resizable: boolean;
-  rotatable?: boolean;
-  supports3d?: boolean;
-  supportsAudio?: boolean;
-}
+// Re-export from widgetCategory.ts for backward compatibility
+// The expanded WidgetCapabilities includes content, data, runtime, and platform flags
+export type {
+  WidgetCapabilities,
+  WidgetCategory,
+  CategoryMetadata,
+} from './widgetCategory';
+
+export {
+  CATEGORY_METADATA,
+  ALL_CATEGORIES,
+  DEFAULT_CAPABILITIES,
+  CAPABILITY_FILTERS,
+  SUGGESTED_TAGS,
+  MAX_TAGS,
+  getCategoryMetadata,
+  isValidCategory,
+  validateTags,
+  getCommonConnections,
+  matchesCapabilities,
+} from './widgetCategory';
 
 export interface WidgetDefinition {
   id: string;

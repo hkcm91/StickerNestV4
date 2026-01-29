@@ -1,9 +1,11 @@
 /**
  * StickerNest v2 - Manifest Types
  * Widget manifest structure for v2 widgets
+ *
+ * @version 2.1.0 - Added 7-category system with primary/secondary categories
  */
 
-import type { WidgetKind, WidgetCapabilities } from './domain';
+import type { WidgetKind, WidgetCapabilities, WidgetCategory } from './domain';
 import type { WidgetCapabilityDeclaration } from './capabilities';
 import type { SkinSlot } from './skin';
 import type { WidgetStateSchema, StateFieldDefinition } from './widgetState';
@@ -24,14 +26,28 @@ export interface WidgetManifest {
   io?: WidgetCapabilityDeclaration;
   assets?: string[];
   sandbox?: boolean;
-  /** Widget description for AI context */
+  /** Widget description for AI context and search */
   description?: string;
-  /** Tags for categorization and search */
+  /**
+   * Tags for search and discovery (max 10).
+   * Freeform keywords that help users find the widget.
+   * @example ['wiki', 'navigation', 'search', 'documentation']
+   */
   tags?: string[];
   /** Author information */
   author?: string;
-  /** Widget category hint */
-  category?: string;
+  /**
+   * Primary widget category (required for v2.1+).
+   * Determines where the widget appears in the store/library.
+   * One of: 'display' | 'create' | 'data' | 'logic' | 'layout' | 'connect' | 'world'
+   */
+  category?: WidgetCategory;
+  /**
+   * Secondary widget category (optional).
+   * Allows widget to appear in a second category for discovery.
+   * @example A wiki editor might be category='create', secondaryCategory='data'
+   */
+  secondaryCategory?: WidgetCategory;
   /** Skin configuration */
   skin?: WidgetSkinManifest;
   /** Event declarations for broadcast routing */

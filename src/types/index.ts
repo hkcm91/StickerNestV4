@@ -39,3 +39,12 @@ export * from './portTypes';
 
 // Widget state schema types (typed persistence)
 export * from './widgetState';
+
+// Widget category types (7-category taxonomy)
+export * from './widgetCategory';
+
+// Connection status types (debug indicators)
+export * from './connectionStatus';
+
+// Widget Lab types (AI generation, pipelines)
+export * from './widgetLab';
