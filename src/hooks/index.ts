@@ -99,3 +99,16 @@ export type {
   QueryFilter,
   OrderBy,
 } from './useDataBinding';
+
+// Gamepad input hook
+export {
+  useGamepadInput,
+  GAMEPAD_BUTTONS,
+  GAMEPAD_AXES,
+} from './useGamepadInput';
+export type {
+  GamepadState,
+  GamepadActions,
+  UseGamepadInputOptions,
+  UseGamepadInputReturn,
+} from './useGamepadInput';
