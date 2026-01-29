@@ -236,6 +236,8 @@ import { ModularToolbarWidget } from '../DashboardBuilder/widget';
 import { EntityPanel3DWidget } from '../EntityPanel3D';
 import entityPanel3DManifest from '../EntityPanel3D/manifest.json';
 import { ModelBrowser3D as ModelBrowser3DWidget, ModelBrowser3DManifest as modelBrowser3DManifest } from './spatial/ModelBrowser3D';
+import { NotionTaskListWidget } from '../NotionTaskList';
+import notionTaskListManifest from '../NotionTaskList/manifest.json';
 
 import type { WidgetManifest } from '../../types/manifest';
 
@@ -434,6 +436,12 @@ export const BUILTIN_WIDGETS: Record<string, BuiltinWidget> = {
 
   // Imaging Widgets (AI Image Generation)
   ...IMAGING_WIDGETS,
+
+  // Notion Widgets
+  'stickernest.notion-task-list': {
+    manifest: notionTaskListManifest as unknown as WidgetManifest,
+    component: NotionTaskListWidget
+  },
 };
 
 /**
@@ -626,6 +634,8 @@ export {
   GameMapBuiltinWidget,
   // Imaging Widgets
   AIImageStudioWidget,
+  // Notion Widgets
+  NotionTaskListWidget,
 };
 
 // Re-export automation, wizard, signin, halo, grocery, myspace, win98, spatial, storybook, gamemap, and imaging modules

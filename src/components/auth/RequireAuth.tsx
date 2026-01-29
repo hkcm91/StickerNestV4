@@ -22,8 +22,17 @@ export const RequireAuth: React.FC<RequireAuthProps> = ({
   allowDevMode = true,
   redirectTo = '/login',
 }) => {
-  const { isAuthenticated, isLoading, isLocalDevMode } = useAuth();
+  const { isAuthenticated, isLoading, isLocalDevMode, user } = useAuth();
   const location = useLocation();
+
+  // Debug logging for auth state
+  console.log('[RequireAuth] Auth state:', {
+    isLoading,
+    isAuthenticated,
+    isLocalDevMode,
+    hasUser: !!user,
+    path: location.pathname,
+  });
 
   // Show nothing while checking auth state
   if (isLoading) {

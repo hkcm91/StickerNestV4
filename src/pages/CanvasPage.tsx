@@ -89,7 +89,7 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
   const navigate = useNavigate();
 
   // Auth state
-  const { profile, isAuthenticated, signOut, isLocalDevMode } = useAuth();
+  const { profile, isAuthenticated, isLoading: authLoading, signOut, isLocalDevMode } = useAuth();
   const [showAuthModal, setShowAuthModal] = useState(false);
 
   // SECURITY: Require authenticated user - no demo fallback for canvas editing
@@ -102,13 +102,13 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
       : null;
 
   // If somehow we reach here without auth (shouldn't happen with RequireAuth wrapper)
-  // redirect to login
+  // redirect to login - but only after auth loading is complete
   useEffect(() => {
-    if (!user && !isLocalDevMode) {
+    if (!authLoading && !user && !isLocalDevMode) {
       console.warn('[CanvasPage] No authenticated user, redirecting to login');
       navigate('/login', { state: { from: `/canvas/${urlCanvasId}` } });
     }
-  }, [user, isLocalDevMode, navigate, urlCanvasId]);
+  }, [authLoading, user, isLocalDevMode, navigate, urlCanvasId]);
 
   // Canvas manager hook - use authenticated user ID (fallback to empty string if not authenticated)
   // The empty string case is handled by early return below
@@ -348,6 +348,11 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
   // SECURITY: Check permissions FIRST before loading any canvas data
   useEffect(() => {
     const checkPermissionsAndLoad = async () => {
+      // Wait for auth to finish loading before checking permissions
+      if (authLoading) {
+        return;
+      }
+
       setPermissionChecked(false);
 
       // For dev mode without activeCanvasId, grant full access
@@ -412,7 +417,7 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
     };
 
     checkPermissionsAndLoad();
-  }, [activeCanvasId, isAuthenticated, isLocalDevMode, navigate]);
+  }, [activeCanvasId, authLoading, isAuthenticated, isLocalDevMode, navigate]);
 
   // Create default dock zone for the canvas if one doesn't exist
   const dockZones = getDockZonesByCanvas(activeCanvasId);

@@ -5,13 +5,68 @@
 -- ============================================================================
 
 -- ============================================================================
+-- PREREQUISITE: MARKETPLACE_PURCHASES TABLE
+-- Create marketplace_purchases if not exists (for foreign key references)
+-- ============================================================================
+
+-- Create enum types if they don't exist
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'purchase_type') THEN
+    CREATE TYPE purchase_type AS ENUM ('one_time', 'subscription');
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'purchase_status') THEN
+    CREATE TYPE purchase_status AS ENUM ('active', 'cancelled', 'refunded', 'expired', 'pending');
+  END IF;
+END $$;
+
+-- Create marketplace_purchases table if not exists
+CREATE TABLE IF NOT EXISTS marketplace_purchases (
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  user_id TEXT NOT NULL,
+  item_id TEXT NOT NULL REFERENCES marketplace_items(id) ON DELETE CASCADE,
+  purchase_type purchase_type NOT NULL DEFAULT 'one_time',
+  status purchase_status NOT NULL DEFAULT 'active',
+  price_amount INT NOT NULL DEFAULT 0,
+  stripe_payment_intent_id TEXT,
+  stripe_subscription_id TEXT,
+  current_period_start TIMESTAMPTZ,
+  current_period_end TIMESTAMPTZ,
+  creator_earnings INT NOT NULL DEFAULT 0,
+  platform_fee INT NOT NULL DEFAULT 0,
+  payout_complete BOOLEAN NOT NULL DEFAULT false,
+  purchased_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at TIMESTAMPTZ,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Add index if table was just created
+CREATE INDEX IF NOT EXISTS idx_marketplace_purchases_user_id ON marketplace_purchases(user_id);
+CREATE INDEX IF NOT EXISTS idx_marketplace_purchases_item_id ON marketplace_purchases(item_id);
+CREATE INDEX IF NOT EXISTS idx_marketplace_purchases_status ON marketplace_purchases(status);
+
+-- RLS for marketplace_purchases
+ALTER TABLE marketplace_purchases ENABLE ROW LEVEL SECURITY;
+
+-- Users can view their own purchases
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies WHERE tablename = 'marketplace_purchases' AND policyname = 'Users can view own purchases'
+  ) THEN
+    CREATE POLICY "Users can view own purchases" ON marketplace_purchases
+      FOR SELECT USING (user_id = auth.uid()::text);
+  END IF;
+END $$;
+
+-- ============================================================================
 -- BRIDGE DATA PRODUCTS
 -- Links marketplace items to bridge data sources they grant access to
 -- ============================================================================
 
 CREATE TABLE IF NOT EXISTS bridge_data_products (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  marketplace_item_id UUID NOT NULL REFERENCES marketplace_items(id) ON DELETE CASCADE,
+  marketplace_item_id TEXT NOT NULL REFERENCES marketplace_items(id) ON DELETE CASCADE,
   bridge_type TEXT NOT NULL,           -- 'notion', 'obsidian', 'airtable'
   bridge_source_id TEXT NOT NULL,      -- External ID (Notion database ID)
   access_level TEXT NOT NULL DEFAULT 'read_only'
@@ -61,7 +116,7 @@ CREATE TABLE IF NOT EXISTS bridge_access_grants (
   bridge_type TEXT NOT NULL,
   bridge_source_id TEXT NOT NULL,
   access_level TEXT NOT NULL CHECK (access_level IN ('read_only', 'read_write', 'full')),
-  purchase_id UUID REFERENCES marketplace_purchases(id) ON DELETE SET NULL,
+  purchase_id TEXT REFERENCES marketplace_purchases(id) ON DELETE SET NULL,
   granted_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   expires_at TIMESTAMPTZ,              -- NULL = never expires
   is_active BOOLEAN NOT NULL DEFAULT true,
@@ -95,8 +150,8 @@ CREATE POLICY bridge_access_grants_service_policy ON bridge_access_grants
 
 CREATE TABLE IF NOT EXISTS asset_license_manifests (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  item_id UUID NOT NULL,               -- References marketplace_items(id) or can be any asset
-  version_id UUID NOT NULL,            -- References marketplace_item_versions(id)
+  item_id TEXT NOT NULL,               -- References marketplace_items(id) or can be any asset
+  version_id TEXT NOT NULL,            -- References marketplace_item_versions(id)
   license_config JSONB NOT NULL,       -- Full LicenseConfig JSON
   lineage_snapshot JSONB,              -- Snapshot of dependencies at publish time
   total_royalty_rate FLOAT DEFAULT 0 CHECK (total_royalty_rate >= 0 AND total_royalty_rate <= 1),
@@ -139,8 +194,8 @@ CREATE POLICY asset_license_manifests_creator_policy ON asset_license_manifests
 
 CREATE TABLE IF NOT EXISTS asset_dependencies (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  child_item_id UUID NOT NULL,         -- The derived/child asset
-  parent_item_id UUID NOT NULL,        -- The parent/source asset
+  child_item_id TEXT NOT NULL,         -- The derived/child asset
+  parent_item_id TEXT NOT NULL,        -- The parent/source asset
   derivation_type TEXT NOT NULL CHECK (derivation_type IN ('original', 'modified', 'incorporated', 'reference')),
   parent_license_snapshot JSONB,       -- License snapshot at time of dependency creation
   description TEXT,                    -- Optional description of how parent is used
@@ -177,9 +232,9 @@ CREATE POLICY asset_dependencies_creator_policy ON asset_dependencies
 
 CREATE TABLE IF NOT EXISTS royalty_distributions (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  purchase_id UUID NOT NULL,           -- The purchase that triggered this royalty
+  purchase_id TEXT NOT NULL,           -- The purchase that triggered this royalty
   recipient_user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-  source_item_id UUID NOT NULL,        -- The parent asset that earns the royalty
+  source_item_id TEXT NOT NULL,        -- The parent asset that earns the royalty
   royalty_rate FLOAT NOT NULL CHECK (royalty_rate >= 0 AND royalty_rate <= 1),
   amount_cents INT NOT NULL CHECK (amount_cents >= 0),
   stripe_transfer_id TEXT,             -- Stripe transfer ID when distributed
@@ -220,14 +275,14 @@ CREATE POLICY royalty_distributions_service_policy ON royalty_distributions
 CREATE TABLE IF NOT EXISTS widget_embed_tokens (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   widget_id TEXT NOT NULL,             -- Widget definition ID or instance ID
-  marketplace_item_id UUID REFERENCES marketplace_items(id) ON DELETE CASCADE,
+  marketplace_item_id TEXT REFERENCES marketplace_items(id) ON DELETE CASCADE,
 
   -- Token
   token TEXT UNIQUE NOT NULL,
 
   -- Ownership
   purchaser_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
-  purchase_id UUID REFERENCES marketplace_purchases(id) ON DELETE SET NULL,
+  purchase_id TEXT REFERENCES marketplace_purchases(id) ON DELETE SET NULL,
   creator_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
 
   -- Embed settings

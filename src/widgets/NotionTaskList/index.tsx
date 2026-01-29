@@ -40,6 +40,9 @@ export const NotionTaskListWidget: React.FC<NotionTaskListProps> = ({
   const [dbId, setDbId] = useState<string>(databaseId);
 
   // Data binding to Notion database
+  // Only fetch when we have a valid database ID
+  const hasValidDb = !!dbId && dbId !== 'test';
+
   const {
     data: tasks,
     isLoading,
@@ -49,45 +52,54 @@ export const NotionTaskListWidget: React.FC<NotionTaskListProps> = ({
     sort,
     totalCount,
   } = useDataBinding<NotionTask>({
-    source: dbId ? `bridge.notion.${dbId}` : 'bridge.notion.test',
+    source: hasValidDb ? `bridge.notion.${dbId}` : 'bridge.notion.__placeholder__',
+    // Field mappings: widget role -> Notion field (slugified)
+    // Notion fields like "Task name" become "task_name", "Due date" -> "due_date"
     mappings: {
-      title: 'task_name',
-      content: 'description',
-      status: 'status',
-      priority: 'priority',
-      dueDate: 'due_date',
-      tags: 'tags',
-      completed: 'completed',
-      url: 'url',
+      title: 'task_name',       // "Task name" title field
+      content: 'description',   // "Description" rich_text field
+      status: 'status',         // "Status" status field
+      priority: 'priority',     // "Priority" select field
+      dueDate: 'due_date',      // "Due date" date field
+      tags: 'tags',             // "Tags" multi_select field
+      completed: 'completed',   // "Completed" checkbox field
+      url: 'userdefined_url',   // "URL" -> "userDefined:URL" -> "userdefined_url"
     },
     features: ['search', 'filter', 'sort'],
-    autoFetch: true,
+    autoFetch: hasValidDb, // Only auto-fetch when we have a valid database
     pageSize: 50,
   });
 
   useEffect(() => {
-    API.onMount((context: any) => {
-      if (context.state) {
-        if (context.state.theme) setTheme(context.state.theme);
-        if (context.state.databaseId) setDbId(context.state.databaseId);
-        if (context.state.statusFilter) setStatusFilter(context.state.statusFilter);
-      }
-    });
+    // Safely call API methods if they exist
+    if (typeof API.onMount === 'function') {
+      API.onMount((context: any) => {
+        if (context.state) {
+          if (context.state.theme) setTheme(context.state.theme);
+          if (context.state.databaseId) setDbId(context.state.databaseId);
+          if (context.state.statusFilter) setStatusFilter(context.state.statusFilter);
+        }
+      });
+    }
 
-    API.onInput('theme', (newTheme: 'light' | 'dark') => {
-      setTheme(newTheme);
-      API.setState({ theme: newTheme });
-    });
+    if (typeof API.onInput === 'function') {
+      API.onInput('theme', (newTheme: 'light' | 'dark') => {
+        setTheme(newTheme);
+        API.setState?.({ theme: newTheme });
+      });
 
-    API.onInput('databaseId', (id: string) => {
-      setDbId(id);
-      API.setState({ databaseId: id });
-    });
+      API.onInput('databaseId', (id: string) => {
+        setDbId(id);
+        API.setState?.({ databaseId: id });
+      });
+    }
 
-    API.onStateChange((newState: any) => {
-      if (newState.theme) setTheme(newState.theme);
-      if (newState.databaseId) setDbId(newState.databaseId);
-    });
+    if (typeof API.onStateChange === 'function') {
+      API.onStateChange((newState: any) => {
+        if (newState.theme) setTheme(newState.theme);
+        if (newState.databaseId) setDbId(newState.databaseId);
+      });
+    }
   }, []);
 
   // Apply status filter
@@ -112,7 +124,7 @@ export const NotionTaskListWidget: React.FC<NotionTaskListProps> = ({
   };
 
   const handleTaskClick = (task: NotionTask) => {
-    API.emitOutput('task:selected', {
+    API.emitOutput?.('task:selected', {
       taskId: task.id,
       taskName: task.task_name,
       status: task.status,
@@ -122,7 +134,7 @@ export const NotionTaskListWidget: React.FC<NotionTaskListProps> = ({
 
   const handleRefresh = async () => {
     await refresh();
-    API.emitOutput('tasks:refreshed', { timestamp: Date.now() });
+    API.emitOutput?.('tasks:refreshed', { timestamp: Date.now() });
   };
 
   const getPriorityColor = (priority?: string): string => {
@@ -246,11 +258,15 @@ export const NotionTaskListWidget: React.FC<NotionTaskListProps> = ({
         {!isLoading && !error && tasks.length === 0 && (
           <div className={`text-center py-12 ${isDark ? 'text-white/50' : 'text-black/50'}`}>
             <Circle size={48} className="mx-auto mb-3 opacity-30" />
-            <p className="text-lg font-medium">No tasks found</p>
+            <p className="text-lg font-medium">
+              {!hasValidDb ? 'No database configured' : 'No tasks found'}
+            </p>
             <p className="text-sm mt-1">
-              {statusFilter !== 'all'
-                ? `No tasks with status "${statusFilter}"`
-                : 'Connect a Notion database to get started'
+              {!hasValidDb
+                ? 'Configure a Notion database ID in widget settings'
+                : statusFilter !== 'all'
+                  ? `No tasks with status "${statusFilter}"`
+                  : 'Connect a Notion database to get started'
               }
             </p>
           </div>

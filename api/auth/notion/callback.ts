@@ -49,13 +49,15 @@ interface NotionErrorResponse {
 // Configuration
 // ============================================
 
-const NOTION_CLIENT_ID = process.env.VITE_NOTION_CLIENT_ID || '';
+// Server-side environment variables (no VITE_ prefix)
+// Fallback to VITE_ prefixed versions for local dev compatibility
+const NOTION_CLIENT_ID = process.env.NOTION_CLIENT_ID || process.env.VITE_NOTION_CLIENT_ID || '';
 const NOTION_CLIENT_SECRET = process.env.NOTION_CLIENT_SECRET || '';
-const SUPABASE_URL = process.env.VITE_SUPABASE_URL || '';
+const SUPABASE_URL = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
 const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 
 // App URL for redirects (falls back to origin from request)
-const APP_URL = process.env.VITE_APP_URL || '';
+const APP_URL = process.env.APP_URL || process.env.VITE_APP_URL || '';
 
 // ============================================
 // Handler

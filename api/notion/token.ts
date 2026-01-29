@@ -18,7 +18,9 @@ import { createClient } from '@supabase/supabase-js';
 // Configuration
 // ============================================
 
-const SUPABASE_URL = process.env.VITE_SUPABASE_URL || '';
+// Server-side environment variables (no VITE_ prefix)
+// Fallback to VITE_ prefixed versions for local dev compatibility
+const SUPABASE_URL = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
 const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 
 // ============================================

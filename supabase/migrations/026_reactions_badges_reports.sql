@@ -14,34 +14,45 @@ BEGIN;
 -- 1. ENUM TYPES
 -- ============================================================================
 
--- Reaction types
-CREATE TYPE public.reaction_type AS ENUM (
-    'like', 'love', 'haha', 'wow', 'sad', 'angry',
-    'fire', 'clap', 'thinking', 'eyes', 'rocket', 'custom'
-);
+DO $$
+BEGIN
+  -- Reaction types
+  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'reaction_type') THEN
+    CREATE TYPE public.reaction_type AS ENUM (
+        'like', 'love', 'haha', 'wow', 'sad', 'angry',
+        'fire', 'clap', 'thinking', 'eyes', 'rocket', 'custom'
+    );
+  END IF;
 
--- Report categories
-CREATE TYPE public.report_category AS ENUM (
-    'spam', 'harassment', 'hate_speech', 'violence',
-    'nudity', 'copyright', 'impersonation', 'scam', 'other'
-);
+  -- Report categories
+  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'report_category') THEN
+    CREATE TYPE public.report_category AS ENUM (
+        'spam', 'harassment', 'hate_speech', 'violence',
+        'nudity', 'copyright', 'impersonation', 'scam', 'other'
+    );
+  END IF;
 
--- Report status
-CREATE TYPE public.report_status AS ENUM (
-    'pending', 'under_review', 'resolved_no_action',
-    'resolved_warning', 'resolved_removed', 'resolved_banned'
-);
+  -- Report status
+  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'report_status') THEN
+    CREATE TYPE public.report_status AS ENUM (
+        'pending', 'under_review', 'resolved_no_action',
+        'resolved_warning', 'resolved_removed', 'resolved_banned'
+    );
+  END IF;
 
--- Badge tiers
-CREATE TYPE public.badge_tier AS ENUM (
-    'bronze', 'silver', 'gold', 'platinum', 'diamond'
-);
+  -- Badge tiers
+  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'badge_tier') THEN
+    CREATE TYPE public.badge_tier AS ENUM (
+        'bronze', 'silver', 'gold', 'platinum', 'diamond'
+    );
+  END IF;
+END $$;
 
 -- ============================================================================
 -- 2. REACTIONS TABLE
 -- ============================================================================
 
-CREATE TABLE public.reactions (
+CREATE TABLE IF NOT EXISTS public.reactions (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
     target_type TEXT NOT NULL CHECK (target_type IN ('canvas', 'sticker', 'comment', 'post', 'widget')),
@@ -55,15 +66,15 @@ CREATE TABLE public.reactions (
 );
 
 -- Indexes
-CREATE INDEX idx_reactions_target ON public.reactions(target_type, target_id);
-CREATE INDEX idx_reactions_user ON public.reactions(user_id);
-CREATE INDEX idx_reactions_type ON public.reactions(reaction);
+CREATE INDEX IF NOT EXISTS idx_reactions_target ON public.reactions(target_type, target_id);
+CREATE INDEX IF NOT EXISTS idx_reactions_user ON public.reactions(user_id);
+CREATE INDEX IF NOT EXISTS idx_reactions_type ON public.reactions(reaction);
 
 -- ============================================================================
 -- 3. BADGE DEFINITIONS TABLE
 -- ============================================================================
 
-CREATE TABLE public.badge_definitions (
+CREATE TABLE IF NOT EXISTS public.badge_definitions (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     slug TEXT NOT NULL UNIQUE,
     name TEXT NOT NULL,
@@ -78,7 +89,7 @@ CREATE TABLE public.badge_definitions (
     updated_at TIMESTAMPTZ DEFAULT now() NOT NULL
 );
 
--- Seed some default badges
+-- Seed some default badges (ON CONFLICT to handle re-runs)
 INSERT INTO public.badge_definitions (slug, name, description, tier, category, auto_award_criteria) VALUES
     ('early_adopter', 'Early Adopter', 'Joined during beta', 'gold', 'special', NULL),
     ('first_canvas', 'Canvas Creator', 'Created your first canvas', 'bronze', 'milestone', '{"canvases_created": 1}'),
@@ -87,13 +98,14 @@ INSERT INTO public.badge_definitions (slug, name, description, tier, category, a
     ('influencer', 'Influencer', 'Reached 100 followers', 'silver', 'social', '{"follower_count": 100}'),
     ('verified', 'Verified', 'Verified creator', 'platinum', 'special', NULL),
     ('helpful', 'Helpful', 'Received 50 thanks', 'bronze', 'community', '{"thanks_received": 50}'),
-    ('trendsetter', 'Trendsetter', 'Had a canvas go viral', 'gold', 'achievement', NULL);
+    ('trendsetter', 'Trendsetter', 'Had a canvas go viral', 'gold', 'achievement', NULL)
+ON CONFLICT (slug) DO NOTHING;
 
 -- ============================================================================
 -- 4. USER BADGES TABLE
 -- ============================================================================
 
-CREATE TABLE public.user_badges (
+CREATE TABLE IF NOT EXISTS public.user_badges (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
     badge_id UUID NOT NULL REFERENCES public.badge_definitions(id) ON DELETE CASCADE,
@@ -107,15 +119,15 @@ CREATE TABLE public.user_badges (
 );
 
 -- Indexes
-CREATE INDEX idx_user_badges_user ON public.user_badges(user_id);
-CREATE INDEX idx_user_badges_displayed ON public.user_badges(user_id, is_displayed) WHERE is_displayed = true;
-CREATE INDEX idx_user_badges_featured ON public.user_badges(user_id, is_featured) WHERE is_featured = true;
+CREATE INDEX IF NOT EXISTS idx_user_badges_user ON public.user_badges(user_id);
+CREATE INDEX IF NOT EXISTS idx_user_badges_displayed ON public.user_badges(user_id, is_displayed) WHERE is_displayed = true;
+CREATE INDEX IF NOT EXISTS idx_user_badges_featured ON public.user_badges(user_id, is_featured) WHERE is_featured = true;
 
 -- ============================================================================
 -- 5. REPORTS TABLE
 -- ============================================================================
 
-CREATE TABLE public.reports (
+CREATE TABLE IF NOT EXISTS public.reports (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     reporter_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
     target_type TEXT NOT NULL CHECK (target_type IN ('user', 'canvas', 'sticker', 'comment', 'message', 'widget')),
@@ -138,20 +150,22 @@ CREATE TABLE public.reports (
 );
 
 -- Indexes
-CREATE INDEX idx_reports_status ON public.reports(status) WHERE status IN ('pending', 'under_review');
-CREATE INDEX idx_reports_target ON public.reports(target_type, target_id);
-CREATE INDEX idx_reports_reporter ON public.reports(reporter_id);
-CREATE INDEX idx_reports_moderator ON public.reports(moderator_id) WHERE moderator_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_reports_status ON public.reports(status) WHERE status IN ('pending', 'under_review');
+CREATE INDEX IF NOT EXISTS idx_reports_target ON public.reports(target_type, target_id);
+CREATE INDEX IF NOT EXISTS idx_reports_reporter ON public.reports(reporter_id);
+CREATE INDEX IF NOT EXISTS idx_reports_moderator ON public.reports(moderator_id) WHERE moderator_id IS NOT NULL;
 
 -- ============================================================================
 -- 6. UPDATE TRIGGERS
 -- ============================================================================
 
+DROP TRIGGER IF EXISTS update_badge_definitions_updated_at ON public.badge_definitions;
 CREATE TRIGGER update_badge_definitions_updated_at
     BEFORE UPDATE ON public.badge_definitions
     FOR EACH ROW
     EXECUTE FUNCTION public.update_updated_at_column();
 
+DROP TRIGGER IF EXISTS update_reports_updated_at ON public.reports;
 CREATE TRIGGER update_reports_updated_at
     BEFORE UPDATE ON public.reports
     FOR EACH ROW
@@ -164,24 +178,28 @@ CREATE TRIGGER update_reports_updated_at
 ALTER TABLE public.reactions ENABLE ROW LEVEL SECURITY;
 
 -- Anyone can view reactions (public)
+DROP POLICY IF EXISTS "reactions_select_all" ON public.reactions;
 CREATE POLICY "reactions_select_all"
 ON public.reactions FOR SELECT
 TO authenticated
 USING (true);
 
 -- Users can insert their own reactions
+DROP POLICY IF EXISTS "reactions_insert_own" ON public.reactions;
 CREATE POLICY "reactions_insert_own"
 ON public.reactions FOR INSERT
 TO authenticated
 WITH CHECK (user_id = (SELECT auth.uid()));
 
 -- Users can update their own reactions
+DROP POLICY IF EXISTS "reactions_update_own" ON public.reactions;
 CREATE POLICY "reactions_update_own"
 ON public.reactions FOR UPDATE
 TO authenticated
 USING (user_id = (SELECT auth.uid()));
 
 -- Users can delete their own reactions
+DROP POLICY IF EXISTS "reactions_delete_own" ON public.reactions;
 CREATE POLICY "reactions_delete_own"
 ON public.reactions FOR DELETE
 TO authenticated
@@ -194,6 +212,7 @@ USING (user_id = (SELECT auth.uid()));
 ALTER TABLE public.badge_definitions ENABLE ROW LEVEL SECURITY;
 
 -- Anyone can view active badge definitions
+DROP POLICY IF EXISTS "badge_definitions_select_active" ON public.badge_definitions;
 CREATE POLICY "badge_definitions_select_active"
 ON public.badge_definitions FOR SELECT
 TO authenticated
@@ -208,12 +227,14 @@ USING (is_active = true);
 ALTER TABLE public.user_badges ENABLE ROW LEVEL SECURITY;
 
 -- Anyone can view displayed badges
+DROP POLICY IF EXISTS "user_badges_select_displayed" ON public.user_badges;
 CREATE POLICY "user_badges_select_displayed"
 ON public.user_badges FOR SELECT
 TO authenticated
 USING (is_displayed = true OR user_id = (SELECT auth.uid()));
 
 -- Users can update display settings on their own badges
+DROP POLICY IF EXISTS "user_badges_update_own" ON public.user_badges;
 CREATE POLICY "user_badges_update_own"
 ON public.user_badges FOR UPDATE
 TO authenticated
@@ -227,18 +248,21 @@ WITH CHECK (user_id = (SELECT auth.uid()));
 ALTER TABLE public.reports ENABLE ROW LEVEL SECURITY;
 
 -- Users can view their own reports
+DROP POLICY IF EXISTS "reports_select_own" ON public.reports;
 CREATE POLICY "reports_select_own"
 ON public.reports FOR SELECT
 TO authenticated
 USING (reporter_id = (SELECT auth.uid()));
 
 -- Users can create reports
+DROP POLICY IF EXISTS "reports_insert_authenticated" ON public.reports;
 CREATE POLICY "reports_insert_authenticated"
 ON public.reports FOR INSERT
 TO authenticated
 WITH CHECK (reporter_id = (SELECT auth.uid()));
 
 -- Users can update their pending reports (add info)
+DROP POLICY IF EXISTS "reports_update_own_pending" ON public.reports;
 CREATE POLICY "reports_update_own_pending"
 ON public.reports FOR UPDATE
 TO authenticated

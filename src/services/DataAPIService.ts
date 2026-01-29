@@ -156,19 +156,19 @@ export class DataAPIService implements DataAPI {
     parsed: ParsedSource,
     options: QueryOptions
   ): Promise<QueryResult<T>> {
-    // NEW: Verify purchase/license before proceeding
-    const accessService = getBridgeAccessService(this.userId);
-    try {
-      await accessService.verifyAccess(parsed.bridgeType!, parsed.bridgeId!, false);
-    } catch (error) {
-      if (error instanceof BridgeAccessError) {
-        throw new Error(
-          `Access denied: ${error.message}. ` +
-          `You need to purchase access to this ${parsed.bridgeType} data source.`
-        );
-      }
-      throw error;
-    }
+    // TODO: Re-enable paywall when marketplace is ready
+    // const accessService = getBridgeAccessService(this.userId);
+    // try {
+    //   await accessService.verifyAccess(parsed.bridgeType!, parsed.bridgeId!, false);
+    // } catch (error) {
+    //   if (error instanceof BridgeAccessError) {
+    //     throw new Error(
+    //       `Access denied: ${error.message}. ` +
+    //       `You need to purchase access to this ${parsed.bridgeType} data source.`
+    //     );
+    //   }
+    //   throw error;
+    // }
 
     // Get or create bridge service
     const bridge = await this.getBridgeService(parsed.bridgeType!);

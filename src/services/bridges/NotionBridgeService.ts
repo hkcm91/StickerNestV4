@@ -188,8 +188,59 @@ export class NotionBridgeService implements DatabaseBridgeService {
 
   /**
    * Get the current connection status.
+   * Uses server API first (works with dev mode), falls back to direct Supabase.
    */
   async getConnectionStatus(): Promise<ConnectionStatus> {
+    // Try server API first (works with dev mode auth)
+    try {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+
+      // In dev mode, include the dev user header
+      const isDevMode = typeof window !== 'undefined' &&
+        localStorage.getItem('stickernest:dev-mode') === 'true';
+      if (isDevMode) {
+        headers['X-Dev-User-Id'] = this.userId;
+      }
+
+      const response = await fetch('/api/notion/status', {
+        headers,
+        credentials: 'include',
+      });
+
+      if (response.ok) {
+        const result = await response.json();
+        if (result.success) {
+          // Cache the connection info if connected
+          if (result.connected && result.workspaceName) {
+            this.integration = {
+              id: '', // Not needed for API-based flow
+              userId: this.userId,
+              provider: this.provider,
+              metadata: {
+                workspaceName: result.workspaceName,
+                workspaceIcon: result.workspaceIcon,
+              },
+              status: result.expired ? 'expired' : (result.status || 'active'),
+              createdAt: result.connectedAt ? new Date(result.connectedAt) : new Date(),
+              updatedAt: new Date(),
+            } as UserIntegration;
+          }
+
+          return {
+            connected: result.connected && !result.expired,
+            workspaceName: result.workspaceName,
+            status: result.status,
+            errorMessage: result.expired ? 'Token expired - please reconnect' : undefined,
+          };
+        }
+      }
+    } catch (err) {
+      console.warn('[NotionBridge] Server API unavailable, trying direct Supabase:', err);
+    }
+
+    // Fallback to direct Supabase query (production with real auth)
     if (!supabaseClient) {
       return { connected: false };
     }
@@ -735,33 +786,36 @@ export class NotionBridgeService implements DatabaseBridgeService {
 
   /**
    * Retrieve the Notion access token from our secure API endpoint.
-   * The endpoint verifies the user's Supabase session and returns the token.
+   * The endpoint verifies the user's session and returns the token.
+   * Supports both real Supabase auth and dev mode.
    */
   private async getNotionToken(): Promise<{ access_token: string; workspace_id: string; workspace_name: string } | null> {
-    if (!supabaseClient) {
-      return null;
-    }
-
     try {
-      // Get the current session to include auth header
-      const { data: { session }, error: sessionError } = await supabaseClient.auth.getSession();
+      // Build headers - include auth token if available
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
 
-      if (sessionError || !session?.access_token) {
-        throw new BridgeError(
-          'User not authenticated',
-          'NOT_CONNECTED',
-          this.provider,
-          sessionError
-        );
+      // Try to get Supabase session for auth header (production flow)
+      if (supabaseClient) {
+        const { data: { session } } = await supabaseClient.auth.getSession();
+        if (session?.access_token) {
+          headers['Authorization'] = `Bearer ${session.access_token}`;
+        }
+      }
+
+      // In dev mode, include the dev user header
+      const isDevMode = typeof window !== 'undefined' &&
+        localStorage.getItem('stickernest:dev-mode') === 'true';
+      if (isDevMode) {
+        headers['X-Dev-User-Id'] = this.userId;
       }
 
       // Call our API endpoint to get the Notion token
       const response = await fetch('/api/notion/token', {
         method: 'GET',
-        headers: {
-          Authorization: `Bearer ${session.access_token}`,
-          'Content-Type': 'application/json',
-        },
+        headers,
+        credentials: 'include', // Include cookies for session auth
       });
 
       if (!response.ok) {

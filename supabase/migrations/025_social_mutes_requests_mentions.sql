@@ -51,36 +51,41 @@ CREATE TABLE IF NOT EXISTS public.user_mutes (
 );
 
 -- Indexes
-CREATE INDEX idx_user_mutes_muter_id ON public.user_mutes(muter_id);
-CREATE INDEX idx_user_mutes_muted_id ON public.user_mutes(muted_id);
-CREATE INDEX idx_user_mutes_expires_at ON public.user_mutes(expires_at)
+CREATE INDEX IF NOT EXISTS idx_user_mutes_muter_id ON public.user_mutes(muter_id);
+CREATE INDEX IF NOT EXISTS idx_user_mutes_muted_id ON public.user_mutes(muted_id);
+CREATE INDEX IF NOT EXISTS idx_user_mutes_expires_at ON public.user_mutes(expires_at)
     WHERE expires_at IS NOT NULL;
 
 -- Enable RLS
 ALTER TABLE public.user_mutes ENABLE ROW LEVEL SECURITY;
 
 -- RLS Policies
+DROP POLICY IF EXISTS "user_mutes_select_own" ON public.user_mutes;
 CREATE POLICY "user_mutes_select_own"
     ON public.user_mutes FOR SELECT
     TO authenticated
     USING (muter_id = auth.uid());
 
+DROP POLICY IF EXISTS "user_mutes_insert_own" ON public.user_mutes;
 CREATE POLICY "user_mutes_insert_own"
     ON public.user_mutes FOR INSERT
     TO authenticated
     WITH CHECK (muter_id = auth.uid() AND NOT public.is_blocked(auth.uid(), muted_id));
 
+DROP POLICY IF EXISTS "user_mutes_update_own" ON public.user_mutes;
 CREATE POLICY "user_mutes_update_own"
     ON public.user_mutes FOR UPDATE
     TO authenticated
     USING (muter_id = auth.uid());
 
+DROP POLICY IF EXISTS "user_mutes_delete_own" ON public.user_mutes;
 CREATE POLICY "user_mutes_delete_own"
     ON public.user_mutes FOR DELETE
     TO authenticated
     USING (muter_id = auth.uid());
 
 -- Auto-update timestamp
+DROP TRIGGER IF EXISTS update_user_mutes_updated_at ON public.user_mutes;
 CREATE TRIGGER update_user_mutes_updated_at
     BEFORE UPDATE ON public.user_mutes
     FOR EACH ROW
@@ -90,7 +95,12 @@ CREATE TRIGGER update_user_mutes_updated_at
 -- 2. FOLLOW REQUESTS TABLE (for private/approval-required accounts)
 -- ============================================================================
 
-CREATE TYPE follow_request_status AS ENUM ('pending', 'approved', 'rejected', 'cancelled');
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'follow_request_status') THEN
+    CREATE TYPE follow_request_status AS ENUM ('pending', 'approved', 'rejected', 'cancelled');
+  END IF;
+END $$;
 
 CREATE TABLE IF NOT EXISTS public.follow_requests (
     id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
@@ -112,16 +122,17 @@ CREATE TABLE IF NOT EXISTS public.follow_requests (
 );
 
 -- Indexes
-CREATE INDEX idx_follow_requests_requester_id ON public.follow_requests(requester_id);
-CREATE INDEX idx_follow_requests_target_id ON public.follow_requests(target_id);
-CREATE INDEX idx_follow_requests_status ON public.follow_requests(status)
+CREATE INDEX IF NOT EXISTS idx_follow_requests_requester_id ON public.follow_requests(requester_id);
+CREATE INDEX IF NOT EXISTS idx_follow_requests_target_id ON public.follow_requests(target_id);
+CREATE INDEX IF NOT EXISTS idx_follow_requests_status ON public.follow_requests(status)
     WHERE status = 'pending';
-CREATE INDEX idx_follow_requests_created_at ON public.follow_requests(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_follow_requests_created_at ON public.follow_requests(created_at DESC);
 
 -- Enable RLS
 ALTER TABLE public.follow_requests ENABLE ROW LEVEL SECURITY;
 
 -- RLS Policies
+DROP POLICY IF EXISTS "follow_requests_select_involved" ON public.follow_requests;
 CREATE POLICY "follow_requests_select_involved"
     ON public.follow_requests FOR SELECT
     TO authenticated
@@ -130,6 +141,7 @@ CREATE POLICY "follow_requests_select_involved"
         OR target_id = auth.uid()
     );
 
+DROP POLICY IF EXISTS "follow_requests_insert_requester" ON public.follow_requests;
 CREATE POLICY "follow_requests_insert_requester"
     ON public.follow_requests FOR INSERT
     TO authenticated
@@ -144,17 +156,20 @@ CREATE POLICY "follow_requests_insert_requester"
         )
     );
 
+DROP POLICY IF EXISTS "follow_requests_update_target" ON public.follow_requests;
 CREATE POLICY "follow_requests_update_target"
     ON public.follow_requests FOR UPDATE
     TO authenticated
     USING (target_id = auth.uid() OR requester_id = auth.uid());
 
+DROP POLICY IF EXISTS "follow_requests_delete_involved" ON public.follow_requests;
 CREATE POLICY "follow_requests_delete_involved"
     ON public.follow_requests FOR DELETE
     TO authenticated
     USING (requester_id = auth.uid() OR target_id = auth.uid());
 
 -- Auto-update timestamp
+DROP TRIGGER IF EXISTS update_follow_requests_updated_at ON public.follow_requests;
 CREATE TRIGGER update_follow_requests_updated_at
     BEFORE UPDATE ON public.follow_requests
     FOR EACH ROW
@@ -188,16 +203,17 @@ CREATE TABLE IF NOT EXISTS public.mentions (
 );
 
 -- Indexes
-CREATE INDEX idx_mentions_mentioned_id ON public.mentions(mentioned_id, created_at DESC);
-CREATE INDEX idx_mentions_mentioner_id ON public.mentions(mentioner_id);
-CREATE INDEX idx_mentions_context ON public.mentions(context_type, context_id);
-CREATE INDEX idx_mentions_unread ON public.mentions(mentioned_id, is_read)
+CREATE INDEX IF NOT EXISTS idx_mentions_mentioned_id ON public.mentions(mentioned_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_mentions_mentioner_id ON public.mentions(mentioner_id);
+CREATE INDEX IF NOT EXISTS idx_mentions_context ON public.mentions(context_type, context_id);
+CREATE INDEX IF NOT EXISTS idx_mentions_unread ON public.mentions(mentioned_id, is_read)
     WHERE is_read = false;
 
 -- Enable RLS
 ALTER TABLE public.mentions ENABLE ROW LEVEL SECURITY;
 
 -- RLS Policies
+DROP POLICY IF EXISTS "mentions_select_involved" ON public.mentions;
 CREATE POLICY "mentions_select_involved"
     ON public.mentions FOR SELECT
     TO authenticated
@@ -207,6 +223,7 @@ CREATE POLICY "mentions_select_involved"
             CASE WHEN mentioned_id = auth.uid() THEN mentioner_id ELSE mentioned_id END)
     );
 
+DROP POLICY IF EXISTS "mentions_insert_mentioner" ON public.mentions;
 CREATE POLICY "mentions_insert_mentioner"
     ON public.mentions FOR INSERT
     TO authenticated
@@ -215,11 +232,13 @@ CREATE POLICY "mentions_insert_mentioner"
         AND NOT public.is_blocked(auth.uid(), mentioned_id)
     );
 
+DROP POLICY IF EXISTS "mentions_update_mentioned" ON public.mentions;
 CREATE POLICY "mentions_update_mentioned"
     ON public.mentions FOR UPDATE
     TO authenticated
     USING (mentioned_id = auth.uid());
 
+DROP POLICY IF EXISTS "mentions_delete_mentioner" ON public.mentions;
 CREATE POLICY "mentions_delete_mentioner"
     ON public.mentions FOR DELETE
     TO authenticated
@@ -536,8 +555,32 @@ $$;
 -- 5. REALTIME CONFIGURATION
 -- ============================================================================
 
-ALTER PUBLICATION supabase_realtime ADD TABLE public.follow_requests;
-ALTER PUBLICATION supabase_realtime ADD TABLE public.mentions;
+-- Add to realtime publication if not already there
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables
+    WHERE pubname = 'supabase_realtime' AND tablename = 'follow_requests'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.follow_requests;
+  END IF;
+EXCEPTION WHEN OTHERS THEN
+  -- Ignore if publication doesn't exist or table already added
+  NULL;
+END $$;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables
+    WHERE pubname = 'supabase_realtime' AND tablename = 'mentions'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.mentions;
+  END IF;
+EXCEPTION WHEN OTHERS THEN
+  -- Ignore if publication doesn't exist or table already added
+  NULL;
+END $$;
 
 -- ============================================================================
 -- 6. GRANTS

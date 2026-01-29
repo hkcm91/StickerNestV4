@@ -668,11 +668,100 @@ function apiMiddleware(): Plugin {
             // ============================================
             // Notion API Proxy & Auth Handler
             // ============================================
-            server.middlewares.use('/api/notion/token', async (req: any, res: any, next: any) => {
+
+            // Helper to get user ID from request (supports dev mode via X-Dev-User-Id header)
+            const getNotionUserId = async (req: any, supabaseAdmin: any): Promise<string | null> => {
+                // Check for dev mode header first
+                const devUserId = req.headers['x-dev-user-id'];
+                if (devUserId && typeof devUserId === 'string') {
+                    console.log('[Notion Proxy] Using dev mode user:', devUserId);
+                    return devUserId;
+                }
+
+                // Try to get user from auth header
+                const authHeader = req.headers.authorization;
+                if (authHeader && authHeader.startsWith('Bearer ')) {
+                    const accessToken = authHeader.replace('Bearer ', '');
+                    try {
+                        const { data: { user }, error: authError } = await supabaseAdmin.auth.getUser(accessToken);
+                        if (!authError && user) {
+                            return user.id;
+                        }
+                    } catch (e) {
+                        console.warn('[Notion Proxy] Auth token validation failed:', e);
+                    }
+                }
+
+                return null;
+            };
+
+            // GET /api/notion/status - Check Notion connection status
+            server.middlewares.use('/api/notion/status', async (req: any, res: any, next: any) => {
                 if (req.method !== 'GET') return next();
 
-                // Used inherited variables from config()
+                if (!supabaseUrl || !supabaseServiceKey) {
+                    res.statusCode = 500;
+                    res.setHeader('Content-Type', 'application/json');
+                    res.end(JSON.stringify({ success: false, error: 'Supabase configuration missing' }));
+                    return;
+                }
 
+                try {
+                    const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey, {
+                        auth: { persistSession: false }
+                    });
+
+                    const userId = await getNotionUserId(req, supabaseAdmin);
+                    if (!userId) {
+                        res.statusCode = 200;
+                        res.setHeader('Content-Type', 'application/json');
+                        res.end(JSON.stringify({ success: true, connected: false }));
+                        return;
+                    }
+
+                    // Get integration
+                    const { data, error: dbError } = await supabaseAdmin
+                        .from('user_integrations')
+                        .select('id, user_id, provider, access_token, metadata, status, token_expires_at, created_at')
+                        .eq('user_id', userId)
+                        .eq('provider', 'notion')
+                        .single();
+
+                    if (dbError || !data) {
+                        res.statusCode = 200;
+                        res.setHeader('Content-Type', 'application/json');
+                        res.end(JSON.stringify({ success: true, connected: false }));
+                        return;
+                    }
+
+                    // Check if token is expired
+                    const isExpired = data.token_expires_at
+                        ? new Date(data.token_expires_at) < new Date()
+                        : false;
+
+                    res.statusCode = 200;
+                    res.setHeader('Content-Type', 'application/json');
+                    res.end(JSON.stringify({
+                        success: true,
+                        connected: true,
+                        expired: isExpired,
+                        status: data.status,
+                        workspaceName: data.metadata?.workspaceName || null,
+                        workspaceIcon: data.metadata?.workspaceIcon || null,
+                        connectedAt: data.created_at
+                    }));
+
+                } catch (error: any) {
+                    console.error('[Notion Status] Error:', error);
+                    res.statusCode = 500;
+                    res.setHeader('Content-Type', 'application/json');
+                    res.end(JSON.stringify({ success: false, error: 'Internal server error' }));
+                }
+            });
+
+            // GET /api/notion/token - Retrieve Notion access token
+            server.middlewares.use('/api/notion/token', async (req: any, res: any, next: any) => {
+                if (req.method !== 'GET') return next();
 
                 if (!supabaseUrl || !supabaseServiceKey) {
                     res.statusCode = 500;
@@ -681,28 +770,16 @@ function apiMiddleware(): Plugin {
                     return;
                 }
 
-                // Get auth token from header
-                const authHeader = req.headers.authorization;
-                if (!authHeader || !authHeader.startsWith('Bearer ')) {
-                    res.statusCode = 401;
-                    res.setHeader('Content-Type', 'application/json');
-                    res.end(JSON.stringify({ error: 'Authentication required' }));
-                    return;
-                }
-
-                const accessToken = authHeader.replace('Bearer ', '');
-
                 try {
                     const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey, {
                         auth: { persistSession: false }
                     });
 
-                    // Verify user
-                    const { data: { user }, error: authError } = await supabaseAdmin.auth.getUser(accessToken);
-                    if (authError || !user) {
+                    const userId = await getNotionUserId(req, supabaseAdmin);
+                    if (!userId) {
                         res.statusCode = 401;
                         res.setHeader('Content-Type', 'application/json');
-                        res.end(JSON.stringify({ error: 'Invalid token' }));
+                        res.end(JSON.stringify({ error: 'Authentication required' }));
                         return;
                     }
 
@@ -710,7 +787,7 @@ function apiMiddleware(): Plugin {
                     const { data, error: dbError } = await supabaseAdmin
                         .from('user_integrations')
                         .select('id, user_id, provider, access_token, metadata, status')
-                        .eq('user_id', user.id)
+                        .eq('user_id', userId)
                         .eq('provider', 'notion')
                         .single();
 

@@ -45,11 +45,25 @@ class CanvasPermissionServiceClass {
       const user = session?.user;
       if (!user) return NO_ACCESS;
 
-      const { data: canvas } = await this.supabase
+      const { data: canvas, error: canvasError } = await this.supabase
         .from('canvases')
         .select('user_id, visibility')
         .eq('id', canvasId)
         .single();
+
+      // Handle query errors (including RLS blocking access)
+      if (canvasError) {
+        // PGRST116 = "The result contains 0 rows" - canvas doesn't exist or RLS blocked
+        if (canvasError.code === 'PGRST116') {
+          // Check if this is a new canvas being created (canvas doesn't exist yet)
+          // vs a canvas that exists but RLS is blocking access
+          // For new canvases, grant full access to the creator
+          console.log('[CanvasPermissionService] Canvas not found or RLS blocked:', canvasId);
+          return FULL_ACCESS;
+        }
+        console.error('[CanvasPermissionService] Canvas query error:', canvasError);
+        return NO_ACCESS;
+      }
 
       // If canvas not in DB, user is creating a new canvas - grant full access
       // (they're the de-facto owner until it's saved)

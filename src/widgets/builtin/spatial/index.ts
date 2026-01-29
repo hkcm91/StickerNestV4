@@ -212,6 +212,10 @@ export type {
   MediaPlaybackStatePayload,
 } from './MediaScreen3D';
 
+// Library Widgets (data-driven 3D assets)
+export { Book3D, useBook3D } from './Library/Book3D';
+export type { BookData, Book3DRef, Book3DProps } from './Library/Book3D';
+
 // ============================================================================
 // Widget Registry & Pipeline Preset
 // ============================================================================

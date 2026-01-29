@@ -6,12 +6,37 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabaseClient } from '../services/supabaseClient';
+import { useAuth } from '../contexts/AuthContext';
 import { SNIcon } from '../shared-ui/SNIcon';
 
 const AuthCallbackPage: React.FC = () => {
   const navigate = useNavigate();
+  const { isAuthenticated, isLoading: authLoading } = useAuth();
   const [status, setStatus] = useState<'processing' | 'success' | 'error'>('processing');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [sessionEstablished, setSessionEstablished] = useState(false);
+
+  // Effect to navigate after auth state has propagated
+  // This prevents race condition where RequireAuth redirects to login
+  // before AuthContext has processed the new session
+  useEffect(() => {
+    if (sessionEstablished && !authLoading && isAuthenticated) {
+      console.log('[AuthCallback] Auth state propagated, navigating to profile...');
+      navigate('/profile', { replace: true });
+    }
+  }, [sessionEstablished, authLoading, isAuthenticated, navigate]);
+
+  // Timeout fallback - if auth state doesn't propagate within 5 seconds, navigate anyway
+  // The session is already established in Supabase, so subsequent page loads should work
+  useEffect(() => {
+    if (sessionEstablished) {
+      const timeout = setTimeout(() => {
+        console.log('[AuthCallback] Timeout fallback - navigating despite auth state');
+        navigate('/profile', { replace: true });
+      }, 5000);
+      return () => clearTimeout(timeout);
+    }
+  }, [sessionEstablished, navigate]);
 
   // Helper to signal parent window and close popup
   const signalSuccessAndClose = (session?: { access_token: string; refresh_token: string }) => {
@@ -67,7 +92,8 @@ const AuthCallbackPage: React.FC = () => {
         if (isPopup) {
           window.close();
         } else {
-          navigate('/gallery', { replace: true });
+          // No Supabase client - redirect to home (dev mode)
+          navigate('/', { replace: true });
         }
         return;
       }
@@ -120,7 +146,10 @@ const AuthCallbackPage: React.FC = () => {
               setStatus('success');
               signalSuccessAndClose(data.session);
             } else {
-              navigate('/gallery', { replace: true });
+              // Set flag and wait for auth state to propagate before navigating
+              // This prevents race condition with RequireAuth
+              setStatus('success');
+              setSessionEstablished(true);
             }
             return;
           }
@@ -149,7 +178,9 @@ const AuthCallbackPage: React.FC = () => {
             setStatus('success');
             signalSuccessAndClose(session);
           } else {
-            navigate('/gallery', { replace: true });
+            // Set flag and wait for auth state to propagate before navigating
+            setStatus('success');
+            setSessionEstablished(true);
           }
         } else {
           // No session and no code - something went wrong
@@ -199,7 +230,9 @@ const AuthCallbackPage: React.FC = () => {
               <SNIcon name="check" size="xl" />
             </div>
             <h2 style={styles.title}>Signed in!</h2>
-            <p style={styles.subtitle}>Closing this window...</p>
+            <p style={styles.subtitle}>
+              {sessionEstablished ? 'Redirecting to your profile...' : 'Closing this window...'}
+            </p>
           </>
         ) : (
           <>

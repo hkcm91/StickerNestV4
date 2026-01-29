@@ -44,6 +44,7 @@ const WorkflowEditorPage = lazyWithRetry(() => import('../pages/WorkflowEditorPa
 const DevDashboardPage = lazyWithRetry(() => import('../pages/DevDashboardPage'));
 const TestReportsPage = lazyWithRetry(() => import('../pages/dev/TestReports'));
 const NotionTaskListTestPage = lazyWithRetry(() => import('../pages/NotionTaskListTestPage'));
+const TestBook3DPipeline = lazyWithRetry(() => import('../pages/TestBook3DPipeline'));
 const PrivacyPolicyPage = lazyWithRetry(() => import('../pages/public/PrivacyPolicyPage'));
 const TermsOfUsePage = lazyWithRetry(() => import('../pages/public/TermsOfUsePage'));
 const EmbedPipelinePage = lazyWithRetry(() => import('../pages/EmbedPipelinePage'));
@@ -399,6 +400,11 @@ const router = createBrowserRouter([
       {
         path: 'dev/notion-task-list',
         element: <NotionTaskListTestPage />,
+      },
+      // Book3D Pipeline Test - Validate GLB loading and data binding
+      {
+        path: 'dev/book3d',
+        element: <TestBook3DPipeline />,
       },
       // Privacy Policy - Required for public integrations (Notion, etc.)
       {

@@ -10,6 +10,7 @@ import { supabaseClient, isLocalDevMode } from '../services/supabaseClient';
 import { getAccessToken, setAccessToken, clearAuthData, cacheUser, getCachedUser } from '../services/apiClient';
 import { IdentityManager } from '../runtime/IdentityManager';
 import { DEV_USER_PROFILE, isDevModeAvailable, isDevAdminEmail } from '../modules/auth/AuthProviders';
+import { SupabaseProfileService } from '../services/social/SupabaseProfileService';
 import type { User } from '@supabase/supabase-js';
 
 export interface UserProfile {
@@ -159,6 +160,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             isAuthenticated: true,
           });
           syncIdentity(user);
+
+          // Ensure profile exists in database (creates one if missing)
+          SupabaseProfileService.ensureProfile().catch(err => {
+            console.warn('[Auth] Failed to ensure profile:', err);
+          });
           return;
         }
 
@@ -230,6 +236,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               isAuthenticated: true,
             });
             syncIdentity(user);
+
+            // Ensure profile exists in database (creates one if missing)
+            SupabaseProfileService.ensureProfile().catch(err => {
+              console.warn('[Auth] Failed to ensure profile:', err);
+            });
           } else if (event === 'SIGNED_OUT') {
             console.log('[Auth] Signed out event received');
             clearAuthData();

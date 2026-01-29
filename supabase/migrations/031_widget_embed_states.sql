@@ -7,8 +7,8 @@
 
 -- Create the widget_embed_states table
 CREATE TABLE IF NOT EXISTS widget_embed_states (
-    id TEXT PRIMARY KEY,
-    token_id TEXT NOT NULL REFERENCES widget_embed_tokens(id) ON DELETE CASCADE,
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    token_id UUID NOT NULL REFERENCES widget_embed_tokens(id) ON DELETE CASCADE,
     namespace TEXT NOT NULL DEFAULT 'default',
     state JSONB NOT NULL DEFAULT '{}',
     version INTEGER NOT NULL DEFAULT 1,
@@ -34,6 +34,7 @@ ALTER TABLE widget_embed_states ENABLE ROW LEVEL SECURITY;
 -- We still need policies for direct database access
 
 -- Allow service role full access (for API operations)
+DROP POLICY IF EXISTS "Service role has full access to embed states" ON widget_embed_states;
 CREATE POLICY "Service role has full access to embed states"
     ON widget_embed_states
     FOR ALL

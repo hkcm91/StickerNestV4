@@ -8,12 +8,56 @@
  * @version 1.0.0
  */
 
-import { Router } from 'express';
-import { authenticate } from '../middleware/auth.middleware.js';
+import { Router, Request, Response, NextFunction } from 'express';
+import { authenticate, optionalAuth } from '../middleware/auth.middleware.js';
 import { getSupabaseAdmin, getUserIntegration, deleteUserIntegration } from '../lib/supabase.js';
 import { log } from '../utils/logger.js';
 
 const router = Router();
+
+// =============================================================================
+// Dev Mode Auth Middleware
+// =============================================================================
+
+const DEV_USER_ID = 'dev-admin-001';
+const IS_DEV = process.env.NODE_ENV !== 'production';
+
+/**
+ * Middleware that allows dev mode fallback for testing.
+ * In development, if no valid JWT is provided, uses the dev user.
+ * In production, requires valid JWT.
+ */
+function authenticateWithDevFallback(req: Request, res: Response, next: NextFunction): void {
+  // First try normal auth
+  optionalAuth(req, res, (err) => {
+    if (err) {
+      return next(err);
+    }
+
+    // If user is authenticated via JWT, continue
+    if (req.user) {
+      return next();
+    }
+
+    // In dev mode, check for dev user header or use default dev user
+    if (IS_DEV) {
+      const devUserId = req.headers['x-dev-user-id'] as string || DEV_USER_ID;
+      req.user = {
+        userId: devUserId,
+        username: 'dev-user',
+        id: devUserId,
+      };
+      log.debug(`[Dev Auth] Using dev user: ${devUserId}`);
+      return next();
+    }
+
+    // In production, require auth
+    res.status(401).json({
+      success: false,
+      error: 'Authentication required',
+    });
+  });
+}
 
 // ============================================================================
 // TYPES
@@ -51,7 +95,7 @@ interface NotionQueryResponse {
  * Retrieve the stored Notion OAuth token for the authenticated user.
  * Returns the access token, workspace info, and connection status.
  */
-router.get('/token', authenticate, async (req, res) => {
+router.get('/token', authenticateWithDevFallback, async (req, res) => {
   try {
     const userId = req.user!.userId;
 
@@ -100,7 +144,7 @@ router.get('/token', authenticate, async (req, res) => {
  *
  * Check if the user has a valid Notion connection without exposing the token.
  */
-router.get('/status', authenticate, async (req, res) => {
+router.get('/status', authenticateWithDevFallback, async (req, res) => {
   try {
     const userId = req.user!.userId;
 
@@ -147,7 +191,7 @@ router.get('/status', authenticate, async (req, res) => {
  *
  * Remove the Notion integration for the authenticated user.
  */
-router.delete('/disconnect', authenticate, async (req, res) => {
+router.delete('/disconnect', authenticateWithDevFallback, async (req, res) => {
   try {
     const userId = req.user!.userId;
 
@@ -185,7 +229,7 @@ router.delete('/disconnect', authenticate, async (req, res) => {
  * List accessible Notion databases for the authenticated user.
  * Proxies to Notion API using stored credentials.
  */
-router.get('/databases', authenticate, async (req, res) => {
+router.get('/databases', authenticateWithDevFallback, async (req, res) => {
   try {
     const userId = req.user!.userId;
 
@@ -265,7 +309,7 @@ router.get('/databases', authenticate, async (req, res) => {
  *
  * Get a specific database schema and sample data.
  */
-router.get('/databases/:databaseId', authenticate, async (req, res) => {
+router.get('/databases/:databaseId', authenticateWithDevFallback, async (req, res) => {
   try {
     const userId = req.user!.userId;
     const { databaseId } = req.params;
@@ -346,7 +390,7 @@ router.get('/databases/:databaseId', authenticate, async (req, res) => {
  *
  * Query a Notion database with filters and sorting.
  */
-router.post('/databases/:databaseId/query', authenticate, async (req, res) => {
+router.post('/databases/:databaseId/query', authenticateWithDevFallback, async (req, res) => {
   try {
     const userId = req.user!.userId;
     const { databaseId } = req.params;

@@ -152,7 +152,7 @@ export interface DevUserProfile {
 }
 
 export const DEV_USER_PROFILE: DevUserProfile = {
-  id: 'dev-admin-001',
+  id: '00000000-0000-0000-0000-000000000001',  // Valid UUID for dev user
   email: DEV_USER_EMAIL,
   username: 'KimberDev',
   role: 'admin',

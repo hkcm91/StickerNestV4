@@ -14,7 +14,7 @@ BEGIN;
 -- 1. PROFILE VIEWS TABLE
 -- ============================================================================
 
-CREATE TABLE public.profile_views (
+CREATE TABLE IF NOT EXISTS public.profile_views (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     profile_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
     viewer_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL, -- NULL = anonymous
@@ -24,20 +24,20 @@ CREATE TABLE public.profile_views (
 );
 
 -- Prevent spam views (same viewer, same profile within same day)
-CREATE UNIQUE INDEX idx_profile_views_rate_limit
+CREATE UNIQUE INDEX IF NOT EXISTS idx_profile_views_rate_limit
     ON public.profile_views(profile_id, viewer_id, view_date)
     WHERE viewer_id IS NOT NULL;
 
 -- Indexes
-CREATE INDEX idx_profile_views_profile ON public.profile_views(profile_id, viewed_at DESC);
-CREATE INDEX idx_profile_views_viewer ON public.profile_views(viewer_id) WHERE viewer_id IS NOT NULL;
-CREATE INDEX idx_profile_views_date ON public.profile_views(profile_id, viewed_at);
+CREATE INDEX IF NOT EXISTS idx_profile_views_profile ON public.profile_views(profile_id, viewed_at DESC);
+CREATE INDEX IF NOT EXISTS idx_profile_views_viewer ON public.profile_views(viewer_id) WHERE viewer_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_profile_views_date ON public.profile_views(profile_id, viewed_at);
 
 -- ============================================================================
 -- 2. FRIEND LISTS TABLE
 -- ============================================================================
 
-CREATE TABLE public.friend_lists (
+CREATE TABLE IF NOT EXISTS public.friend_lists (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     owner_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
     name TEXT NOT NULL,
@@ -52,13 +52,13 @@ CREATE TABLE public.friend_lists (
 );
 
 -- Create default "Close Friends" list for each user via function
-CREATE INDEX idx_friend_lists_owner ON public.friend_lists(owner_id);
+CREATE INDEX IF NOT EXISTS idx_friend_lists_owner ON public.friend_lists(owner_id);
 
 -- ============================================================================
 -- 3. FRIEND LIST MEMBERS TABLE
 -- ============================================================================
 
-CREATE TABLE public.friend_list_members (
+CREATE TABLE IF NOT EXISTS public.friend_list_members (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     list_id UUID NOT NULL REFERENCES public.friend_lists(id) ON DELETE CASCADE,
     user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
@@ -70,13 +70,14 @@ CREATE TABLE public.friend_list_members (
 );
 
 -- Indexes
-CREATE INDEX idx_friend_list_members_list ON public.friend_list_members(list_id);
-CREATE INDEX idx_friend_list_members_user ON public.friend_list_members(user_id);
+CREATE INDEX IF NOT EXISTS idx_friend_list_members_list ON public.friend_list_members(list_id);
+CREATE INDEX IF NOT EXISTS idx_friend_list_members_user ON public.friend_list_members(user_id);
 
 -- ============================================================================
 -- 4. UPDATE TRIGGERS
 -- ============================================================================
 
+DROP TRIGGER IF EXISTS update_friend_lists_updated_at ON public.friend_lists;
 CREATE TRIGGER update_friend_lists_updated_at
     BEFORE UPDATE ON public.friend_lists
     FOR EACH ROW
@@ -110,12 +111,14 @@ CREATE TRIGGER on_profile_created_create_friend_list
 ALTER TABLE public.profile_views ENABLE ROW LEVEL SECURITY;
 
 -- Profile owners can view their profile views
+DROP POLICY IF EXISTS "profile_views_select_own" ON public.profile_views;
 CREATE POLICY "profile_views_select_own"
 ON public.profile_views FOR SELECT
 TO authenticated
 USING (profile_id = (SELECT auth.uid()));
 
 -- System/authenticated can insert views
+DROP POLICY IF EXISTS "profile_views_insert" ON public.profile_views;
 CREATE POLICY "profile_views_insert"
 ON public.profile_views FOR INSERT
 TO authenticated
@@ -128,18 +131,21 @@ WITH CHECK (true);
 ALTER TABLE public.friend_lists ENABLE ROW LEVEL SECURITY;
 
 -- Owners can see their lists
+DROP POLICY IF EXISTS "friend_lists_select_own" ON public.friend_lists;
 CREATE POLICY "friend_lists_select_own"
 ON public.friend_lists FOR SELECT
 TO authenticated
 USING (owner_id = (SELECT auth.uid()));
 
 -- Owners can insert lists
+DROP POLICY IF EXISTS "friend_lists_insert_own" ON public.friend_lists;
 CREATE POLICY "friend_lists_insert_own"
 ON public.friend_lists FOR INSERT
 TO authenticated
 WITH CHECK (owner_id = (SELECT auth.uid()));
 
 -- Owners can update their lists (except default)
+DROP POLICY IF EXISTS "friend_lists_update_own" ON public.friend_lists;
 CREATE POLICY "friend_lists_update_own"
 ON public.friend_lists FOR UPDATE
 TO authenticated
@@ -147,6 +153,7 @@ USING (owner_id = (SELECT auth.uid()) AND is_default = false)
 WITH CHECK (owner_id = (SELECT auth.uid()));
 
 -- Owners can delete their lists (except default)
+DROP POLICY IF EXISTS "friend_lists_delete_own" ON public.friend_lists;
 CREATE POLICY "friend_lists_delete_own"
 ON public.friend_lists FOR DELETE
 TO authenticated
@@ -159,6 +166,7 @@ USING (owner_id = (SELECT auth.uid()) AND is_default = false);
 ALTER TABLE public.friend_list_members ENABLE ROW LEVEL SECURITY;
 
 -- List owners can view members
+DROP POLICY IF EXISTS "friend_list_members_select_owner" ON public.friend_list_members;
 CREATE POLICY "friend_list_members_select_owner"
 ON public.friend_list_members FOR SELECT
 TO authenticated
@@ -170,6 +178,7 @@ USING (
 );
 
 -- List owners can add members (must be friends)
+DROP POLICY IF EXISTS "friend_list_members_insert_owner" ON public.friend_list_members;
 CREATE POLICY "friend_list_members_insert_owner"
 ON public.friend_list_members FOR INSERT
 TO authenticated
@@ -182,6 +191,7 @@ WITH CHECK (
 );
 
 -- List owners can update members
+DROP POLICY IF EXISTS "friend_list_members_update_owner" ON public.friend_list_members;
 CREATE POLICY "friend_list_members_update_owner"
 ON public.friend_list_members FOR UPDATE
 TO authenticated
@@ -193,6 +203,7 @@ USING (
 );
 
 -- List owners can remove members
+DROP POLICY IF EXISTS "friend_list_members_delete_owner" ON public.friend_list_members;
 CREATE POLICY "friend_list_members_delete_owner"
 ON public.friend_list_members FOR DELETE
 TO authenticated

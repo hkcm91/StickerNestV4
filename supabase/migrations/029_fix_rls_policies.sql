@@ -41,6 +41,7 @@ USING (auth.uid()::text = follower_id);
 -- Drop existing policies to avoid conflicts
 DROP POLICY IF EXISTS "Public canvases are viewable by everyone" ON public.canvases;
 DROP POLICY IF EXISTS "Canvases viewable by owner, collaborators, or if public/unlisted" ON public.canvases;
+DROP POLICY IF EXISTS "Canvases viewable by owner or if public/unlisted" ON public.canvases;
 DROP POLICY IF EXISTS "Authenticated users can create canvases" ON public.canvases;
 DROP POLICY IF EXISTS "Owners and editors can update canvases" ON public.canvases;
 DROP POLICY IF EXISTS "Users can update own canvases" ON public.canvases;
@@ -85,6 +86,8 @@ DROP POLICY IF EXISTS "Public profiles are viewable by everyone" ON public.profi
 DROP POLICY IF EXISTS "Users can view all profiles" ON public.profiles;
 DROP POLICY IF EXISTS "Users can update own profile" ON public.profiles;
 DROP POLICY IF EXISTS "Users can insert own profile" ON public.profiles;
+DROP POLICY IF EXISTS "Profiles are viewable by everyone" ON public.profiles;
+DROP POLICY IF EXISTS "Users can delete own profile" ON public.profiles;
 
 -- SELECT: All profiles viewable (privacy handled at app level)
 CREATE POLICY "Profiles are viewable by everyone"
@@ -116,6 +119,7 @@ USING (id = auth.uid());
 -- ============================================================================
 
 DROP POLICY IF EXISTS "Stickers are viewable by everyone" ON public.stickers;
+DROP POLICY IF EXISTS "Authenticated users can manage stickers" ON public.stickers;
 
 -- SELECT: All stickers viewable (stickers don't have user_id, ownership is via pack_id)
 CREATE POLICY "Stickers are viewable by everyone"
