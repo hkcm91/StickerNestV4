@@ -22,6 +22,14 @@ import React, {
 } from 'react';
 import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
+import {
+  extractDominantColor,
+  createSpineTexture,
+  createBackCoverTexture,
+  lightenColor,
+  type SpineTextOptions,
+  type BackCoverOptions,
+} from './bookUtils';
 
 // ============================================================================
 // Types
@@ -30,23 +38,41 @@ import * as THREE from 'three';
 export interface BookData {
   /** Cover image URL */
   coverUrl?: string;
-  /** Spine color (hex string) */
+  /** Spine color (hex string) - auto-extracted from cover if not provided */
   spineColor?: string;
-  /** Back cover color (hex string) */
+  /** Back cover color (hex string) - auto-extracted from cover if not provided */
   backColor?: string;
   /** Number of pages - drives thickness */
   pageCount?: number;
-  /** Optional title for debugging */
+  /** Book title */
   title?: string;
+  /** Book author */
+  author?: string;
+  /** Book summary/description */
+  summary?: string;
+  /** Star rating (0-5) */
+  rating?: number;
+  /** Genre/category */
+  genre?: string;
+  /** ISBN number */
+  isbn?: string;
+  /** Auto-extract colors from cover image */
+  autoExtractColors?: boolean;
 }
 
 export interface Book3DRef {
   /** Update cover texture from URL */
-  updateCover: (url: string) => void;
+  updateCover: (url: string, autoExtractColor?: boolean) => void;
   /** Update spine and back colors */
   updateColors: (spineColor: string, backColor: string) => void;
+  /** Update spine text (title and author) */
+  updateSpineText: (title: string, author?: string) => void;
+  /** Update back cover metadata */
+  updateBackCover: (options: BackCoverOptions) => void;
   /** Update page count (affects thickness) */
   updatePageCount: (count: number) => void;
+  /** Update all book data at once */
+  updateBookData: (data: BookData) => void;
   /** Get the Three.js group for direct manipulation */
   getGroup: () => THREE.Group | null;
 }
@@ -231,7 +257,7 @@ export const Book3D = forwardRef<Book3DRef, Book3DProps>(function Book3D(
   // Update Functions
   // ============================================================================
 
-  const updateCover = async (url: string) => {
+  const updateCover = async (url: string, autoExtractColor = false) => {
     const mat = getMaterial(MATERIAL_NAMES.COVER_FRONT);
     if (!mat) {
       console.warn('[Book3D] Cover front material not found');
@@ -243,6 +269,14 @@ export const Book3D = forwardRef<Book3DRef, Book3DProps>(function Book3D(
       mat.map = texture;
       mat.needsUpdate = true;
       console.log('[Book3D] Cover texture applied:', url);
+
+      // Auto-extract colors if requested
+      if (autoExtractColor) {
+        const dominantColor = await extractDominantColor(url);
+        const backColor = lightenColor(dominantColor, 0.1);
+        updateColors(dominantColor, backColor);
+        console.log('[Book3D] Auto-extracted colors:', dominantColor, backColor);
+      }
     } catch (error) {
       console.error('[Book3D] Failed to apply cover texture:', error);
     }
@@ -277,6 +311,84 @@ export const Book3D = forwardRef<Book3DRef, Book3DProps>(function Book3D(
     console.log('[Book3D] Page count updated:', count, '-> thickness scale:', thicknessScale.toFixed(3));
   };
 
+  const updateSpineText = (title: string, author?: string) => {
+    const spineMat = getMaterial(MATERIAL_NAMES.SPINE);
+    if (!spineMat) {
+      console.warn('[Book3D] Spine material not found');
+      return;
+    }
+
+    // Create spine texture with text
+    const texture = createSpineTexture({
+      title,
+      author,
+      color: '#ffffff',
+      fontSize: 48,
+    });
+
+    spineMat.map = texture;
+    spineMat.needsUpdate = true;
+
+    console.log('[Book3D] Spine text updated:', title, author || '');
+  };
+
+  const updateBackCover = (options: BackCoverOptions) => {
+    const backMat = getMaterial(MATERIAL_NAMES.COVER_BACK);
+    if (!backMat) {
+      console.warn('[Book3D] Back cover material not found');
+      return;
+    }
+
+    // Create back cover texture with metadata
+    const texture = createBackCoverTexture(options);
+
+    backMat.map = texture;
+    backMat.needsUpdate = true;
+
+    console.log('[Book3D] Back cover updated with metadata');
+  };
+
+  const updateBookData = async (newData: BookData) => {
+    // Update cover if provided
+    if (newData.coverUrl) {
+      await updateCover(newData.coverUrl, newData.autoExtractColors);
+    }
+
+    // Update colors if provided (and not auto-extracting)
+    if (!newData.autoExtractColors && (newData.spineColor || newData.backColor)) {
+      updateColors(
+        newData.spineColor || '#3b2f2f',
+        newData.backColor || '#2a1f1f'
+      );
+    }
+
+    // Update spine text if title provided
+    if (newData.title) {
+      updateSpineText(newData.title, newData.author);
+    }
+
+    // Update back cover if metadata provided
+    if (newData.summary || newData.rating || newData.genre || newData.isbn) {
+      updateBackCover({
+        title: newData.title,
+        author: newData.author,
+        summary: newData.summary,
+        rating: newData.rating,
+        genre: newData.genre,
+        isbn: newData.isbn,
+        backgroundColor: newData.backColor || '#2a1f1f',
+        textColor: '#e0e0e0',
+      });
+    }
+
+    // Update page count if provided
+    if (newData.pageCount) {
+      updatePageCount(newData.pageCount);
+    }
+
+    console.log('[Book3D] Book data updated:', newData.title || 'Untitled');
+  };
+
   // ============================================================================
   // Expose Ref API
   // ============================================================================
@@ -284,7 +396,10 @@ export const Book3D = forwardRef<Book3DRef, Book3DProps>(function Book3D(
   useImperativeHandle(ref, () => ({
     updateCover,
     updateColors,
+    updateSpineText,
+    updateBackCover,
     updatePageCount,
+    updateBookData,
     getGroup: () => groupRef.current,
   }));
 
@@ -293,25 +408,8 @@ export const Book3D = forwardRef<Book3DRef, Book3DProps>(function Book3D(
   // ============================================================================
 
   useEffect(() => {
-    // Apply colors from data
-    if (data.spineColor || data.backColor) {
-      updateColors(
-        data.spineColor || '#3b2f2f',
-        data.backColor || '#2a1f1f'
-      );
-    }
-
-    // Apply cover texture from data
-    if (data.coverUrl) {
-      updateCover(data.coverUrl);
-    }
-
-    // Apply page count from data
-    if (data.pageCount) {
-      updatePageCount(data.pageCount);
-    }
-
-    console.log('[Book3D] Initialized with data:', data.title || 'Untitled');
+    // Apply all book data using the comprehensive update method
+    updateBookData(data);
   }, []); // Run once on mount
 
   // ============================================================================
@@ -345,9 +443,12 @@ export function useBook3D() {
 
   return {
     ref,
-    updateCover: (url: string) => ref.current?.updateCover(url),
+    updateCover: (url: string, autoExtract?: boolean) => ref.current?.updateCover(url, autoExtract),
     updateColors: (spine: string, back: string) => ref.current?.updateColors(spine, back),
+    updateSpineText: (title: string, author?: string) => ref.current?.updateSpineText(title, author),
+    updateBackCover: (options: BackCoverOptions) => ref.current?.updateBackCover(options),
     updatePageCount: (count: number) => ref.current?.updatePageCount(count),
+    updateBookData: (data: BookData) => ref.current?.updateBookData(data),
     getGroup: () => ref.current?.getGroup() || null,
   };
 }
