@@ -50,8 +50,5 @@
         { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }
       ]
     }
-  ],
-  "env": {
-    "VITE_SENTRY_DSN": "@sentry-dsn"
-  }
+  ]
 }
