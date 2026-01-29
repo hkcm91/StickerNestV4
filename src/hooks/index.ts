@@ -99,3 +99,7 @@ export type {
   QueryFilter,
   OrderBy,
 } from './useDataBinding';
+
+// TileMap hook for spatial grid systems
+export { useTileMap, default as useTileMapDefault } from './useTileMap';
+export type { UseTileMapOptions, UseTileMapReturn } from './useTileMap';
