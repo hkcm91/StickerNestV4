@@ -619,3 +619,119 @@ export function getMapStats(map: TileMap): {
     usedTilesets: Array.from(usedTilesets),
   };
 }
+
+// ============================================================================
+// GridService Integration
+// ============================================================================
+
+import { createGridService, IGridService } from './GridService';
+import { GridType, GridConfig } from '../types/spatial';
+
+/**
+ * Create a GridService configured for a TileMap
+ * This enables coordinate transforms for different grid types (ortho, iso, hex)
+ */
+export function createGridServiceForMap(
+  map: TileMap,
+  gridType: GridType = 'orthogonal'
+): IGridService {
+  return createGridService({
+    type: gridType,
+    cellWidth: map.tileWidth,
+    cellHeight: map.tileHeight,
+    originX: 0,
+    originY: 0,
+  });
+}
+
+/**
+ * Convert screen coordinates to tile position using grid service
+ */
+export function screenToTilePosition(
+  map: TileMap,
+  screenX: number,
+  screenY: number,
+  viewport: { x: number; y: number; zoom: number },
+  gridType: GridType = 'orthogonal'
+): TilePosition {
+  const gridService = createGridServiceForMap(map, gridType);
+  const gridCoord = gridService.screenToGrid(
+    { x: screenX, y: screenY },
+    { x: viewport.x, y: viewport.y, zoom: viewport.zoom, width: 0, height: 0 }
+  );
+  return { x: gridCoord.col, y: gridCoord.row };
+}
+
+/**
+ * Convert tile position to world coordinates using grid service
+ */
+export function tilePositionToWorld(
+  map: TileMap,
+  tilePos: TilePosition,
+  gridType: GridType = 'orthogonal'
+): { x: number; y: number } {
+  const gridService = createGridServiceForMap(map, gridType);
+  return gridService.gridToWorld({ col: tilePos.x, row: tilePos.y });
+}
+
+/**
+ * Get visible tile positions in viewport using grid service
+ */
+export function getVisibleTilePositions(
+  map: TileMap,
+  viewport: { x: number; y: number; zoom: number; width: number; height: number },
+  gridType: GridType = 'orthogonal'
+): TilePosition[] {
+  const gridService = createGridServiceForMap(map, gridType);
+  const gridCoords = gridService.getVisibleCells(viewport);
+  return gridCoords
+    .map((gc) => ({ x: gc.col, y: gc.row }))
+    .filter((pos) => isWithinBounds(pos, map));
+}
+
+/**
+ * Get tile neighbors using grid service (supports hex grids)
+ */
+export function getTileNeighborsForGridType(
+  map: TileMap,
+  x: number,
+  y: number,
+  gridType: GridType = 'orthogonal'
+): TilePosition[] {
+  const gridService = createGridServiceForMap(map, gridType);
+  const neighbors = gridService.getNeighbors({ col: x, row: y });
+  return neighbors
+    .map((gc) => ({ x: gc.col, y: gc.row }))
+    .filter((pos) => isWithinBounds(pos, map));
+}
+
+/**
+ * Calculate grid distance between two tile positions
+ */
+export function getTileDistance(
+  a: TilePosition,
+  b: TilePosition,
+  gridType: GridType = 'orthogonal'
+): number {
+  const gridService = createGridService({ type: gridType, cellWidth: 1, cellHeight: 1 });
+  return gridService.distance({ col: a.x, row: a.y }, { col: b.x, row: b.y });
+}
+
+/**
+ * Get tiles along a line using appropriate algorithm for grid type
+ */
+export function getTilesAlongLine(
+  map: TileMap,
+  start: TilePosition,
+  end: TilePosition,
+  gridType: GridType = 'orthogonal'
+): TilePosition[] {
+  const gridService = createGridServiceForMap(map, gridType);
+  const line = gridService.getLine(
+    { col: start.x, row: start.y },
+    { col: end.x, row: end.y }
+  );
+  return line
+    .map((gc) => ({ x: gc.col, y: gc.row }))
+    .filter((pos) => isWithinBounds(pos, map));
+}
