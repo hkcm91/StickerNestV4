@@ -1,0 +1,989 @@
+/**
+ * StickerNest v4 - Unified Hierarchy System
+ *
+ * This module defines the "Lego snap" architecture where:
+ * - Hierarchy = Pipeline View (same data, different visualization)
+ * - Widgets declare SLOTS (typed connection points)
+ * - Widgets belong to CATEGORIES (for discoverability)
+ * - Everything in a scene is a NODE in the hierarchy
+ *
+ * Core Principle: The hierarchy IS the data flow graph.
+ * Parent-child relationships define both spatial and data relationships.
+ *
+ * @module hierarchy
+ * @version 4.0.0
+ */
+
+// =============================================================================
+// PART 1: CORE ENGINE vs WIDGET BOUNDARY
+// =============================================================================
+
+/**
+ * CORE ENGINE RESPONSIBILITIES
+ * These are built-in, not swappable. Widgets depend on these existing.
+ *
+ * The Core provides:
+ * 1. Scene Graph - Hierarchical node management
+ * 2. Transform System - Position, rotation, scale inheritance
+ * 3. Slot System - Typed connection points between nodes
+ * 4. Event Bus - Message passing infrastructure
+ * 5. Persistence - Save/load scene state
+ * 6. Input System - Mouse, touch, keyboard, gamepad abstraction
+ * 7. Rendering Pipeline - 2D canvas, 3D WebGL, hybrid
+ * 8. Asset System - Loading, caching, CDN
+ * 9. Time System - Delta time, pause, timescale
+ * 10. Debug System - Logging, inspector, profiling
+ */
+export interface CoreEngine {
+  /** Scene graph management */
+  sceneGraph: SceneGraph;
+  /** Transform hierarchy calculations */
+  transformSystem: TransformSystem;
+  /** Slot-based connections between nodes */
+  slotSystem: SlotSystem;
+  /** Event messaging */
+  eventBus: EventBus;
+  /** State persistence */
+  persistence: PersistenceSystem;
+  /** Unified input handling */
+  input: InputSystem;
+  /** Time management */
+  time: TimeSystem;
+}
+
+// =============================================================================
+// PART 2: WIDGET CATEGORIES (The "Lego Bins")
+// =============================================================================
+
+/**
+ * Widget categories for discoverability and filtering.
+ * When a user selects a slot, we show compatible widgets from relevant categories.
+ *
+ * Categories answer: "What KIND of thing is this widget?"
+ * (Different from WidgetRole which answers "What does it DO in this specific context?")
+ */
+export type WidgetCategory =
+  // Entity Categories (Things that exist in the world)
+  | 'character'        // Players, NPCs, enemies, pets
+  | 'creature'         // Animals, monsters, beings
+  | 'vehicle'          // Cars, ships, mounts
+  | 'prop'             // Interactive objects (chests, doors, switches)
+  | 'item'             // Pickups, consumables, equipment
+  | 'environment'      // Trees, rocks, buildings (usually static)
+
+  // Behavior Categories (Things that add logic)
+  | 'ai'               // AI brains, behavior trees, state machines
+  | 'controller'       // Input handlers, player controllers
+  | 'trigger'          // Collision zones, proximity sensors
+  | 'spawner'          // Entity spawners, wave managers
+  | 'timer'            // Countdown, stopwatch, scheduler
+
+  // Data Categories (Things that store/provide data)
+  | 'inventory'        // Item containers, equipment slots
+  | 'stats'            // Health, mana, attributes
+  | 'progression'      // Levels, XP, skill trees
+  | 'save-data'        // Save game state
+  | 'database'         // External data source bridges
+  | 'config'           // Game settings, difficulty
+
+  // Visual Categories (Things that render)
+  | 'sprite'           // 2D images, sprite sheets
+  | 'model'            // 3D models, skeletal meshes
+  | 'particle'         // Particle systems, VFX
+  | 'ui-element'       // HUD, menus, buttons
+  | 'text-display'     // Labels, dialogue boxes
+  | 'camera'           // Viewpoints, cinematic cameras
+
+  // Audio Categories
+  | 'music'            // Background music, playlists
+  | 'sound'            // Sound effects, spatial audio
+  | 'voice'            // Dialogue, announcer
+
+  // World Categories (Scene-level systems)
+  | 'lighting'         // Light sources, global illumination
+  | 'weather'          // Rain, snow, fog, day/night
+  | 'terrain'          // Ground, heightmaps, tile maps
+  | 'physics'          // Gravity, colliders, rigid bodies
+  | 'navigation'       // Pathfinding, nav meshes
+
+  // Meta Categories (System-level)
+  | 'scene-manager'    // Scene transitions, loading
+  | 'event-relay'      // Event forwarding, broadcasting
+  | 'debug'            // Debug displays, inspectors
+  | 'tool';            // Editor tools (not runtime)
+
+/**
+ * Category metadata for UI display
+ */
+export interface CategoryInfo {
+  id: WidgetCategory;
+  name: string;
+  description: string;
+  icon: string;
+  color: string;
+  /** Categories this typically connects TO */
+  commonConnections: WidgetCategory[];
+}
+
+/**
+ * Built-in category definitions
+ */
+export const WIDGET_CATEGORIES: Record<WidgetCategory, CategoryInfo> = {
+  // Entity Categories
+  character: {
+    id: 'character',
+    name: 'Character',
+    description: 'Players, NPCs, enemies, and other characters',
+    icon: 'user',
+    color: '#3B82F6',
+    commonConnections: ['ai', 'stats', 'inventory', 'sprite', 'model', 'controller'],
+  },
+  creature: {
+    id: 'creature',
+    name: 'Creature',
+    description: 'Animals, monsters, and other beings',
+    icon: 'bug',
+    color: '#10B981',
+    commonConnections: ['ai', 'stats', 'sprite', 'model', 'sound'],
+  },
+  vehicle: {
+    id: 'vehicle',
+    name: 'Vehicle',
+    description: 'Cars, ships, mounts, and transportation',
+    icon: 'car',
+    color: '#F59E0B',
+    commonConnections: ['controller', 'physics', 'model', 'sound'],
+  },
+  prop: {
+    id: 'prop',
+    name: 'Prop',
+    description: 'Interactive objects like chests, doors, switches',
+    icon: 'box',
+    color: '#8B5CF6',
+    commonConnections: ['trigger', 'inventory', 'sprite', 'model', 'sound'],
+  },
+  item: {
+    id: 'item',
+    name: 'Item',
+    description: 'Pickups, consumables, equipment',
+    icon: 'gem',
+    color: '#EC4899',
+    commonConnections: ['stats', 'sprite', 'sound'],
+  },
+  environment: {
+    id: 'environment',
+    name: 'Environment',
+    description: 'Trees, rocks, buildings, and scenery',
+    icon: 'tree',
+    color: '#22C55E',
+    commonConnections: ['sprite', 'model', 'physics'],
+  },
+
+  // Behavior Categories
+  ai: {
+    id: 'ai',
+    name: 'AI / Behavior',
+    description: 'AI brains, behavior trees, state machines',
+    icon: 'brain',
+    color: '#A855F7',
+    commonConnections: ['character', 'creature', 'stats', 'navigation'],
+  },
+  controller: {
+    id: 'controller',
+    name: 'Controller',
+    description: 'Input handlers, player control logic',
+    icon: 'gamepad',
+    color: '#6366F1',
+    commonConnections: ['character', 'vehicle', 'camera'],
+  },
+  trigger: {
+    id: 'trigger',
+    name: 'Trigger',
+    description: 'Collision zones, proximity sensors, events',
+    icon: 'zap',
+    color: '#EF4444',
+    commonConnections: ['character', 'prop', 'spawner', 'event-relay'],
+  },
+  spawner: {
+    id: 'spawner',
+    name: 'Spawner',
+    description: 'Entity spawners, wave managers',
+    icon: 'plus-circle',
+    color: '#F97316',
+    commonConnections: ['character', 'creature', 'item', 'timer'],
+  },
+  timer: {
+    id: 'timer',
+    name: 'Timer',
+    description: 'Countdown, stopwatch, scheduler',
+    icon: 'clock',
+    color: '#06B6D4',
+    commonConnections: ['spawner', 'trigger', 'event-relay'],
+  },
+
+  // Data Categories
+  inventory: {
+    id: 'inventory',
+    name: 'Inventory',
+    description: 'Item containers, equipment slots',
+    icon: 'backpack',
+    color: '#84CC16',
+    commonConnections: ['character', 'item', 'ui-element', 'save-data'],
+  },
+  stats: {
+    id: 'stats',
+    name: 'Stats',
+    description: 'Health, mana, attributes, and numbers',
+    icon: 'bar-chart',
+    color: '#14B8A6',
+    commonConnections: ['character', 'creature', 'item', 'ui-element', 'progression'],
+  },
+  progression: {
+    id: 'progression',
+    name: 'Progression',
+    description: 'Levels, XP, skill trees, unlocks',
+    icon: 'trending-up',
+    color: '#F59E0B',
+    commonConnections: ['stats', 'save-data', 'ui-element'],
+  },
+  'save-data': {
+    id: 'save-data',
+    name: 'Save Data',
+    description: 'Save game state, persistence',
+    icon: 'save',
+    color: '#64748B',
+    commonConnections: ['inventory', 'stats', 'progression', 'database'],
+  },
+  database: {
+    id: 'database',
+    name: 'Database',
+    description: 'External data source bridges (Supabase, APIs)',
+    icon: 'database',
+    color: '#0EA5E9',
+    commonConnections: ['save-data', 'config', 'inventory'],
+  },
+  config: {
+    id: 'config',
+    name: 'Config',
+    description: 'Game settings, difficulty, options',
+    icon: 'settings',
+    color: '#78716C',
+    commonConnections: ['save-data', 'ui-element'],
+  },
+
+  // Visual Categories
+  sprite: {
+    id: 'sprite',
+    name: 'Sprite',
+    description: '2D images, sprite sheets, animations',
+    icon: 'image',
+    color: '#3B82F6',
+    commonConnections: ['character', 'creature', 'item', 'prop', 'environment'],
+  },
+  model: {
+    id: 'model',
+    name: '3D Model',
+    description: '3D models, skeletal meshes',
+    icon: 'box',
+    color: '#8B5CF6',
+    commonConnections: ['character', 'creature', 'vehicle', 'prop', 'environment'],
+  },
+  particle: {
+    id: 'particle',
+    name: 'Particle',
+    description: 'Particle systems, VFX, effects',
+    icon: 'sparkles',
+    color: '#F472B6',
+    commonConnections: ['character', 'item', 'weather', 'trigger'],
+  },
+  'ui-element': {
+    id: 'ui-element',
+    name: 'UI Element',
+    description: 'HUD, menus, buttons, panels',
+    icon: 'layout',
+    color: '#6366F1',
+    commonConnections: ['stats', 'inventory', 'progression', 'config'],
+  },
+  'text-display': {
+    id: 'text-display',
+    name: 'Text Display',
+    description: 'Labels, dialogue boxes, subtitles',
+    icon: 'type',
+    color: '#A1A1AA',
+    commonConnections: ['character', 'ui-element', 'trigger'],
+  },
+  camera: {
+    id: 'camera',
+    name: 'Camera',
+    description: 'Viewpoints, cinematic cameras',
+    icon: 'video',
+    color: '#1E293B',
+    commonConnections: ['character', 'controller', 'trigger'],
+  },
+
+  // Audio Categories
+  music: {
+    id: 'music',
+    name: 'Music',
+    description: 'Background music, playlists, ambience',
+    icon: 'music',
+    color: '#7C3AED',
+    commonConnections: ['scene-manager', 'trigger', 'weather'],
+  },
+  sound: {
+    id: 'sound',
+    name: 'Sound',
+    description: 'Sound effects, spatial audio',
+    icon: 'volume-2',
+    color: '#2DD4BF',
+    commonConnections: ['character', 'prop', 'trigger', 'item'],
+  },
+  voice: {
+    id: 'voice',
+    name: 'Voice',
+    description: 'Dialogue, announcer, speech',
+    icon: 'mic',
+    color: '#FB923C',
+    commonConnections: ['character', 'text-display', 'trigger'],
+  },
+
+  // World Categories
+  lighting: {
+    id: 'lighting',
+    name: 'Lighting',
+    description: 'Light sources, shadows, global illumination',
+    icon: 'sun',
+    color: '#FBBF24',
+    commonConnections: ['weather', 'environment', 'timer'],
+  },
+  weather: {
+    id: 'weather',
+    name: 'Weather',
+    description: 'Rain, snow, fog, day/night cycle',
+    icon: 'cloud',
+    color: '#94A3B8',
+    commonConnections: ['lighting', 'particle', 'timer', 'music'],
+  },
+  terrain: {
+    id: 'terrain',
+    name: 'Terrain',
+    description: 'Ground, heightmaps, tile maps',
+    icon: 'map',
+    color: '#65A30D',
+    commonConnections: ['environment', 'navigation', 'physics'],
+  },
+  physics: {
+    id: 'physics',
+    name: 'Physics',
+    description: 'Gravity, colliders, rigid bodies',
+    icon: 'activity',
+    color: '#DC2626',
+    commonConnections: ['character', 'vehicle', 'prop', 'terrain'],
+  },
+  navigation: {
+    id: 'navigation',
+    name: 'Navigation',
+    description: 'Pathfinding, nav meshes, waypoints',
+    icon: 'navigation',
+    color: '#0D9488',
+    commonConnections: ['ai', 'terrain', 'character'],
+  },
+
+  // Meta Categories
+  'scene-manager': {
+    id: 'scene-manager',
+    name: 'Scene Manager',
+    description: 'Scene transitions, loading screens',
+    icon: 'layers',
+    color: '#475569',
+    commonConnections: ['trigger', 'save-data', 'music'],
+  },
+  'event-relay': {
+    id: 'event-relay',
+    name: 'Event Relay',
+    description: 'Event forwarding, broadcasting, logic gates',
+    icon: 'git-branch',
+    color: '#0EA5E9',
+    commonConnections: ['trigger', 'timer', 'spawner'],
+  },
+  debug: {
+    id: 'debug',
+    name: 'Debug',
+    description: 'Debug displays, inspectors, tools',
+    icon: 'bug',
+    color: '#EF4444',
+    commonConnections: ['stats', 'character', 'config'],
+  },
+  tool: {
+    id: 'tool',
+    name: 'Tool',
+    description: 'Editor-only tools (not used at runtime)',
+    icon: 'wrench',
+    color: '#71717A',
+    commonConnections: [],
+  },
+};
+
+// =============================================================================
+// PART 3: SLOT SYSTEM (The "Lego Connectors")
+// =============================================================================
+
+/**
+ * Slot direction - whether this is an input or output
+ */
+export type SlotDirection = 'input' | 'output';
+
+/**
+ * Slot cardinality - how many connections allowed
+ */
+export type SlotCardinality =
+  | 'single'    // Exactly one connection (like "parent")
+  | 'optional'  // Zero or one connection
+  | 'multiple'; // Zero to many connections
+
+/**
+ * A Slot is a typed connection point on a widget.
+ * Slots are the "Lego pegs" that allow widgets to snap together.
+ *
+ * Example slots on a Character widget:
+ * - input "visual" (sprite | model) - what this character looks like
+ * - input "ai" (ai) - how this character behaves
+ * - input "stats" (stats) - this character's attributes
+ * - output "position" (point2d) - where this character is
+ * - output "events" (event) - what this character does (attacked, died, etc.)
+ */
+export interface SlotDefinition {
+  /** Unique identifier within this widget */
+  id: string;
+
+  /** Human-readable name */
+  name: string;
+
+  /** Description for tooltips */
+  description?: string;
+
+  /** Input or output */
+  direction: SlotDirection;
+
+  /** Data type this slot accepts/produces */
+  type: string; // References portTypes.ts types
+
+  /** How many connections allowed */
+  cardinality: SlotCardinality;
+
+  /** Widget categories that commonly fill this slot */
+  suggestedCategories?: WidgetCategory[];
+
+  /** Default value if no connection (for optional inputs) */
+  defaultValue?: unknown;
+
+  /** Whether this slot is required for the widget to function */
+  required?: boolean;
+
+  /** Group for UI organization (e.g., "Visual", "Data", "Events") */
+  group?: string;
+
+  /** Order within group for UI display */
+  order?: number;
+}
+
+/**
+ * A slot connection between two nodes
+ */
+export interface SlotConnection {
+  id: string;
+
+  /** Source node and slot */
+  from: {
+    nodeId: string;
+    slotId: string;
+  };
+
+  /** Target node and slot */
+  to: {
+    nodeId: string;
+    slotId: string;
+  };
+
+  /** Whether this connection is currently active */
+  enabled: boolean;
+
+  /** Optional label for the connection */
+  label?: string;
+
+  /** Visual routing hints for the connection line */
+  routing?: {
+    waypoints?: Array<{ x: number; y: number }>;
+    color?: string;
+    style?: 'solid' | 'dashed' | 'dotted';
+  };
+}
+
+// =============================================================================
+// PART 4: HIERARCHY NODE (Unified Scene Object)
+// =============================================================================
+
+/**
+ * Node type enumeration
+ */
+export type HierarchyNodeType =
+  | 'root'        // Scene root (one per scene)
+  | 'group'       // Organizational folder
+  | 'widget'      // Widget instance
+  | 'entity'      // Canvas entity (shape, text, image)
+  | 'prefab'      // Prefab instance (reference to template)
+  | 'comment';    // Comment/annotation node
+
+/**
+ * A HierarchyNode is anything that can exist in the scene tree.
+ * This unifies GameObjects, Widgets, Canvas Entities, and Groups
+ * into a single type.
+ *
+ * Key insight: The hierarchy IS the pipeline graph.
+ * - Parent-child = spatial containment + default data flow
+ * - Slot connections = explicit data flow overrides
+ */
+export interface HierarchyNode {
+  // === Identity ===
+  id: string;
+  type: HierarchyNodeType;
+  name: string;
+
+  // === Hierarchy ===
+  parentId: string | null;
+  childIds: string[];
+  /** Order among siblings (for display) */
+  siblingIndex: number;
+
+  // === Transform (for spatial nodes) ===
+  transform?: {
+    position: { x: number; y: number; z?: number };
+    rotation: { x?: number; y?: number; z: number }; // z is 2D rotation
+    scale: { x: number; y: number; z?: number };
+  };
+  /** Whether transform inherits from parent */
+  inheritTransform: boolean;
+
+  // === Widget-specific (when type === 'widget') ===
+  widget?: {
+    /** Widget definition ID (from manifest) */
+    definitionId: string;
+    /** Widget categories (from manifest) */
+    categories: WidgetCategory[];
+    /** Slot definitions (from manifest) */
+    slots: SlotDefinition[];
+    /** Current slot connections */
+    connections: SlotConnection[];
+    /** Widget internal state */
+    state: Record<string, unknown>;
+    /** Widget size */
+    size: { width: number; height: number };
+  };
+
+  // === Entity-specific (when type === 'entity') ===
+  entity?: {
+    entityType: 'vector' | 'text' | 'image' | 'object3d';
+    // Entity-specific data stored here
+    data: Record<string, unknown>;
+  };
+
+  // === Prefab-specific (when type === 'prefab') ===
+  prefab?: {
+    /** ID of the prefab template */
+    templateId: string;
+    /** Overrides from the template */
+    overrides: Record<string, unknown>;
+  };
+
+  // === Display State ===
+  visible: boolean;
+  locked: boolean;
+  /** Collapsed in hierarchy view */
+  collapsed?: boolean;
+  /** Color tag for organization */
+  colorTag?: string;
+
+  // === Layer/Rendering ===
+  layer: number;
+  zIndex: number;
+  opacity: number;
+  blendMode?: string;
+
+  // === Metadata ===
+  tags: string[];
+  metadata?: Record<string, unknown>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/**
+ * Scene root node - the top of the hierarchy
+ */
+export interface SceneRootNode extends HierarchyNode {
+  type: 'root';
+  scene: {
+    /** Scene display name */
+    name: string;
+    /** Scene dimensions */
+    size: { width: number; height: number };
+    /** Background configuration */
+    background?: {
+      type: 'color' | 'gradient' | 'image' | 'video';
+      value: string;
+    };
+    /** Global scene settings */
+    settings: {
+      physics?: { gravity: { x: number; y: number } };
+      audio?: { masterVolume: number };
+      rendering?: { pixelRatio: number; antialias: boolean };
+    };
+  };
+}
+
+// =============================================================================
+// PART 5: SCENE GRAPH (Core System Interface)
+// =============================================================================
+
+/**
+ * The SceneGraph manages the hierarchy of nodes.
+ * This is CORE ENGINE functionality, not a widget.
+ */
+export interface SceneGraph {
+  // === Node Management ===
+  getNode(id: string): HierarchyNode | undefined;
+  getRoot(): SceneRootNode;
+  getAllNodes(): HierarchyNode[];
+  getNodesByType(type: HierarchyNodeType): HierarchyNode[];
+  getNodesByCategory(category: WidgetCategory): HierarchyNode[];
+  getNodesByTag(tag: string): HierarchyNode[];
+
+  // === Hierarchy Operations ===
+  addNode(node: HierarchyNode, parentId?: string): void;
+  removeNode(id: string, options?: { cascade?: boolean }): void;
+  moveNode(id: string, newParentId: string | null, siblingIndex?: number): void;
+  duplicateNode(id: string, deep?: boolean): HierarchyNode;
+
+  // === Hierarchy Queries ===
+  getParent(id: string): HierarchyNode | null;
+  getChildren(id: string): HierarchyNode[];
+  getAncestors(id: string): HierarchyNode[];
+  getDescendants(id: string): HierarchyNode[];
+  getSiblings(id: string): HierarchyNode[];
+  getDepth(id: string): number;
+
+  // === Connection Management ===
+  connect(fromNodeId: string, fromSlotId: string, toNodeId: string, toSlotId: string): SlotConnection;
+  disconnect(connectionId: string): void;
+  getConnectionsFrom(nodeId: string, slotId?: string): SlotConnection[];
+  getConnectionsTo(nodeId: string, slotId?: string): SlotConnection[];
+  getCompatibleSlots(nodeId: string, slotId: string): Array<{ nodeId: string; slotId: string }>;
+
+  // === Transform Operations ===
+  getWorldTransform(id: string): HierarchyNode['transform'];
+  getLocalTransform(id: string): HierarchyNode['transform'];
+  setLocalTransform(id: string, transform: Partial<HierarchyNode['transform']>): void;
+  setWorldTransform(id: string, transform: Partial<HierarchyNode['transform']>): void;
+
+  // === Events ===
+  onNodeAdded(callback: (node: HierarchyNode) => void): () => void;
+  onNodeRemoved(callback: (node: HierarchyNode) => void): () => void;
+  onNodeUpdated(callback: (node: HierarchyNode, changes: Partial<HierarchyNode>) => void): () => void;
+  onConnectionAdded(callback: (connection: SlotConnection) => void): () => void;
+  onConnectionRemoved(callback: (connection: SlotConnection) => void): () => void;
+}
+
+// =============================================================================
+// PART 6: WIDGET MANIFEST V4 (Enhanced with Slots & Categories)
+// =============================================================================
+
+/**
+ * Enhanced widget manifest with slot and category declarations
+ */
+export interface WidgetManifestV4 {
+  // === Identity ===
+  id: string;
+  name: string;
+  version: string;
+  description?: string;
+  author?: string;
+  license?: string;
+
+  // === Classification ===
+  /** Primary category for this widget */
+  category: WidgetCategory;
+  /** Additional categories (for multi-purpose widgets) */
+  additionalCategories?: WidgetCategory[];
+  /** Tags for search */
+  tags?: string[];
+
+  // === Capabilities ===
+  kind: '2d' | '3d' | 'audio' | 'video' | 'hybrid' | 'logic';
+  capabilities: {
+    draggable: boolean;
+    resizable: boolean;
+    rotatable?: boolean;
+    /** Can contain child nodes */
+    container?: boolean;
+    /** Supports 3D rendering */
+    supports3d?: boolean;
+    /** Supports audio */
+    supportsAudio?: boolean;
+    /** Runs in iframe sandbox */
+    sandboxed?: boolean;
+  };
+
+  // === Slots (The Lego Connectors) ===
+  slots: SlotDefinition[];
+
+  // === Entry Point ===
+  entry: string;
+  assets?: string[];
+
+  // === Default Configuration ===
+  defaultState?: Record<string, unknown>;
+  defaultSize?: { width: number; height: number };
+
+  // === Documentation ===
+  documentation?: {
+    summary?: string;
+    usage?: string;
+    examples?: Array<{
+      name: string;
+      description: string;
+      configuration: Record<string, unknown>;
+    }>;
+  };
+}
+
+// =============================================================================
+// PART 7: FARMING SIM EXAMPLE (How this all connects)
+// =============================================================================
+
+/**
+ * Example: A Farming Sim scene might have this hierarchy:
+ *
+ * Scene (root)
+ * ├── World
+ * │   ├── Terrain [terrain] ──slot:weather──→ Weather
+ * │   ├── Weather [weather] ──slot:time──→ DayNightCycle
+ * │   ├── DayNightCycle [timer] ──slot:lighting──→ SunLight
+ * │   └── SunLight [lighting]
+ * │
+ * ├── Player
+ * │   ├── PlayerCharacter [character]
+ * │   │   ├── slot:visual ←── PlayerSprite [sprite]
+ * │   │   ├── slot:controller ←── PlayerController [controller]
+ * │   │   ├── slot:stats ←── PlayerStats [stats]
+ * │   │   └── slot:inventory ←── PlayerInventory [inventory]
+ * │   │
+ * │   └── Tools (group)
+ * │       ├── Hoe [item]
+ * │       ├── WateringCan [item]
+ * │       └── Seeds [item] ──slot:database──→ SeedDatabase
+ * │
+ * ├── Farm
+ * │   ├── FarmPlot [prop]
+ * │   │   ├── slot:plants ←── CropManager [spawner]
+ * │   │   └── slot:water ←── IrrigationSystem [trigger]
+ * │   │
+ * │   └── Barn [environment]
+ * │       └── Animals (group)
+ * │           ├── Cow [creature]
+ * │           └── Chicken [creature]
+ * │
+ * └── UI
+ *     ├── HUD [ui-element]
+ *     │   ├── slot:health ←── PlayerStats.output:health
+ *     │   ├── slot:money ←── PlayerStats.output:money
+ *     │   └── slot:time ←── DayNightCycle.output:time
+ *     │
+ *     ├── InventoryScreen [ui-element]
+ *     │   └── slot:inventory ←── PlayerInventory.output:items
+ *     │
+ *     └── ShopMenu [ui-element]
+ *         └── slot:database ←── ShopDatabase [database]
+ *
+ * The HIERARCHY view shows this as a tree.
+ * The PIPELINE view shows the slot connections as a node graph.
+ * Same data, different visualizations!
+ */
+
+// =============================================================================
+// PART 8: HELPER FUNCTIONS
+// =============================================================================
+
+/**
+ * Creates a new hierarchy node with defaults
+ */
+export function createHierarchyNode(
+  type: HierarchyNodeType,
+  name: string,
+  parentId: string | null = null
+): HierarchyNode {
+  const now = new Date().toISOString();
+  return {
+    id: crypto.randomUUID(),
+    type,
+    name,
+    parentId,
+    childIds: [],
+    siblingIndex: 0,
+    inheritTransform: true,
+    visible: true,
+    locked: false,
+    layer: 0,
+    zIndex: 0,
+    opacity: 1,
+    tags: [],
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+/**
+ * Creates a widget node from a manifest
+ */
+export function createWidgetNode(
+  manifest: WidgetManifestV4,
+  name?: string,
+  parentId?: string | null
+): HierarchyNode {
+  const node = createHierarchyNode('widget', name ?? manifest.name, parentId ?? null);
+  node.widget = {
+    definitionId: manifest.id,
+    categories: [manifest.category, ...(manifest.additionalCategories ?? [])],
+    slots: manifest.slots,
+    connections: [],
+    state: manifest.defaultState ?? {},
+    size: manifest.defaultSize ?? { width: 200, height: 200 },
+  };
+  node.transform = {
+    position: { x: 0, y: 0 },
+    rotation: { z: 0 },
+    scale: { x: 1, y: 1 },
+  };
+  return node;
+}
+
+/**
+ * Checks if two slots are compatible for connection
+ */
+export function areSlotsCompatible(
+  fromSlot: SlotDefinition,
+  toSlot: SlotDefinition
+): boolean {
+  // Must be output -> input
+  if (fromSlot.direction !== 'output' || toSlot.direction !== 'input') {
+    return false;
+  }
+
+  // Type compatibility (uses portTypes.ts logic)
+  // This is a simplified check - full implementation would use checkPortCompatibility
+  if (fromSlot.type === toSlot.type) {
+    return true;
+  }
+  if (toSlot.type === 'any') {
+    return true;
+  }
+
+  // TODO: Integrate with portTypes.ts checkPortCompatibility
+  return false;
+}
+
+/**
+ * Gets all nodes of a specific category from the scene graph
+ */
+export function getNodesByCategory(
+  nodes: HierarchyNode[],
+  category: WidgetCategory
+): HierarchyNode[] {
+  return nodes.filter(
+    (node) =>
+      node.type === 'widget' &&
+      node.widget?.categories.includes(category)
+  );
+}
+
+/**
+ * Finds compatible widgets for a given slot
+ */
+export function findCompatibleWidgetsForSlot(
+  slot: SlotDefinition,
+  availableManifests: WidgetManifestV4[]
+): WidgetManifestV4[] {
+  if (slot.direction !== 'input') {
+    return [];
+  }
+
+  return availableManifests.filter((manifest) => {
+    // Check if manifest has an output slot with compatible type
+    const outputSlots = manifest.slots.filter((s) => s.direction === 'output');
+    return outputSlots.some((outputSlot) => areSlotsCompatible(outputSlot, slot));
+  });
+}
+
+// =============================================================================
+// PART 9: STUB INTERFACES (To be implemented in services)
+// =============================================================================
+
+/** Transform system interface - to be implemented */
+export interface TransformSystem {
+  getWorldMatrix(nodeId: string): number[];
+  getLocalMatrix(nodeId: string): number[];
+  setDirty(nodeId: string): void;
+  update(): void;
+}
+
+/** Slot system interface - to be implemented */
+export interface SlotSystem {
+  connect(from: { nodeId: string; slotId: string }, to: { nodeId: string; slotId: string }): SlotConnection;
+  disconnect(connectionId: string): void;
+  propagate(nodeId: string, slotId: string, value: unknown): void;
+  getValue(nodeId: string, slotId: string): unknown;
+}
+
+/** Event bus interface (already exists, reference only) */
+export interface EventBus {
+  emit(event: { type: string; payload: unknown }): void;
+  on(type: string, handler: (event: unknown) => void): () => void;
+}
+
+/** Persistence system interface - to be implemented */
+export interface PersistenceSystem {
+  save(sceneGraph: SceneGraph): Promise<void>;
+  load(sceneId: string): Promise<SceneRootNode>;
+  export(format: 'json' | 'binary'): Promise<Blob>;
+  import(data: Blob): Promise<SceneRootNode>;
+}
+
+/** Input system interface - to be implemented */
+export interface InputSystem {
+  isKeyDown(key: string): boolean;
+  isMouseButtonDown(button: number): boolean;
+  getMousePosition(): { x: number; y: number };
+  getGamepadState(index: number): GamepadState | null;
+  onInput(callback: (event: InputEvent) => void): () => void;
+}
+
+/** Time system interface - to be implemented */
+export interface TimeSystem {
+  deltaTime: number;
+  totalTime: number;
+  timeScale: number;
+  isPaused: boolean;
+  pause(): void;
+  resume(): void;
+  setTimeScale(scale: number): void;
+}
+
+// Placeholder types
+interface GamepadState {
+  buttons: boolean[];
+  axes: number[];
+}
+
+interface InputEvent {
+  type: 'key' | 'mouse' | 'touch' | 'gamepad';
+  action: 'down' | 'up' | 'move';
+  data: unknown;
+}
