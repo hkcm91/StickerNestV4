@@ -97,6 +97,9 @@ import { SpatialMediaControllerWidget } from './spatial/SpatialMediaControllerWi
 import { EnvironmentControlWidget } from './spatial/EnvironmentControlWidget';
 import { EnvironmentThemeSelectorWidget } from './spatial/EnvironmentThemeSelectorWidget';
 import { ARPortalWidget } from './spatial/ARPortalWidget';
+
+// Library/Collection Widgets
+import { LibraryManager } from '../LibraryManager';
 import { TeleportSpotsWidget } from './spatial/TeleportSpotsWidget';
 import { BubbleWandWidget } from './spatial/BubbleWand';
 import { TargetPracticeGameWidget, TargetPracticeGameWidgetExport } from './spatial/TargetPracticeGameWidget';
@@ -260,6 +263,9 @@ export const BUILTIN_WIDGETS: Record<string, BuiltinWidget> = {
   'stickernest.container': ContainerWidget,
   'stickernest.data-display': DataDisplayWidget,
   'stickernest.demo-data-table': DemoDataTableWidget,
+
+  // Library/Collection Widgets
+  'stickernest.library-manager': LibraryManager,
 
   // New Core Widgets
   'stickernest.clock': ClockWidget,
