@@ -11,6 +11,7 @@ import { ToDoListWidget } from './ToDoListWidget';
 import { TimerWidget } from './TimerWidget';
 import { ImageStickerWidget } from './ImageStickerWidget';
 import { LottiePlayerWidget } from './LottiePlayerWidget';
+import { AudioSourceWidget } from './AudioSourceWidget';
 import { ContainerWidget } from './ContainerWidget';
 import { DataDisplayWidget } from './DataDisplayWidget';
 import { DemoDataTableWidget } from './DemoDataTableWidget';
@@ -260,6 +261,7 @@ export const BUILTIN_WIDGETS: Record<string, BuiltinWidget> = {
   'stickernest.timer': TimerWidget,
   'stickernest.image-sticker': ImageStickerWidget,
   'stickernest.lottie-player': LottiePlayerWidget,
+  'stickernest.audio-source': AudioSourceWidget,
   'stickernest.container': ContainerWidget,
   'stickernest.data-display': DataDisplayWidget,
   'stickernest.demo-data-table': DemoDataTableWidget,
@@ -486,6 +488,7 @@ export {
   TimerWidget,
   ImageStickerWidget,
   LottiePlayerWidget,
+  AudioSourceWidget,
   ContainerWidget,
   DataDisplayWidget,
   DemoDataTableWidget,
