@@ -386,6 +386,8 @@ export class NotionBridgeService implements DatabaseBridgeService {
 
   /**
    * Query a Notion database with optional caching.
+   * Filters and sorts are applied server-side via Notion API.
+   * Cached results use client-side filtering as a fallback.
    */
   async queryDatabase(
     databaseId: string,
@@ -394,10 +396,11 @@ export class NotionBridgeService implements DatabaseBridgeService {
     // Check cache first
     const cached = await this.getCached(databaseId);
     if (cached && !this.isStale(cached)) {
+      // Apply filters client-side for cached data
       return this.filterCached(cached.data, options);
     }
 
-    // Fetch from Notion API
+    // Fetch from Notion API with server-side filters and sorts
     const response = await this.notionRequest(
       `/v1/databases/${databaseId}/query`,
       {
@@ -408,7 +411,7 @@ export class NotionBridgeService implements DatabaseBridgeService {
 
     const data = response.results.map((page: any) => this.mapPageToRecord(page));
 
-    // Update cache
+    // Update cache with filtered results
     await this.updateCache(databaseId, data);
 
     return {
@@ -439,11 +442,165 @@ export class NotionBridgeService implements DatabaseBridgeService {
       }));
     }
 
-    // Note: Notion filters have a different structure.
-    // For simplicity, we apply filters client-side after fetching.
-    // A production implementation would translate QueryFilter to Notion filter format.
+    // Add filters - translate to Notion's filter format
+    if (options?.filters?.length) {
+      query.filter = this.translateFiltersToNotion(options.filters);
+    }
 
     return query;
+  }
+
+  /**
+   * Translate QueryFilter array to Notion's filter format.
+   * Notion filters use property-type-specific operators.
+   *
+   * @see https://developers.notion.com/reference/post-database-query-filter
+   */
+  private translateFiltersToNotion(filters: QueryFilter[]): Record<string, unknown> {
+    if (filters.length === 0) {
+      return {};
+    }
+
+    // Single filter - return directly
+    if (filters.length === 1) {
+      return this.translateSingleFilter(filters[0]);
+    }
+
+    // Multiple filters - use AND compound filter
+    return {
+      and: filters.map((f) => this.translateSingleFilter(f)),
+    };
+  }
+
+  /**
+   * Translate a single QueryFilter to Notion filter format.
+   * Maps generic operators to property-type-specific Notion operators.
+   */
+  private translateSingleFilter(filter: QueryFilter): Record<string, unknown> {
+    const { field, operator, value } = filter;
+
+    // Detect property type from value to determine appropriate Notion filter structure
+    const isNumber = typeof value === 'number';
+    const isBoolean = typeof value === 'boolean';
+    const isArray = Array.isArray(value);
+    const isEmpty = value === null || value === undefined || value === '';
+
+    // Handle special operators
+    switch (operator) {
+      case 'eq':
+        if (isEmpty) {
+          // Empty check
+          return {
+            property: field,
+            rich_text: { is_empty: true },
+          };
+        }
+        if (isBoolean) {
+          return {
+            property: field,
+            checkbox: { equals: value },
+          };
+        }
+        if (isNumber) {
+          return {
+            property: field,
+            number: { equals: value },
+          };
+        }
+        // String/select - try both rich_text and select
+        return {
+          or: [
+            { property: field, rich_text: { equals: String(value) } },
+            { property: field, select: { equals: String(value) } },
+            { property: field, status: { equals: String(value) } },
+          ],
+        };
+
+      case 'neq':
+        if (isEmpty) {
+          return {
+            property: field,
+            rich_text: { is_not_empty: true },
+          };
+        }
+        if (isBoolean) {
+          return {
+            property: field,
+            checkbox: { equals: !value },
+          };
+        }
+        if (isNumber) {
+          return {
+            property: field,
+            number: { does_not_equal: value },
+          };
+        }
+        return {
+          and: [
+            { property: field, rich_text: { does_not_equal: String(value) } },
+            { property: field, select: { does_not_equal: String(value) } },
+          ],
+        };
+
+      case 'gt':
+        return {
+          property: field,
+          number: { greater_than: value as number },
+        };
+
+      case 'gte':
+        return {
+          property: field,
+          number: { greater_than_or_equal_to: value as number },
+        };
+
+      case 'lt':
+        return {
+          property: field,
+          number: { less_than: value as number },
+        };
+
+      case 'lte':
+        return {
+          property: field,
+          number: { less_than_or_equal_to: value as number },
+        };
+
+      case 'in':
+        // Multi-select contains any of the values
+        if (isArray) {
+          return {
+            or: (value as unknown[]).map((v) => ({
+              property: field,
+              select: { equals: String(v) },
+            })),
+          };
+        }
+        return {
+          property: field,
+          select: { equals: String(value) },
+        };
+
+      case 'contains':
+        return {
+          property: field,
+          rich_text: { contains: String(value) },
+        };
+
+      case 'ilike':
+        // Case-insensitive search - Notion's contains is case-insensitive by default
+        return {
+          property: field,
+          rich_text: { contains: String(value) },
+        };
+
+      default:
+        // Fallback - treat as string equality
+        return {
+          property: field,
+          rich_text: { equals: String(value) },
+        };
+    }
   }
 
   /**

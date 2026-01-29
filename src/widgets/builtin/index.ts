@@ -112,6 +112,7 @@ import { YouTubePlaylistWidget, YouTubePlaylistWidgetManifest } from './spatial/
 import { ParrotWidget, ParrotWidgetManifest } from './spatial/Parrot/ParrotWidget';
 import { AquariumWidget } from './spatial/Aquarium';
 import { MediaScreen3DWidget, MediaScreen3DManifest, MediaControllerWidget } from './spatial/MediaScreen3D';
+import { Book3DWidget } from './spatial/Library';
 
 // Collaboration Widgets
 import { ViewSwitcherWidget } from './ViewSwitcherWidget';
@@ -371,6 +372,7 @@ export const BUILTIN_WIDGETS: Record<string, BuiltinWidget> = {
   'stickernest.aquarium': AquariumWidget,
   'stickernest.media-screen-3d': MediaScreen3DWidget,
   'stickernest.media-controller': MediaControllerWidget,
+  'stickernest.book3d': Book3DWidget,
 
   // Collaboration Widgets
   'stickernest.view-switcher': ViewSwitcherWidget,
@@ -622,6 +624,7 @@ export {
   AquariumWidget,
   MediaScreen3DWidget,
   MediaControllerWidget,
+  Book3DWidget,
   // Storybook Widget
   StorybookWidget,
   GraphicNovelTemplatesWidget,
