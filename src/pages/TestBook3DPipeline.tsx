@@ -22,11 +22,17 @@ import { Book3D, BookData, Book3DRef } from '../widgets/builtin/spatial/Library/
 // ============================================================================
 
 const TEST_BOOK_DATA: BookData = {
-  title: 'Test Book',
+  title: 'The Great Adventure',
+  author: 'Jane Doe',
   coverUrl: 'https://images.unsplash.com/photo-1544947950-fa07a98d237f?w=400&h=600&fit=crop',
   pageCount: 320,
-  spineColor: '#8b4513', // saddle brown
-  backColor: '#654321', // dark brown
+  summary: 'An epic tale of courage, friendship, and discovery that spans across continents and generations. Follow the journey of heroes as they face impossible odds and discover the true meaning of adventure.',
+  rating: 4.5,
+  genre: 'Adventure Fiction',
+  isbn: '978-0-123456-78-9',
+  autoExtractColors: true, // Will auto-extract colors from cover
+  // spineColor: '#8b4513', // Optional - will be auto-extracted if not provided
+  // backColor: '#654321', // Optional - will be auto-extracted if not provided
 };
 
 // Alternative test covers
@@ -257,6 +263,59 @@ function ControlPanel({ bookRef, currentData, setCurrentData }: ControlPanelProp
         </div>
       </div>
 
+      {/* Spine Text Controls */}
+      <div className="mb-6">
+        <h3 className="text-sm font-semibold text-gray-400 mb-2">Spine Text</h3>
+        <button
+          onClick={() => {
+            bookRef.current?.updateSpineText('The Great Adventure', 'Jane Doe');
+            setLog('Spine text updated with title and author');
+          }}
+          className="w-full px-3 py-2 bg-purple-700 hover:bg-purple-600 text-white text-sm rounded transition-colors"
+        >
+          Add Spine Text
+        </button>
+      </div>
+
+      {/* Back Cover Metadata */}
+      <div className="mb-6">
+        <h3 className="text-sm font-semibold text-gray-400 mb-2">Back Cover</h3>
+        <button
+          onClick={() => {
+            bookRef.current?.updateBackCover({
+              title: 'The Great Adventure',
+              author: 'Jane Doe',
+              summary: 'An epic tale of courage, friendship, and discovery that spans across continents and generations.',
+              rating: 4.5,
+              genre: 'Adventure Fiction',
+              isbn: '978-0-123456-78-9',
+              backgroundColor: backColor,
+              textColor: '#e0e0e0',
+            });
+            setLog('Back cover updated with full metadata');
+          }}
+          className="w-full px-3 py-2 bg-indigo-700 hover:bg-indigo-600 text-white text-sm rounded transition-colors"
+        >
+          Add Back Cover Data
+        </button>
+      </div>
+
+      {/* Auto Color Extraction */}
+      <div className="mb-6">
+        <h3 className="text-sm font-semibold text-gray-400 mb-2">Auto Color</h3>
+        <button
+          onClick={() => {
+            if (currentCover) {
+              bookRef.current?.updateCover(currentCover, true);
+              setLog('Auto-extracting colors from cover...');
+            }
+          }}
+          className="w-full px-3 py-2 bg-green-700 hover:bg-green-600 text-white text-sm rounded transition-colors"
+        >
+          Extract Colors from Cover
+        </button>
+      </div>
+
       {/* Quick Presets */}
       <div className="mb-6">
         <h3 className="text-sm font-semibold text-gray-400 mb-2">Quick Presets</h3>
@@ -287,6 +346,18 @@ function ControlPanel({ bookRef, currentData, setCurrentData }: ControlPanelProp
             className="w-full px-3 py-2 bg-gray-700 hover:bg-gray-600 text-white text-sm rounded transition-colors"
           >
             Black Slim (150pp)
+          </button>
+          <button
+            onClick={() => {
+              bookRef.current?.updateBookData({
+                ...TEST_BOOK_DATA,
+                coverUrl: currentCover || TEST_BOOK_DATA.coverUrl,
+              });
+              setLog('Applied full book data with all metadata');
+            }}
+            className="w-full px-3 py-2 bg-teal-700 hover:bg-teal-600 text-white text-sm rounded transition-colors"
+          >
+            Load Full Data (All Features)
           </button>
         </div>
       </div>
