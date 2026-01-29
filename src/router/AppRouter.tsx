@@ -45,6 +45,7 @@ const DevDashboardPage = lazyWithRetry(() => import('../pages/DevDashboardPage')
 const TestReportsPage = lazyWithRetry(() => import('../pages/dev/TestReports'));
 const NotionTaskListTestPage = lazyWithRetry(() => import('../pages/NotionTaskListTestPage'));
 const TestBook3DPipeline = lazyWithRetry(() => import('../pages/TestBook3DPipeline'));
+const Library3DTestPage = lazyWithRetry(() => import('../pages/Library3DTestPage'));
 const PrivacyPolicyPage = lazyWithRetry(() => import('../pages/public/PrivacyPolicyPage'));
 const TermsOfUsePage = lazyWithRetry(() => import('../pages/public/TermsOfUsePage'));
 const EmbedPipelinePage = lazyWithRetry(() => import('../pages/EmbedPipelinePage'));
@@ -405,6 +406,11 @@ const router = createBrowserRouter([
       {
         path: 'dev/book3d',
         element: <TestBook3DPipeline />,
+      },
+      // 3D Library View - Display books from database in 3D
+      {
+        path: 'dev/library-3d',
+        element: <Library3DTestPage />,
       },
       // Privacy Policy - Required for public integrations (Notion, etc.)
       {
