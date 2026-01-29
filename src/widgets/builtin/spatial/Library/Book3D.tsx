@@ -126,14 +126,20 @@ function calculateThicknessScale(pageCount: number): number {
 const textureLoader = new THREE.TextureLoader();
 const textureCache = new Map<string, THREE.Texture>();
 
-function loadTexture(url: string): Promise<THREE.Texture> {
+/**
+ * Load a texture from URL with caching and timeout.
+ * Prevents duplicate loads of the same texture and prevents hanging on unreachable URLs.
+ * @param url - Texture URL to load
+ * @param timeoutMs - Timeout in milliseconds (default: 10000ms = 10s)
+ */
+function loadTexture(url: string, timeoutMs = 10000): Promise<THREE.Texture> {
   // Check cache first
   const cached = textureCache.get(url);
   if (cached) {
     return Promise.resolve(cached);
   }
 
-  return new Promise((resolve, reject) => {
+  const loadPromise = new Promise<THREE.Texture>((resolve, reject) => {
     textureLoader.load(
       url,
       (texture) => {
@@ -155,6 +161,16 @@ function loadTexture(url: string): Promise<THREE.Texture> {
       }
     );
   });
+
+  // Create timeout promise
+  const timeoutPromise = new Promise<THREE.Texture>((_, reject) => {
+    setTimeout(() => {
+      reject(new Error(`[Book3D] Texture load timeout after ${timeoutMs}ms: ${url}`));
+    }, timeoutMs);
+  });
+
+  // Race between load and timeout
+  return Promise.race([loadPromise, timeoutPromise]);
 }
 
 // ============================================================================
