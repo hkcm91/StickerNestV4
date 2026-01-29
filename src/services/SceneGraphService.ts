@@ -1,766 +1,1517 @@
 /**
- * StickerNest - Scene Graph Service
+ * StickerNest v4 - Scene Graph Service
  *
- * Manages the scene hierarchy and node operations.
- * Integrates with TileMapService for tilemap nodes and GridService for spatial operations.
+ * The core engine service for managing the hierarchy of nodes in a scene.
+ * Designed to support the "Lego snap" UX where:
+ * - Users click slots to see compatible widgets
+ * - Users drag to connect with visual feedback
+ * - Invalid connections are prevented, not errored
  *
- * Responsibilities:
- * - Scene creation and management
- * - Node CRUD operations
- * - Hierarchy manipulation (reparent, reorder)
- * - Selection management
- * - TileMap node integration
- * - Scene-level grid configuration
+ * @module SceneGraphService
+ * @version 4.0.0
  */
 
-import {
-  Scene,
+import { create } from 'zustand';
+import { subscribeWithSelector } from 'zustand/middleware';
+import { immer } from 'zustand/middleware/immer';
+import type {
   HierarchyNode,
   HierarchyNodeType,
-  SceneSettings,
-  NodeTransform,
-  NodeVisibility,
-  WidgetNodeData,
-  EntityNodeData,
-  GroupNodeData,
-  PrefabNodeData,
-  CommentNodeData,
-  TileMapNodeData,
-  createScene,
-  createRootNode,
-  createGroupNode,
-  createWidgetNode,
-  createEntityNode,
-  createPrefabNode,
-  createCommentNode,
-  createTileMapNode,
-  generateNodeId,
-  getAncestorIds,
-  getDescendantIds,
-  isDescendantOf,
-  isTileMapNode,
-  DEFAULT_TRANSFORM,
+  SceneRootNode,
+  SlotConnection,
+  SlotDefinition,
+  WidgetCategory,
+  WidgetManifestV4,
 } from '../types/hierarchy';
-import { GridConfig, DEFAULT_GRID_CONFIG } from '../types/spatial';
-import { TileMap, createTileMap } from '../types/tileMap';
+import { checkPortCompatibility, PortCompatibility } from '../types/portTypes';
 
-// ============================================================================
-// Types
-// ============================================================================
+// =============================================================================
+// TYPES
+// =============================================================================
 
-/** Configuration for creating a tilemap node */
-export interface TileMapNodeConfig {
-  name: string;
-  width?: number;
-  height?: number;
-  tileWidth?: number;
-  tileHeight?: number;
-  gridConfig?: Partial<GridConfig>;
+/**
+ * Reference to a specific slot on a node
+ */
+export interface SlotRef {
+  nodeId: string;
+  slotId: string;
 }
 
-/** Options for node operations */
-export interface NodeOperationOptions {
-  /** Skip updating timestamps */
-  skipTimestamp?: boolean;
-  /** Skip triggering change events */
-  silent?: boolean;
+/**
+ * Result of a compatibility check for UX feedback
+ */
+export interface SlotCompatibilityResult {
+  compatible: boolean;
+  level: 'exact' | 'coercible' | 'lossy' | 'incompatible';
+  message: string;
+  /** If lossy, show a warning */
+  showWarning: boolean;
 }
 
-/** Scene change event types */
-export type SceneChangeType =
-  | 'node-added'
-  | 'node-removed'
-  | 'node-updated'
-  | 'node-moved'
-  | 'node-reparented'
-  | 'selection-changed'
-  | 'settings-changed';
-
-/** Scene change event */
-export interface SceneChangeEvent {
-  type: SceneChangeType;
-  nodeId?: string;
-  nodeIds?: string[];
-  previousParentId?: string;
-  newParentId?: string;
+/**
+ * Suggested connection for proximity-based suggestions
+ */
+export interface ConnectionSuggestion {
+  from: SlotRef;
+  to: SlotRef;
+  confidence: number; // 0-1, higher = better match
+  reason: string;
 }
 
-/** Change listener callback */
-export type SceneChangeListener = (event: SceneChangeEvent) => void;
+/**
+ * History entry for undo/redo
+ */
+interface HistoryEntry {
+  id: string;
+  type: 'add' | 'remove' | 'update' | 'connect' | 'disconnect' | 'reparent' | 'batch';
+  timestamp: number;
+  description: string;
+  /** Data to restore on undo */
+  undoData: unknown;
+  /** Data to restore on redo */
+  redoData: unknown;
+}
 
-// ============================================================================
-// Scene Graph Service
-// ============================================================================
+/**
+ * Scene Graph Store State
+ */
+interface SceneGraphState {
+  // === Data ===
+  /** All nodes indexed by ID */
+  nodes: Map<string, HierarchyNode>;
+  /** Root node ID */
+  rootId: string | null;
+  /** All connections indexed by ID */
+  connections: Map<string, SlotConnection>;
+  /** Available widget manifests (from library) */
+  manifests: Map<string, WidgetManifestV4>;
 
-export class SceneGraphService {
-  private scene: Scene;
-  private selectedNodeIds: Set<string> = new Set();
-  private listeners: SceneChangeListener[] = [];
-  private tileMapRegistry: Map<string, TileMap> = new Map();
+  // === UI State ===
+  /** Currently selected node IDs */
+  selectedIds: Set<string>;
+  /** Node being dragged (for hierarchy reparenting) */
+  draggingNodeId: string | null;
+  /** Slot being dragged from (for wire connections) */
+  draggingSlot: SlotRef | null;
+  /** Expanded nodes in hierarchy view */
+  expandedIds: Set<string>;
 
-  constructor(sceneName: string = 'Untitled Scene', settings?: Partial<SceneSettings>) {
-    this.scene = createScene(sceneName, settings);
-  }
+  // === History ===
+  history: HistoryEntry[];
+  historyIndex: number;
+  maxHistorySize: number;
 
-  // ============================================================================
-  // Scene Management
-  // ============================================================================
+  // === Version for reactivity ===
+  version: number;
+}
 
-  /** Get the current scene */
-  getScene(): Scene {
-    return this.scene;
-  }
+/**
+ * Scene Graph Store Actions
+ */
+interface SceneGraphActions {
+  // === Node CRUD ===
+  addNode: (node: HierarchyNode, parentId?: string | null) => void;
+  removeNode: (id: string, options?: { cascade?: boolean }) => void;
+  updateNode: (id: string, updates: Partial<HierarchyNode>) => void;
+  getNode: (id: string) => HierarchyNode | undefined;
 
-  /** Load a scene */
-  loadScene(scene: Scene): void {
-    this.scene = scene;
-    this.selectedNodeIds.clear();
-    this.emit({ type: 'settings-changed' });
-  }
+  // === Hierarchy Operations ===
+  setParent: (nodeId: string, newParentId: string | null, siblingIndex?: number) => void;
+  reorderSiblings: (parentId: string | null, orderedChildIds: string[]) => void;
+  duplicateNode: (id: string, deep?: boolean) => HierarchyNode | null;
 
-  /** Get scene settings */
-  getSettings(): SceneSettings {
-    return this.scene.settings;
-  }
+  // === Hierarchy Queries ===
+  getRoot: () => SceneRootNode | null;
+  getParent: (id: string) => HierarchyNode | null;
+  getChildren: (id: string) => HierarchyNode[];
+  getAncestors: (id: string) => HierarchyNode[];
+  getDescendants: (id: string) => HierarchyNode[];
+  getSiblings: (id: string) => HierarchyNode[];
+  getDepth: (id: string) => number;
 
-  /** Update scene settings */
-  updateSettings(settings: Partial<SceneSettings>): void {
-    this.scene.settings = { ...this.scene.settings, ...settings };
-    this.scene.updatedAt = Date.now();
-    this.emit({ type: 'settings-changed' });
-  }
+  // === Category Queries ===
+  getNodesByType: (type: HierarchyNodeType) => HierarchyNode[];
+  getNodesByCategory: (category: WidgetCategory) => HierarchyNode[];
+  getNodesByTag: (tag: string) => HierarchyNode[];
 
-  /** Get scene-level grid configuration */
-  getSceneGridConfig(): GridConfig | undefined {
-    return this.scene.settings.grid;
-  }
+  // === Connection Operations ===
+  connect: (from: SlotRef, to: SlotRef) => SlotConnection | null;
+  disconnect: (connectionId: string) => void;
+  disconnectSlot: (nodeId: string, slotId: string) => void;
+  getConnection: (id: string) => SlotConnection | undefined;
+  getConnectionsFrom: (nodeId: string, slotId?: string) => SlotConnection[];
+  getConnectionsTo: (nodeId: string, slotId?: string) => SlotConnection[];
 
-  /** Set scene-level grid configuration */
-  setSceneGridConfig(config: GridConfig): void {
-    this.scene.settings.grid = config;
-    this.scene.updatedAt = Date.now();
-    this.emit({ type: 'settings-changed' });
-  }
-
-  /** Clear scene-level grid configuration */
-  clearSceneGridConfig(): void {
-    delete this.scene.settings.grid;
-    this.scene.updatedAt = Date.now();
-    this.emit({ type: 'settings-changed' });
-  }
-
-  // ============================================================================
-  // Node Access
-  // ============================================================================
-
-  /** Get a node by ID */
-  getNode(nodeId: string): HierarchyNode | undefined {
-    return this.scene.nodes[nodeId];
-  }
-
-  /** Get the root node */
-  getRootNode(): HierarchyNode {
-    return this.scene.nodes[this.scene.rootId];
-  }
-
-  /** Get all nodes */
-  getAllNodes(): HierarchyNode[] {
-    return Object.values(this.scene.nodes);
-  }
-
-  /** Get nodes by type */
-  getNodesByType(type: HierarchyNodeType): HierarchyNode[] {
-    return this.getAllNodes().filter((node) => node.type === type);
-  }
-
-  /** Get child nodes of a parent */
-  getChildren(parentId: string): HierarchyNode[] {
-    const parent = this.getNode(parentId);
-    if (!parent) return [];
-    return parent.children
-      .map((id) => this.getNode(id))
-      .filter((node): node is HierarchyNode => node !== undefined);
-  }
-
-  /** Get parent node */
-  getParent(nodeId: string): HierarchyNode | undefined {
-    const node = this.getNode(nodeId);
-    if (!node || !node.parentId) return undefined;
-    return this.getNode(node.parentId);
-  }
-
-  // ============================================================================
-  // Node Creation
-  // ============================================================================
-
-  /** Create a group node */
-  createGroup(name: string, parentId?: string, data?: Partial<GroupNodeData>): string {
-    const parent = parentId ?? this.scene.rootId;
-    const node = createGroupNode(name, parent, data ?? {});
-    return this.addNode(node, parent);
-  }
-
-  /** Create a widget node */
-  createWidget(name: string, data: WidgetNodeData, parentId?: string): string {
-    const parent = parentId ?? this.scene.rootId;
-    const node = createWidgetNode(name, parent, data);
-    return this.addNode(node, parent);
-  }
-
-  /** Create an entity node */
-  createEntity(name: string, data: EntityNodeData, parentId?: string): string {
-    const parent = parentId ?? this.scene.rootId;
-    const node = createEntityNode(name, parent, data);
-    return this.addNode(node, parent);
-  }
-
-  /** Create a prefab node */
-  createPrefab(name: string, data: PrefabNodeData, parentId?: string): string {
-    const parent = parentId ?? this.scene.rootId;
-    const node = createPrefabNode(name, parent, data);
-    return this.addNode(node, parent);
-  }
-
-  /** Create a comment node */
-  createComment(data: CommentNodeData, parentId?: string): string {
-    const parent = parentId ?? this.scene.rootId;
-    const node = createCommentNode(parent, data);
-    return this.addNode(node, parent);
-  }
+  // === UX Support Methods (Critical for Lego-snap experience) ===
 
   /**
-   * Create a tilemap node
-   * This creates both the hierarchy node and the TileMap data
+   * Check if two slots can be connected.
+   * Used for visual feedback during drag operations.
    */
-  createTileMapNode(config: TileMapNodeConfig, parentId?: string): string {
-    const parent = parentId ?? this.scene.rootId;
-    const {
-      name,
-      width = 32,
-      height = 32,
-      tileWidth = 32,
-      tileHeight = 32,
-      gridConfig,
-    } = config;
-
-    // Create the TileMap data
-    const tileMap = createTileMap({
-      name,
-      width,
-      height,
-      tileWidth,
-      tileHeight,
-    });
-
-    // Build the grid config
-    const fullGridConfig: GridConfig = {
-      ...DEFAULT_GRID_CONFIG,
-      cellWidth: tileWidth,
-      cellHeight: tileHeight,
-      ...gridConfig,
-    };
-
-    // Create tilemap node data
-    const tileMapData: TileMapNodeData = {
-      tileMapId: tileMap.id,
-      gridConfig: fullGridConfig,
-      layers: tileMap.layers.map((l) => l.id),
-      width,
-      height,
-      tileWidth,
-      tileHeight,
-    };
-
-    // Create the hierarchy node
-    const node = createTileMapNode(name, parent, tileMapData);
-
-    // Register the tilemap data
-    this.tileMapRegistry.set(tileMap.id, tileMap);
-
-    return this.addNode(node, parent);
-  }
+  checkSlotCompatibility: (from: SlotRef, to: SlotRef) => SlotCompatibilityResult;
 
   /**
-   * Get a tilemap node by ID
+   * Get all slots across all nodes that are compatible with a given output slot.
+   * Used for highlighting valid drop targets during drag-to-connect.
    */
-  getTileMapNode(nodeId: string): HierarchyNode | undefined {
-    const node = this.getNode(nodeId);
-    if (node && isTileMapNode(node)) {
-      return node;
-    }
-    return undefined;
-  }
+  getCompatibleInputSlots: (fromSlot: SlotRef) => Array<SlotRef & { node: HierarchyNode; slot: SlotDefinition }>;
 
   /**
-   * Get all tilemap nodes
+   * Get all widget manifests that could fill a given input slot.
+   * Used for the click-to-connect picker UI.
    */
-  getTileMapNodes(): HierarchyNode[] {
-    return this.getNodesByType('tilemap');
-  }
+  getCompatibleManifestsForSlot: (nodeId: string, slotId: string) => WidgetManifestV4[];
 
   /**
-   * Get the TileMap data for a tilemap node
+   * Get existing nodes on canvas that have outputs compatible with a slot.
+   * Used for "Already on canvas" section in picker.
    */
-  getTileMapData(nodeId: string): TileMap | undefined {
-    const node = this.getTileMapNode(nodeId);
-    if (!node || !node.tilemap) return undefined;
-    return this.tileMapRegistry.get(node.tilemap.tileMapId);
-  }
+  getCompatibleNodesForSlot: (nodeId: string, slotId: string) => Array<{ node: HierarchyNode; outputSlot: SlotDefinition }>;
 
   /**
-   * Update tilemap data in registry
+   * Suggest connections based on proximity of two nodes.
+   * Used when user drops a widget near another widget.
    */
-  updateTileMapData(tileMapId: string, tileMap: TileMap): void {
-    this.tileMapRegistry.set(tileMapId, tileMap);
+  suggestConnectionsForProximity: (nodeA: string, nodeB: string) => ConnectionSuggestion[];
+
+  /**
+   * Get empty required slots on a node.
+   * Used to show which slots need filling.
+   */
+  getEmptyRequiredSlots: (nodeId: string) => SlotDefinition[];
+
+  /**
+   * Get all empty slots on a node.
+   * Used for hierarchy panel display.
+   */
+  getEmptySlots: (nodeId: string) => SlotDefinition[];
+
+  /**
+   * Get the slot definition for a node's slot.
+   */
+  getSlotDefinition: (nodeId: string, slotId: string) => SlotDefinition | undefined;
+
+  /**
+   * Get the current value flowing through a slot (if connected).
+   */
+  getSlotValue: (nodeId: string, slotId: string) => unknown;
+
+  // === Selection ===
+  select: (id: string, additive?: boolean) => void;
+  selectMultiple: (ids: string[]) => void;
+  clearSelection: () => void;
+  isSelected: (id: string) => boolean;
+
+  // === Expansion (hierarchy view) ===
+  toggleExpanded: (id: string) => void;
+  expandTo: (id: string) => void; // Expand all ancestors
+  collapseAll: () => void;
+  expandAll: () => void;
+
+  // === Drag State ===
+  startDraggingNode: (id: string) => void;
+  stopDraggingNode: () => void;
+  startDraggingSlot: (slot: SlotRef) => void;
+  stopDraggingSlot: () => void;
+
+  // === History ===
+  undo: () => void;
+  redo: () => void;
+  canUndo: () => boolean;
+  canRedo: () => boolean;
+  clearHistory: () => void;
+
+  // === Manifest Management ===
+  registerManifest: (manifest: WidgetManifestV4) => void;
+  registerManifests: (manifests: WidgetManifestV4[]) => void;
+  getManifest: (id: string) => WidgetManifestV4 | undefined;
+
+  // === Serialization ===
+  serialize: () => string;
+  deserialize: (json: string) => void;
+  reset: () => void;
+}
+
+type SceneGraphStore = SceneGraphState & SceneGraphActions;
+
+// =============================================================================
+// HELPERS
+// =============================================================================
+
+const generateId = (): string => crypto.randomUUID();
+
+const createHistoryEntry = (
+  type: HistoryEntry['type'],
+  description: string,
+  undoData: unknown,
+  redoData: unknown
+): HistoryEntry => ({
+  id: generateId(),
+  type,
+  timestamp: Date.now(),
+  description,
+  undoData,
+  redoData,
+});
+
+/**
+ * Check if adding this parent would create a cycle
+ */
+const wouldCreateCycle = (
+  nodes: Map<string, HierarchyNode>,
+  nodeId: string,
+  newParentId: string
+): boolean => {
+  let current = newParentId;
+  const visited = new Set<string>();
+
+  while (current) {
+    if (current === nodeId) return true;
+    if (visited.has(current)) return true; // Already a cycle
+    visited.add(current);
+
+    const parent = nodes.get(current);
+    current = parent?.parentId ?? '';
   }
 
-  // ============================================================================
-  // Node Operations
-  // ============================================================================
-
-  /** Add a node to the scene */
-  private addNode(node: HierarchyNode, parentId: string): string {
-    // Add node to scene
-    this.scene.nodes[node.id] = node;
-
-    // Add to parent's children
-    const parent = this.getNode(parentId);
-    if (parent) {
-      parent.children.push(node.id);
-      parent.updatedAt = Date.now();
-    }
-
-    this.scene.updatedAt = Date.now();
-    this.emit({ type: 'node-added', nodeId: node.id });
-
-    return node.id;
-  }
-
-  /** Remove a node and its descendants */
-  removeNode(nodeId: string, options?: NodeOperationOptions): boolean {
-    const node = this.getNode(nodeId);
-    if (!node || node.type === 'root') return false;
-
-    // Get all descendants to remove
-    const descendantIds = getDescendantIds(this.scene, nodeId);
-    const allIds = [nodeId, ...descendantIds];
-
-    // Remove tilemap data if applicable
-    for (const id of allIds) {
-      const n = this.getNode(id);
-      if (n && isTileMapNode(n) && n.tilemap) {
-        this.tileMapRegistry.delete(n.tilemap.tileMapId);
-      }
-    }
-
-    // Remove from parent's children
-    if (node.parentId) {
-      const parent = this.getNode(node.parentId);
-      if (parent) {
-        parent.children = parent.children.filter((id) => id !== nodeId);
-        if (!options?.skipTimestamp) {
-          parent.updatedAt = Date.now();
-        }
-      }
-    }
-
-    // Remove all nodes
-    for (const id of allIds) {
-      delete this.scene.nodes[id];
-      this.selectedNodeIds.delete(id);
-    }
-
-    if (!options?.skipTimestamp) {
-      this.scene.updatedAt = Date.now();
-    }
-
-    if (!options?.silent) {
-      this.emit({ type: 'node-removed', nodeId, nodeIds: allIds });
-    }
-
-    return true;
-  }
-
-  /** Update a node's properties */
-  updateNode(
-    nodeId: string,
-    updates: Partial<Omit<HierarchyNode, 'id' | 'type' | 'parentId' | 'children' | 'createdAt'>>,
-    options?: NodeOperationOptions
-  ): boolean {
-    const node = this.getNode(nodeId);
-    if (!node) return false;
-
-    Object.assign(node, updates);
-
-    if (!options?.skipTimestamp) {
-      node.updatedAt = Date.now();
-      this.scene.updatedAt = Date.now();
-    }
-
-    if (!options?.silent) {
-      this.emit({ type: 'node-updated', nodeId });
-    }
-
-    return true;
-  }
-
-  /** Update a node's transform */
-  updateTransform(nodeId: string, transform: Partial<NodeTransform>): boolean {
-    const node = this.getNode(nodeId);
-    if (!node) return false;
-
-    node.transform = { ...node.transform, ...transform };
-    node.updatedAt = Date.now();
-    this.scene.updatedAt = Date.now();
-
-    this.emit({ type: 'node-updated', nodeId });
-    return true;
-  }
-
-  /** Set node visibility */
-  setVisibility(nodeId: string, visibility: NodeVisibility): boolean {
-    return this.updateNode(nodeId, { visibility });
-  }
-
-  /** Rename a node */
-  renameNode(nodeId: string, name: string): boolean {
-    return this.updateNode(nodeId, { name });
-  }
-
-  // ============================================================================
-  // Hierarchy Operations
-  // ============================================================================
-
-  /** Move a node to a new parent */
-  reparentNode(nodeId: string, newParentId: string, index?: number): boolean {
-    const node = this.getNode(nodeId);
-    const newParent = this.getNode(newParentId);
-
-    if (!node || !newParent || node.type === 'root') return false;
-
-    // Can't reparent to self or descendant
-    if (nodeId === newParentId || isDescendantOf(this.scene, newParentId, nodeId)) {
-      return false;
-    }
-
-    const oldParentId = node.parentId;
-
-    // Remove from old parent
-    if (oldParentId) {
-      const oldParent = this.getNode(oldParentId);
-      if (oldParent) {
-        oldParent.children = oldParent.children.filter((id) => id !== nodeId);
-        oldParent.updatedAt = Date.now();
-      }
-    }
-
-    // Add to new parent
-    if (index !== undefined && index >= 0 && index <= newParent.children.length) {
-      newParent.children.splice(index, 0, nodeId);
-    } else {
-      newParent.children.push(nodeId);
-    }
-
-    node.parentId = newParentId;
-    node.updatedAt = Date.now();
-    newParent.updatedAt = Date.now();
-    this.scene.updatedAt = Date.now();
-
-    this.emit({
-      type: 'node-reparented',
-      nodeId,
-      previousParentId: oldParentId ?? undefined,
-      newParentId,
-    });
-
-    return true;
-  }
-
-  /** Reorder a node within its parent */
-  reorderNode(nodeId: string, newIndex: number): boolean {
-    const node = this.getNode(nodeId);
-    if (!node || !node.parentId) return false;
-
-    const parent = this.getNode(node.parentId);
-    if (!parent) return false;
-
-    const currentIndex = parent.children.indexOf(nodeId);
-    if (currentIndex === -1) return false;
-
-    // Remove from current position
-    parent.children.splice(currentIndex, 1);
-
-    // Insert at new position
-    const clampedIndex = Math.max(0, Math.min(newIndex, parent.children.length));
-    parent.children.splice(clampedIndex, 0, nodeId);
-
-    parent.updatedAt = Date.now();
-    this.scene.updatedAt = Date.now();
-
-    this.emit({ type: 'node-moved', nodeId });
-
-    return true;
-  }
-
-  /** Move node up in sibling order */
-  moveNodeUp(nodeId: string): boolean {
-    const node = this.getNode(nodeId);
-    if (!node || !node.parentId) return false;
-
-    const parent = this.getNode(node.parentId);
-    if (!parent) return false;
-
-    const currentIndex = parent.children.indexOf(nodeId);
-    if (currentIndex <= 0) return false;
-
-    return this.reorderNode(nodeId, currentIndex - 1);
-  }
-
-  /** Move node down in sibling order */
-  moveNodeDown(nodeId: string): boolean {
-    const node = this.getNode(nodeId);
-    if (!node || !node.parentId) return false;
-
-    const parent = this.getNode(node.parentId);
-    if (!parent) return false;
-
-    const currentIndex = parent.children.indexOf(nodeId);
-    if (currentIndex === -1 || currentIndex >= parent.children.length - 1) return false;
-
-    return this.reorderNode(nodeId, currentIndex + 1);
-  }
-
-  // ============================================================================
-  // Selection
-  // ============================================================================
-
-  /** Get selected node IDs */
-  getSelectedNodeIds(): string[] {
-    return Array.from(this.selectedNodeIds);
-  }
-
-  /** Get selected nodes */
-  getSelectedNodes(): HierarchyNode[] {
-    return this.getSelectedNodeIds()
-      .map((id) => this.getNode(id))
-      .filter((node): node is HierarchyNode => node !== undefined);
-  }
-
-  /** Check if a node is selected */
-  isSelected(nodeId: string): boolean {
-    return this.selectedNodeIds.has(nodeId);
-  }
-
-  /** Select a node (optionally additive) */
-  selectNode(nodeId: string, additive: boolean = false): void {
-    if (!additive) {
-      this.selectedNodeIds.clear();
-    }
-    this.selectedNodeIds.add(nodeId);
-
-    // Update node selected state
-    const node = this.getNode(nodeId);
-    if (node) {
-      node.selected = true;
-    }
-
-    this.emit({ type: 'selection-changed', nodeIds: this.getSelectedNodeIds() });
-  }
-
-  /** Deselect a node */
-  deselectNode(nodeId: string): void {
-    this.selectedNodeIds.delete(nodeId);
-
-    const node = this.getNode(nodeId);
-    if (node) {
-      node.selected = false;
-    }
-
-    this.emit({ type: 'selection-changed', nodeIds: this.getSelectedNodeIds() });
-  }
-
-  /** Clear selection */
-  clearSelection(): void {
-    for (const nodeId of this.selectedNodeIds) {
-      const node = this.getNode(nodeId);
-      if (node) {
-        node.selected = false;
-      }
-    }
-    this.selectedNodeIds.clear();
-    this.emit({ type: 'selection-changed', nodeIds: [] });
-  }
-
-  /** Select multiple nodes */
-  selectNodes(nodeIds: string[]): void {
-    this.clearSelection();
-    for (const nodeId of nodeIds) {
-      this.selectedNodeIds.add(nodeId);
-      const node = this.getNode(nodeId);
-      if (node) {
-        node.selected = true;
-      }
-    }
-    this.emit({ type: 'selection-changed', nodeIds: this.getSelectedNodeIds() });
-  }
-
-  // ============================================================================
-  // Duplication
-  // ============================================================================
-
-  /** Duplicate a node and its descendants */
-  duplicateNode(nodeId: string): string | null {
-    const node = this.getNode(nodeId);
-    if (!node || node.type === 'root') return null;
-
-    const newNode = this.deepCloneNode(node);
-    if (!newNode) return null;
-
-    return newNode.id;
-  }
-
-  /** Deep clone a node and its descendants */
-  private deepCloneNode(node: HierarchyNode, newParentId?: string): HierarchyNode | null {
-    const parentId = newParentId ?? node.parentId;
-    if (!parentId) return null;
-
-    const now = Date.now();
-    const newId = generateNodeId(node.type);
-
-    // Clone the node
-    const clonedNode: HierarchyNode = {
-      ...JSON.parse(JSON.stringify(node)),
-      id: newId,
-      parentId,
-      name: `${node.name} (copy)`,
-      children: [],
-      createdAt: now,
-      updatedAt: now,
-      selected: false,
-    };
-
-    // Handle tilemap-specific cloning
-    if (isTileMapNode(node) && node.tilemap) {
-      const originalTileMap = this.tileMapRegistry.get(node.tilemap.tileMapId);
-      if (originalTileMap) {
-        const clonedTileMap = createTileMap({
-          name: `${originalTileMap.name} (copy)`,
-          width: originalTileMap.width,
-          height: originalTileMap.height,
-          tileWidth: originalTileMap.tileWidth,
-          tileHeight: originalTileMap.tileHeight,
+  return false;
+};
+
+/**
+ * Get slot definition from a node
+ */
+const getSlotFromNode = (
+  node: HierarchyNode,
+  slotId: string
+): SlotDefinition | undefined => {
+  return node.widget?.slots.find((s) => s.id === slotId);
+};
+
+// =============================================================================
+// STORE IMPLEMENTATION
+// =============================================================================
+
+export const useSceneGraphStore = create<SceneGraphStore>()(
+  subscribeWithSelector(
+    immer((set, get) => ({
+      // === Initial State ===
+      nodes: new Map(),
+      rootId: null,
+      connections: new Map(),
+      manifests: new Map(),
+      selectedIds: new Set(),
+      draggingNodeId: null,
+      draggingSlot: null,
+      expandedIds: new Set(),
+      history: [],
+      historyIndex: -1,
+      maxHistorySize: 100,
+      version: 0,
+
+      // =================================================================
+      // NODE CRUD
+      // =================================================================
+
+      addNode: (node, parentId = null) => {
+        set((state) => {
+          // Validate parent exists
+          if (parentId && !state.nodes.has(parentId)) {
+            console.warn(`[SceneGraph] Parent ${parentId} not found`);
+            return;
+          }
+
+          // Set parent
+          node.parentId = parentId;
+
+          // Add to parent's children
+          if (parentId) {
+            const parent = state.nodes.get(parentId);
+            if (parent) {
+              parent.childIds.push(node.id);
+              node.siblingIndex = parent.childIds.length - 1;
+            }
+          }
+
+          // Add node
+          state.nodes.set(node.id, node);
+
+          // If this is root type, set as root
+          if (node.type === 'root') {
+            state.rootId = node.id;
+          }
+
+          // Auto-expand parent
+          if (parentId) {
+            state.expandedIds.add(parentId);
+          }
+
+          // History
+          state.history = state.history.slice(0, state.historyIndex + 1);
+          state.history.push(
+            createHistoryEntry('add', `Add ${node.name}`, { nodeId: node.id }, { node: { ...node } })
+          );
+          state.historyIndex = state.history.length - 1;
+          if (state.history.length > state.maxHistorySize) {
+            state.history.shift();
+            state.historyIndex--;
+          }
+
+          state.version++;
         });
-        // Copy layers and tiles
-        clonedTileMap.layers = JSON.parse(JSON.stringify(originalTileMap.layers));
-        clonedTileMap.tilesets = [...originalTileMap.tilesets];
+      },
 
-        this.tileMapRegistry.set(clonedTileMap.id, clonedTileMap);
-        clonedNode.tilemap = {
-          ...clonedNode.tilemap!,
-          tileMapId: clonedTileMap.id,
-          layers: clonedTileMap.layers.map((l) => l.id),
+      removeNode: (id, options = { cascade: true }) => {
+        set((state) => {
+          const node = state.nodes.get(id);
+          if (!node) return;
+
+          // Store for undo
+          const removedNodes: HierarchyNode[] = [];
+          const removedConnections: SlotConnection[] = [];
+
+          // Helper to remove a single node
+          const removeOne = (nodeId: string) => {
+            const n = state.nodes.get(nodeId);
+            if (!n) return;
+
+            removedNodes.push({ ...n });
+
+            // Remove from parent's children
+            if (n.parentId) {
+              const parent = state.nodes.get(n.parentId);
+              if (parent) {
+                parent.childIds = parent.childIds.filter((cid) => cid !== nodeId);
+              }
+            }
+
+            // Remove connections involving this node
+            state.connections.forEach((conn, connId) => {
+              if (conn.from.nodeId === nodeId || conn.to.nodeId === nodeId) {
+                removedConnections.push({ ...conn });
+                state.connections.delete(connId);
+              }
+            });
+
+            // Remove node
+            state.nodes.delete(nodeId);
+            state.selectedIds.delete(nodeId);
+            state.expandedIds.delete(nodeId);
+          };
+
+          if (options.cascade) {
+            // Remove all descendants first (depth-first)
+            const removeRecursive = (nodeId: string) => {
+              const n = state.nodes.get(nodeId);
+              if (!n) return;
+              [...n.childIds].forEach(removeRecursive);
+              removeOne(nodeId);
+            };
+            removeRecursive(id);
+          } else {
+            // Reparent children to grandparent
+            const children = [...node.childIds];
+            children.forEach((childId) => {
+              const child = state.nodes.get(childId);
+              if (child) {
+                child.parentId = node.parentId;
+                if (node.parentId) {
+                  const grandparent = state.nodes.get(node.parentId);
+                  grandparent?.childIds.push(childId);
+                }
+              }
+            });
+            removeOne(id);
+          }
+
+          // History
+          state.history = state.history.slice(0, state.historyIndex + 1);
+          state.history.push(
+            createHistoryEntry(
+              'remove',
+              `Remove ${node.name}`,
+              { nodes: removedNodes, connections: removedConnections },
+              { nodeId: id, cascade: options.cascade }
+            )
+          );
+          state.historyIndex = state.history.length - 1;
+
+          state.version++;
+        });
+      },
+
+      updateNode: (id, updates) => {
+        set((state) => {
+          const node = state.nodes.get(id);
+          if (!node) return;
+
+          const oldValues: Partial<HierarchyNode> = {};
+          (Object.keys(updates) as Array<keyof HierarchyNode>).forEach((key) => {
+            oldValues[key] = node[key] as any;
+          });
+
+          Object.assign(node, updates);
+          node.updatedAt = new Date().toISOString();
+
+          // History
+          state.history = state.history.slice(0, state.historyIndex + 1);
+          state.history.push(
+            createHistoryEntry('update', `Update ${node.name}`, { id, old: oldValues }, { id, new: updates })
+          );
+          state.historyIndex = state.history.length - 1;
+
+          state.version++;
+        });
+      },
+
+      getNode: (id) => get().nodes.get(id),
+
+      // =================================================================
+      // HIERARCHY OPERATIONS
+      // =================================================================
+
+      setParent: (nodeId, newParentId, siblingIndex) => {
+        set((state) => {
+          const node = state.nodes.get(nodeId);
+          if (!node) return;
+
+          // Prevent cycle
+          if (newParentId && wouldCreateCycle(state.nodes, nodeId, newParentId)) {
+            console.warn(`[SceneGraph] Would create cycle: ${nodeId} -> ${newParentId}`);
+            return;
+          }
+
+          const oldParentId = node.parentId;
+          const oldSiblingIndex = node.siblingIndex;
+
+          // Remove from old parent
+          if (oldParentId) {
+            const oldParent = state.nodes.get(oldParentId);
+            if (oldParent) {
+              oldParent.childIds = oldParent.childIds.filter((id) => id !== nodeId);
+              // Update sibling indices
+              oldParent.childIds.forEach((id, idx) => {
+                const sibling = state.nodes.get(id);
+                if (sibling) sibling.siblingIndex = idx;
+              });
+            }
+          }
+
+          // Add to new parent
+          node.parentId = newParentId;
+          if (newParentId) {
+            const newParent = state.nodes.get(newParentId);
+            if (newParent) {
+              const insertIndex = siblingIndex ?? newParent.childIds.length;
+              newParent.childIds.splice(insertIndex, 0, nodeId);
+              // Update sibling indices
+              newParent.childIds.forEach((id, idx) => {
+                const sibling = state.nodes.get(id);
+                if (sibling) sibling.siblingIndex = idx;
+              });
+              // Auto-expand new parent
+              state.expandedIds.add(newParentId);
+            }
+          } else {
+            node.siblingIndex = 0;
+          }
+
+          // History
+          state.history = state.history.slice(0, state.historyIndex + 1);
+          state.history.push(
+            createHistoryEntry(
+              'reparent',
+              `Move ${node.name}`,
+              { nodeId, oldParentId, oldSiblingIndex },
+              { nodeId, newParentId, siblingIndex }
+            )
+          );
+          state.historyIndex = state.history.length - 1;
+
+          state.version++;
+        });
+      },
+
+      reorderSiblings: (parentId, orderedChildIds) => {
+        set((state) => {
+          const parent = parentId ? state.nodes.get(parentId) : null;
+          if (parentId && !parent) return;
+
+          // For root-level reordering, we don't have a parent
+          const children = parentId
+            ? parent!.childIds
+            : Array.from(state.nodes.values())
+                .filter((n) => !n.parentId && n.type !== 'root')
+                .map((n) => n.id);
+
+          // Validate all IDs are valid children
+          if (!orderedChildIds.every((id) => children.includes(id))) {
+            console.warn('[SceneGraph] Invalid child IDs in reorder');
+            return;
+          }
+
+          if (parent) {
+            parent.childIds = orderedChildIds;
+          }
+
+          orderedChildIds.forEach((id, idx) => {
+            const child = state.nodes.get(id);
+            if (child) child.siblingIndex = idx;
+          });
+
+          state.version++;
+        });
+      },
+
+      duplicateNode: (id, deep = true) => {
+        const state = get();
+        const original = state.nodes.get(id);
+        if (!original) return null;
+
+        const cloneNode = (node: HierarchyNode, newParentId: string | null): HierarchyNode => {
+          const clone: HierarchyNode = {
+            ...JSON.parse(JSON.stringify(node)),
+            id: generateId(),
+            parentId: newParentId,
+            name: `${node.name} (copy)`,
+            childIds: [],
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+          };
+
+          // Clear connections (they reference old IDs)
+          if (clone.widget) {
+            clone.widget.connections = [];
+          }
+
+          return clone;
         };
-      }
-    }
 
-    // Add to scene
-    this.scene.nodes[newId] = clonedNode;
+        const clone = cloneNode(original, original.parentId);
 
-    // Add to parent
-    const parent = this.getNode(parentId);
-    if (parent) {
-      parent.children.push(newId);
-      parent.updatedAt = now;
-    }
+        // Add clone
+        get().addNode(clone, original.parentId);
 
-    // Clone children
-    for (const childId of node.children) {
-      const child = this.getNode(childId);
-      if (child) {
-        const clonedChild = this.deepCloneNode(child, newId);
-        if (clonedChild) {
-          clonedNode.children.push(clonedChild.id);
+        // Deep clone children
+        if (deep) {
+          const cloneChildren = (originalNode: HierarchyNode, cloneParentId: string) => {
+            originalNode.childIds.forEach((childId) => {
+              const child = state.nodes.get(childId);
+              if (child) {
+                const childClone = cloneNode(child, cloneParentId);
+                get().addNode(childClone, cloneParentId);
+                cloneChildren(child, childClone.id);
+              }
+            });
+          };
+          cloneChildren(original, clone.id);
         }
-      }
-    }
 
-    this.scene.updatedAt = now;
-    this.emit({ type: 'node-added', nodeId: newId });
+        return clone;
+      },
 
-    return clonedNode;
-  }
+      // =================================================================
+      // HIERARCHY QUERIES
+      // =================================================================
 
-  // ============================================================================
-  // Event System
-  // ============================================================================
+      getRoot: () => {
+        const state = get();
+        if (!state.rootId) return null;
+        return state.nodes.get(state.rootId) as SceneRootNode | null;
+      },
 
-  /** Subscribe to scene changes */
-  subscribe(listener: SceneChangeListener): () => void {
-    this.listeners.push(listener);
-    return () => {
-      this.listeners = this.listeners.filter((l) => l !== listener);
-    };
-  }
+      getParent: (id) => {
+        const node = get().nodes.get(id);
+        if (!node?.parentId) return null;
+        return get().nodes.get(node.parentId) ?? null;
+      },
 
-  /** Emit a change event */
-  private emit(event: SceneChangeEvent): void {
-    for (const listener of this.listeners) {
-      listener(event);
-    }
-  }
+      getChildren: (id) => {
+        const node = get().nodes.get(id);
+        if (!node) return [];
+        return node.childIds
+          .map((cid) => get().nodes.get(cid))
+          .filter((n): n is HierarchyNode => n !== undefined)
+          .sort((a, b) => a.siblingIndex - b.siblingIndex);
+      },
 
-  // ============================================================================
-  // Serialization
-  // ============================================================================
+      getAncestors: (id) => {
+        const ancestors: HierarchyNode[] = [];
+        let current = get().nodes.get(id);
 
-  /** Export scene to JSON */
-  exportScene(): string {
-    const exportData = {
-      scene: this.scene,
-      tilemaps: Object.fromEntries(this.tileMapRegistry),
-    };
-    return JSON.stringify(exportData, null, 2);
-  }
+        while (current?.parentId) {
+          const parent = get().nodes.get(current.parentId);
+          if (!parent) break;
+          ancestors.push(parent);
+          current = parent;
+        }
 
-  /** Import scene from JSON */
-  importScene(json: string): void {
-    const data = JSON.parse(json);
-    this.scene = data.scene;
-    this.tileMapRegistry = new Map(Object.entries(data.tilemaps || {}));
-    this.selectedNodeIds.clear();
-    this.emit({ type: 'settings-changed' });
-  }
-}
+        return ancestors;
+      },
 
-// ============================================================================
-// Factory Function
-// ============================================================================
+      getDescendants: (id) => {
+        const descendants: HierarchyNode[] = [];
+        const node = get().nodes.get(id);
+        if (!node) return [];
 
-/** Create a new SceneGraphService instance */
-export function createSceneGraphService(
-  sceneName: string = 'Untitled Scene',
-  settings?: Partial<SceneSettings>
-): SceneGraphService {
-  return new SceneGraphService(sceneName, settings);
-}
+        const collect = (nodeId: string) => {
+          const n = get().nodes.get(nodeId);
+          if (!n) return;
+          n.childIds.forEach((childId) => {
+            const child = get().nodes.get(childId);
+            if (child) {
+              descendants.push(child);
+              collect(childId);
+            }
+          });
+        };
 
-// ============================================================================
-// Singleton Instance (optional)
-// ============================================================================
+        collect(id);
+        return descendants;
+      },
 
-let defaultInstance: SceneGraphService | null = null;
+      getSiblings: (id) => {
+        const node = get().nodes.get(id);
+        if (!node) return [];
 
-/** Get or create the default SceneGraphService instance */
-export function getSceneGraphService(): SceneGraphService {
-  if (!defaultInstance) {
-    defaultInstance = createSceneGraphService();
-  }
-  return defaultInstance;
-}
+        if (!node.parentId) {
+          // Root-level siblings
+          return Array.from(get().nodes.values()).filter(
+            (n) => !n.parentId && n.id !== id && n.type !== 'root'
+          );
+        }
 
-/** Set the default SceneGraphService instance */
-export function setDefaultSceneGraphService(service: SceneGraphService): void {
-  defaultInstance = service;
-}
+        return get()
+          .getChildren(node.parentId)
+          .filter((n) => n.id !== id);
+      },
 
-export default SceneGraphService;
+      getDepth: (id) => {
+        return get().getAncestors(id).length;
+      },
+
+      // =================================================================
+      // CATEGORY QUERIES
+      // =================================================================
+
+      getNodesByType: (type) => {
+        return Array.from(get().nodes.values()).filter((n) => n.type === type);
+      },
+
+      getNodesByCategory: (category) => {
+        return Array.from(get().nodes.values()).filter(
+          (n) => n.type === 'widget' && n.widget?.categories.includes(category)
+        );
+      },
+
+      getNodesByTag: (tag) => {
+        return Array.from(get().nodes.values()).filter((n) => n.tags.includes(tag));
+      },
+
+      // =================================================================
+      // CONNECTION OPERATIONS
+      // =================================================================
+
+      connect: (from, to) => {
+        const state = get();
+
+        // Validate nodes exist
+        const fromNode = state.nodes.get(from.nodeId);
+        const toNode = state.nodes.get(to.nodeId);
+        if (!fromNode || !toNode) {
+          console.warn('[SceneGraph] Node not found for connection');
+          return null;
+        }
+
+        // Validate slots exist
+        const fromSlot = getSlotFromNode(fromNode, from.slotId);
+        const toSlot = getSlotFromNode(toNode, to.slotId);
+        if (!fromSlot || !toSlot) {
+          console.warn('[SceneGraph] Slot not found for connection');
+          return null;
+        }
+
+        // Validate direction (output -> input)
+        if (fromSlot.direction !== 'output' || toSlot.direction !== 'input') {
+          console.warn('[SceneGraph] Invalid connection direction');
+          return null;
+        }
+
+        // Check compatibility
+        const compat = get().checkSlotCompatibility(from, to);
+        if (!compat.compatible) {
+          console.warn(`[SceneGraph] Incompatible slots: ${compat.message}`);
+          return null;
+        }
+
+        // Check cardinality (single input can only have one connection)
+        if (toSlot.cardinality === 'single') {
+          const existingConnections = state.getConnectionsTo(to.nodeId, to.slotId);
+          if (existingConnections.length > 0) {
+            // Disconnect existing
+            existingConnections.forEach((conn) => {
+              get().disconnect(conn.id);
+            });
+          }
+        }
+
+        // Create connection
+        const connection: SlotConnection = {
+          id: generateId(),
+          from,
+          to,
+          enabled: true,
+        };
+
+        set((s) => {
+          s.connections.set(connection.id, connection);
+
+          // Also store in node's widget.connections
+          const node = s.nodes.get(to.nodeId);
+          if (node?.widget) {
+            node.widget.connections.push(connection);
+          }
+
+          // History
+          s.history = s.history.slice(0, s.historyIndex + 1);
+          s.history.push(
+            createHistoryEntry(
+              'connect',
+              `Connect ${fromNode.name}.${from.slotId} → ${toNode.name}.${to.slotId}`,
+              { connectionId: connection.id },
+              { connection: { ...connection } }
+            )
+          );
+          s.historyIndex = s.history.length - 1;
+
+          s.version++;
+        });
+
+        return connection;
+      },
+
+      disconnect: (connectionId) => {
+        set((state) => {
+          const connection = state.connections.get(connectionId);
+          if (!connection) return;
+
+          // Remove from connections map
+          state.connections.delete(connectionId);
+
+          // Remove from node's widget.connections
+          const toNode = state.nodes.get(connection.to.nodeId);
+          if (toNode?.widget) {
+            toNode.widget.connections = toNode.widget.connections.filter(
+              (c) => c.id !== connectionId
+            );
+          }
+
+          // History
+          state.history = state.history.slice(0, state.historyIndex + 1);
+          state.history.push(
+            createHistoryEntry(
+              'disconnect',
+              `Disconnect`,
+              { connection: { ...connection } },
+              { connectionId }
+            )
+          );
+          state.historyIndex = state.history.length - 1;
+
+          state.version++;
+        });
+      },
+
+      disconnectSlot: (nodeId, slotId) => {
+        const state = get();
+        const connections = [
+          ...state.getConnectionsFrom(nodeId, slotId),
+          ...state.getConnectionsTo(nodeId, slotId),
+        ];
+        connections.forEach((conn) => get().disconnect(conn.id));
+      },
+
+      getConnection: (id) => get().connections.get(id),
+
+      getConnectionsFrom: (nodeId, slotId) => {
+        return Array.from(get().connections.values()).filter(
+          (c) => c.from.nodeId === nodeId && (!slotId || c.from.slotId === slotId)
+        );
+      },
+
+      getConnectionsTo: (nodeId, slotId) => {
+        return Array.from(get().connections.values()).filter(
+          (c) => c.to.nodeId === nodeId && (!slotId || c.to.slotId === slotId)
+        );
+      },
+
+      // =================================================================
+      // UX SUPPORT METHODS
+      // =================================================================
+
+      checkSlotCompatibility: (from, to) => {
+        const state = get();
+
+        const fromNode = state.nodes.get(from.nodeId);
+        const toNode = state.nodes.get(to.nodeId);
+        if (!fromNode || !toNode) {
+          return { compatible: false, level: 'incompatible', message: 'Node not found', showWarning: false };
+        }
+
+        const fromSlot = getSlotFromNode(fromNode, from.slotId);
+        const toSlot = getSlotFromNode(toNode, to.slotId);
+        if (!fromSlot || !toSlot) {
+          return { compatible: false, level: 'incompatible', message: 'Slot not found', showWarning: false };
+        }
+
+        // Must be output -> input
+        if (fromSlot.direction !== 'output' || toSlot.direction !== 'input') {
+          return { compatible: false, level: 'incompatible', message: 'Wrong direction', showWarning: false };
+        }
+
+        // Check type compatibility using portTypes
+        const result = checkPortCompatibility(fromSlot.type, toSlot.type);
+
+        return {
+          compatible: result.canConnect,
+          level: result.level === PortCompatibility.EXACT ? 'exact' :
+                 result.level === PortCompatibility.SUBTYPE ? 'exact' :
+                 result.level === PortCompatibility.COERCIBLE ? 'coercible' :
+                 result.level === PortCompatibility.LOSSY ? 'lossy' : 'incompatible',
+          message: result.message,
+          showWarning: result.showWarning,
+        };
+      },
+
+      getCompatibleInputSlots: (fromSlot) => {
+        const state = get();
+        const results: Array<SlotRef & { node: HierarchyNode; slot: SlotDefinition }> = [];
+
+        const fromNode = state.nodes.get(fromSlot.nodeId);
+        const fromSlotDef = fromNode ? getSlotFromNode(fromNode, fromSlot.slotId) : null;
+        if (!fromSlotDef || fromSlotDef.direction !== 'output') return results;
+
+        // Check all nodes for compatible input slots
+        state.nodes.forEach((node) => {
+          if (node.type !== 'widget' || !node.widget) return;
+          if (node.id === fromSlot.nodeId) return; // Can't connect to self
+
+          node.widget.slots.forEach((slot) => {
+            if (slot.direction !== 'input') return;
+
+            const compat = state.checkSlotCompatibility(fromSlot, {
+              nodeId: node.id,
+              slotId: slot.id,
+            });
+
+            if (compat.compatible) {
+              results.push({
+                nodeId: node.id,
+                slotId: slot.id,
+                node,
+                slot,
+              });
+            }
+          });
+        });
+
+        return results;
+      },
+
+      getCompatibleManifestsForSlot: (nodeId, slotId) => {
+        const state = get();
+        const node = state.nodes.get(nodeId);
+        if (!node?.widget) return [];
+
+        const slot = getSlotFromNode(node, slotId);
+        if (!slot || slot.direction !== 'input') return [];
+
+        const results: WidgetManifestV4[] = [];
+
+        state.manifests.forEach((manifest) => {
+          // Check if manifest has an output slot compatible with this input
+          const hasCompatibleOutput = manifest.slots.some((manifestSlot) => {
+            if (manifestSlot.direction !== 'output') return false;
+
+            const compat = checkPortCompatibility(manifestSlot.type, slot.type);
+            return compat.canConnect;
+          });
+
+          if (hasCompatibleOutput) {
+            results.push(manifest);
+          }
+        });
+
+        // Sort by suggested categories first
+        if (slot.suggestedCategories?.length) {
+          results.sort((a, b) => {
+            const aInSuggested = slot.suggestedCategories!.includes(a.category) ? 0 : 1;
+            const bInSuggested = slot.suggestedCategories!.includes(b.category) ? 0 : 1;
+            return aInSuggested - bInSuggested;
+          });
+        }
+
+        return results;
+      },
+
+      getCompatibleNodesForSlot: (nodeId, slotId) => {
+        const state = get();
+        const node = state.nodes.get(nodeId);
+        if (!node?.widget) return [];
+
+        const slot = getSlotFromNode(node, slotId);
+        if (!slot || slot.direction !== 'input') return [];
+
+        const results: Array<{ node: HierarchyNode; outputSlot: SlotDefinition }> = [];
+
+        state.nodes.forEach((otherNode) => {
+          if (otherNode.id === nodeId) return;
+          if (otherNode.type !== 'widget' || !otherNode.widget) return;
+
+          otherNode.widget.slots.forEach((otherSlot) => {
+            if (otherSlot.direction !== 'output') return;
+
+            const compat = checkPortCompatibility(otherSlot.type, slot.type);
+            if (compat.canConnect) {
+              results.push({ node: otherNode, outputSlot: otherSlot });
+            }
+          });
+        });
+
+        return results;
+      },
+
+      suggestConnectionsForProximity: (nodeAId, nodeBId) => {
+        const state = get();
+        const nodeA = state.nodes.get(nodeAId);
+        const nodeB = state.nodes.get(nodeBId);
+
+        if (!nodeA?.widget || !nodeB?.widget) return [];
+
+        const suggestions: ConnectionSuggestion[] = [];
+
+        // Check A outputs -> B inputs
+        nodeA.widget.slots
+          .filter((s) => s.direction === 'output')
+          .forEach((outputSlot) => {
+            nodeB.widget!.slots
+              .filter((s) => s.direction === 'input')
+              .forEach((inputSlot) => {
+                const compat = checkPortCompatibility(outputSlot.type, inputSlot.type);
+                if (compat.canConnect) {
+                  // Calculate confidence based on:
+                  // - Exact match = highest
+                  // - Suggested category = higher
+                  // - Required slot = higher
+                  let confidence = 0.5;
+
+                  if (compat.level === PortCompatibility.EXACT) confidence += 0.3;
+                  if (inputSlot.suggestedCategories?.some((c) =>
+                    nodeA.widget!.categories.includes(c)
+                  )) {
+                    confidence += 0.15;
+                  }
+                  if (inputSlot.required) confidence += 0.1;
+                  if (compat.level === PortCompatibility.LOSSY) confidence -= 0.2;
+
+                  suggestions.push({
+                    from: { nodeId: nodeAId, slotId: outputSlot.id },
+                    to: { nodeId: nodeBId, slotId: inputSlot.id },
+                    confidence: Math.min(1, Math.max(0, confidence)),
+                    reason: `Connect ${nodeA.name}.${outputSlot.name} → ${nodeB.name}.${inputSlot.name}`,
+                  });
+                }
+              });
+          });
+
+        // Check B outputs -> A inputs
+        nodeB.widget.slots
+          .filter((s) => s.direction === 'output')
+          .forEach((outputSlot) => {
+            nodeA.widget!.slots
+              .filter((s) => s.direction === 'input')
+              .forEach((inputSlot) => {
+                const compat = checkPortCompatibility(outputSlot.type, inputSlot.type);
+                if (compat.canConnect) {
+                  let confidence = 0.5;
+
+                  if (compat.level === PortCompatibility.EXACT) confidence += 0.3;
+                  if (inputSlot.suggestedCategories?.some((c) =>
+                    nodeB.widget!.categories.includes(c)
+                  )) {
+                    confidence += 0.15;
+                  }
+                  if (inputSlot.required) confidence += 0.1;
+                  if (compat.level === PortCompatibility.LOSSY) confidence -= 0.2;
+
+                  suggestions.push({
+                    from: { nodeId: nodeBId, slotId: outputSlot.id },
+                    to: { nodeId: nodeAId, slotId: inputSlot.id },
+                    confidence: Math.min(1, Math.max(0, confidence)),
+                    reason: `Connect ${nodeB.name}.${outputSlot.name} → ${nodeA.name}.${inputSlot.name}`,
+                  });
+                }
+              });
+          });
+
+        // Sort by confidence
+        return suggestions.sort((a, b) => b.confidence - a.confidence);
+      },
+
+      getEmptyRequiredSlots: (nodeId) => {
+        const state = get();
+        const node = state.nodes.get(nodeId);
+        if (!node?.widget) return [];
+
+        return node.widget.slots.filter((slot) => {
+          if (slot.direction !== 'input') return false;
+          if (!slot.required) return false;
+
+          // Check if connected
+          const connections = state.getConnectionsTo(nodeId, slot.id);
+          return connections.length === 0;
+        });
+      },
+
+      getEmptySlots: (nodeId) => {
+        const state = get();
+        const node = state.nodes.get(nodeId);
+        if (!node?.widget) return [];
+
+        return node.widget.slots.filter((slot) => {
+          if (slot.direction !== 'input') return false;
+
+          const connections = state.getConnectionsTo(nodeId, slot.id);
+          return connections.length === 0;
+        });
+      },
+
+      getSlotDefinition: (nodeId, slotId) => {
+        const node = get().nodes.get(nodeId);
+        if (!node?.widget) return undefined;
+        return getSlotFromNode(node, slotId);
+      },
+
+      getSlotValue: (_nodeId, _slotId) => {
+        // TODO: Implement actual value propagation
+        // This would integrate with the pipeline runtime
+        return undefined;
+      },
+
+      // =================================================================
+      // SELECTION
+      // =================================================================
+
+      select: (id, additive = false) => {
+        set((state) => {
+          if (!additive) {
+            state.selectedIds.clear();
+          }
+          state.selectedIds.add(id);
+          state.version++;
+        });
+      },
+
+      selectMultiple: (ids) => {
+        set((state) => {
+          state.selectedIds.clear();
+          ids.forEach((id) => state.selectedIds.add(id));
+          state.version++;
+        });
+      },
+
+      clearSelection: () => {
+        set((state) => {
+          state.selectedIds.clear();
+          state.version++;
+        });
+      },
+
+      isSelected: (id) => get().selectedIds.has(id),
+
+      // =================================================================
+      // EXPANSION
+      // =================================================================
+
+      toggleExpanded: (id) => {
+        set((state) => {
+          if (state.expandedIds.has(id)) {
+            state.expandedIds.delete(id);
+          } else {
+            state.expandedIds.add(id);
+          }
+          state.version++;
+        });
+      },
+
+      expandTo: (id) => {
+        const ancestors = get().getAncestors(id);
+        set((state) => {
+          ancestors.forEach((a) => state.expandedIds.add(a.id));
+          state.version++;
+        });
+      },
+
+      collapseAll: () => {
+        set((state) => {
+          state.expandedIds.clear();
+          state.version++;
+        });
+      },
+
+      expandAll: () => {
+        set((state) => {
+          state.nodes.forEach((node) => {
+            if (node.childIds.length > 0) {
+              state.expandedIds.add(node.id);
+            }
+          });
+          state.version++;
+        });
+      },
+
+      // =================================================================
+      // DRAG STATE
+      // =================================================================
+
+      startDraggingNode: (id) => {
+        set((state) => {
+          state.draggingNodeId = id;
+        });
+      },
+
+      stopDraggingNode: () => {
+        set((state) => {
+          state.draggingNodeId = null;
+        });
+      },
+
+      startDraggingSlot: (slot) => {
+        set((state) => {
+          state.draggingSlot = slot;
+        });
+      },
+
+      stopDraggingSlot: () => {
+        set((state) => {
+          state.draggingSlot = null;
+        });
+      },
+
+      // =================================================================
+      // HISTORY
+      // =================================================================
+
+      undo: () => {
+        set((state) => {
+          if (state.historyIndex < 0) return;
+
+          const entry = state.history[state.historyIndex];
+          state.historyIndex--;
+
+          // Restore state based on entry type
+          switch (entry.type) {
+            case 'add': {
+              const { nodeId } = entry.undoData as { nodeId: string };
+              const node = state.nodes.get(nodeId);
+              if (node?.parentId) {
+                const parent = state.nodes.get(node.parentId);
+                if (parent) {
+                  parent.childIds = parent.childIds.filter((id) => id !== nodeId);
+                }
+              }
+              state.nodes.delete(nodeId);
+              break;
+            }
+            case 'remove': {
+              const { nodes, connections } = entry.undoData as {
+                nodes: HierarchyNode[];
+                connections: SlotConnection[];
+              };
+              nodes.forEach((n) => state.nodes.set(n.id, n));
+              connections.forEach((c) => state.connections.set(c.id, c));
+              // Restore parent-child relationships
+              nodes.forEach((n) => {
+                if (n.parentId) {
+                  const parent = state.nodes.get(n.parentId);
+                  if (parent && !parent.childIds.includes(n.id)) {
+                    parent.childIds.push(n.id);
+                  }
+                }
+              });
+              break;
+            }
+            case 'update': {
+              const { id, old } = entry.undoData as { id: string; old: Partial<HierarchyNode> };
+              const node = state.nodes.get(id);
+              if (node) Object.assign(node, old);
+              break;
+            }
+            case 'connect': {
+              const { connectionId } = entry.undoData as { connectionId: string };
+              state.connections.delete(connectionId);
+              break;
+            }
+            case 'disconnect': {
+              const { connection } = entry.undoData as { connection: SlotConnection };
+              state.connections.set(connection.id, connection);
+              break;
+            }
+            case 'reparent': {
+              const { nodeId, oldParentId, oldSiblingIndex } = entry.undoData as {
+                nodeId: string;
+                oldParentId: string | null;
+                oldSiblingIndex: number;
+              };
+              // This would need to call setParent but we're in immer...
+              // For now, direct manipulation
+              const node = state.nodes.get(nodeId);
+              if (node) {
+                // Remove from current parent
+                if (node.parentId) {
+                  const currentParent = state.nodes.get(node.parentId);
+                  if (currentParent) {
+                    currentParent.childIds = currentParent.childIds.filter((id) => id !== nodeId);
+                  }
+                }
+                // Add to old parent
+                node.parentId = oldParentId;
+                node.siblingIndex = oldSiblingIndex;
+                if (oldParentId) {
+                  const oldParent = state.nodes.get(oldParentId);
+                  if (oldParent) {
+                    oldParent.childIds.splice(oldSiblingIndex, 0, nodeId);
+                  }
+                }
+              }
+              break;
+            }
+          }
+
+          state.version++;
+        });
+      },
+
+      redo: () => {
+        set((state) => {
+          if (state.historyIndex >= state.history.length - 1) return;
+
+          state.historyIndex++;
+          const entry = state.history[state.historyIndex];
+
+          // Apply redo based on entry type
+          switch (entry.type) {
+            case 'add': {
+              const { node } = entry.redoData as { node: HierarchyNode };
+              state.nodes.set(node.id, node);
+              if (node.parentId) {
+                const parent = state.nodes.get(node.parentId);
+                if (parent && !parent.childIds.includes(node.id)) {
+                  parent.childIds.push(node.id);
+                }
+              }
+              break;
+            }
+            case 'remove': {
+              const { nodeId, cascade } = entry.redoData as { nodeId: string; cascade: boolean };
+              // Simplified - just remove the node
+              const node = state.nodes.get(nodeId);
+              if (node) {
+                if (node.parentId) {
+                  const parent = state.nodes.get(node.parentId);
+                  if (parent) {
+                    parent.childIds = parent.childIds.filter((id) => id !== nodeId);
+                  }
+                }
+                if (cascade) {
+                  const removeRecursive = (id: string) => {
+                    const n = state.nodes.get(id);
+                    if (!n) return;
+                    [...n.childIds].forEach(removeRecursive);
+                    state.nodes.delete(id);
+                  };
+                  removeRecursive(nodeId);
+                } else {
+                  state.nodes.delete(nodeId);
+                }
+              }
+              break;
+            }
+            case 'update': {
+              const { id, new: updates } = entry.redoData as {
+                id: string;
+                new: Partial<HierarchyNode>;
+              };
+              const node = state.nodes.get(id);
+              if (node) Object.assign(node, updates);
+              break;
+            }
+            case 'connect': {
+              const { connection } = entry.redoData as { connection: SlotConnection };
+              state.connections.set(connection.id, connection);
+              break;
+            }
+            case 'disconnect': {
+              const { connectionId } = entry.redoData as { connectionId: string };
+              state.connections.delete(connectionId);
+              break;
+            }
+            case 'reparent': {
+              const { nodeId, newParentId, siblingIndex } = entry.redoData as {
+                nodeId: string;
+                newParentId: string | null;
+                siblingIndex?: number;
+              };
+              const node = state.nodes.get(nodeId);
+              if (node) {
+                if (node.parentId) {
+                  const oldParent = state.nodes.get(node.parentId);
+                  if (oldParent) {
+                    oldParent.childIds = oldParent.childIds.filter((id) => id !== nodeId);
+                  }
+                }
+                node.parentId = newParentId;
+                if (newParentId) {
+                  const newParent = state.nodes.get(newParentId);
+                  if (newParent) {
+                    const idx = siblingIndex ?? newParent.childIds.length;
+                    newParent.childIds.splice(idx, 0, nodeId);
+                    node.siblingIndex = idx;
+                  }
+                }
+              }
+              break;
+            }
+          }
+
+          state.version++;
+        });
+      },
+
+      canUndo: () => get().historyIndex >= 0,
+
+      canRedo: () => get().historyIndex < get().history.length - 1,
+
+      clearHistory: () => {
+        set((state) => {
+          state.history = [];
+          state.historyIndex = -1;
+        });
+      },
+
+      // =================================================================
+      // MANIFEST MANAGEMENT
+      // =================================================================
+
+      registerManifest: (manifest) => {
+        set((state) => {
+          state.manifests.set(manifest.id, manifest);
+        });
+      },
+
+      registerManifests: (manifests) => {
+        set((state) => {
+          manifests.forEach((m) => state.manifests.set(m.id, m));
+        });
+      },
+
+      getManifest: (id) => get().manifests.get(id),
+
+      // =================================================================
+      // SERIALIZATION
+      // =================================================================
+
+      serialize: () => {
+        const state = get();
+        return JSON.stringify({
+          nodes: Array.from(state.nodes.entries()),
+          connections: Array.from(state.connections.entries()),
+          rootId: state.rootId,
+        });
+      },
+
+      deserialize: (json) => {
+        try {
+          const data = JSON.parse(json);
+          set((state) => {
+            state.nodes = new Map(data.nodes);
+            state.connections = new Map(data.connections);
+            state.rootId = data.rootId;
+            state.selectedIds.clear();
+            state.expandedIds.clear();
+            state.history = [];
+            state.historyIndex = -1;
+            state.version++;
+          });
+        } catch (e) {
+          console.error('[SceneGraph] Failed to deserialize:', e);
+        }
+      },
+
+      reset: () => {
+        set((state) => {
+          state.nodes.clear();
+          state.connections.clear();
+          state.rootId = null;
+          state.selectedIds.clear();
+          state.expandedIds.clear();
+          state.draggingNodeId = null;
+          state.draggingSlot = null;
+          state.history = [];
+          state.historyIndex = -1;
+          state.version++;
+        });
+      },
+    }))
+  )
+);
+
+// =============================================================================
+// CONVENIENCE HOOKS
+// =============================================================================
+
+/**
+ * Hook to get nodes that can fill a specific slot.
+ * Used by the slot picker UI.
+ */
+export const useCompatibleWidgetsForSlot = (nodeId: string, slotId: string) => {
+  const manifests = useSceneGraphStore((s) => s.getCompatibleManifestsForSlot(nodeId, slotId));
+  const existingNodes = useSceneGraphStore((s) => s.getCompatibleNodesForSlot(nodeId, slotId));
+  return { manifests, existingNodes };
+};
+
+/**
+ * Hook to get compatible slots during drag.
+ * Used for highlighting valid drop targets.
+ */
+export const useCompatibleSlotsForDrag = () => {
+  const draggingSlot = useSceneGraphStore((s) => s.draggingSlot);
+  const getCompatibleInputSlots = useSceneGraphStore((s) => s.getCompatibleInputSlots);
+
+  if (!draggingSlot) return [];
+  return getCompatibleInputSlots(draggingSlot);
+};
+
+/**
+ * Hook to check if a slot is empty.
+ */
+export const useIsSlotEmpty = (nodeId: string, slotId: string) => {
+  const connections = useSceneGraphStore((s) => s.getConnectionsTo(nodeId, slotId));
+  return connections.length === 0;
+};
+
+/**
+ * Hook to get empty slots for a node.
+ */
+export const useEmptySlots = (nodeId: string) => {
+  return useSceneGraphStore((s) => s.getEmptySlots(nodeId));
+};
+
+// =============================================================================
+// SELECTORS
+// =============================================================================
+
+export const selectNodes = (state: SceneGraphStore) => state.nodes;
+export const selectConnections = (state: SceneGraphStore) => state.connections;
+export const selectSelectedIds = (state: SceneGraphStore) => state.selectedIds;
+export const selectDraggingSlot = (state: SceneGraphStore) => state.draggingSlot;
+export const selectVersion = (state: SceneGraphStore) => state.version;

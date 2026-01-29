@@ -103,3 +103,25 @@ export type {
 // TileMap hook for spatial grid systems
 export { useTileMap, default as useTileMapDefault } from './useTileMap';
 export type { UseTileMapOptions, UseTileMapReturn } from './useTileMap';
+
+// Gamepad input hook
+export {
+  useGamepadInput,
+  GAMEPAD_BUTTONS,
+  GAMEPAD_AXES,
+} from './useGamepadInput';
+export type {
+  GamepadState,
+  GamepadActions,
+  UseGamepadInputOptions,
+  UseGamepadInputReturn,
+} from './useGamepadInput';
+
+// Widget debug hooks
+export {
+  useWidgetConnectionStatus,
+  useWidgetDebugEvents,
+  useGlobalDebugEvents,
+  useDebugService,
+  useConnectionIndicator,
+} from './useWidgetDebug';
