@@ -99,7 +99,7 @@ import { EnvironmentThemeSelectorWidget } from './spatial/EnvironmentThemeSelect
 import { ARPortalWidget } from './spatial/ARPortalWidget';
 
 // Library/Collection Widgets
-import { LibraryManager } from '../LibraryManager';
+import { LibraryManagerWidget } from '../LibraryManager';
 import { TeleportSpotsWidget } from './spatial/TeleportSpotsWidget';
 import { BubbleWandWidget } from './spatial/BubbleWand';
 import { TargetPracticeGameWidget, TargetPracticeGameWidgetExport } from './spatial/TargetPracticeGameWidget';
@@ -265,7 +265,7 @@ export const BUILTIN_WIDGETS: Record<string, BuiltinWidget> = {
   'stickernest.demo-data-table': DemoDataTableWidget,
 
   // Library/Collection Widgets
-  'stickernest.library-manager': LibraryManager,
+  'stickernest.library-manager': LibraryManagerWidget,
 
   // New Core Widgets
   'stickernest.clock': ClockWidget,

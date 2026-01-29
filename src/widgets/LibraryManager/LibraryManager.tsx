@@ -5,6 +5,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { BookCollectionService, type Book, type BookCollection } from '../../services/BookCollectionService';
+import { BookSearchModal } from '../../components/BookSearchModal';
 
 interface LibraryManagerProps {
   initialView?: 'grid' | 'list' | 'collections';
@@ -23,6 +24,7 @@ export const LibraryManager: React.FC<LibraryManagerProps> = ({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showAddForm, setShowAddForm] = useState(false);
+  const [showSearchModal, setShowSearchModal] = useState(false);
 
   // Load data
   useEffect(() => {
@@ -117,12 +119,20 @@ export const LibraryManager: React.FC<LibraryManagerProps> = ({
       <div className="bg-gray-800 border-b border-gray-700 p-4">
         <div className="flex items-center justify-between mb-3">
           <h2 className="text-xl font-bold">📚 My Library</h2>
-          <button
-            onClick={() => setShowAddForm(true)}
-            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded-lg text-sm font-medium transition-colors"
-          >
-            + Add Book
-          </button>
+          <div className="flex gap-2">
+            <button
+              onClick={() => setShowSearchModal(true)}
+              className="px-4 py-2 bg-purple-600 hover:bg-purple-700 rounded-lg text-sm font-medium transition-colors"
+            >
+              🔍 Search Books
+            </button>
+            <button
+              onClick={() => setShowAddForm(true)}
+              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded-lg text-sm font-medium transition-colors"
+            >
+              + Add Book
+            </button>
+          </div>
         </div>
 
         {/* Search */}
@@ -198,6 +208,14 @@ export const LibraryManager: React.FC<LibraryManagerProps> = ({
         <AddBookModal
           onAdd={handleAddBook}
           onClose={() => setShowAddForm(false)}
+        />
+      )}
+
+      {/* Search Books Modal */}
+      {showSearchModal && (
+        <BookSearchModal
+          onClose={() => setShowSearchModal(false)}
+          onBookAdded={loadData}
         />
       )}
     </div>
