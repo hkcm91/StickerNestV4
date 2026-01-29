@@ -6,675 +6,813 @@
 
 ---
 
-## Executive Summary
+# PART 1: CONTEXT
 
-### What is StickerNest?
+## Why Does StickerNest Exist?
 
-StickerNest is a **creative platform** that enables users to build interactive experiences—from simple canvas layouts to full games—by combining **widgets** (modular, reusable components) on a **canvas** (the scene). Think of it as a middle ground between:
+### The Problem With Existing Tools
 
-- **Canva/Figma** (easy drag-drop visual building)
-- **Unity/Godot** (powerful game engine with hierarchies and components)
-- **Scratch/Bolt** (visual programming through connections)
+| Tool | Good At | Bad At |
+|------|---------|--------|
+| **Canva/Figma** | Easy drag-drop, beautiful results | No interactivity, no games, no logic |
+| **Unity/Godot** | Powerful, professional games | Steep learning curve, intimidating for non-coders |
+| **Scratch** | Visual programming, kid-friendly | Limited visuals, can't make "real" games |
+| **RPG Maker** | Easy game making | Only makes one type of game |
 
-The vision: **Anyone can build games and interactive experiences by stacking widgets together like Lego blocks.**
+**The gap:** There's no tool where a non-coder can drag widgets together to make an interactive game, while a coder can extend it with custom logic.
 
-### What Problems Are We Solving?
+### What StickerNest Should Be
 
-1. **The hierarchy system is fragmented** - Three parallel systems (TransformService, GameObject, Canvas entities) that don't talk to each other. Users can't see parent-child relationships or data flow.
+**StickerNest is a creative platform where you build interactive experiences by connecting widgets like Lego blocks.**
 
-2. **Widgets are isolated islands** - Each widget reinvents persistence, coordinates, and state management. A map builder widget can't share its grid with a character controller widget.
+- **For non-coders:** Drag a Character widget, snap an Inventory widget to it, snap a Sprite widget to it. Hit play. It works.
+- **For coders:** Build custom widgets, upload them, share them. Other people can use your AI brain in their games.
+- **For both:** The same project can be viewed as a visual tree (hierarchy) or a node graph (pipeline). Same data, different views.
 
-3. **No "Lego snap" experience** - Users can't see what connects to what. There's no visual feedback for compatible connections. Building feels like guesswork.
+### Why "Lego Blocks"?
 
-4. **Core engine gaps** - Missing 2D physics, gamepad support, and audio file playback. These gaps force widgets to implement their own solutions (badly).
+Lego works because:
+1. **Compatible pieces connect** - You can't force incompatible pieces together
+2. **You see what's possible** - The pegs and holes tell you what fits
+3. **No wrong moves** - If it snaps, it works
+4. **Progressive complexity** - Start simple, add more pieces
 
-5. **Map building is painful** - Spatial systems (grids, tiles, coordinates) live in widgets instead of core. Every map widget reinvents the wheel, and they can't interoperate.
-
-### What's The Solution?
-
-**A unified architecture where:**
-
-1. **Hierarchy = Pipeline** - The scene tree IS the data flow graph. Same data, two views (tree view and node graph view).
-
-2. **Slots are the connectors** - Widgets declare typed input/output slots. Compatible slots highlight when dragging. "If it snaps, it works."
-
-3. **Core handles data + simulation** - Physics, tiles, coordinates, persistence live in the engine. Widgets don't need to reinvent these.
-
-4. **Widgets handle UI + commands** - Widgets display data and emit commands. They're swappable and customizable.
-
-5. **Multi-axis categorization** - Widgets are classified by Function (what it does), Data Type (what it works with), and Domain (where it's used). This enables smart discovery.
+StickerNest should work the same way with widgets.
 
 ---
 
-## The Vision: "Lego Snap" Experience
+## Glossary
 
-### For Non-Coders (The Dream)
+**Read this first.** These terms are used throughout the document.
 
-```
-User wants to build a farming game:
+| Term | Definition | Example |
+|------|------------|---------|
+| **Widget** | A reusable, self-contained component that does one thing | Inventory widget, Character widget, Timer widget |
+| **Canvas** | The 2D workspace where you place widgets | Like a Figma artboard |
+| **Scene** | The runtime version of a canvas. Canvas = edit time, Scene = play time | When you hit "Play", the canvas becomes a scene |
+| **Hierarchy** | The parent-child tree structure of everything in a scene | Character contains Sprite, Inventory, AI as children |
+| **Slot** | A typed connection point on a widget. Inputs receive data, outputs send data | Character has an "inventory" input slot that accepts Inventory widgets |
+| **Connection** | A link between an output slot and an input slot | Inventory.items → HUD.displayItems |
+| **Pipeline** | A chain of connected widgets where data flows through | Database → Filter → Display |
+| **Scene Graph** | The data structure that holds all nodes, their relationships, and connections | The "source of truth" for what exists |
+| **Core Engine** | Built-in systems that widgets depend on (physics, input, audio) | Not swappable, always available |
+| **Manifest** | A JSON declaration of what a widget is, what slots it has, what it needs | Like a widget's "spec sheet" |
+| **Category** | A classification for discoverability | "Creator", "Display", "Connector" |
+| **Domain** | The use-case area a widget belongs to | "game", "productivity", "creative" |
 
-1. Drags "Character" widget onto canvas
-   → System shows: "Character needs: Visual, Controller, Stats, Inventory"
+---
 
-2. Drags "Sprite" widget near Character
-   → Sprite's output slot glows green (compatible!)
-   → Drops it → Connection snaps into place
+## Visual: What Are Slots?
 
-3. Opens widget browser, filters by "game + inventory"
-   → Sees: "Simple Inventory", "Grid Inventory", "Equipment Slots"
-   → Picks one, drags to Character's inventory slot
-
-4. Continues stacking widgets...
-   → Weather widget connects to Lighting
-   → Crop widget connects to Inventory + Weather
-   → Timer widget connects to Day/Night cycle
-
-5. Hits "Play" → It works. No code written.
-```
-
-### For Coders (The Power)
+Slots are the "Lego pegs" that let widgets connect.
 
 ```
-Developer wants custom behavior:
+┌─────────────────────────────────────┐
+│         CHARACTER WIDGET            │
+│                                     │
+│  ┌─────────┐        ┌─────────┐    │
+│  │ visual  │◄──     │position │────►│   ← Output: sends data OUT
+│  │ (input) │        │(output) │    │
+│  └─────────┘        └─────────┘    │
+│  ┌─────────┐        ┌─────────┐    │
+│  │   ai    │◄──     │ health  │────►│
+│  │ (input) │        │(output) │    │
+│  └─────────┘        └─────────┘    │
+│  ┌─────────┐        ┌─────────┐    │
+│  │  stats  │◄──     │ events  │────►│
+│  │ (input) │        │(output) │    │
+│  └─────────┘        └─────────┘    │
+│  ┌─────────┐                       │
+│  │inventory│◄──   ← Input: receives data IN
+│  │ (input) │                       │
+│  └─────────┘                       │
+└─────────────────────────────────────┘
 
-1. Creates custom "CropGrowthAI" widget
-   → Declares inputs: weather, soil_quality, time
-   → Declares outputs: growth_stage, ready_to_harvest
+Inputs (◄):  What this widget NEEDS from other widgets
+Outputs (►): What this widget PROVIDES to other widgets
+```
 
-2. Uploads widget to library
-   → System auto-categorizes: Function=Automation, DataType=GameState, Domain=game
+### How Connections Work
 
-3. Widget appears in browser for all users
-   → Shows as compatible with Crop widgets
-   → Other devs can use it in their farming games
+```
+┌──────────────┐         ┌──────────────┐
+│    SPRITE    │         │  CHARACTER   │
+│              │         │              │
+│   image ────►├────────►├─► visual     │
+│              │         │              │
+└──────────────┘         └──────────────┘
+      │                        │
+      │    Output "image"      │    Input "visual"
+      │    Type: Image         │    Type: Image
+      │                        │
+      └────── COMPATIBLE! ─────┘
+              (both are Image type)
+```
+
+### The "Lego Snap" UX
+
+```
+DRAGGING A SPRITE WIDGET:
+
+Before drop:
+┌──────────────┐         ┌──────────────┐
+│    SPRITE    │         │  CHARACTER   │
+│    ~~~~~~    │ drag    │              │
+│   image ────►├ ─ ─ ─ ─►├─► visual ●   │  ← Green dot: COMPATIBLE
+│              │         │              │
+└──────────────┘         │─► ai     ○   │  ← Gray dot: INCOMPATIBLE
+                         │              │     (AI needs AI type, not Image)
+                         └──────────────┘
+
+After drop:
+┌──────────────┐         ┌──────────────┐
+│    SPRITE    │─────────│  CHARACTER   │
+│   image ─────┼────────►├─► visual ●   │  ← Connected!
+│              │         │              │
+└──────────────┘         └──────────────┘
 ```
 
 ---
 
-## Architecture Overview
+## Before & After
 
-### The Layer Cake
+### BEFORE: Map Building Today
 
 ```
-┌─────────────────────────────────────────────────────────────────┐
-│                        USER INTERFACE                           │
-│  Canvas, Hierarchy Panel, Widget Browser, Property Inspector    │
-└─────────────────────────────────────────────────────────────────┘
-                              │
-                              ▼
-┌─────────────────────────────────────────────────────────────────┐
-│                          WIDGETS                                │
-│  UI components that display data and emit commands              │
-│  - Run in sandboxed iframes (security)                          │
-│  - Declare slots (inputs/outputs)                               │
-│  - Categorized by Function + DataType + Domain                  │
-│  Examples: TerrainPalette, InventoryDisplay, CharacterSheet     │
-└─────────────────────────────────────────────────────────────────┘
-                              │
-              Commands (paint, move, spawn) + Queries (getTile, getEntity)
-                              │
-                              ▼
-┌─────────────────────────────────────────────────────────────────┐
-│                        CORE ENGINE                              │
-│  Data storage + Simulation (runs every frame)                   │
-│  ┌─────────────┐ ┌─────────────┐ ┌─────────────┐               │
-│  │ Scene Graph │ │   Physics   │ │    Input    │               │
-│  │ (hierarchy, │ │ (2D + 3D    │ │ (keyboard,  │               │
-│  │  slots,     │ │  collision, │ │  mouse,     │               │
-│  │  tiles)     │ │  forces)    │ │  gamepad)   │               │
-│  └─────────────┘ └─────────────┘ └─────────────┘               │
-│  ┌─────────────┐ ┌─────────────┐ ┌─────────────┐               │
-│  │    Audio    │ │  Transform  │ │    Time     │               │
-│  │ (playback,  │ │ (position,  │ │ (delta,     │               │
-│  │  spatial)   │ │  hierarchy) │ │  fixed step)│               │
-│  └─────────────┘ └─────────────┘ └─────────────┘               │
-└─────────────────────────────────────────────────────────────────┘
-                              │
-                              ▼
-┌─────────────────────────────────────────────────────────────────┐
-│                       PERSISTENCE                               │
-│  Supabase (cloud) + localStorage (offline)                      │
-└─────────────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────┐
+│                     CURRENT STATE                           │
+├─────────────────────────────────────────────────────────────┤
+│                                                             │
+│  GameMapWidget          HomeBuilder          IsometricGrid  │
+│  ┌─────────────┐       ┌─────────────┐      ┌─────────────┐│
+│  │ Own grid    │       │ Own grid    │      │ Own grid    ││
+│  │ Own tiles   │       │ Own tiles   │      │ Own tiles   ││
+│  │ Own coords  │       │ Own coords  │      │ Own coords  ││
+│  │ No persist  │       │ localStorage│      │ Manual save ││
+│  └─────────────┘       └─────────────┘      └─────────────┘│
+│        │                     │                    │         │
+│        └─────────────────────┴────────────────────┘         │
+│                              │                              │
+│                    CANNOT SHARE DATA                        │
+│              (each reinvented everything)                   │
+│                                                             │
+└─────────────────────────────────────────────────────────────┘
+
+Problems:
+- 3 different grid implementations
+- 3 different tile formats
+- 3 different persistence approaches
+- Character widget can't read tiles from any of them
+- Physics can't use tile collision data
 ```
 
-### Core vs Widget: The Dividing Line
+### AFTER: Map Building With New Architecture
 
-| Put in CORE if... | Put in WIDGET if... |
-|-------------------|---------------------|
-| Runs every frame (physics, rendering) | It's UI for a core system |
-| Multiple widgets need simultaneous access | It's one way to visualize data |
-| PostMessage latency would kill UX | Different users want different implementations |
-| Needs platform APIs (WebGL, Gamepad, Audio) | It only emits commands, doesn't need real-time state |
+```
+┌─────────────────────────────────────────────────────────────┐
+│                      NEW ARCHITECTURE                       │
+├─────────────────────────────────────────────────────────────┤
+│                                                             │
+│  WIDGETS (UI + Commands)                                    │
+│  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐         │
+│  │TerrainPalette│  │ BrushTool   │  │  MiniMap    │         │
+│  │ (emits paint │  │(emits paint │  │(reads tiles,│         │
+│  │  commands)   │  │ patterns)   │  │ displays)   │         │
+│  └──────┬───────┘  └──────┬──────┘  └──────┬──────┘         │
+│         │                 │                │                │
+│         │ paint cmd       │ paint cmd      │ query          │
+│         ▼                 ▼                ▼                │
+│  ═══════════════════════════════════════════════════════   │
+│                     CORE ENGINE                             │
+│  ┌─────────────────────────────────────────────────────┐   │
+│  │                    SCENE GRAPH                       │   │
+│  │  ┌───────────┐  ┌───────────┐  ┌───────────┐        │   │
+│  │  │  TileMap  │  │   Grid    │  │ Transform │        │   │
+│  │  │  (tiles)  │  │  (coords) │  │  (spatial)│        │   │
+│  │  └─────┬─────┘  └───────────┘  └───────────┘        │   │
+│  │        │                                             │   │
+│  │        ▼                                             │   │
+│  │  ┌───────────┐                                       │   │
+│  │  │  Physics  │ ← Auto-generates collision from tiles │   │
+│  │  │(collision)│                                       │   │
+│  │  └───────────┘                                       │   │
+│  └─────────────────────────────────────────────────────┘   │
+│                                                             │
+│  Benefits:                                                  │
+│  ✓ One grid system, shared by all                          │
+│  ✓ Tiles stored in scene graph, auto-persisted             │
+│  ✓ Physics reads tiles automatically                       │
+│  ✓ Any widget can query tiles                              │
+│  ✓ Swap TerrainPalette for different UI, same data         │
+│                                                             │
+└─────────────────────────────────────────────────────────────┘
+```
 
 ---
+
+## Widget Categorization: Concrete Examples
+
+### The Three Axes Explained
+
+Every widget is classified on THREE axes:
+
+| Axis | Question It Answers | Why It Matters |
+|------|---------------------|----------------|
+| **Function** | "What does it DO?" | Groups widgets by behavior |
+| **Data Type** | "What does it work WITH?" | Determines slot compatibility |
+| **Domain** | "Where is it commonly USED?" | Filters for use-case |
+
+### Real Widget Classifications
+
+| Widget | Function | Data Type | Domain Tags |
+|--------|----------|-----------|-------------|
+| Drawing Canvas | Creator | Image | creative, art |
+| Wiki Navigator | Browser | Pages | wiki, knowledge, productivity |
+| Wiki Page Editor | Editor | Pages, Text | wiki, knowledge |
+| Wiki Sticker | Display | Pages | wiki, knowledge |
+| Story Player | Player | Text, Audio | narrative, storybook |
+| Audio Recorder | Creator | Audio | narrative, creative |
+| Auto Page Turner | Automation | Triggers | narrative, storybook |
+| Storybook | Container | Pages, Entities | narrative, storybook |
+| Character Widget | Container | Entities | game |
+| Inventory Widget | Container | Items | game, rpg |
+| Stats Widget | Display | Numbers | game, rpg |
+| Database Bridge | Connector | Structured Data | data, persistence |
+| Chat Widget | Display, Input | Messages | social, communication |
+| Color Picker | Input | Color | creative, utility |
+| Timer Widget | Automation | Time | game, productivity |
+| Product Card | Display | Product Data | commerce |
+| Shopping Cart | Container | Items | commerce |
+| HomeBuilder | Editor | 3D Geometry | spatial, building |
+| GameMapWidget | Editor | Tiles | game, mapping |
+| Sprite Widget | Display | Image | game, visual |
+
+### How Categories Enable Discovery
+
+**Scenario: User has a Character widget, clicks on empty "visual" input slot**
+
+System knows:
+- Slot type: `Image` or `widget_ref` to visual widgets
+- Slot suggests categories: `sprite`, `model`, `animation`
+
+System shows:
+```
+Compatible widgets for "visual" slot:
+┌────────────────────────────────────────────┐
+│ 🎨 Creators (make new visuals)             │
+│    • Drawing Canvas                        │
+│    • Sprite Creator                        │
+│                                            │
+│ 🖼️ Displays (show existing visuals)        │
+│    • Sprite Widget                         │
+│    • Animated Sprite                       │
+│    • 3D Model Viewer                       │
+│                                            │
+│ 🔌 Connectors (load from external)         │
+│    • Asset Browser                         │
+│    • Database Image Loader                 │
+└────────────────────────────────────────────┘
+```
+
+---
+
+# PART 2: WHAT WE'RE BUILDING
+
+## Task Dependencies
+
+Not all tasks can be done in parallel. Here's what blocks what:
+
+```
+                    ┌─────────────────┐
+                    │ Define Core vs  │
+                    │ Widget Boundary │
+                    └────────┬────────┘
+                             │
+              ┌──────────────┼──────────────┐
+              │              │              │
+              ▼              ▼              ▼
+     ┌────────────────┐ ┌─────────┐ ┌──────────────┐
+     │ Widget Command │ │  Grid   │ │   TileMap    │
+     │      API       │ │ in Core │ │   in Core    │
+     └───────┬────────┘ └────┬────┘ └──────┬───────┘
+             │               │             │
+             │               └──────┬──────┘
+             │                      │
+             ▼                      ▼
+     ┌────────────────┐    ┌───────────────┐
+     │  Slot System   │    │  2D Physics   │
+     │      UX        │    │  (uses tiles) │
+     └───────┬────────┘    └───────────────┘
+             │
+             ▼
+     ┌────────────────┐
+     │   Hierarchy    │
+     │   Panel UI     │
+     └────────────────┘
+
+     ┌─────────────────┐
+     │ Gamepad Input   │ ← Can be done in parallel
+     └─────────────────┘
+
+     ┌─────────────────┐
+     │ Audio Playback  │ ← Can be done in parallel
+     └─────────────────┘
+```
+
+### Critical Path (Must Be Sequential)
+
+1. **Define Core vs Widget Boundary** → Unblocks everything else
+2. **Widget Command API** → How widgets talk to core
+3. **Grid + TileMap in Core** → Foundation for spatial widgets
+4. **2D Physics** → Needs tile data for collision
+5. **Slot System UX** → Needs command API working
+6. **Hierarchy Panel** → Needs slot system working
+
+### Parallel Work (Can Start Anytime)
+
+- Gamepad input support
+- Audio file playback
+- Widget categorization model
+- Documentation
+
+---
+
+# PART 3: THE TASKS
 
 ## 1. CORE ENGINE ADDITIONS
 
-### Purpose
-
-The core engine provides the **foundation** that all widgets build upon. Without these systems in core, every widget must reinvent them—leading to incompatible implementations, duplicated code, and poor user experience.
-
-**Current gaps:**
-- No gamepad support (can't make console-style games)
-- No 2D physics (can't make platformers, physics puzzles)
-- Audio is procedural-only (can't play music or sound effects from files)
-- Spatial data (grids, tiles) trapped in widgets (can't share between widgets)
-
 ### 1.1 Input System - Gamepad Support
-**Priority:** High
-**Status:** Missing
+
+**What:** Add gamepad/controller support to the input system.
+
 **Why:** Users want to build games playable with controllers. Currently impossible.
 
-- [ ] Add Gamepad API support to input system
-- [ ] Create unified input abstraction layer
-- [ ] Normalize input events across all sources:
-  - [ ] Keyboard → normalized events
-  - [ ] Mouse/Pointer → normalized events
-  - [ ] Touch → normalized events
-  - [ ] Gamepad → normalized events (NEW)
-- [ ] Define standard input event types:
-  - [ ] `input:move { direction: {x, y}, magnitude: number }`
-  - [ ] `input:look { x, y }` (right stick / mouse delta)
-  - [ ] `input:action { button: string, pressed: boolean }`
-- [ ] Support multiple connected gamepads
+**Success Criteria:**
+- [ ] Can detect when gamepad is connected/disconnected
+- [ ] Can read button presses (A, B, X, Y, triggers, bumpers)
+- [ ] Can read analog stick values (-1 to 1 on each axis)
+- [ ] Input is normalized (same event format as keyboard/mouse)
+- [ ] Works in both 2D canvas and 3D spatial modes
+- [ ] Multiple gamepads supported (local multiplayer)
+
+**Tasks:**
+- [ ] Add Gamepad API polling to input system
+- [ ] Create unified input event types:
+  ```typescript
+  { type: 'move', direction: {x, y}, magnitude: number }
+  { type: 'action', button: string, pressed: boolean }
+  { type: 'look', delta: {x, y} }
+  ```
 - [ ] Add gamepad button mapping configuration
-- [ ] Test with both 2D canvas and 3D spatial modes
+- [ ] Test with Xbox and PlayStation controllers
+
+**Blocked By:** Nothing (can start now)
+
+**Blocks:** Nothing critical
+
+---
 
 ### 1.2 Physics System - 2D Support
-**Priority:** High
-**Status:** Missing (3D/VR exists via Rapier)
-**Why:** Platformers, physics puzzles, and collision-based games require physics. Currently only VR has physics.
 
-- [ ] Evaluate 2D physics engines (Rapier 2D, Matter.js, Planck.js)
-- [ ] Implement 2D physics simulation in core
-- [ ] Add collision detection for 2D entities
-- [ ] Support collision shapes: box, circle, polygon
-- [ ] Integrate with scene graph (physics bodies as entity property)
-- [ ] Add physics body types: dynamic, kinematic, static
-- [ ] Create physics query API: `raycast()`, `overlapPoint()`, `overlapArea()`
-- [ ] Ensure physics runs in fixed timestep (already in GameObjectManager)
-- [ ] Bridge tile maps to collision shapes automatically
+**What:** Add 2D physics simulation (collision, gravity, forces).
+
+**Why:** Platformers, physics puzzles, and collision-based games require this. Currently only VR has physics.
+
+**Success Criteria:**
+- [ ] Objects can collide with each other
+- [ ] Gravity pulls objects down (configurable)
+- [ ] Can apply forces/impulses to objects
+- [ ] Tile maps auto-generate collision shapes
+- [ ] Physics runs in fixed timestep (deterministic)
+- [ ] Can query: "what's at this point?" / "raycast from A to B"
+
+**Tasks:**
+- [ ] Evaluate engines: Rapier 2D vs Matter.js vs Planck.js
+- [ ] Implement physics world in core
+- [ ] Add collision shapes: box, circle, polygon
+- [ ] Integrate with scene graph (physics body = node property)
+- [ ] Bridge TileMap → collision shapes
+- [ ] Add query API: `raycast()`, `overlapPoint()`, `overlapArea()`
+- [ ] Ensure fixed timestep (already in GameObjectManager)
+
+**Blocked By:** TileMap in Core (for tile collision)
+
+**Blocks:** Collision-based game examples
+
+---
 
 ### 1.3 Audio System - File Playback
-**Priority:** Medium
-**Status:** Partial (procedural synthesis only)
-**Why:** Games need music and sound effects. Current system can only generate beeps.
 
-- [ ] Add audio file loading (MP3, WAV, OGG)
-- [ ] Implement audio playback with controls (play, pause, seek, volume)
-- [ ] Add audio pooling for sound effects
-- [ ] Support looping for background music
-- [ ] Add spatial/3D audio positioning (optional)
-- [ ] Create audio event system for widgets to trigger sounds
-- [ ] Integrate with asset system for loading/caching
+**What:** Play audio files (music, sound effects), not just procedural beeps.
+
+**Why:** Games need music and sound effects from files.
+
+**Success Criteria:**
+- [ ] Can load MP3, WAV, OGG files
+- [ ] Can play/pause/stop/seek audio
+- [ ] Can loop audio (for music)
+- [ ] Can adjust volume per-sound and globally
+- [ ] Sound effects can overlap (pooling)
+- [ ] Widgets can trigger sounds via commands
+
+**Tasks:**
+- [ ] Add audio file loading to asset system
+- [ ] Implement AudioPlayer with standard controls
+- [ ] Add sound pooling for effects
+- [ ] Create widget command: `audio:play { src, volume, loop }`
+- [ ] Add spatial audio positioning (optional, for 3D)
+
+**Blocked By:** Nothing (can start now)
+
+**Blocks:** Games with sound
+
+---
 
 ### 1.4 Spatial Data Systems (Maps/Tiles)
-**Priority:** High
-**Status:** Currently in widgets, should be core
-**Why:** Every map widget (GameMap, HomeBuilder, IsometricGrid) reinvented tile storage. They can't share data or interoperate.
 
-- [ ] Design unified TileMap data structure for scene graph
-- [ ] Support multiple tile layers (ground, objects, collision, etc.)
-- [ ] Implement grid coordinate system in core:
-  - [ ] 2D regular grid
-  - [ ] 2D isometric grid
-  - [ ] 3D voxel grid (optional)
-- [ ] Add coordinate transform utilities (screen ↔ world ↔ tile)
-- [ ] Create tile query API: `getTileAt(x, y, layer)`, `setTile(x, y, layer, data)`
-- [ ] Auto-generate collision map from tile data
-- [ ] Integrate with persistence (save/load tile maps)
-- [ ] Support tile metadata (walkable, elevation, properties)
+**What:** Move tile/map data from widgets into core engine.
+
+**Why:** Currently GameMapWidget, HomeBuilder, and IsometricGrid each have their own tile storage. They can't share data. Physics can't read tiles for collision.
+
+**Success Criteria:**
+- [ ] TileMap is a core data structure in scene graph
+- [ ] Any widget can read tiles: `getTileAt(x, y, layer)`
+- [ ] Any widget can write tiles: `setTile(x, y, layer, data)`
+- [ ] Tiles support multiple layers (ground, objects, collision)
+- [ ] Tiles support metadata (walkable, elevation, custom properties)
+- [ ] Tiles auto-persist with scene
+- [ ] Physics can read tile collision layer
+
+**Tasks:**
+- [ ] Design TileMap data structure
+- [ ] Add TileMap as node type in scene graph
+- [ ] Implement tile query/mutation API
+- [ ] Support layers and metadata
+- [ ] Integrate with persistence
+- [ ] Bridge to physics (collision layer → shapes)
+
+**Blocked By:** Core vs Widget Boundary definition
+
+**Blocks:** 2D Physics (needs tiles), Map widgets refactor
+
+---
 
 ### 1.5 Grid System - Unified
-**Priority:** High
-**Status:** Fragmented (canvas visual grid vs widget logic grids)
-**Why:** Canvas has a visual grid. Widgets have their own logic grids. They don't match. Confusing for users.
 
-- [ ] Consolidate grid configuration into core
-- [ ] Separate visual grid (appearance) from logical grid (snapping, coordinates)
-- [ ] Create grid snap API for widgets to use
-- [ ] Support grid types: regular, isometric, hex (future)
-- [ ] Allow per-scene grid configuration
-- [ ] Ensure all spatial widgets use same coordinate system
+**What:** One grid system used by all widgets, not separate visual/logic grids.
+
+**Why:** Canvas has a visual grid (for alignment). Widgets have logic grids (for tile snapping). They don't match. Confusing.
+
+**Success Criteria:**
+- [ ] One grid configuration per scene
+- [ ] Visual grid and snap grid use same settings
+- [ ] Grid types supported: regular, isometric
+- [ ] All spatial widgets use `core.grid.snap(position)`
+- [ ] Grid settings persist with scene
+
+**Tasks:**
+- [ ] Consolidate grid config into scene settings
+- [ ] Separate visual rendering from logical snapping
+- [ ] Create grid API: `snap()`, `worldToTile()`, `tileToWorld()`
+- [ ] Support regular and isometric grids
+- [ ] Update all spatial widgets to use core grid
+
+**Blocked By:** Core vs Widget Boundary definition
+
+**Blocks:** Consistent spatial editing
+
+---
 
 ### 1.6 Scene Export/Import
-**Priority:** Medium
-**Status:** Unclear
-**Why:** Users need to share scenes, back them up, and move between devices.
 
-- [ ] Audit current export capabilities
-- [ ] Define scene export format (JSON structure)
-- [ ] Include in export:
-  - [ ] Scene graph hierarchy
-  - [ ] Widget instances and state
-  - [ ] Tile map data
-  - [ ] Pipeline connections
-  - [ ] Asset references
-- [ ] Implement scene import with validation
-- [ ] Support partial import (merge vs replace)
-- [ ] Add export versioning for backward compatibility
+**What:** Export a complete scene as a file, import it elsewhere.
+
+**Why:** Users need to share scenes, back them up, move between devices.
+
+**Success Criteria:**
+- [ ] Can export scene as JSON file
+- [ ] Export includes: hierarchy, widgets, tiles, connections, settings
+- [ ] Can import scene file
+- [ ] Import validates data before applying
+- [ ] Version number in export for future compatibility
+
+**Tasks:**
+- [ ] Define export JSON schema
+- [ ] Implement export function
+- [ ] Implement import with validation
+- [ ] Handle asset references (images, audio)
+- [ ] Add version field for compatibility
+
+**Blocked By:** TileMap in Core, Slot System
+
+**Blocks:** Sharing/backup features
 
 ---
 
 ## 2. HIERARCHY SYSTEM
 
-### Purpose
+### 2.1 Core vs Widget Boundary Documentation
 
-The hierarchy system is the **spine** of StickerNest. It defines:
-- What exists in a scene (nodes)
-- How things relate (parent-child)
-- How data flows (slot connections)
+**What:** Formally define what belongs in core vs what stays as widgets.
 
-**Current problems:**
-- Three parallel systems that don't talk to each other
-- No visual representation of data flow
-- Drag-drop reparenting marked as TODO
-- Slots defined in types but UX not implemented
+**Why:** Without this, we'll keep putting things in the wrong place. This is the foundational decision.
 
-### 2.1 Core Types Reconciliation
-**Priority:** High
-**Status:** New types created, need integration
-**Why:** We created new hierarchy.ts types, but existing SceneGraphService has its own. Need to align or replace.
+**Success Criteria:**
+- [ ] Clear written criteria for "this goes in core"
+- [ ] Clear written criteria for "this stays as widget"
+- [ ] Command protocol defined (widget → core)
+- [ ] Query protocol defined (widget reads core)
+- [ ] Document reviewed and agreed upon
 
-- [ ] Review existing SceneGraphService implementation
-- [ ] Align or replace with new hierarchy.ts types
-- [ ] Ensure HierarchyNode supports all use cases:
-  - [ ] Widgets
-  - [ ] Entities (shapes, text, images)
-  - [ ] Groups/folders
-  - [ ] Prefabs
-- [ ] Integrate slot system with existing port types
-- [ ] Add transform inheritance to hierarchy nodes
-- [ ] Test hierarchy operations (add, remove, reparent, duplicate)
+**The Criteria:**
 
-### 2.2 Slot System - "Lego Snap" UX
-**Priority:** High
-**Status:** Types defined, UX not implemented
-**Why:** This IS the "Lego snap" experience. Without this, widgets can't visually connect.
+| Put in CORE if... | Put in WIDGET if... |
+|-------------------|---------------------|
+| Runs every frame (60fps) | It's UI for a core system |
+| Multiple widgets need simultaneous read/write | It's one visualization of data |
+| PostMessage latency (1-10ms) breaks it | Users might want different implementations |
+| Needs platform API (WebGL, Gamepad, AudioContext) | It only emits commands |
+| Must be available even if no widgets loaded | It could be optional |
 
-- [ ] Implement slot compatibility checking (uses existing portTypes)
-- [ ] Create slot visualization components:
-  - [ ] SlotIndicator (shows input/output points on widgets)
-  - [ ] SlotPicker (dropdown of compatible slots)
-  - [ ] ConnectionWire (visual line between connected slots)
-- [ ] Implement drag-to-connect UX:
-  - [ ] Start drag from output slot
-  - [ ] Highlight compatible input slots
-  - [ ] Dim incompatible slots
-  - [ ] Snap connection on drop
-- [ ] Add connection validation feedback (why can't these connect?)
-- [ ] Support slot cardinality (single, optional, multiple)
-- [ ] Integrate with undo/redo system
+**Tasks:**
+- [ ] Write architecture document with criteria
+- [ ] Define command protocol (typed, validated, undoable)
+- [ ] Define query protocol
+- [ ] Review with team
 
-### 2.3 Hierarchy Panel UI
-**Priority:** Medium
-**Status:** Needs redesign for new system
-**Why:** Users need to see and manipulate the scene structure.
+**Blocked By:** Nothing (this is first!)
 
-- [ ] Design hierarchy panel that shows:
-  - [ ] Tree view of scene nodes
-  - [ ] Slot connections as secondary view
-  - [ ] Category icons for quick identification
-  - [ ] Drag-drop reordering
-- [ ] Add context menu actions:
-  - [ ] Add child
-  - [ ] Duplicate
-  - [ ] Delete
-  - [ ] Group/ungroup
-  - [ ] Create prefab
-- [ ] Support multi-select operations
-- [ ] Add search/filter by category, tag, name
+**Blocks:** Everything else
 
 ---
 
-## 3. WIDGET CATEGORIZATION SYSTEM
+### 2.2 Widget Command API
 
-### Purpose
+**What:** How widgets send commands to core ("paint this tile", "play this sound").
 
-With hundreds of widgets, users need to **find the right one**. Categorization answers:
-- "What widgets can I plug into this Character's AI slot?"
-- "Show me all widgets for building games"
-- "What creates images?"
+**Why:** Widgets can't directly access core (they're in iframes). Need a clean command protocol.
 
-**Current problems:**
-- Widgets grouped by "vibes" (narrative, creative) not function
-- No distinction between what something DOES vs what it works WITH
-- Dialogue and Wiki were incorrectly treated as peers (they're not)
+**Success Criteria:**
+- [ ] Widgets can emit typed commands
+- [ ] Core validates commands before executing
+- [ ] Invalid commands rejected with error message
+- [ ] Commands integrate with undo/redo
+- [ ] Commands are serializable (for replay/debug)
+
+**Command Examples:**
+```typescript
+// Tile commands
+{ type: 'tile:paint', x: 5, y: 3, layer: 'ground', data: { terrain: 'grass' } }
+{ type: 'tile:erase', x: 5, y: 3, layer: 'ground' }
+{ type: 'tile:fill', area: {x:0,y:0,w:10,h:10}, layer: 'ground', data: {...} }
+
+// Entity commands
+{ type: 'entity:move', id: 'player', position: {x: 100, y: 200} }
+{ type: 'entity:spawn', template: 'enemy', position: {x: 50, y: 50} }
+{ type: 'entity:destroy', id: 'enemy-1' }
+
+// Audio commands
+{ type: 'audio:play', src: 'jump.mp3', volume: 0.8 }
+{ type: 'audio:stop', id: 'music-1' }
+
+// Physics commands
+{ type: 'physics:applyForce', id: 'ball', force: {x: 0, y: -500} }
+```
+
+**Tasks:**
+- [ ] Define command type schema
+- [ ] Implement command router in core
+- [ ] Add validation per command type
+- [ ] Integrate with undo/redo system
+- [ ] Add command logging for debugging
+
+**Blocked By:** Core vs Widget Boundary doc
+
+**Blocks:** All widget ↔ core communication
+
+---
+
+### 2.3 Slot System UX - "Lego Snap"
+
+**What:** Visual interface for connecting widget slots.
+
+**Why:** This IS the "Lego snap" experience. Without visible, interactive slots, users can't build by connecting.
+
+**Success Criteria:**
+- [ ] Slots visible on widgets (dots/ports on edges)
+- [ ] Dragging from output slot highlights compatible inputs
+- [ ] Incompatible slots are dimmed/hidden
+- [ ] Dropping creates connection with visual wire
+- [ ] Can click connection to delete it
+- [ ] Connection validation shows WHY incompatible
+
+**Tasks:**
+- [ ] Create SlotIndicator component (the dots)
+- [ ] Create ConnectionWire component (the lines)
+- [ ] Implement drag-to-connect interaction
+- [ ] Add compatibility checking during drag (use portTypes)
+- [ ] Show validation messages ("Image ≠ Audio")
+- [ ] Integrate with undo/redo
+
+**Blocked By:** Widget Command API
+
+**Blocks:** Hierarchy Panel UI
+
+---
+
+### 2.4 Hierarchy Panel UI
+
+**What:** Tree view showing scene structure + connections.
+
+**Why:** Users need to see what's in their scene and how it's connected.
+
+**Success Criteria:**
+- [ ] Shows all nodes as tree
+- [ ] Shows slot connections as secondary info
+- [ ] Can drag to reorder/reparent nodes
+- [ ] Can search/filter by name, category, tag
+- [ ] Can select multiple nodes
+- [ ] Right-click context menu for actions
+
+**Tasks:**
+- [ ] Design panel layout
+- [ ] Implement tree rendering
+- [ ] Add drag-drop reordering
+- [ ] Add connection visualization
+- [ ] Add search/filter
+- [ ] Add context menu (delete, duplicate, group, etc.)
+
+**Blocked By:** Slot System UX
+
+**Blocks:** Complete editing experience
+
+---
+
+## 3. WIDGET CATEGORIZATION
 
 ### 3.1 Multi-Axis Category Model
-**Priority:** High
-**Status:** Conceptualized, needs implementation
-**Why:** Single-axis categorization fails. A Drawing Canvas is a "creative" widget AND an "image creator" AND a "tool". Need all three.
 
-**The Three Axes:**
+**What:** Classify widgets by Function + Data Type + Domain.
 
-| Axis | Question | Examples |
-|------|----------|----------|
-| **Function** | What does it DO? | Creator, Display, Player, Connector, Container, Automation, Browser, Editor |
-| **Data Type** | What does it work WITH? | Image, Audio, Text, Tiles, 3D Model, Structured Data |
-| **Domain** | Where is it commonly USED? | game, creative, productivity, commerce, social |
+**Why:** Single-axis fails. "Narrative" groups unrelated things. Need multiple lenses.
 
-**Example Classifications:**
-- Drawing Canvas → `Creator` + `Image` + `[creative, art]`
-- Database Bridge → `Connector` + `Structured Data` + `[data, persistence]`
-- Inventory Widget → `Container` + `Items` + `[game, rpg]`
-- Wiki Navigator → `Browser` + `Pages` + `[wiki, knowledge]`
+**Success Criteria:**
+- [ ] Every widget has: Function, DataType, DomainTags
+- [ ] Function list is finite and clear
+- [ ] DataType matches slot types
+- [ ] Domain tags are freeform but suggested
+- [ ] Can filter widget browser by any axis
 
-- [ ] Finalize category axes definitions
-- [ ] Update WidgetManifestV4 to include all three axes
-- [ ] Create category metadata (icons, colors, descriptions)
-- [ ] Build category-based filtering for widget library
+**The Axes:**
 
-### 3.2 Existing Widget Audit
-**Priority:** Medium
-**Status:** Not started
-**Why:** Need to classify all existing widgets with new system to validate it works.
+**Function (what it DOES):**
+- Creator - Makes new data (Drawing Canvas, Audio Recorder)
+- Editor - Modifies existing data (Image Editor, Wiki Editor)
+- Display - Shows data read-only (Sprite, Stats Display, Card)
+- Player - Plays media with controls (Video Player, Story Player)
+- Browser - Navigates/searches data (Wiki Navigator, Asset Browser)
+- Connector - Bridges to external data (Database Bridge, API Connector)
+- Container - Holds other things (Storybook, Inventory, Character)
+- Automation - Runs logic/timing (Timer, Auto Page Turner, AI Brain)
+- Input - Collects user input (Color Picker, Form, Text Field)
+- Settings - Configures appearance/behavior (Theme Controller)
 
-- [ ] Audit all existing widgets and classify by new system:
-  - [ ] Wiki widgets (Navigator, Editor, Sticker, Theme)
-  - [ ] Storybook widgets (6 widgets)
-  - [ ] Game map widgets (GameMap, HomeBuilder, IsometricGrid)
-  - [ ] All other builtin widgets
-- [ ] Document each widget's:
-  - [ ] Function role
-  - [ ] Data types it handles
-  - [ ] Domain tags
-  - [ ] Input/output slots
-- [ ] Identify widgets that need refactoring to fit new model
+**Data Type (what it works WITH):**
+- Image, Audio, Video, Text, RichText
+- Pages, Items, Entities, Tiles
+- Numbers, Booleans, Structured Data
+- Widget References, Events/Triggers
 
-### 3.3 Widget Discovery UX
-**Priority:** Medium
-**Status:** Not designed
-**Why:** The categorization is useless if users can't navigate it.
+**Domain (where it's commonly USED):**
+- game, creative, productivity, commerce, social
+- narrative, wiki, spatial, data, utility
 
-- [ ] Design "Lego bin" style widget browser:
-  - [ ] Filter by function (show me all Displays)
-  - [ ] Filter by data type (show me all Image widgets)
-  - [ ] Filter by domain (show me all game widgets)
-  - [ ] Search by name/tag
-- [ ] Show compatible widgets when selecting a slot:
-  - [ ] "This slot accepts Image → here are Image Creators"
-- [ ] Suggest common connections based on category relationships
+**Tasks:**
+- [ ] Finalize Function list
+- [ ] Map DataTypes to slot types
+- [ ] Create suggested Domain tags
+- [ ] Update WidgetManifestV4 schema
+- [ ] Create category metadata (icons, colors)
+
+**Blocked By:** Nothing
+
+**Blocks:** Widget discovery UX
 
 ---
 
-## 4. WIDGET MANIFEST CLEANUP
+### 3.2 Widget Audit
 
-### Purpose
+**What:** Classify all existing widgets with new system.
 
-Widget manifests declare what a widget is, what it can do, and how it connects. Bad manifests = bad discovery = frustrated users.
+**Why:** Validates the model works. Identifies widgets that need refactoring.
 
-**Current problems:**
-- Manifests created in bulk without thinking about relationships
-- "Narrative" category incorrectly groups unrelated widgets
-- Slot definitions may not reflect actual widget capabilities
+**Success Criteria:**
+- [ ] Every builtin widget classified
+- [ ] Classification feels natural (not forced)
+- [ ] Edge cases documented
 
-### 4.1 Fix Existing Manifests
-**Priority:** Medium
-**Status:** Several created with wrong approach
+**Tasks:**
+- [ ] Audit Wiki widgets (4)
+- [ ] Audit Storybook widgets (6)
+- [ ] Audit Map widgets (3)
+- [ ] Audit all other builtins
+- [ ] Document edge cases and decisions
 
-- [ ] Review manifests created in this session:
-  - [ ] `/src/widgets/manifests/productivityManifests.ts`
-  - [ ] `/src/widgets/manifests/creativeManifests.ts`
-  - [ ] `/src/widgets/manifests/commerceManifests.ts`
-  - [ ] `/src/widgets/manifests/socialManifests.ts`
-- [ ] Update to use new multi-axis categorization
-- [ ] Ensure slot definitions are accurate and useful
-- [ ] Remove incorrect "narrative" groupings
-- [ ] Verify each manifest reflects actual widget relationships
+**Blocked By:** Category model finalized
 
-### 4.2 Manifest Conventions
-**Priority:** Medium
-**Status:** Needs documentation
-**Why:** Without conventions, every widget author makes different choices. Inconsistency hurts discoverability.
-
-- [ ] Document slot naming conventions
-- [ ] Document event naming conventions
-- [ ] Create manifest templates per function type:
-  - [ ] "If building a Creator, use these slot patterns..."
-  - [ ] "If building a Connector, expect these inputs..."
-- [ ] Add manifest validation (lint for common issues)
+**Blocks:** Manifest updates
 
 ---
 
-## 5. CORE VS WIDGET BOUNDARY
+## 4. DOCUMENTATION
 
-### Purpose
+### 4.1 Architecture Documentation
 
-The most important architectural decision: **what goes in core vs what stays as widgets?**
+**What:** Written documentation of the architecture.
 
-**The principle:**
-- Core = Data + Simulation (shared state, frame-by-frame, platform APIs)
-- Widget = UI + Commands (displays data, emits commands, swappable)
+**Why:** Knowledge can't live only in code. New contributors need context.
 
-**Why this matters:**
-- If we put too much in core → inflexible, hard to customize
-- If we put too little in core → widgets reinvent everything, can't interoperate
+**Success Criteria:**
+- [ ] Core vs Widget boundary documented
+- [ ] Command/Query protocols documented
+- [ ] Slot system documented
+- [ ] Diagrams included
 
-### 5.1 Document the Boundary
-**Priority:** High
-**Status:** Conceptualized, needs formal documentation
+**Documents to Create:**
+- [ ] `/Docs/CORE-ENGINE-ARCHITECTURE.md`
+- [ ] `/Docs/WIDGET-PROTOCOL.md`
+- [ ] `/Docs/CATEGORIZATION-SYSTEM.md`
+- [ ] Update `/Docs/HIERARCHY-ARCHITECTURE.md`
 
-- [ ] Create architecture document defining:
-  - [ ] What MUST be core (frame-by-frame, shared state, platform APIs)
-  - [ ] What SHOULD be widgets (UI, config, visualization)
-  - [ ] How widgets communicate with core (commands + queries)
-- [ ] Define command protocol for widgets → core:
-  - [ ] `entity:move`, `entity:spawn`, `entity:destroy`
-  - [ ] `tile:paint`, `tile:erase`, `tile:fill`
-  - [ ] `physics:addBody`, `physics:applyForce`
-  - [ ] `audio:play`, `audio:stop`
-- [ ] Define query protocol for widgets reading core:
-  - [ ] `getTileAt(x, y)`
-  - [ ] `getEntityById(id)`
-  - [ ] `raycast(origin, direction)`
+**Blocked By:** Implementation decisions made
 
-### 5.2 Migrate Widget Logic to Core
-**Priority:** High
-**Status:** Not started
-**Why:** Map building widgets currently have grid/tile logic that should be shared.
-
-For map building specifically:
-- [ ] Extract grid logic from GameMapWidget → core grid system
-- [ ] Extract tile storage from widgets → scene graph
-- [ ] Extract coordinate transforms from HomeBuilder → core transform utils
-- [ ] Extract collision generation from IsometricGrid → core physics bridge
-- [ ] Keep UI/palette/brush tools as widgets
-
-### 5.3 Widget Command API
-**Priority:** High
-**Status:** Not implemented
-**Why:** Widgets need a clean way to tell core "do this" without reaching into core internals.
-
-- [ ] Design API for widgets to emit commands to core
-- [ ] Commands should be:
-  - [ ] Typed (know what parameters are expected)
-  - [ ] Validated (core rejects invalid commands)
-  - [ ] Undoable (integrate with undo system)
-  - [ ] Serializable (for replay/debugging)
-- [ ] Implement command handlers in core for:
-  - [ ] Spatial operations (move, rotate, scale)
-  - [ ] Tile operations (paint, erase, fill)
-  - [ ] Entity operations (spawn, destroy, modify)
+**Blocks:** Onboarding, future maintenance
 
 ---
 
-## 6. 2D/3D UNIFIED ARCHITECTURE
+## 5. TESTING & VALIDATION
 
-### Purpose
+### 5.1 Example Scenes
 
-StickerNest supports both 2D canvas and 3D spatial experiences. The architecture should work for both without duplicating everything.
+**What:** Build real examples to validate the architecture.
 
-**The goal:** Same widget can work in 2D canvas and 3D spatial mode. Same input system handles keyboard AND gamepad. Same physics interface for 2D and 3D engines.
+**Why:** If we can't build a farming sim with this system, the system is wrong.
 
-### 6.1 Ensure Architecture Works For Both
-**Priority:** High
-**Status:** Conceptualized
+**Success Criteria:**
+- [ ] Farming sim works (character, inventory, tiles, weather)
+- [ ] Platformer works (character, physics, tiles, enemies)
+- [ ] Wiki works (navigator, editor, stickers)
+- [ ] All built WITHOUT special-casing in core
 
-- [ ] Verify all core systems are dimension-agnostic:
-  - [ ] Input system → works for 2D and 3D
-  - [ ] Physics → separate 2D and 3D engines, same interface
-  - [ ] Spatial data → TileMap (2D) vs VoxelMap (3D), same pattern
-  - [ ] Transforms → 2D subset of 3D
-- [ ] Define how scenes declare their dimensionality
-- [ ] Allow widgets to work in both contexts where sensible
-- [ ] Test same widget in 2D canvas and 3D spatial mode
+**Tasks:**
+- [ ] Build farming sim example
+- [ ] Build platformer example
+- [ ] Build wiki example
+- [ ] Document any architecture issues found
 
-### 6.2 Scene Type Configuration
-**Priority:** Medium
-**Status:** Not designed
+**Blocked By:** Core engine complete, Slot UX complete
 
-- [ ] Add scene type to SceneRootNode:
-  - [ ] `type: '2d' | '3d' | 'isometric' | 'hybrid'`
-- [ ] Scene type determines:
-  - [ ] Which physics engine to use
-  - [ ] Which coordinate system
-  - [ ] Which grid type
-  - [ ] Which rendering pipeline
-- [ ] Allow widgets to query scene type and adapt
+**Blocks:** Confidence in architecture
 
 ---
 
-## 7. DOCUMENTATION
+# PART 4: SUMMARY
 
-### Purpose
+## Priority Order
 
-Without documentation, knowledge lives only in code and contributors' heads. New team members and future-us need context.
+### Phase 1: Foundation (Do First)
+1. ✍️ Core vs Widget Boundary Documentation
+2. 🎮 Widget Command API
+3. 📐 Grid System in Core
+4. 🗺️ TileMap in Core
+5. ⚡ 2D Physics System
 
-### 7.1 Architecture Documentation
-**Priority:** High
-**Status:** Partial
+### Phase 2: UX (Do Second)
+6. 🧩 Slot System UX ("Lego Snap")
+7. 🌳 Hierarchy Panel UI
+8. 🏷️ Multi-Axis Categorization
+9. 🔍 Widget Discovery UX
 
-- [ ] Update/create architecture docs:
-  - [ ] `/Docs/HIERARCHY-ARCHITECTURE.md` - already exists, review
-  - [ ] `/Docs/CORE-ENGINE-ARCHITECTURE.md` - NEW
-  - [ ] `/Docs/WIDGET-PROTOCOL.md` - NEW
-  - [ ] `/Docs/CATEGORIZATION-SYSTEM.md` - NEW
-- [ ] Add diagrams showing:
-  - [ ] Core vs Widget boundary
-  - [ ] Data flow (commands, queries, events)
-  - [ ] Hierarchy + Pipeline relationship
+### Phase 3: Polish (Do Third)
+10. 🎮 Gamepad Input Support
+11. 🔊 Audio File Playback
+12. 📦 Scene Export/Import
+13. 📚 Documentation
+14. 🎮 Example Scenes
 
-### 7.2 Widget Development Guide
-**Priority:** Medium
-**Status:** Not started
+## Quick Reference: What Goes Where
 
-- [ ] Create guide for building new widgets:
-  - [ ] How to declare slots
-  - [ ] How to emit commands to core
-  - [ ] How to read from scene graph
-  - [ ] Categorization best practices
-  - [ ] Testing widgets
-- [ ] Include examples for each function type
-
----
-
-## 8. TESTING & VALIDATION
-
-### Purpose
-
-Architecture decisions need validation. Example scenes prove the system works end-to-end.
-
-### 8.1 Integration Tests
-**Priority:** Medium
-**Status:** Not started
-
-- [ ] Test slot connections work end-to-end
-- [ ] Test widget commands reach core and execute
-- [ ] Test hierarchy operations (add, remove, reparent)
-- [ ] Test 2D physics integration
-- [ ] Test gamepad input reaches widgets
-- [ ] Test tile map persistence
-
-### 8.2 Example Scenes
-**Priority:** Low
-**Status:** Not started
-**Why:** Real examples validate the architecture. If we can't build a farming sim with this system, the system is wrong.
-
-- [ ] Create example scenes demonstrating:
-  - [ ] Farming sim (character + inventory + crops + weather)
-  - [ ] Platform game (character + physics + tiles + enemies)
-  - [ ] Wiki/knowledge base (navigator + editor + stickers)
-  - [ ] Storybook (pages + audio + automation)
-- [ ] Use examples to validate architecture decisions
-
----
-
-## SUMMARY BY PRIORITY
-
-### High Priority (Foundation)
-These must be done first. Everything else builds on them.
-
-1. Gamepad input support
-2. 2D physics system
-3. Unified grid system in core
-4. Tile map data in core (not widgets)
-5. Slot system UX ("Lego snap")
-6. Core vs Widget boundary documentation
-7. Multi-axis categorization model
-8. Widget command API
-
-### Medium Priority (Build Out)
-Important, but can wait until foundation is solid.
-
-1. Audio file playback
-2. Scene export/import
-3. Hierarchy panel UI redesign
-4. Widget audit and reclassification
-5. Fix existing manifests
-6. Widget discovery UX
-7. Architecture documentation
-
-### Low Priority (Polish)
-Nice to have. Validates the system works.
-
-1. Example scenes
-2. Widget development guide
-3. Hex grid support (future)
-4. Advanced spatial audio
-
----
-
-## Key Insights From This Session
-
-1. **Hierarchy = Pipeline**
-   Same data, different visualizations. The scene tree IS the data flow graph. Users can view it as a tree (hierarchy panel) or as a node graph (pipeline view).
-
-2. **Categories answer different questions**
-   - Function: "What does it DO?" (Creator, Display, Connector...)
-   - Data Type: "What does it work WITH?" (Image, Audio, Tiles...)
-   - Domain: "Where is it commonly USED?" (game, creative, productivity...)
-
-3. **Core vs Widget boundary**
-   - Core: Data + Simulation (frame-by-frame, shared state, platform APIs)
-   - Widget: UI + Commands (emits commands, displays data, swappable)
-
-4. **Map building friction was a symptom**
-   The real problem: spatial systems (grids, tiles, coordinates) were in widgets instead of core. Each widget reinvented them. They couldn't share data.
-
-5. **Don't hardcode unless necessary**
-   Only put things in core if: it runs every frame, needs shared state, requires platform APIs, or postMessage latency is unacceptable.
-
-6. **2D and 3D should share architecture**
-   Same input system, same command protocol, same widget model. Different physics engines and coordinate systems, but same patterns.
-
----
-
-## Files Created This Session
-
-| File | Purpose |
-|------|---------|
-| `/src/types/hierarchy.ts` | Core hierarchy types (HierarchyNode, Slots, etc.) |
-| `/src/types/widgetCategories.ts` | Category taxonomy (needs revision) |
-| `/src/services/SceneGraphService.ts` | Scene graph Zustand store |
-| `/src/widgets/manifests/exampleManifestsV4.ts` | Game widget examples |
-| `/src/widgets/manifests/productivityManifests.ts` | Productivity widgets |
-| `/src/widgets/manifests/creativeManifests.ts` | Creative widgets |
-| `/src/widgets/manifests/commerceManifests.ts` | Commerce widgets |
-| `/src/widgets/manifests/socialManifests.ts` | Social widgets |
-| `/Docs/HIERARCHY-ARCHITECTURE.md` | Architecture documentation |
-| `/Docs/HIERARCHY-UX-DESIGN.md` | UX design documentation |
-| `/Docs/TODO-HIERARCHY-ENGINE-2026-01-29.md` | This file |
+| System | Core or Widget? | Why? |
+|--------|-----------------|------|
+| Physics simulation | CORE | Runs every frame |
+| Tile storage | CORE | Multiple widgets need it |
+| Grid snapping | CORE | Shared coordinate system |
+| Audio playback | CORE | Platform API |
+| Input handling | CORE | Platform API |
+| Terrain palette UI | WIDGET | Swappable UI |
+| Inventory display | WIDGET | Just visualization |
+| AI behavior trees | WIDGET | Custom logic |
+| Map editor tools | WIDGET | Different tools for different needs |
 
 ---
 
@@ -685,7 +823,23 @@ Nice to have. Validates the system works.
 3. What's the migration path for existing canvases?
 4. How does multiplayer/collaboration interact with this?
 5. Should widgets be able to create other widgets?
+6. How do we handle widget versioning when slots change?
+7. What happens to connections when a widget is deleted?
 
 ---
 
-*This TODO list should be reviewed and updated as work progresses.*
+## Files Created This Session
+
+| File | Purpose |
+|------|---------|
+| `/src/types/hierarchy.ts` | Core hierarchy types |
+| `/src/types/widgetCategories.ts` | Category taxonomy (needs revision) |
+| `/src/services/SceneGraphService.ts` | Scene graph store |
+| `/src/widgets/manifests/*.ts` | Widget manifest examples |
+| `/Docs/HIERARCHY-ARCHITECTURE.md` | Architecture docs |
+| `/Docs/HIERARCHY-UX-DESIGN.md` | UX design docs |
+| `/Docs/TODO-HIERARCHY-ENGINE-2026-01-29.md` | This file |
+
+---
+
+*Last updated: 2026-01-29*
