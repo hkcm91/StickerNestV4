@@ -22,7 +22,7 @@ import { ReflectionDashboard } from './components/ai-reflection';
 import { DebugPanel } from './components/DebugPanel';
 import { DefaultLayout, type AppTab } from './layouts/DefaultLayout';
 import { WidgetLab } from './widget-lab/WidgetLab';
-import { WidgetLibrary } from './components/WidgetLibrary';
+import { WidgetLibraryImproved as WidgetLibrary } from './components/WidgetLibrary/WidgetLibraryImproved';
 import { useAuth } from './contexts/AuthContext';
 import { CanvasPage } from './pages/CanvasPage';
 import { useDebugShortcuts } from './hooks/useDebugShortcuts';
