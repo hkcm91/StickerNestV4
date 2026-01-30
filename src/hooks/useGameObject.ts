@@ -17,7 +17,7 @@ import type {
 } from '../types/gameObject';
 import type { Transform } from '../types/transform';
 import { useGameObjectStore } from '../state/useGameObjectStore';
-import { eventBus } from '../services/eventBus';
+import { eventBus } from '../runtime/EventBus';
 
 // ============================================================================
 // HOOKS
@@ -241,7 +241,7 @@ export function useGameObjectTransform(gameObjectId: string): Transform | null {
       setTransform(data.worldTransform);
     };
 
-    eventBus.on(`widget:${gameObjectId}:transform`, handler);
+    eventBus.onSimple(`widget:${gameObjectId}:transform`, handler);
     return () => eventBus.off(`widget:${gameObjectId}:transform`, handler);
   }, [gameObjectId]);
 

@@ -7,7 +7,7 @@ import React, { useEffect, useRef, useCallback } from 'react';
 import { supabaseClient, isLocalDevMode } from '../services/supabaseClient';
 import { useDirectMessageStore, DMMessage } from '../state/useDirectMessageStore';
 import type { RealtimeChannel, RealtimePostgresChangesPayload } from '@supabase/supabase-js';
-import { eventBus } from '../services/eventBus';
+import { eventBus } from '../runtime/EventBus';
 
 // ============================================
 // Types
@@ -88,7 +88,7 @@ export function useDirectMessageRealtime(options: UseDirectMessageRealtimeOption
       addMessage(message);
 
       // Emit to EventBus for widgets
-      eventBus.emit('dm:new-message', {
+      eventBus.emitSimple('dm:new-message', {
         messageId: message.id,
         conversationId: message.conversationId,
         senderId: message.senderId,

@@ -34,7 +34,7 @@ import { Component, RegisterComponent } from '../Component';
 import type { IGameObject } from '../../types/gameObject';
 import type { Transform, Transform2D, Transform3D } from '../../types/transform';
 import { isTransform2D, isTransform3D } from '../../types/transform';
-import { eventBus } from '../../services/eventBus';
+import { eventBus } from '../../runtime/EventBus';
 
 // ============================================================================
 // TYPES
@@ -180,7 +180,7 @@ export class WidgetComponent extends Component {
     };
 
     // Emit event to request widget creation
-    eventBus.emit('widgetComponent:create', {
+    eventBus.emitSimple('widgetComponent:create', {
       widgetInstance,
       gameObjectId: this.gameObject.id,
       settings: this.initialSettings,
@@ -200,7 +200,7 @@ export class WidgetComponent extends Component {
     const position = this.extractPosition(newTransform);
     const rotation = this.extractRotation(newTransform);
 
-    eventBus.emit('widgetComponent:updateTransform', {
+    eventBus.emitSimple('widgetComponent:updateTransform', {
       widgetInstanceId: this._widgetInstanceId,
       position,
       rotation,
@@ -214,7 +214,7 @@ export class WidgetComponent extends Component {
 
     // Request widget destruction
     if (this._widgetInstanceId) {
-      eventBus.emit('widgetComponent:destroy', {
+      eventBus.emitSimple('widgetComponent:destroy', {
         widgetInstanceId: this._widgetInstanceId,
       });
     }
@@ -239,7 +239,7 @@ export class WidgetComponent extends Component {
   setState(patch: Record<string, unknown>): void {
     if (!this._widgetInstanceId) return;
 
-    eventBus.emit('widgetComponent:setState', {
+    eventBus.emitSimple('widgetComponent:setState', {
       widgetInstanceId: this._widgetInstanceId,
       patch,
     });
@@ -251,7 +251,7 @@ export class WidgetComponent extends Component {
   emitWidgetEvent(eventType: string, payload?: unknown): void {
     if (!this._widgetInstanceId) return;
 
-    eventBus.emit(`widget:${this._widgetInstanceId}:${eventType}`, payload);
+    eventBus.emitSimple(`widget:${this._widgetInstanceId}:${eventType}`, payload);
   }
 
   /**
@@ -266,7 +266,7 @@ export class WidgetComponent extends Component {
     }
 
     const eventName = `widget:${this._widgetInstanceId}:${eventType}`;
-    eventBus.on(eventName, handler);
+    eventBus.onSimple(eventName, handler);
 
     const unsubscribe = () => eventBus.off(eventName, handler);
     this.unsubscribers.push(unsubscribe);
@@ -282,7 +282,7 @@ export class WidgetComponent extends Component {
     this.height = height;
 
     if (this._widgetInstanceId) {
-      eventBus.emit('widgetComponent:updateDimensions', {
+      eventBus.emitSimple('widgetComponent:updateDimensions', {
         widgetInstanceId: this._widgetInstanceId,
         width,
         height,
@@ -297,7 +297,7 @@ export class WidgetComponent extends Component {
     this.zIndex = zIndex;
 
     if (this._widgetInstanceId) {
-      eventBus.emit('widgetComponent:updateZIndex', {
+      eventBus.emitSimple('widgetComponent:updateZIndex', {
         widgetInstanceId: this._widgetInstanceId,
         zIndex,
       });
@@ -311,13 +311,13 @@ export class WidgetComponent extends Component {
 
     // Listen for widget ready event
     const onReady = () => {
-      eventBus.emit('widgetComponent:ready', {
+      eventBus.emitSimple('widgetComponent:ready', {
         widgetInstanceId: this._widgetInstanceId,
         gameObjectId: this.gameObject?.id,
       });
     };
 
-    eventBus.on(`widget:${this._widgetInstanceId}:ready`, onReady);
+    eventBus.onSimple(`widget:${this._widgetInstanceId}:ready`, onReady);
     this.unsubscribers.push(() =>
       eventBus.off(`widget:${this._widgetInstanceId}:ready`, onReady)
     );
@@ -330,7 +330,7 @@ export class WidgetComponent extends Component {
       );
     };
 
-    eventBus.on(`widget:${this._widgetInstanceId}:error`, onError);
+    eventBus.onSimple(`widget:${this._widgetInstanceId}:error`, onError);
     this.unsubscribers.push(() =>
       eventBus.off(`widget:${this._widgetInstanceId}:error`, onError)
     );

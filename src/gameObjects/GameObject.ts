@@ -38,7 +38,7 @@ import {
 } from '../types/transform';
 import { getTransformService } from '../services/TransformService';
 import { Component } from './Component';
-import { eventBus } from '../services/eventBus';
+import { eventBus } from '../runtime/EventBus';
 
 // ============================================================================
 // GAMEOBJECT CLASS
@@ -147,7 +147,7 @@ export class GameObject implements IGameObject {
       }
     });
 
-    eventBus.emit('gameObject:enabled', { gameObjectId: this.id, enabled: value });
+    eventBus.emitSimple('gameObject:enabled', { gameObjectId: this.id, enabled: value });
   }
 
   get tags(): ReadonlySet<GameObjectTag> {
@@ -274,7 +274,7 @@ export class GameObject implements IGameObject {
       this.startComponent(component);
     }
 
-    eventBus.emit('gameObject:componentAdded', {
+    eventBus.emitSimple('gameObject:componentAdded', {
       gameObject: this,
       component,
     });
@@ -304,7 +304,7 @@ export class GameObject implements IGameObject {
       component.destroy?.();
     }
 
-    eventBus.emit('gameObject:componentRemoved', {
+    eventBus.emitSimple('gameObject:componentRemoved', {
       gameObject: this,
       componentId: id,
       componentType: component.type,
@@ -350,7 +350,7 @@ export class GameObject implements IGameObject {
     const startPromises = this._components.map((c) => this.startComponent(c));
     await Promise.all(startPromises);
 
-    eventBus.emit('gameObject:started', { gameObjectId: this.id });
+    eventBus.emitSimple('gameObject:started', { gameObjectId: this.id });
   }
 
   async stop(): Promise<void> {
@@ -361,7 +361,7 @@ export class GameObject implements IGameObject {
     await Promise.all(stopPromises);
 
     this._started = false;
-    eventBus.emit('gameObject:stopped', { gameObjectId: this.id });
+    eventBus.emitSimple('gameObject:stopped', { gameObjectId: this.id });
   }
 
   destroy(): void {
@@ -392,7 +392,7 @@ export class GameObject implements IGameObject {
     this._tags.clear();
     this.metadata = {};
 
-    eventBus.emit('gameObject:destroyed', {
+    eventBus.emitSimple('gameObject:destroyed', {
       gameObjectId: this.id,
       name: this.name,
     });

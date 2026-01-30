@@ -10,7 +10,7 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useTransformStore } from '../state/useTransformStore';
-import { eventBus } from '../services/eventBus';
+import { eventBus } from '../runtime/EventBus';
 import type {
   Transform,
   Transform2D,
@@ -134,7 +134,7 @@ export function useWidgetTransform(
 
   // Subscribe to transform changes via event bus
   useEffect(() => {
-    const unsubscribe = eventBus.on(
+    const unsubscribe = eventBus.onSimple(
       `widget:${widgetId}:transform`,
       (data: { worldTransform: Transform }) => {
         setWorldTransform(data.worldTransform);
@@ -147,7 +147,7 @@ export function useWidgetTransform(
 
   // Subscribe to reparenting events
   useEffect(() => {
-    const unsubscribe = eventBus.on(
+    const unsubscribe = eventBus.onSimple(
       `widget:${widgetId}:reparented`,
       () => {
         // Refresh transforms after reparenting
@@ -300,7 +300,7 @@ export function useWorldPosition(widgetId: string): Position2D | Position3D | nu
 
   // Subscribe to changes
   useEffect(() => {
-    const unsubscribe = eventBus.on(
+    const unsubscribe = eventBus.onSimple(
       `widget:${widgetId}:transform`,
       (data: { worldTransform: Transform }) => {
         setPosition(data.worldTransform.position);
@@ -332,7 +332,7 @@ export function useWidgetGroup(groupParentId: string): {
 
   // Subscribe to hierarchy changes
   useEffect(() => {
-    const unsubscribe = eventBus.on('hierarchy:changed', () => {
+    const unsubscribe = eventBus.onSimple('hierarchy:changed', () => {
       setChildren(store.getChildren(groupParentId));
     });
 
@@ -411,7 +411,7 @@ export function useTransformCSS(widgetId: string): string {
   }, [store, widgetId]);
 
   useEffect(() => {
-    const unsubscribe = eventBus.on(
+    const unsubscribe = eventBus.onSimple(
       `widget:${widgetId}:transform`,
       (data: { worldTransform: Transform }) => {
         if (!isTransform3D(data.worldTransform)) {

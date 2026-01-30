@@ -35,7 +35,7 @@ import { Component, RegisterComponent } from '../Component';
 import type { IGameObject } from '../../types/gameObject';
 import type { Transform } from '../../types/transform';
 import { isTransform3D } from '../../types/transform';
-import { eventBus } from '../../services/eventBus';
+import { eventBus } from '../../runtime/EventBus';
 
 // ============================================================================
 // TYPES
@@ -347,7 +347,7 @@ export class PhysicsComponent extends Component {
 
   override start(): void {
     // Register with physics world (if one exists)
-    eventBus.emit('physics:register', {
+    eventBus.emitSimple('physics:register', {
       gameObjectId: this.gameObject?.id,
       componentId: this.id,
       layer: this.layer,
@@ -365,7 +365,7 @@ export class PhysicsComponent extends Component {
 
   override destroy(): void {
     // Unregister from physics world
-    eventBus.emit('physics:unregister', {
+    eventBus.emitSimple('physics:unregister', {
       componentId: this.id,
     });
 
@@ -468,7 +468,7 @@ export class PhysicsComponent extends Component {
 
   private emitGroundCollision(x: number, y: number): void {
     // Simple ground collision event (placeholder for actual collision system)
-    eventBus.emit('physics:groundCollision', {
+    eventBus.emitSimple('physics:groundCollision', {
       gameObjectId: this.gameObject?.id,
       position: { x, y },
       velocity: { ...this._velocity },

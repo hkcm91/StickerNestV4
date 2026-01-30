@@ -29,7 +29,7 @@ import type {
   LearnedStrategy,
 } from '../types/ai-learning';
 import { useAuthStore } from '../state/authStore';
-import { eventBus } from '../services/eventBus';
+import { eventBus } from '../runtime/EventBus';
 
 // ============================================
 // Main Hook: useAILearning
@@ -136,10 +136,10 @@ export function useAILearning(
   // Subscribe to learning events
   useEffect(() => {
     const unsubscribes = [
-      eventBus.on('ai:learning:cycle:complete', () => refreshStatus()),
-      eventBus.on('ai:feedback:submitted', () => refreshStatus()),
-      eventBus.on('ai:practice:complete', () => refreshStatus()),
-      eventBus.on('ai:refine:complete', () => refreshStatus()),
+      eventBus.onSimple('ai:learning:cycle:complete', () => refreshStatus()),
+      eventBus.onSimple('ai:feedback:submitted', () => refreshStatus()),
+      eventBus.onSimple('ai:practice:complete', () => refreshStatus()),
+      eventBus.onSimple('ai:refine:complete', () => refreshStatus()),
     ];
     return () => unsubscribes.forEach((unsub) => unsub());
   }, [refreshStatus]);

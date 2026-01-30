@@ -1,182 +1,264 @@
 /**
- * ColorfulStarfieldEnvironment - Pitch black background with vibrant, colorful bokeh stars/dots
- * Matches the visual style of scattered colored lights in a dark void.
+ * ColorfulStarfieldEnvironment - Dark blue gradient sky with colorful twinkling stars
+ *
+ * Features:
+ * - Dark blue gradient sky background
+ * - Multi-colored stars (red, green, blue, yellow, orange, white)
+ * - Soft glow effect on stars
+ * - Twinkling/sparkling animation
+ * - Various star sizes and brightness levels
+ *
+ * Inspired by beautiful night sky with colorful star effects
  */
 
-import React, { useMemo, useRef, useEffect } from 'react';
+import React, { useRef, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { useSpatialEnvironmentStore } from '../../../state/useSpatialEnvironmentStore';
 
 // ============================================================================
-// Particle Shader Materials
+// Colorful Starfield Sky Dome
 // ============================================================================
 
-const particleVertexShader = `
-  uniform float uTime;
-  uniform float uPixelRatio;
-  
-  attribute float size;
-  attribute vec3 color;
-  attribute float twinkleSpeed;
-  attribute float twinklePhase;
-  
-  varying vec3 vColor;
-  varying float vAlpha;
-
-  void main() {
-    vColor = color;
-    
-    // Animate position slightly for "floating" effect
-    vec3 animatedPos = position;
-    animatedPos.y += sin(uTime * 0.5 + twinklePhase) * 0.5;
-    
-    vec4 mvPosition = modelViewMatrix * vec4(animatedPos, 1.0);
-    gl_Position = projectionMatrix * mvPosition;
-    
-    // Use sin wave for twinkling size/brightness
-    float twinkle = 0.6 + 0.4 * sin(uTime * twinkleSpeed + twinklePhase);
-    
-    // Size attenuation (larger when closer)
-    gl_PointSize = size * uPixelRatio * twinkle * (300.0 / -mvPosition.z);
-    
-    // Pass twinkle value to opacity
-    vAlpha = twinkle;
-  }
-`;
-
-const particleFragmentShader = `
-  varying vec3 vColor;
-  varying float vAlpha;
-
-  void main() {
-    // Calculate distance from center of point (0.0 to 0.5)
-    vec2 coord = gl_PointCoord - vec2(0.5);
-    float dist = length(coord);
-    
-    // Soft circular glow (bokeh style)
-    // Sharp in middle, fades out quickly
-    float strength = 1.0 - smoothstep(0.3, 0.5, dist);
-    
-    // Discard completely transparent pixels
-    if (strength < 0.01) discard;
-    
-    // Boost color saturation and brightness
-    vec3 finalColor = vColor * 2.0; 
-    
-    gl_FragColor = vec4(finalColor, strength * vAlpha);
-  }
-`;
-
-// ============================================================================
-// Main Particles Component
-// ============================================================================
-
-interface StarParticlesProps {
-  count: number;
-  intensity: number;
+interface ColorfulStarfieldSkyProps {
+  intensity?: number;
 }
 
-function StarParticles({ count, intensity }: StarParticlesProps) {
-  const pointsRef = useRef<THREE.Points>(null);
+function ColorfulStarfieldSky({ intensity = 1 }: ColorfulStarfieldSkyProps) {
+  const skyMaterial = useMemo(() => {
+    return new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      uniforms: {
+        uTime: { value: 0 },
+        uIntensity: { value: intensity },
+      },
+      vertexShader: `
+        varying vec3 vPosition;
+        varying vec2 vUv;
 
-  const shaderMaterial = useMemo(() => new THREE.ShaderMaterial({
-    uniforms: {
-      uTime: { value: 0 },
-      uPixelRatio: { value: Math.min(window.devicePixelRatio, 2) },
-      uIntensity: { value: intensity },
-    },
-    vertexShader: particleVertexShader,
-    fragmentShader: particleFragmentShader,
-    vertexColors: true,
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-  }), [intensity]);
+        void main() {
+          vPosition = position;
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform float uIntensity;
 
-  const { positions, colors, sizes, speeds, phases } = useMemo(() => {
-    const positions = new Float32Array(count * 3);
-    const colors = new Float32Array(count * 3);
-    const sizes = new Float32Array(count);
-    const speeds = new Float32Array(count);
-    const phases = new Float32Array(count);
+        varying vec3 vPosition;
+        varying vec2 vUv;
 
-    // Precise colors from reference (Vibrant RGB + Yellow/Purple)
-    const colorPalette = [
-      new THREE.Color('#ff0000'), // Bright Red
-      new THREE.Color('#00ff44'), // Bright Green
-      new THREE.Color('#0066ff'), // Bright Blue
-      new THREE.Color('#ffcc00'), // Gold/Yellow
-      new THREE.Color('#cc00ff'), // Purple
-      new THREE.Color('#ffffff'), // White
-    ];
+        // Hash functions for randomness
+        float hash(vec2 p) {
+          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+        }
 
-    for (let i = 0; i < count; i++) {
-      // Random position distributed in a sphere
-      // Use cubic distribution to concentrate more stars near center but still fill space
-      // Range: ~10 to 90 units
-      const r = 20 + 70 * Math.cbrt(Math.random());
-      const theta = Math.random() * Math.PI * 2;
-      const phi = Math.acos(2 * Math.random() - 1);
+        // 3D Noise for dynamic background
+        float noise3D(vec3 p) {
+          return fract(sin(dot(p, vec3(12.9898, 78.233, 128.85))) * 43758.5453);
+        }
 
-      positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
-      positions[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
-      positions[i * 3 + 2] = r * Math.cos(phi);
+        // Star field with VIBRANT color variation
+        vec3 colorfulStars(vec2 uv, float density, float threshold, float size, float seed) {
+          vec2 cell = floor(uv * density);
+          vec2 offset = fract(uv * density) - 0.5;
 
-      // Color
-      const color = colorPalette[Math.floor(Math.random() * colorPalette.length)];
-      colors[i * 3] = color.r;
-      colors[i * 3 + 1] = color.g;
-      colors[i * 3 + 2] = color.b;
+          float starVal = hash(cell + vec2(seed, seed * 2.0));
+          
+          // Only render if above threshold
+          if (starVal < threshold) return vec3(0.0);
 
-      // Size variation (mixed small and large for depth)
-      sizes[i] = Math.random() < 0.1
-        ? 3.0 + Math.random() * 4.0  // Occasional large "hero" bokeh
-        : 1.0 + Math.random() * 2.0; // Standard star size
+          // Increased star size relative to cell
+          float dist = length(offset);
+          
+          // Larger glow
+          float glow = max(0.0, 1.0 - dist * 4.0 / size); 
+          glow = pow(glow, 2.0);
 
-      // Animation props
-      speeds[i] = 1.0 + Math.random() * 3.0;
-      phases[i] = Math.random() * Math.PI * 2;
-    }
+          // Brighter core
+          float core = max(0.0, 1.0 - dist * 10.0 / size);
+          core = pow(core, 3.0);
 
-    return { positions, colors, sizes, speeds, phases };
-  }, [count]);
+          // Aggressive twinkle
+          float twinkleSpeed = 3.0; // Faster twinkle
+          float twinklePhase = starVal * 20.0;
+          float twinkle = 0.5 + 0.5 * sin(uTime * twinkleSpeed + twinklePhase);
+          twinkle = pow(twinkle, 2.0); // Spikier twinkle
+
+          // Highly saturated colors
+          float colorSeed = hash(cell + vec2(100.0, 200.0));
+          vec3 starColor = vec3(1.0);
+
+          if (colorSeed < 0.2) {
+             starColor = vec3(1.0, 0.2, 0.2); // Ruby Red
+          } else if (colorSeed < 0.4) {
+             starColor = vec3(1.0, 0.8, 0.0); // Gold
+          } else if (colorSeed < 0.6) {
+             starColor = vec3(0.1, 1.0, 0.2); // Emerald Green
+          } else if (colorSeed < 0.8) {
+             starColor = vec3(0.0, 0.5, 1.0); // Sapphire Blue
+          } else if (colorSeed < 0.9) {
+             starColor = vec3(0.8, 0.0, 1.0); // Amethyst Purple
+          } else {
+             starColor = vec3(1.0, 1.0, 1.0); // Diamond White
+          }
+
+          // Combine
+          float brightness = (glow * 0.5 + core * 2.0) * twinkle;
+          return starColor * brightness;
+        }
+
+        void main() {
+          vec3 pos = normalize(vPosition);
+          float theta = atan(pos.z, pos.x);
+          float phi = acos(pos.y);
+
+          // Distinctive Gradient Background (Royal Blue to Deep Purple)
+          // Gradient based on height (pos.y)
+          vec3 topColor = vec3(0.02, 0.02, 0.1); // Deep Purple Zenith
+          vec3 midColor = vec3(0.05, 0.0, 0.15); // Rich Purple Horizon
+          vec3 bottomColor = vec3(0.0, 0.05, 0.1); // Deep Teal Nadir
+          
+          vec3 skyColor = mix(midColor, topColor, smoothstep(0.0, 1.0, pos.y));
+          skyColor = mix(skyColor, bottomColor, smoothstep(0.0, -1.0, pos.y));
+
+          // Variable Star UV mapping
+          vec2 starUV = vec2(theta * 4.0, phi * 2.0); // Adjusted aspect
+
+          vec3 stars = vec3(0.0);
+
+          // Giant Hero Stars (Very sparse, huge, colorful)
+          stars += colorfulStars(starUV, 4.0, 0.97, 1.5, 10.0);
+
+          // Big Bright Stars
+          stars += colorfulStars(starUV * 1.5, 8.0, 0.95, 1.0, 20.0);
+
+          // Medium Dense Stars
+          stars += colorfulStars(starUV * 2.5, 20.0, 0.92, 0.7, 30.0);
+
+          // Background Dust Stars (White/Blue mix)
+          float dustVal = hash(floor(starUV * 50.0));
+          if (dustVal > 0.95) {
+             float dustTwinkle = 0.8 + 0.2 * sin(uTime * 5.0 + dustVal * 100.0);
+             stars += vec3(0.5, 0.6, 1.0) * dustTwinkle * 0.2;
+          }
+
+          // Final Composite
+          vec3 finalColor = skyColor + stars * uIntensity;
+
+          // Slight vignette/atmosphere
+          float horizon = 1.0 - abs(pos.y);
+          grid_fog: // Label just for structure
+          finalColor += vec3(0.1, 0.0, 0.2) * pow(horizon, 4.0) * 0.3;
+
+          gl_FragColor = vec4(finalColor, 1.0);
+        }
+      `,
+    });
+  }, [intensity]);
 
   useFrame((state) => {
-    if (pointsRef.current) {
-      // Rotate the entire starfield slowly
-      pointsRef.current.rotation.y = state.clock.elapsedTime * 0.05;
-      pointsRef.current.rotation.x = Math.cos(state.clock.elapsedTime * 0.1) * 0.05;
-
-      // Update shader time
-      shaderMaterial.uniforms.uTime.value = state.clock.elapsedTime;
-    }
+    skyMaterial.uniforms.uTime.value = state.clock.elapsedTime;
   });
 
   return (
-    <points ref={pointsRef}>
-      <bufferGeometry>
-        <bufferAttribute attach="attributes-position" count={count} array={positions} itemSize={3} />
-        <bufferAttribute attach="attributes-color" count={count} array={colors} itemSize={3} />
-        <bufferAttribute attach="attributes-size" count={count} array={sizes} itemSize={1} />
-        <bufferAttribute attach="attributes-twinkleSpeed" count={count} array={speeds} itemSize={1} />
-        <bufferAttribute attach="attributes-twinklePhase" count={count} array={phases} itemSize={1} />
-      </bufferGeometry>
-      <primitive object={shaderMaterial} attach="material" />
-    </points>
+    <mesh>
+      <sphereGeometry args={[80, 64, 64]} />
+      <primitive object={skyMaterial} attach="material" />
+    </mesh>
   );
 }
 
 // ============================================================================
-// Background - Pitch Black Void
+// Floating Particles (Optional - subtle depth effect)
 // ============================================================================
 
-function BlackVoidBackground() {
+interface FloatingParticlesProps {
+  count?: number;
+  intensity?: number;
+}
+
+function FloatingParticles({ count = 200, intensity = 1 }: FloatingParticlesProps) {
+  const particlesRef = useRef<THREE.Points>(null);
+
+  const { positions, colors, sizes } = useMemo(() => {
+    const positions = new Float32Array(count * 3);
+    const colors = new Float32Array(count * 3);
+    const sizes = new Float32Array(count);
+
+    // Color palette matching the stars
+    const colorPalette = [
+      [1.0, 0.3, 0.2],  // Red
+      [1.0, 0.6, 0.1],  // Orange
+      [1.0, 0.9, 0.2],  // Yellow
+      [0.2, 1.0, 0.3],  // Green
+      [0.2, 0.5, 1.0],  // Cyan
+      [0.3, 0.3, 1.0],  // Blue
+      [1.0, 1.0, 1.0],  // White
+    ];
+
+    for (let i = 0; i < count; i++) {
+      // Random position in sphere
+      const radius = 20 + Math.random() * 40;
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.random() * Math.PI;
+
+      positions[i * 3] = radius * Math.sin(phi) * Math.cos(theta);
+      positions[i * 3 + 1] = radius * Math.cos(phi);
+      positions[i * 3 + 2] = radius * Math.sin(phi) * Math.sin(theta);
+
+      // Random color from palette
+      const colorIndex = Math.floor(Math.random() * colorPalette.length);
+      const color = colorPalette[colorIndex];
+      colors[i * 3] = color[0];
+      colors[i * 3 + 1] = color[1];
+      colors[i * 3 + 2] = color[2];
+
+      // Random size
+      sizes[i] = 0.1 + Math.random() * 0.3;
+    }
+
+    return { positions, colors, sizes };
+  }, [count]);
+
+  useFrame((state) => {
+    if (particlesRef.current) {
+      particlesRef.current.rotation.y = state.clock.elapsedTime * 0.01;
+    }
+  });
+
   return (
-    <mesh>
-      <sphereGeometry args={[100, 32, 32]} />
-      <meshBasicMaterial color="#000000" side={THREE.BackSide} />
-    </mesh>
+    <points ref={particlesRef}>
+      <bufferGeometry>
+        <bufferAttribute
+          attach="attributes-position"
+          count={count}
+          array={positions}
+          itemSize={3}
+        />
+        <bufferAttribute
+          attach="attributes-color"
+          count={count}
+          array={colors}
+          itemSize={3}
+        />
+        <bufferAttribute
+          attach="attributes-size"
+          count={count}
+          array={sizes}
+          itemSize={1}
+        />
+      </bufferGeometry>
+      <pointsMaterial
+        size={0.2}
+        vertexColors
+        transparent
+        opacity={0.6 * intensity}
+        sizeAttenuation
+        blending={THREE.AdditiveBlending}
+        depthWrite={false}
+      />
+    </points>
   );
 }
 
@@ -193,24 +275,16 @@ export interface ColorfulStarfieldEnvironmentProps {
 export function ColorfulStarfieldEnvironment({
   intensity = 1,
   showParticles = true,
-  particleCount = 2000,
+  particleCount = 200,
 }: ColorfulStarfieldEnvironmentProps) {
-  const setFog = useSpatialEnvironmentStore(s => s.setFog);
-  const setBackground = useSpatialEnvironmentStore(s => s.setBackground);
-
-  // Force environment settings on mount to ensure visibility
-  useEffect(() => {
-    // Disable fog so stars are visible and not washed out
-    setFog({ enabled: false });
-    // Ensure background is pitch black
-    setBackground({ type: 'solid', color: '#000000' });
-  }, [setFog, setBackground]);
-
   return (
     <group name="colorful-starfield-environment">
-      <BlackVoidBackground />
+      {/* Main sky dome with colorful stars */}
+      <ColorfulStarfieldSky intensity={intensity} />
+
+      {/* Optional floating particles for depth */}
       {showParticles && (
-        <StarParticles count={particleCount} intensity={intensity} />
+        <FloatingParticles count={particleCount} intensity={intensity * 0.5} />
       )}
     </group>
   );

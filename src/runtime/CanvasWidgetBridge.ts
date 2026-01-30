@@ -13,7 +13,7 @@
 import { EventBus } from './EventBus';
 import { useCanvasStore } from '../state/useCanvasStore';
 import { useCanvasEntityStore } from '../state/useCanvasEntityStore';
-import { eventBus as globalEventBus } from '../services/eventBus';
+import { eventBus as globalEventBus } from './EventBus';
 import type { WidgetInstance } from '../types/domain';
 import type {
   CanvasEntity,
@@ -289,7 +289,7 @@ export class CanvasWidgetBridge {
   private setupGlobalEventBridge(): void {
     // Bridge widget:input events from global eventBus to canvas eventBus
     // This allows VacuumService to send collected entities to BucketWidget
-    globalEventBus.on('widget:input', (data: unknown) => {
+    globalEventBus.onSimple('widget:input', (data: unknown) => {
       const inputData = data as {
         targetWidgetId: string;
         portName: string;
@@ -310,7 +310,7 @@ export class CanvasWidgetBridge {
     });
 
     // Bridge vacuum:collected events from global eventBus
-    globalEventBus.on('vacuum:collected', (data: unknown) => {
+    globalEventBus.onSimple('vacuum:collected', (data: unknown) => {
       this.eventBus.emit({
         type: 'vacuum:collected',
         scope: 'canvas',
@@ -439,7 +439,7 @@ export class CanvasWidgetBridge {
             });
 
             // Also emit to global eventBus for services like VacuumService
-            globalEventBus.emit('entity:selected', eventPayload);
+            globalEventBus.emitSimple('entity:selected', eventPayload);
 
             console.log(`[CanvasWidgetBridge:${this.canvasId}] ✅ Emitted entity:selected for:`, entity.type, entity.id);
             this.log('Emitted entity:selected for:', entity.type, entity.id);

@@ -10,7 +10,7 @@
 
 import { useEffect, useCallback, useMemo, useRef, useState } from 'react';
 import { useTransformStore } from '../state/useTransformStore';
-import { eventBus } from '../services/eventBus';
+import { eventBus } from '../runtime/EventBus';
 import type { Transform, Transform2D, Position2D } from '../types/transform';
 import { createDefaultTransform2D } from '../types/transform';
 import {
@@ -223,7 +223,7 @@ export function useTransformRegistration(
   // Subscribe to transform changes
   useEffect(() => {
     const store = useTransformStore.getState();
-    const unsubscribe = eventBus.on(
+    const unsubscribe = eventBus.onSimple(
       `widget:${widgetId}:transform`,
       (data: any) => {
         setWorldTransformState(data.worldTransform as Transform2D);
@@ -238,7 +238,7 @@ export function useTransformRegistration(
   // Subscribe to hierarchy changes for children and depth updates
   useEffect(() => {
     const store = useTransformStore.getState();
-    const unsubscribe = eventBus.on('hierarchy:changed', () => {
+    const unsubscribe = eventBus.onSimple('hierarchy:changed', () => {
       setChildren(store.getChildren(widgetId));
       setDepth(store.getAncestors(widgetId).length);
     });

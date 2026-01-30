@@ -21,7 +21,7 @@ import {
   GameObjectManager,
   getGameObjectManager,
 } from '../gameObjects/GameObjectManager';
-import { eventBus } from '../services/eventBus';
+import { eventBus } from '../runtime/EventBus';
 
 // ============================================================================
 // TYPES
@@ -136,17 +136,17 @@ export const useGameObjectStore = create<GameObjectStore>()(
 
     // Subscribe to manager events for reactivity
     const setupEventListeners = () => {
-      eventBus.on('gameObjectManager:created', () => get()._refresh());
-      eventBus.on('gameObjectManager:destroyed', () => get()._refresh());
-      eventBus.on('gameObjectManager:started', () =>
+      eventBus.onSimple('gameObjectManager:created', () => get()._refresh());
+      eventBus.onSimple('gameObjectManager:destroyed', () => get()._refresh());
+      eventBus.onSimple('gameObjectManager:started', () =>
         set({ isRunning: true, isPaused: false })
       );
-      eventBus.on('gameObjectManager:stopped', () =>
+      eventBus.onSimple('gameObjectManager:stopped', () =>
         set({ isRunning: false })
       );
-      eventBus.on('gameObjectManager:paused', () => set({ isPaused: true }));
-      eventBus.on('gameObjectManager:resumed', () => set({ isPaused: false }));
-      eventBus.on('gameObjectManager:cleared', () =>
+      eventBus.onSimple('gameObjectManager:paused', () => set({ isPaused: true }));
+      eventBus.onSimple('gameObjectManager:resumed', () => set({ isPaused: false }));
+      eventBus.onSimple('gameObjectManager:cleared', () =>
         set({ gameObjectIds: [], selectedIds: new Set() })
       );
     };

@@ -13,7 +13,7 @@ import { subscribeWithSelector, persist } from 'zustand/middleware';
 import type { ScenePhysicsConfig, PhysicsCapabilities } from '../types/scenePhysics';
 import { DEFAULT_SCENE_PHYSICS_CONFIG } from '../types/scenePhysics';
 import type { Vector2D } from '../types/physics2d';
-import { eventBus } from '../services/eventBus';
+import { eventBus } from '../runtime/EventBus';
 
 // ============================================================================
 // TYPES
@@ -263,7 +263,7 @@ export const useScenePhysicsStore = create<ScenePhysicsStore>()(
             set({ scenes: newScenes });
 
             // Emit event
-            eventBus.emit('scene:physics:enabled', { sceneId: targetSceneId, config: newScene.config });
+            eventBus.emitSimple('scene:physics:enabled', { sceneId: targetSceneId, config: newScene.config });
           }
         },
 
@@ -284,7 +284,7 @@ export const useScenePhysicsStore = create<ScenePhysicsStore>()(
             set({ scenes: newScenes });
 
             // Emit event
-            eventBus.emit('scene:physics:disabled', { sceneId: targetSceneId });
+            eventBus.emitSimple('scene:physics:disabled', { sceneId: targetSceneId });
           }
         },
 
@@ -326,7 +326,7 @@ export const useScenePhysicsStore = create<ScenePhysicsStore>()(
             set({ scenes: newScenes });
 
             // Emit event
-            eventBus.emit('scene:physics:configUpdated', { sceneId: targetSceneId, config });
+            eventBus.emitSimple('scene:physics:configUpdated', { sceneId: targetSceneId, config });
           }
         },
 
@@ -399,7 +399,7 @@ export const useScenePhysicsStore = create<ScenePhysicsStore>()(
           set({ scenes: newScenes });
 
           // Emit widget added event
-          eventBus.emit('scene:physics:widgetAdded', {
+          eventBus.emitSimple('scene:physics:widgetAdded', {
             sceneId: targetSceneId,
             widgetId,
             capabilities,
@@ -407,7 +407,7 @@ export const useScenePhysicsStore = create<ScenePhysicsStore>()(
 
           // Emit enabled event if we just auto-enabled
           if (didAutoEnable) {
-            eventBus.emit('scene:physics:enabled', {
+            eventBus.emitSimple('scene:physics:enabled', {
               sceneId: targetSceneId,
               config: scene.config,
             });
@@ -431,7 +431,7 @@ export const useScenePhysicsStore = create<ScenePhysicsStore>()(
             set({ scenes: newScenes });
 
             // Emit widget removed event
-            eventBus.emit('scene:physics:widgetRemoved', {
+            eventBus.emitSimple('scene:physics:widgetRemoved', {
               sceneId: targetSceneId,
               widgetId,
             });
