@@ -22,11 +22,18 @@ export {
   findWidgetsByDomain,
 } from './WidgetCategory';
 
-// Legacy Category Types
-export type { WidgetCategoryId, WidgetCategory, WidgetCategoryAssignment, CategoryValidationResult } from './WidgetCategory';
-
-// Legacy Category Constants
-export { DEFAULT_CATEGORIES, FORBIDDEN_CATEGORY_PATTERNS, DOMAIN_TO_CATEGORY, BADGE_CATEGORY_HINTS, TECHNOLOGY_CATEGORY_HINTS } from './WidgetCategory';
-
-// Registry
-export { WidgetCategoryRegistry, widgetCategoryRegistry } from './WidgetCategoryRegistry';
+// New 7-Category System (from types/widgetCategory.ts)
+export type { WidgetCategory, CategoryMetadata, WidgetCapabilities, CapabilityFilter } from '../../types/widgetCategory';
+export {
+  CATEGORY_METADATA,
+  ALL_CATEGORIES,
+  DEFAULT_CAPABILITIES,
+  CAPABILITY_FILTERS,
+  MAX_TAGS,
+  SUGGESTED_TAGS,
+  getCategoryMetadata,
+  isValidCategory,
+  validateTags,
+  getCommonConnections,
+  matchesCapabilities,
+} from '../../types/widgetCategory';
