@@ -19,6 +19,13 @@ import {
 import { DataAPIService, getDataAPIService } from '../services/DataAPIService';
 import { handleCanvasMessage, FULL_CANVAS_CAPABILITIES, type CanvasCapability } from '../services/protocol/handlers/canvasHandlers';
 
+// V5 Phase 5: Credential system imports
+import {
+  handleCredentialRequest,
+  isCredentialRequest,
+  type CredentialHandlerContext,
+} from '../platform/credentials';
+
 import { getWidgetIOBridge } from './WidgetIOBridge';
 import { WIDGET_API_VERSION } from './WidgetAPI';
 import {
@@ -990,6 +997,9 @@ export class WidgetSandboxHost {
         result = await this.handleDocumentApiRequest(action, data);
       } else if (action.startsWith('canvas:')) {
         result = this.handleCanvasAppearanceRequest(action, data);
+      } else if (action.startsWith('credential:')) {
+        // V5 Phase 5: Handle credential API requests
+        result = await this.handleCredentialApiRequest(action, data);
       } else {
         throw new Error(`Unknown API action: ${action}`);
       }
@@ -1090,6 +1100,69 @@ export class WidgetSandboxHost {
    */
   private async handleDocumentApiRequest(action: string, data: any): Promise<any> {
     return handleDocumentApiRequest(action, data, this.getApiHandlerContext());
+  }
+
+  /**
+   * Handle credential API requests (V5 Phase 5)
+   *
+   * Handles credential-related operations from widgets:
+   * - credential:check - Check if a credential type is available
+   * - credential:grants - Get widget's current grants
+   * - credential:requestAccess - Request access to a credential
+   * - credential:proxy - Proxy an API call through the credential system
+   *
+   * Widgets NEVER receive raw API keys. All API calls are proxied
+   * through the platform layer which handles authentication.
+   */
+  private async handleCredentialApiRequest(action: string, data: any): Promise<any> {
+    // Get the user ID from creatorId or fall back to a default
+    const userId = this.creatorId || 'anonymous';
+
+    // Build the credential handler context
+    const context: CredentialHandlerContext = {
+      widgetInstanceId: this.widgetInstance.id,
+      widgetId: this.manifest.id,
+      widgetName: this.manifest.name,
+      canvasId: this.widgetInstance.canvasId,
+      userId,
+      emitEvent: (event) => {
+        // Forward credential events to the EventBus for UI handling
+        this.eventBus.emit({
+          type: event.type,
+          scope: 'canvas',
+          payload: event.payload,
+          sourceWidgetId: this.widgetInstance.id,
+          timestamp: Date.now(),
+        });
+      },
+    };
+
+    // Build the request object
+    const request = {
+      action,
+      ...data,
+    };
+
+    console.log(`[WidgetSandbox] 🔐 Credential request from ${this.manifest.name}:`, {
+      action,
+      credentialType: data?.credentialType,
+      operation: data?.operation,
+    });
+
+    // Delegate to the credential handler
+    const result = await handleCredentialRequest(request, context);
+
+    // Log proxy results for debugging
+    if (action === 'credential:proxy') {
+      const proxyResult = result as { success: boolean; status: number; error?: { message: string } };
+      if (proxyResult.success) {
+        console.log(`[WidgetSandbox] 🔐 Credential proxy success for ${this.manifest.name}`);
+      } else {
+        console.warn(`[WidgetSandbox] 🔐 Credential proxy failed for ${this.manifest.name}:`, proxyResult.error?.message);
+      }
+    }
+
+    return result;
   }
 
   /**

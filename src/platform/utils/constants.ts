@@ -32,6 +32,11 @@ export const STORAGE_KEYS = {
   // Session
   ACCESS_TOKEN: 'stickernest:access-token',
   REFRESH_TOKEN: 'stickernest:refresh-token',
+
+  // Credentials (V5 Phase 5)
+  CREDENTIALS: 'stickernest:credentials',
+  CREDENTIAL_GRANTS: 'stickernest:credential-grants',
+  CREDENTIAL_AUDIT_LOG: 'stickernest:credential-audit',
 } as const;
 
 // ============================================================================
@@ -68,6 +73,12 @@ export const RATE_LIMITS = {
 
   /** Query operations: 100 per minute */
   QUERY: { maxRequests: 100, windowMs: 60 * 1000 },
+
+  /** Credential proxy operations: 60 per minute per widget */
+  CREDENTIAL_PROXY: { maxRequests: 60, windowMs: 60 * 1000 },
+
+  /** Credential access requests: 10 per minute per widget */
+  CREDENTIAL_ACCESS_REQUEST: { maxRequests: 10, windowMs: 60 * 1000 },
 } as const;
 
 // ============================================================================
@@ -188,6 +199,19 @@ export const ERROR_CODES = {
   SYNC_FAILED: 'SYNC_FAILED',
   INFERENCE_FAILED: 'INFERENCE_FAILED',
   RATE_LIMITED: 'RATE_LIMITED',
+
+  // Credentials (V5 Phase 5)
+  CREDENTIAL_NOT_FOUND: 'CREDENTIAL_NOT_FOUND',
+  CREDENTIAL_ALREADY_EXISTS: 'CREDENTIAL_ALREADY_EXISTS',
+  CREDENTIAL_ENCRYPTION_FAILED: 'CREDENTIAL_ENCRYPTION_FAILED',
+  CREDENTIAL_DECRYPTION_FAILED: 'CREDENTIAL_DECRYPTION_FAILED',
+  CREDENTIAL_INVALID_DATA: 'CREDENTIAL_INVALID_DATA',
+  CREDENTIAL_NO_ACCESS: 'CREDENTIAL_NO_ACCESS',
+  GRANT_NOT_FOUND: 'GRANT_NOT_FOUND',
+  GRANT_EXPIRED: 'GRANT_EXPIRED',
+  DAILY_LIMIT_EXCEEDED: 'DAILY_LIMIT_EXCEEDED',
+  OPERATION_NOT_ALLOWED: 'OPERATION_NOT_ALLOWED',
+  PROXY_FAILED: 'PROXY_FAILED',
 } as const;
 
 // ============================================================================

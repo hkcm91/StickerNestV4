@@ -77,6 +77,58 @@ export {
 } from './storage';
 
 // ============================================================================
+// Credentials Module (V5 Phase 5)
+// ============================================================================
+
+export {
+  // Service
+  SecureCredentialService,
+  getCredentialService,
+  clearCredentialServices,
+  CREDENTIAL_ERROR_CODES,
+
+  // Handler for WidgetSandboxHost
+  handleCredentialRequest,
+  isCredentialRequest,
+  getCredentialTypeFromRequest,
+
+  // Registry
+  CREDENTIAL_TYPE_REGISTRY,
+  getCredentialTypeInfo,
+  listCredentialTypes,
+} from './credentials';
+
+export type {
+  // Core types
+  CredentialType,
+  CredentialTypeInfo,
+  ApiOperation,
+  CredentialPermissionLevel,
+
+  // Storage types
+  StoredCredential,
+  DecryptedCredential,
+  CredentialMetadata,
+
+  // Grant types
+  CredentialGrant,
+  CredentialGrantRequest,
+  CredentialAccessCheck,
+
+  // Proxy types
+  ProxyApiRequest,
+  ProxyApiResponse,
+
+  // Widget API types
+  WidgetCredentialRequest,
+  WidgetCredentialAPI,
+  CredentialHandlerContext,
+
+  // Events
+  CredentialEvent,
+} from './credentials';
+
+// ============================================================================
 // Utilities
 // ============================================================================
 
@@ -123,6 +175,7 @@ export { DEFAULT_PLATFORM_CONFIG } from './types';
 import { getAuthService } from './auth';
 import { getContentService } from './content';
 import { getDataSourceService } from './data';
+import { getCredentialService } from './credentials';
 
 /**
  * Platform services bundle for a user
@@ -131,6 +184,8 @@ export interface PlatformServices {
   auth: ReturnType<typeof getAuthService>;
   content: ReturnType<typeof getContentService>;
   data: ReturnType<typeof getDataSourceService>;
+  /** V5 Phase 5: Credential management service */
+  credentials: ReturnType<typeof getCredentialService>;
 }
 
 /**
@@ -144,5 +199,6 @@ export function initializePlatform(userId: string): PlatformServices {
     auth: getAuthService(),
     content: getContentService(userId),
     data: getDataSourceService(userId),
+    credentials: getCredentialService(userId),
   };
 }
