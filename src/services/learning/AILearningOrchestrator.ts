@@ -9,7 +9,7 @@
  * Provides unified interface for AI widgets to improve over time.
  */
 
-import { eventBus } from '../eventBus';
+import { eventBus } from '../../runtime/EventBus';
 import { getSelfRefineService, type AIProvider } from './SelfRefineService';
 import { getUserFeedbackService } from './UserFeedbackService';
 import { getToolPracticeService } from './ToolPracticeService';
@@ -652,7 +652,7 @@ export class AILearningOrchestrator {
     if (this.config.enableUserFeedback) enabledSystems.push('user-feedback');
     if (this.config.enableToolPractice) enabledSystems.push('tool-practice');
 
-    eventBus.emit('ai:learning:cycle:start', {
+    eventBus.emitSimple('ai:learning:cycle:start', {
       sessionId,
       widgetId: this.widgetId,
       enabledSystems,
@@ -681,7 +681,7 @@ export class AILearningOrchestrator {
       }
     }
 
-    eventBus.emit('ai:learning:cycle:complete', {
+    eventBus.emitSimple('ai:learning:cycle:complete', {
       sessionId,
       widgetId: this.widgetId,
       improvements,

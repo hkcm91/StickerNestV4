@@ -11,7 +11,7 @@
  */
 
 import { supabaseClient, isLocalDevMode } from '../supabaseClient';
-import { eventBus } from '../eventBus';
+import { eventBus } from '../../runtime/EventBus';
 import type { FeedbackEntry, LearnedPattern } from '../../types/ai-memory';
 import type {
   DateRange,
@@ -866,7 +866,7 @@ export class UserFeedbackService {
       rating: entry.rating,
       hasCorrections: !!(entry.corrections && entry.corrections.length > 0),
     };
-    eventBus.emit('ai:feedback:submitted', event);
+    eventBus.emitSimple('ai:feedback:submitted', event);
   }
 
   private emitFeedbackAnalyzed(
@@ -878,7 +878,7 @@ export class UserFeedbackService {
       analysisType,
       resultCount,
     };
-    eventBus.emit('ai:feedback:analyzed', event);
+    eventBus.emitSimple('ai:feedback:analyzed', event);
   }
 
   private emitPatternLearned(
@@ -894,7 +894,7 @@ export class UserFeedbackService {
       domain,
       confidence,
     };
-    eventBus.emit('ai:pattern:learned', event);
+    eventBus.emitSimple('ai:pattern:learned', event);
   }
 }
 

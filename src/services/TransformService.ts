@@ -21,7 +21,7 @@ import {
   isTransform3D,
   createDefaultTransform2D,
 } from '../types/transform';
-import { eventBus } from './eventBus';
+import { eventBus } from '../runtime/EventBus';
 
 // ============================================================================
 // TRANSFORM MATH UTILITIES
@@ -756,8 +756,8 @@ export class TransformService {
     });
 
     // Emit to global event bus
-    eventBus.emit(`widget:${id}:transform`, { worldTransform: newTransform });
-    eventBus.emit('transform:changed', event);
+    eventBus.emitSimple(`widget:${id}:transform`, { worldTransform: newTransform });
+    eventBus.emitSimple('transform:changed', event);
   }
 
   /**
@@ -773,11 +773,11 @@ export class TransformService {
     });
 
     // Emit to global event bus
-    eventBus.emit(`widget:${event.id}:reparented`, {
+    eventBus.emitSimple(`widget:${event.id}:reparented`, {
       parentId: event.newParentId,
       previousParentId: event.previousParentId,
     });
-    eventBus.emit('hierarchy:changed', event);
+    eventBus.emitSimple('hierarchy:changed', event);
   }
 
   // ==========================================================================

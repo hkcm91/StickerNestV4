@@ -9,7 +9,7 @@
  * @version 2.0.0
  */
 
-import { eventBus } from '../eventBus';
+import { eventBus } from '../../runtime/EventBus';
 import type {
   Vector2D,
   Rect,
@@ -235,13 +235,13 @@ class Physics2DEngine implements Physics2DService {
   }
 
   private setupEventListeners(): void {
-    eventBus.on('physics:register', (data: { gameObjectId: string; componentId: string; layer: number; mask: number }) => {
+    eventBus.onSimple('physics:register', (data: { gameObjectId: string; componentId: string; layer: number; mask: number }) => {
       this.createBody({ id: data.componentId, gameObjectId: data.gameObjectId, layer: data.layer, mask: data.mask });
     });
-    eventBus.on('physics:unregister', (data: { componentId: string }) => {
+    eventBus.onSimple('physics:unregister', (data: { componentId: string }) => {
       this.destroyBody(data.componentId);
     });
-    eventBus.on('physics:updateShape', (data: { componentId: string; shape: CollisionShape }) => {
+    eventBus.onSimple('physics:updateShape', (data: { componentId: string; shape: CollisionShape }) => {
       const body = this.bodies.get(data.componentId);
       if (body) body.shape = data.shape;
     });
@@ -555,8 +555,8 @@ class Physics2DEngine implements Physics2DService {
       }
     }
 
-    eventBus.emit('physics:velocityUpdate', { id: bodyA.id, velocity: bodyA.velocity });
-    eventBus.emit('physics:velocityUpdate', { id: bodyB.id, velocity: bodyB.velocity });
+    eventBus.emitSimple('physics:velocityUpdate', { id: bodyA.id, velocity: bodyA.velocity });
+    eventBus.emitSimple('physics:velocityUpdate', { id: bodyB.id, velocity: bodyB.velocity });
   }
 
   // ===========================================================================
@@ -818,7 +818,7 @@ class Physics2DEngine implements Physics2DService {
         y: collision.bodyB.velocity.y - collision.bodyA.velocity.y,
       },
     };
-    eventBus.emit(`physics:collision${type === 'enter' ? 'Enter' : 'Exit'}`, event);
+    eventBus.emitSimple(`physics:collision${type === 'enter' ? 'Enter' : 'Exit'}`, event);
   }
 
   private emitCollisionExit(idA: string, idB: string): void {
@@ -826,7 +826,7 @@ class Physics2DEngine implements Physics2DService {
     const bodyB = this.bodies.get(idB);
     if (!bodyA || !bodyB) return;
 
-    eventBus.emit('physics:collisionExit', {
+    eventBus.emitSimple('physics:collisionExit', {
       self: { id: bodyA.id, gameObjectId: bodyA.gameObjectId },
       other: { id: bodyB.id, gameObjectId: bodyB.gameObjectId },
       contactPoint: { x: 0, y: 0 },

@@ -11,7 +11,7 @@
  * - Browser autoplay restriction handling
  */
 
-import { eventBus } from './eventBus';
+import { eventBus } from '../runtime/EventBus';
 import type {
   AudioTrack,
   AudioTrackState,
@@ -168,18 +168,18 @@ class AudioServiceImpl implements IAudioService {
     };
 
     // Subscribe to all audio command types
-    const unsub1 = eventBus.on('audio:play', (cmd) => commandHandler(cmd as AudioCommand));
-    const unsub2 = eventBus.on('audio:stop', (cmd) => commandHandler(cmd as AudioCommand));
-    const unsub3 = eventBus.on('audio:pause', (cmd) => commandHandler(cmd as AudioCommand));
-    const unsub4 = eventBus.on('audio:resume', (cmd) => commandHandler(cmd as AudioCommand));
-    const unsub5 = eventBus.on('audio:volume', (cmd) => commandHandler(cmd as AudioCommand));
-    const unsub6 = eventBus.on('audio:seek', (cmd) => commandHandler(cmd as AudioCommand));
-    const unsub7 = eventBus.on('audio:preload', (cmd) => commandHandler(cmd as AudioCommand));
-    const unsub8 = eventBus.on('audio:sfx', (cmd) => commandHandler(cmd as AudioCommand));
-    const unsub9 = eventBus.on('audio:stop-all', (cmd) => commandHandler(cmd as AudioCommand));
-    const unsub10 = eventBus.on('audio:mute', (cmd) => commandHandler(cmd as AudioCommand));
-    const unsub11 = eventBus.on('audio:unmute', (cmd) => commandHandler(cmd as AudioCommand));
-    const unsub12 = eventBus.on('audio:master-volume', (cmd) => commandHandler(cmd as AudioCommand));
+    const unsub1 = eventBus.onSimple('audio:play', (cmd) => commandHandler(cmd as AudioCommand));
+    const unsub2 = eventBus.onSimple('audio:stop', (cmd) => commandHandler(cmd as AudioCommand));
+    const unsub3 = eventBus.onSimple('audio:pause', (cmd) => commandHandler(cmd as AudioCommand));
+    const unsub4 = eventBus.onSimple('audio:resume', (cmd) => commandHandler(cmd as AudioCommand));
+    const unsub5 = eventBus.onSimple('audio:volume', (cmd) => commandHandler(cmd as AudioCommand));
+    const unsub6 = eventBus.onSimple('audio:seek', (cmd) => commandHandler(cmd as AudioCommand));
+    const unsub7 = eventBus.onSimple('audio:preload', (cmd) => commandHandler(cmd as AudioCommand));
+    const unsub8 = eventBus.onSimple('audio:sfx', (cmd) => commandHandler(cmd as AudioCommand));
+    const unsub9 = eventBus.onSimple('audio:stop-all', (cmd) => commandHandler(cmd as AudioCommand));
+    const unsub10 = eventBus.onSimple('audio:mute', (cmd) => commandHandler(cmd as AudioCommand));
+    const unsub11 = eventBus.onSimple('audio:unmute', (cmd) => commandHandler(cmd as AudioCommand));
+    const unsub12 = eventBus.onSimple('audio:master-volume', (cmd) => commandHandler(cmd as AudioCommand));
 
     this.unsubscribers.push(unsub1, unsub2, unsub3, unsub4, unsub5, unsub6, unsub7, unsub8, unsub9, unsub10, unsub11, unsub12);
   }
@@ -563,7 +563,7 @@ class AudioServiceImpl implements IAudioService {
       duration: track.audio.duration || 0,
       ...(error && { error }),
     };
-    eventBus.emit(type, event);
+    eventBus.emitSimple(type, event);
   }
 
   private startProgressReporting(track: ManagedTrack): void {
@@ -571,7 +571,7 @@ class AudioServiceImpl implements IAudioService {
 
     track.progressInterval = window.setInterval(() => {
       if (track.state === 'playing') {
-        eventBus.emit('audio:progress', {
+        eventBus.emitSimple('audio:progress', {
           type: 'audio:progress',
           id: track.id,
           currentTime: track.audio.currentTime,

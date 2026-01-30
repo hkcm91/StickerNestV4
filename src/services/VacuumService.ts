@@ -6,7 +6,7 @@
  * interaction between canvas clicks and entity collection.
  */
 
-import { eventBus } from './eventBus';
+import { eventBus } from '../runtime/EventBus';
 import { useCanvasStore } from '../state/canvasStore/store';
 import type { WidgetInstance } from '../types/domain';
 
@@ -52,7 +52,7 @@ class VacuumServiceClass {
    */
   private setupEventListeners(): void {
     // Listen for vacuum mode changes from BucketWidget
-    eventBus.on('vacuum:mode', (data: unknown) => {
+    eventBus.onSimple('vacuum:mode', (data: unknown) => {
       const { active, sourceWidgetId } = data as { active: boolean; sourceWidgetId?: string };
       if (active) {
         this.activate(sourceWidgetId || null);
@@ -62,7 +62,7 @@ class VacuumServiceClass {
     });
 
     // Listen for output events from widgets (pipeline style)
-    eventBus.on('widget:output', (data: unknown) => {
+    eventBus.onSimple('widget:output', (data: unknown) => {
       const { portName, value, sourceWidgetId } = data as {
         portName: string;
         value: unknown;
@@ -79,7 +79,7 @@ class VacuumServiceClass {
     });
 
     // Listen for entity selection events - collect when vacuum is active
-    eventBus.on('entity:selected', (data: unknown) => {
+    eventBus.onSimple('entity:selected', (data: unknown) => {
       if (!this.state.active) return;
 
       const entityData = data as { id?: string; widgetId?: string; type?: string; name?: string };
@@ -92,7 +92,7 @@ class VacuumServiceClass {
     });
 
     // Also listen for widget:selected (alternative event name)
-    eventBus.on('widget:selected', (data: unknown) => {
+    eventBus.onSimple('widget:selected', (data: unknown) => {
       if (!this.state.active) return;
 
       const entityData = data as { id?: string; widgetId?: string };
@@ -274,7 +274,7 @@ class VacuumServiceClass {
     this.notifyListeners();
 
     // Emit collection event for the bucket widget to receive
-    eventBus.emit('vacuum:collected', {
+    eventBus.emitSimple('vacuum:collected', {
       data: collected,
       sourceWidgetId: this.state.sourceWidgetId || 'vacuum-service',
       timestamp: Date.now(),
@@ -282,7 +282,7 @@ class VacuumServiceClass {
 
     // Also send to bucket widget via input (if we have the source widget ID)
     if (this.state.sourceWidgetId) {
-      eventBus.emit('widget:input', {
+      eventBus.emitSimple('widget:input', {
         targetWidgetId: this.state.sourceWidgetId,
         portName: 'entity-collected',
         value: collected,
@@ -317,7 +317,7 @@ class VacuumServiceClass {
 
       console.log('[VacuumService] Released widget:', entity.name);
 
-      eventBus.emit('vacuum:released', {
+      eventBus.emitSimple('vacuum:released', {
         data: entity,
         sourceWidgetId: this.state.sourceWidgetId || 'vacuum-service',
         timestamp: Date.now(),

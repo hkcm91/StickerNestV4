@@ -15,7 +15,7 @@
  * @version 1.0.0
  */
 
-import { eventBus } from './eventBus';
+import { eventBus } from '../runtime/EventBus';
 import { getGameObjectManager } from '../gameObjects/GameObjectManager';
 import { getTransformService } from './TransformService';
 import {
@@ -70,19 +70,19 @@ class EntityBridgeService {
     if (this.initialized) return;
 
     // Listen for canvas entity events
-    eventBus.on('canvasEntity:created', this.handleEntityCreated);
-    eventBus.on('canvasEntity:updated', this.handleEntityUpdated);
-    eventBus.on('canvasEntity:deleted', this.handleEntityDeleted);
+    eventBus.onSimple('canvasEntity:created', this.handleEntityCreated);
+    eventBus.onSimple('canvasEntity:updated', this.handleEntityUpdated);
+    eventBus.onSimple('canvasEntity:deleted', this.handleEntityDeleted);
 
     // Listen for widget events
-    eventBus.on('widget:created', this.handleWidgetCreated);
-    eventBus.on('widget:updated', this.handleWidgetUpdated);
-    eventBus.on('widget:deleted', this.handleWidgetDeleted);
+    eventBus.onSimple('widget:created', this.handleWidgetCreated);
+    eventBus.onSimple('widget:updated', this.handleWidgetUpdated);
+    eventBus.onSimple('widget:deleted', this.handleWidgetDeleted);
 
     // Listen for component-driven entity events
-    eventBus.on('entityComponent:create', this.handleComponentEntityCreate.bind(this));
-    eventBus.on('entityComponent:updateTransform', this.handleComponentTransformUpdate.bind(this));
-    eventBus.on('entityComponent:destroy', this.handleComponentEntityDestroy.bind(this));
+    eventBus.onSimple('entityComponent:create', this.handleComponentEntityCreate.bind(this));
+    eventBus.onSimple('entityComponent:updateTransform', this.handleComponentTransformUpdate.bind(this));
+    eventBus.onSimple('entityComponent:destroy', this.handleComponentEntityDestroy.bind(this));
 
     this.initialized = true;
   }
@@ -91,12 +91,12 @@ class EntityBridgeService {
    * Destroy the bridge service
    */
   destroy(): void {
-    eventBus.off('canvasEntity:created', this.handleEntityCreated);
-    eventBus.off('canvasEntity:updated', this.handleEntityUpdated);
-    eventBus.off('canvasEntity:deleted', this.handleEntityDeleted);
-    eventBus.off('widget:created', this.handleWidgetCreated);
-    eventBus.off('widget:updated', this.handleWidgetUpdated);
-    eventBus.off('widget:deleted', this.handleWidgetDeleted);
+    eventBus.off('canvasEntity:created');
+    eventBus.off('canvasEntity:updated');
+    eventBus.off('canvasEntity:deleted');
+    eventBus.off('widget:created');
+    eventBus.off('widget:updated');
+    eventBus.off('widget:deleted');
 
     this.bridgedEntities.clear();
     this.gameObjectToEntity.clear();
@@ -409,12 +409,12 @@ class EntityBridgeService {
 
     // Emit update event for the entity/widget to sync
     if (bridged.type === 'canvas-entity') {
-      eventBus.emit('entityBridge:entityTransformChanged', {
+      eventBus.emitSimple('entityBridge:entityTransformChanged', {
         entityId,
         position: data.worldTransform.position,
       });
     } else if (bridged.type === 'widget') {
-      eventBus.emit('entityBridge:widgetTransformChanged', {
+      eventBus.emitSimple('entityBridge:widgetTransformChanged', {
         widgetId: entityId,
         position: data.worldTransform.position,
       });
@@ -428,7 +428,7 @@ class EntityBridgeService {
     canvasId: string;
   }): void {
     // Emit event for canvas entity store to create the visual
-    eventBus.emit('entityBridge:createEntity', data);
+    eventBus.emitSimple('entityBridge:createEntity', data);
   }
 
   private handleComponentTransformUpdate(data: {
@@ -438,7 +438,7 @@ class EntityBridgeService {
     rotation: number;
   }): void {
     // Emit event for canvas entity store to update position
-    eventBus.emit('entityBridge:updateEntityTransform', data);
+    eventBus.emitSimple('entityBridge:updateEntityTransform', data);
   }
 
   private handleComponentEntityDestroy(data: {
@@ -446,7 +446,7 @@ class EntityBridgeService {
     entityType: string;
   }): void {
     // Emit event for canvas entity store to delete
-    eventBus.emit('entityBridge:destroyEntity', data);
+    eventBus.emitSimple('entityBridge:destroyEntity', data);
   }
 }
 
