@@ -186,6 +186,11 @@ export function WristMenu({
   const { gl, camera } = useThree();
   const { session } = useXR();
 
+  // Reusable Vector3 objects to avoid GC pressure in useFrame
+  const upVectorRef = useRef(new THREE.Vector3(0, 1, 0));
+  const directionRef = useRef(new THREE.Vector3());
+  const tempVec3Ref = useRef(new THREE.Vector3());
+
   // State
   const [isPinned, setIsPinned] = useState(initialPinned);
   const [showFromController, setShowFromController] = useState(false);
@@ -324,48 +329,45 @@ export function WristMenu({
   });
 
   // Position - follow wrist when not pinned
+  // Uses reusable Vector3 objects to avoid GC pressure
   useFrame((state) => {
     if (!groupRef.current || !handState.isTracking) return;
-
-    // Calculate target position
-    let targetPos: THREE.Vector3;
 
     if (isPinned) {
       // Keep current position when pinned
       return;
-    } else {
-      // Follow wrist position with offset
-      targetPos = handState.wristPosition.clone();
-
-      // Add vertical offset (above wrist)
-      const upVector = new THREE.Vector3(0, 1, 0);
-      targetPos.add(upVector.multiplyScalar(offset));
-
-      // Add forward offset (toward palm)
-      const palmDir = handState.palmPosition.clone().sub(handState.wristPosition).normalize();
-      targetPos.add(palmDir.multiplyScalar(WRIST_OFFSET_Z));
     }
 
-    // Smooth follow with lerp
-    groupRef.current.position.lerp(targetPos, 0.15);
+    // Follow wrist position with offset - reuse tempVec3Ref
+    tempVec3Ref.current.copy(handState.wristPosition);
 
-    // Billboard rotation - face the camera
+    // Add vertical offset (above wrist) - reuse upVectorRef
+    upVectorRef.current.set(0, 1, 0);
+    tempVec3Ref.current.add(upVectorRef.current.multiplyScalar(offset));
+
+    // Add forward offset (toward palm) - reuse directionRef for palmDir calculation
+    directionRef.current.copy(handState.palmPosition).sub(handState.wristPosition).normalize();
+    tempVec3Ref.current.add(directionRef.current.multiplyScalar(WRIST_OFFSET_Z));
+
+    // Smooth follow with lerp
+    groupRef.current.position.lerp(tempVec3Ref.current, 0.15);
+
+    // Billboard rotation - face the camera - reuse directionRef
     const cameraPos = state.camera.position;
     const menuPos = groupRef.current.position;
 
-    const direction = new THREE.Vector3(
+    directionRef.current.set(
       cameraPos.x - menuPos.x,
       0, // Keep upright
       cameraPos.z - menuPos.z
     ).normalize();
 
-    const angle = Math.atan2(direction.x, direction.z);
+    const angle = Math.atan2(directionRef.current.x, directionRef.current.z);
 
-    // Smooth rotation
-    const targetRotation = new THREE.Euler(0, angle, 0);
+    // Smooth rotation (no need for Euler object, just use the angle directly)
     groupRef.current.rotation.y = THREE.MathUtils.lerp(
       groupRef.current.rotation.y,
-      targetRotation.y,
+      angle,
       0.1
     );
   });

@@ -769,6 +769,9 @@ export function VRToolHubSleek({
   const groupRef = useRef<THREE.Group>(null);
   const { gl } = useThree();
 
+  // Reusable Vector3 to avoid GC pressure in useFrame
+  const directionRef = useRef(new THREE.Vector3());
+
   // Store state
   const {
     isPinned,
@@ -922,18 +925,19 @@ export function VRToolHubSleek({
   }, [fixedPosition, isPinned]);
 
   // Frame update - billboard behavior (face camera)
+  // Uses reusable Vector3 to avoid GC pressure
   useFrame((state) => {
     if (!groupRef.current) return;
 
-    // Face camera
+    // Face camera - reuse directionRef to avoid creating new Vector3 every frame
     const cameraPos = state.camera.position;
     const groupPos = groupRef.current.position;
-    const direction = new THREE.Vector3(
+    directionRef.current.set(
       cameraPos.x - groupPos.x,
       0,
       cameraPos.z - groupPos.z
     ).normalize();
-    const angle = Math.atan2(direction.x, direction.z);
+    const angle = Math.atan2(directionRef.current.x, directionRef.current.z);
     groupRef.current.rotation.y = angle;
   });
 

@@ -151,13 +151,17 @@ export function HeadLockedDebugHUD() {
     const isPresenting = (xrState as { isPresenting?: boolean }).isPresenting ?? !!session;
     const groupRef = useRef<THREE.Group>(null);
 
+    // Reusable Vector3 to avoid GC pressure in useFrame
+    const forwardRef = useRef(new THREE.Vector3());
+
     // Make the HUD follow the camera (head-locked)
+    // Uses reusable Vector3 to avoid creating new objects every frame
     useFrame(() => {
         if (groupRef.current && isPresenting) {
-            // Position in front of camera
-            const forward = new THREE.Vector3(0, 0, -0.5);
-            forward.applyQuaternion(camera.quaternion);
-            groupRef.current.position.copy(camera.position).add(forward);
+            // Position in front of camera - reuse forwardRef
+            forwardRef.current.set(0, 0, -0.5);
+            forwardRef.current.applyQuaternion(camera.quaternion);
+            groupRef.current.position.copy(camera.position).add(forwardRef.current);
             groupRef.current.quaternion.copy(camera.quaternion);
         }
     });
