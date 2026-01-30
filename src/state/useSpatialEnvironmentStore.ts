@@ -405,24 +405,24 @@ export const SCENE_PRESETS: Record<AmbientSceneType, { scene: AmbientSceneConfig
       animate: true,
       options: {
         showParticles: true,
-        particleCount: 200,
+        particleCount: 1500, // Richer particle density
       },
     },
     environment: {
       lighting: {
-        ambient: { intensity: 0.4, color: '#e0e0ff' }, // Brighter, blue-tinted ambient
-        directional: { intensity: 0.6, color: '#ffccaa', position: [5, 10, 5], castShadow: true }, // Warm directional light
+        ambient: { intensity: 0.2, color: '#ffffff' }, // Neutral low ambient
+        directional: { intensity: 0.4, color: '#ffffff', position: [5, 10, 5], castShadow: true },
         points: [],
         environmentMap: null,
         environmentIntensity: 0.5,
       },
-      background: { type: 'solid', color: '#0e0e24' }, // Deep purple/blue background
-      floor: { type: 'grid', height: -2, color: '#0e0e24', gridColor: '#4444aa', gridSize: 2, reflectivity: 0.2, opacity: 0.4, size: 40, shape: 'circular' }, // Added subtle floor grid
-      fog: { enabled: true, type: 'exponential', color: '#0e0e24', near: 20, far: 60, density: 0.012 }, // Matching fog
+      background: { type: 'solid', color: '#000000' }, // Pitch black
+      floor: { type: 'grid', height: -2, color: '#000000', gridColor: '#222222', gridSize: 2, reflectivity: 0.1, opacity: 0.4, size: 40, shape: 'circular' }, // Dark floor
+      fog: { enabled: false, type: 'exponential', color: '#000000', near: 20, far: 200, density: 0.012 }, // Disable fog to see stars
       filters: {
-        bloom: { enabled: true, intensity: 1.5, threshold: 0.2, radius: 0.8 }, // Stronger bloom for stars
-        vignette: { enabled: true, offset: 0.4, darkness: 0.5 },
-        colorGrading: { enabled: true, saturation: 1.2, contrast: 1.1, brightness: 1.0, tint: '#ffffff' }, // Boost saturation
+        bloom: { enabled: true, intensity: 1.2, threshold: 0.1, radius: 0.6 },
+        vignette: { enabled: true, offset: 0.3, darkness: 0.4 },
+        colorGrading: { enabled: true, saturation: 1.3, contrast: 1.1, brightness: 1.0, tint: '#ffffff' },
         depthOfField: { enabled: false, focusDistance: 2, focalLength: 0.05, bokehScale: 2 },
       },
     },

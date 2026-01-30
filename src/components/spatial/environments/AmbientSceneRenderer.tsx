@@ -244,7 +244,7 @@ export function AmbientSceneRenderer({
             <ColorfulStarfieldEnvironment
               intensity={intensity}
               showParticles={options.showParticles ?? true}
-              particleCount={options.particleCount ?? 200}
+              particleCount={options.particleCount ?? 1500}
             />
           )}
         </group>

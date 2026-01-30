@@ -33,17 +33,35 @@ import { useTransformStore } from '../../../state/useTransformStore';
  * so they should NOT be rendered as 2D iframe panels.
  */
 const NATIVE_3D_WIDGET_IDS = new Set([
+  // Games
   'stickernest.target-practice-game',
   'stickernest.frisbee-golf-game',
+  'stickernest.dart-board-game',
+  // Navigation
   'stickernest.real-world-portal',
   'stickernest.ar-portal',
   'stickernest.teleport-spots',
+  // Interactive
   'stickernest.bubble-wand',
-  'stickernest.home-builder',
-  'stickernest.model-browser-3d',
   'stickernest.snare-drum',
-  'stickernest.environment-theme-selector',
   'stickernest.aquarium',
+  'stickernest.companion',
+  'stickernest.parrot',
+  // Building
+  'stickernest.home-builder',
+  // Media
+  'stickernest.model-browser-3d',
+  'stickernest.retro-tv-3d',
+  'stickernest.media-screen-3d',
+  'stickernest.media-controller',
+  'stickernest.youtube-playlist',
+  'stickernest.spatial-media-controller',
+  // Environment
+  'stickernest.environment-theme-selector',
+  'stickernest.scene-lighting',
+  'stickernest.environment-control',
+  // Library (data-driven 3D assets)
+  'stickernest.book3d',
 ]);
 
 // ============================================================================
