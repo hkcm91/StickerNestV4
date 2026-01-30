@@ -854,7 +854,12 @@ export const AIImageGeneratorHTML = `
 
       // Show thumbnail preview
       function showThumbnail(src) {
-        thumbnailPreview.innerHTML = '<img src="' + src + '" alt="Generated">';
+        // Safe DOM manipulation - avoid innerHTML with external URLs
+        thumbnailPreview.textContent = '';
+        var img = document.createElement('img');
+        img.src = src;
+        img.alt = 'Generated';
+        thumbnailPreview.appendChild(img);
         thumbnailPreview.classList.add('visible');
       }
 

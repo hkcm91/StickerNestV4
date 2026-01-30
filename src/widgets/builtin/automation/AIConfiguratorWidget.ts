@@ -692,17 +692,29 @@ export const AIConfiguratorHTML = `
       }
 
       function renderModels() {
-        modelList.innerHTML = MODELS.map(m => \`
-          <div class="model-card \${config.selectedModel === m.id ? 'selected' : ''}" data-id="\${m.id}">
-            <div class="model-name">\${m.name}</div>
-            <div class="model-desc">\${m.desc} • \${m.provider}</div>
-          </div>
-        \`).join('');
+        // Safe DOM manipulation - avoid innerHTML
+        modelList.textContent = '';
 
-        modelList.querySelectorAll('.model-card').forEach(card => {
-          card.addEventListener('click', () => {
+        MODELS.forEach(function(m) {
+          var card = document.createElement('div');
+          card.className = 'model-card' + (config.selectedModel === m.id ? ' selected' : '');
+          card.dataset.id = m.id;
+
+          var nameDiv = document.createElement('div');
+          nameDiv.className = 'model-name';
+          nameDiv.textContent = m.name;
+
+          var descDiv = document.createElement('div');
+          descDiv.className = 'model-desc';
+          descDiv.textContent = m.desc + ' \u2022 ' + m.provider;
+
+          card.appendChild(nameDiv);
+          card.appendChild(descDiv);
+          modelList.appendChild(card);
+
+          card.addEventListener('click', function() {
             config.selectedModel = card.dataset.id;
-            const model = MODELS.find(m => m.id === card.dataset.id);
+            var model = MODELS.find(function(item) { return item.id === card.dataset.id; });
             if (model) {
               document.getElementById('inferenceSteps').value = model.defaultSteps;
               document.getElementById('stepsValue').textContent = model.defaultSteps;
@@ -714,45 +726,83 @@ export const AIConfiguratorHTML = `
         });
       }
 
+      // Helper to validate color format (prevents CSS injection)
+      function sanitizeColor(color) {
+        if (/^#[0-9A-Fa-f]{6}$/.test(color)) return color;
+        if (/^#[0-9A-Fa-f]{3}$/.test(color)) return color;
+        return '#888888'; // Default safe color
+      }
+
       function renderPresets() {
+        // Safe DOM manipulation - avoid innerHTML with user content
+        presetList.textContent = '';
+
         if (!config.stylePresets || config.stylePresets.length === 0) {
-          presetList.innerHTML = '<div style="color: #64748b; font-size: 11px; padding: 12px;">No presets yet. Add one below.</div>';
+          var emptyMsg = document.createElement('div');
+          emptyMsg.style.cssText = 'color: #64748b; font-size: 11px; padding: 12px;';
+          emptyMsg.textContent = 'No presets yet. Add one below.';
+          presetList.appendChild(emptyMsg);
           return;
         }
 
-        presetList.innerHTML = config.stylePresets.map((p, i) => \`
-          <div class="preset-item">
-            <div>
-              <div class="preset-name">\${p.name}</div>
-              <div style="display: flex; gap: 6px; margin-top: 4px;">
-                <div style="width: 16px; height: 16px; border-radius: 4px; background: \${p.primaryColor};"></div>
-                <div style="width: 16px; height: 16px; border-radius: 4px; background: \${p.secondaryColor};"></div>
-              </div>
-            </div>
-            <div class="preset-actions">
-              <button class="btn btn-secondary btn-edit-preset" data-index="\${i}">Edit</button>
-              <button class="btn btn-danger btn-delete-preset" data-index="\${i}">×</button>
-            </div>
-          </div>
-        \`).join('');
+        config.stylePresets.forEach(function(p, i) {
+          var presetItem = document.createElement('div');
+          presetItem.className = 'preset-item';
 
-        presetList.querySelectorAll('.btn-delete-preset').forEach(btn => {
-          btn.addEventListener('click', () => {
-            config.stylePresets.splice(parseInt(btn.dataset.index), 1);
-            saveConfig();
-            renderPresets();
-            emitPresetsReady();
-          });
-        });
+          var infoDiv = document.createElement('div');
 
-        presetList.querySelectorAll('.btn-edit-preset').forEach(btn => {
-          btn.addEventListener('click', () => {
-            const preset = config.stylePresets[parseInt(btn.dataset.index)];
+          var nameDiv = document.createElement('div');
+          nameDiv.className = 'preset-name';
+          nameDiv.textContent = p.name; // Safe: textContent escapes HTML
+
+          var colorsDiv = document.createElement('div');
+          colorsDiv.style.cssText = 'display: flex; gap: 6px; margin-top: 4px;';
+
+          var primaryColorBox = document.createElement('div');
+          primaryColorBox.style.cssText = 'width: 16px; height: 16px; border-radius: 4px;';
+          primaryColorBox.style.backgroundColor = sanitizeColor(p.primaryColor);
+
+          var secondaryColorBox = document.createElement('div');
+          secondaryColorBox.style.cssText = 'width: 16px; height: 16px; border-radius: 4px;';
+          secondaryColorBox.style.backgroundColor = sanitizeColor(p.secondaryColor);
+
+          colorsDiv.appendChild(primaryColorBox);
+          colorsDiv.appendChild(secondaryColorBox);
+          infoDiv.appendChild(nameDiv);
+          infoDiv.appendChild(colorsDiv);
+
+          var actionsDiv = document.createElement('div');
+          actionsDiv.className = 'preset-actions';
+
+          var editBtn = document.createElement('button');
+          editBtn.className = 'btn btn-secondary btn-edit-preset';
+          editBtn.dataset.index = i;
+          editBtn.textContent = 'Edit';
+          editBtn.addEventListener('click', function() {
+            var preset = config.stylePresets[parseInt(editBtn.dataset.index)];
             document.getElementById('presetName').value = preset.name;
             document.getElementById('presetPrompt').value = preset.prompt;
             document.getElementById('presetPrimaryColor').value = preset.primaryColor;
             document.getElementById('presetSecondaryColor').value = preset.secondaryColor;
           });
+
+          var deleteBtn = document.createElement('button');
+          deleteBtn.className = 'btn btn-danger btn-delete-preset';
+          deleteBtn.dataset.index = i;
+          deleteBtn.textContent = '\u00d7';
+          deleteBtn.addEventListener('click', function() {
+            config.stylePresets.splice(parseInt(deleteBtn.dataset.index), 1);
+            saveConfig();
+            renderPresets();
+            emitPresetsReady();
+          });
+
+          actionsDiv.appendChild(editBtn);
+          actionsDiv.appendChild(deleteBtn);
+
+          presetItem.appendChild(infoDiv);
+          presetItem.appendChild(actionsDiv);
+          presetList.appendChild(presetItem);
         });
       }
 
@@ -794,51 +844,61 @@ export const AIConfiguratorHTML = `
         API.log('Preset saved: ' + name);
       }
 
-      async function testApiConnection(provider) {
-        const statusEl = document.getElementById(provider + 'Status');
-        statusEl.className = 'status-badge unknown';
-        statusEl.innerHTML = '<span>●</span> Testing...';
+      // Helper to safely set status badge content
+      function setStatusBadge(el, status, text) {
+        el.textContent = '';
+        var dot = document.createElement('span');
+        dot.textContent = '\u25cf'; // bullet character
+        var textNode = document.createTextNode(' ' + text);
+        el.appendChild(dot);
+        el.appendChild(textNode);
+        el.className = 'status-badge ' + status;
+      }
 
-        const key = provider === 'replicate'
+      async function testApiConnection(provider) {
+        // Sanitize provider to only allow expected values
+        var safeProvider = provider === 'replicate' ? 'replicate' : provider === 'openai' ? 'openai' : null;
+        if (!safeProvider) return;
+
+        const statusEl = document.getElementById(safeProvider + 'Status');
+        setStatusBadge(statusEl, 'unknown', 'Testing...');
+
+        const key = safeProvider === 'replicate'
           ? document.getElementById('replicateKey').value
           : document.getElementById('openaiKey').value;
 
         if (!key) {
-          statusEl.className = 'status-badge disconnected';
-          statusEl.innerHTML = '<span>●</span> No key provided';
+          setStatusBadge(statusEl, 'disconnected', 'No key provided');
           return;
         }
 
         try {
-          if (provider === 'replicate') {
+          if (safeProvider === 'replicate') {
             const response = await fetch('https://api.replicate.com/v1/models', {
               headers: { 'Authorization': 'Token ' + key },
             });
 
             if (response.ok) {
-              statusEl.className = 'status-badge connected';
-              statusEl.innerHTML = '<span>●</span> Connected';
+              setStatusBadge(statusEl, 'connected', 'Connected');
               API.emitOutput('connection.status', { provider: 'replicate', connected: true });
             } else {
               throw new Error('Invalid response');
             }
-          } else if (provider === 'openai') {
+          } else if (safeProvider === 'openai') {
             const response = await fetch('https://api.openai.com/v1/models', {
               headers: { 'Authorization': 'Bearer ' + key },
             });
 
             if (response.ok) {
-              statusEl.className = 'status-badge connected';
-              statusEl.innerHTML = '<span>●</span> Connected';
+              setStatusBadge(statusEl, 'connected', 'Connected');
               API.emitOutput('connection.status', { provider: 'openai', connected: true });
             } else {
               throw new Error('Invalid response');
             }
           }
         } catch (err) {
-          statusEl.className = 'status-badge disconnected';
-          statusEl.innerHTML = '<span>●</span> Failed to connect';
-          API.emitOutput('connection.status', { provider: provider, connected: false, error: err.message });
+          setStatusBadge(statusEl, 'disconnected', 'Failed to connect');
+          API.emitOutput('connection.status', { provider: safeProvider, connected: false, error: err.message });
         }
       }
 

@@ -505,6 +505,55 @@ export const ShapeToolWidgetV2HTML = `
       // =========================================================================
       // Shape Definitions
       // =========================================================================
+      // =========================================================================
+      // Sanitization Utilities (XSS Prevention)
+      // =========================================================================
+      function sanitizeColor(color) {
+        // Allow valid hex colors, rgb/rgba, and named colors
+        if (typeof color !== 'string') return '#888888';
+        // Hex colors
+        if (/^#[0-9A-Fa-f]{3,8}$/.test(color)) return color;
+        // rgb/rgba with only numbers, commas, spaces, periods, and parentheses
+        if (/^rgba?\\([\\d\\s,.%]+\\)$/.test(color)) return color;
+        // url() references for gradients (only alphanumeric and hyphens)
+        if (/^url\\(#[a-zA-Z0-9_-]+\\)$/.test(color)) return color;
+        // 'none' keyword
+        if (color === 'none') return color;
+        return '#888888'; // Default safe color
+      }
+
+      function sanitizeNumber(value, defaultVal, min, max) {
+        var num = parseFloat(value);
+        if (isNaN(num)) return defaultVal;
+        if (min !== undefined && num < min) return min;
+        if (max !== undefined && num > max) return max;
+        return num;
+      }
+
+      function sanitizeStrokeDasharray(dasharray) {
+        if (!dasharray || dasharray === 'none' || dasharray === '') return 'none';
+        // Only allow numbers and commas
+        if (/^[\\d,\\s]+$/.test(dasharray)) return dasharray;
+        return 'none';
+      }
+
+      function sanitizeLinecap(value) {
+        var allowed = ['butt', 'round', 'square'];
+        return allowed.includes(value) ? value : 'round';
+      }
+
+      function sanitizeLinejoin(value) {
+        var allowed = ['miter', 'round', 'bevel'];
+        return allowed.includes(value) ? value : 'round';
+      }
+
+      function escapeHtml(text) {
+        if (typeof text !== 'string') return '';
+        var div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+      }
+
       const SHAPES = [
         { id: 'rectangle', label: 'Rectangle', svg: '<rect x="3" y="3" width="18" height="18" rx="0"/>' },
         { id: 'roundedRect', label: 'Rounded Rectangle', svg: '<rect x="3" y="3" width="18" height="18" rx="4"/>' },
@@ -769,13 +818,23 @@ export const ShapeToolWidgetV2HTML = `
       // =========================================================================
       function renderShapeGrid() {
         var grid = document.getElementById('shapeGrid');
-        grid.innerHTML = SHAPES.map(function(s) {
-          return '<button class="shape-btn' + (s.id === state.shape ? ' active' : '') + '" data-shape="' + s.id + '" title="' + s.label + '">' +
-                 '<svg viewBox="0 0 24 24">' + s.svg + '</svg>' +
-                 '</button>';
-        }).join('');
+        grid.textContent = ''; // Clear safely
 
-        grid.querySelectorAll('.shape-btn').forEach(function(btn) {
+        SHAPES.forEach(function(s) {
+          var btn = document.createElement('button');
+          btn.className = 'shape-btn' + (s.id === state.shape ? ' active' : '');
+          btn.dataset.shape = s.id;
+          btn.title = s.label;
+
+          // SVG content is from hardcoded SHAPES array (trusted source)
+          // Still using innerHTML for SVG but with trusted static content only
+          var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+          svg.setAttribute('viewBox', '0 0 24 24');
+          svg.innerHTML = s.svg; // Trusted: SHAPES is hardcoded constant
+
+          btn.appendChild(svg);
+          grid.appendChild(btn);
+
           btn.addEventListener('click', function() {
             state.shape = btn.dataset.shape;
             renderShapeGrid();
@@ -787,39 +846,58 @@ export const ShapeToolWidgetV2HTML = `
       }
 
       function getGradientDef(id) {
+        // Sanitize gradient ID to prevent injection
+        var safeId = id.replace(/[^a-zA-Z0-9_-]/g, '');
+
         if (state.fill.type === 'linear-gradient') {
-          var angle = state.fill.gradientAngle || 0;
+          var angle = sanitizeNumber(state.fill.gradientAngle, 0, 0, 360);
           var rad = angle * Math.PI / 180;
           var x1 = 50 - Math.cos(rad) * 50;
           var y1 = 50 - Math.sin(rad) * 50;
           var x2 = 50 + Math.cos(rad) * 50;
           var y2 = 50 + Math.sin(rad) * 50;
           var stops = state.fill.gradientStops.map(function(s) {
-            return '<stop offset="' + (s.offset * 100) + '%" stop-color="' + s.color + '"/>';
+            var offset = sanitizeNumber(s.offset * 100, 0, 0, 100);
+            var color = sanitizeColor(s.color);
+            return '<stop offset="' + offset + '%" stop-color="' + color + '"/>';
           }).join('');
-          return '<linearGradient id="' + id + '" x1="' + x1 + '%" y1="' + y1 + '%" x2="' + x2 + '%" y2="' + y2 + '%">' + stops + '</linearGradient>';
+          return '<linearGradient id="' + safeId + '" x1="' + x1 + '%" y1="' + y1 + '%" x2="' + x2 + '%" y2="' + y2 + '%">' + stops + '</linearGradient>';
         } else if (state.fill.type === 'radial-gradient') {
-          var cx = (state.fill.gradientCenter?.x || 0.5) * 100;
-          var cy = (state.fill.gradientCenter?.y || 0.5) * 100;
+          var cx = sanitizeNumber((state.fill.gradientCenter?.x || 0.5) * 100, 50, 0, 100);
+          var cy = sanitizeNumber((state.fill.gradientCenter?.y || 0.5) * 100, 50, 0, 100);
           var stops = state.fill.gradientStops.map(function(s) {
-            return '<stop offset="' + (s.offset * 100) + '%" stop-color="' + s.color + '"/>';
+            var offset = sanitizeNumber(s.offset * 100, 0, 0, 100);
+            var color = sanitizeColor(s.color);
+            return '<stop offset="' + offset + '%" stop-color="' + color + '"/>';
           }).join('');
-          return '<radialGradient id="' + id + '" cx="' + cx + '%" cy="' + cy + '%" r="50%">' + stops + '</radialGradient>';
+          return '<radialGradient id="' + safeId + '" cx="' + cx + '%" cy="' + cy + '%" r="50%">' + stops + '</radialGradient>';
         }
         return '';
       }
 
       function getShadowFilter(id) {
         if (!state.shadow.enabled) return '';
-        var opacity = state.shadow.opacity;
-        var colorHex = state.shadow.color;
-        // Convert hex to rgba
-        var r = parseInt(colorHex.slice(1,3), 16);
-        var g = parseInt(colorHex.slice(3,5), 16);
-        var b = parseInt(colorHex.slice(5,7), 16);
-        return '<filter id="' + id + '" x="-50%" y="-50%" width="200%" height="200%">' +
-               '<feDropShadow dx="' + state.shadow.offsetX + '" dy="' + state.shadow.offsetY + '" ' +
-               'stdDeviation="' + state.shadow.blur + '" flood-color="rgba(' + r + ',' + g + ',' + b + ',' + opacity + ')"/>' +
+
+        // Sanitize filter ID to prevent injection
+        var safeId = id.replace(/[^a-zA-Z0-9_-]/g, '');
+
+        var opacity = sanitizeNumber(state.shadow.opacity, 0.3, 0, 1);
+        var colorHex = sanitizeColor(state.shadow.color);
+        // Ensure valid hex format for parsing
+        if (!/^#[0-9A-Fa-f]{6}$/.test(colorHex)) colorHex = '#000000';
+
+        // Convert hex to rgba - parse safely
+        var r = parseInt(colorHex.slice(1,3), 16) || 0;
+        var g = parseInt(colorHex.slice(3,5), 16) || 0;
+        var b = parseInt(colorHex.slice(5,7), 16) || 0;
+
+        var dx = sanitizeNumber(state.shadow.offsetX, 2, -100, 100);
+        var dy = sanitizeNumber(state.shadow.offsetY, 4, -100, 100);
+        var blur = sanitizeNumber(state.shadow.blur, 8, 0, 100);
+
+        return '<filter id="' + safeId + '" x="-50%" y="-50%" width="200%" height="200%">' +
+               '<feDropShadow dx="' + dx + '" dy="' + dy + '" ' +
+               'stdDeviation="' + blur + '" flood-color="rgba(' + r + ',' + g + ',' + b + ',' + opacity + ')"/>' +
                '</filter>';
       }
 
@@ -835,25 +913,27 @@ export const ShapeToolWidgetV2HTML = `
         defsContent += getShadowFilter('previewShadow');
         defs.innerHTML = defsContent;
 
-        // Determine fill
+        // Determine fill - sanitize color values
         var fill = 'none';
         if (state.fill.enabled) {
-          fill = state.fill.type === 'solid' ? state.fill.color : 'url(#previewGradient)';
+          fill = state.fill.type === 'solid' ? sanitizeColor(state.fill.color) : 'url(#previewGradient)';
         }
 
-        // Determine stroke
-        var stroke = state.stroke.enabled ? state.stroke.color : 'none';
-        var strokeWidth = state.stroke.enabled ? state.stroke.width : 0;
-        var strokeDash = state.stroke.dasharray || 'none';
+        // Determine stroke - sanitize all values
+        var stroke = state.stroke.enabled ? sanitizeColor(state.stroke.color) : 'none';
+        var strokeWidth = state.stroke.enabled ? sanitizeNumber(state.stroke.width, 0, 0, 100) : 0;
+        var strokeDash = sanitizeStrokeDasharray(state.stroke.dasharray);
 
-        // Build shape
+        // Build shape with sanitized values
         var shapePath = getShapePath(state.shape, 50, 50, 75, 75);
         var filter = state.shadow.enabled ? 'url(#previewShadow)' : 'none';
-        var opacity = state.opacity / 100;
+        var opacity = sanitizeNumber(state.opacity / 100, 1, 0, 1);
+        var linecap = sanitizeLinecap(state.stroke.linecap);
+        var linejoin = sanitizeLinejoin(state.stroke.linejoin);
 
         group.innerHTML = '<g fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + strokeWidth + '" ' +
-                         'stroke-dasharray="' + strokeDash + '" stroke-linecap="' + state.stroke.linecap + '" ' +
-                         'stroke-linejoin="' + state.stroke.linejoin + '" opacity="' + opacity + '" filter="' + filter + '">' +
+                         'stroke-dasharray="' + strokeDash + '" stroke-linecap="' + linecap + '" ' +
+                         'stroke-linejoin="' + linejoin + '" opacity="' + opacity + '" filter="' + filter + '">' +
                          shapePath + '</g>';
       }
 
@@ -887,19 +967,22 @@ export const ShapeToolWidgetV2HTML = `
           html += '<div class="control-row"><div class="control-group">';
           html += '<div class="control-label"><span>Color</span></div>';
           html += '<div class="color-row">';
-          html += '<input type="color" id="fillColor" value="' + state.fill.color + '">';
-          html += '<input type="text" class="color-hex" id="fillHex" value="' + state.fill.color.toUpperCase() + '">';
+          // Sanitize color values to prevent XSS via attribute injection
+          html += '<input type="color" id="fillColor" value="' + sanitizeColor(state.fill.color) + '">';
+          html += '<input type="text" class="color-hex" id="fillHex" value="' + sanitizeColor(state.fill.color).toUpperCase() + '">';
           html += '</div>';
           html += '<div class="color-presets" id="fillPresets"></div>';
           html += '</div></div>';
         } else {
-          // Gradient controls
+          // Gradient controls - sanitize all color/numeric values
           html += '<div class="control-row"><div class="control-group">';
           html += '<div class="control-label"><span>Gradient Stops</span></div>';
-          html += '<div class="gradient-bar" id="gradientBar" style="background: linear-gradient(90deg, ' +
-                  state.fill.gradientStops.map(function(s) { return s.color + ' ' + (s.offset * 100) + '%'; }).join(', ') + ');">';
+          var gradientStopsStr = state.fill.gradientStops.map(function(s) {
+            return sanitizeColor(s.color) + ' ' + sanitizeNumber(s.offset * 100, 0, 0, 100) + '%';
+          }).join(', ');
+          html += '<div class="gradient-bar" id="gradientBar" style="background: linear-gradient(90deg, ' + gradientStopsStr + ');">';
           state.fill.gradientStops.forEach(function(stop, i) {
-            html += '<div class="gradient-stop" data-index="' + i + '" style="left: ' + (stop.offset * 100) + '%"></div>';
+            html += '<div class="gradient-stop" data-index="' + i + '" style="left: ' + sanitizeNumber(stop.offset * 100, 0, 0, 100) + '%"></div>';
           });
           html += '</div>';
           html += '</div></div>';
@@ -908,7 +991,7 @@ export const ShapeToolWidgetV2HTML = `
           state.fill.gradientStops.forEach(function(stop, i) {
             html += '<div class="control-group">';
             html += '<div class="control-label"><span>Stop ' + (i + 1) + '</span></div>';
-            html += '<input type="color" id="gradientStop' + i + '" value="' + stop.color + '" data-index="' + i + '">';
+            html += '<input type="color" id="gradientStop' + i + '" value="' + sanitizeColor(stop.color) + '" data-index="' + i + '">';
             html += '</div>';
           });
           html += '</div>';
@@ -939,8 +1022,9 @@ export const ShapeToolWidgetV2HTML = `
         html += '<div class="control-row"><div class="control-group">';
         html += '<div class="control-label"><span>Color</span></div>';
         html += '<div class="color-row">';
-        html += '<input type="color" id="strokeColor" value="' + state.stroke.color + '">';
-        html += '<input type="text" class="color-hex" id="strokeHex" value="' + state.stroke.color.toUpperCase() + '">';
+        // Sanitize stroke color values to prevent XSS
+        html += '<input type="color" id="strokeColor" value="' + sanitizeColor(state.stroke.color) + '">';
+        html += '<input type="text" class="color-hex" id="strokeHex" value="' + sanitizeColor(state.stroke.color).toUpperCase() + '">';
         html += '</div></div></div>';
 
         html += '<div class="control-row"><div class="control-group">';
@@ -990,7 +1074,8 @@ export const ShapeToolWidgetV2HTML = `
         html += '<div class="control-row"><div class="control-group">';
         html += '<div class="control-label"><span>Color</span></div>';
         html += '<div class="color-row">';
-        html += '<input type="color" id="shadowColor" value="' + state.shadow.color + '">';
+        // Sanitize shadow color value to prevent XSS
+        html += '<input type="color" id="shadowColor" value="' + sanitizeColor(state.shadow.color) + '">';
         html += '</div></div></div>';
 
         html += '<div class="control-row">';
@@ -1096,13 +1181,19 @@ export const ShapeToolWidgetV2HTML = `
 
         panel.innerHTML = html;
 
-        // Render color presets for fill
+        // Render color presets for fill using safe DOM manipulation
         if (state.fill.type === 'solid') {
           var presets = ['#8b5cf6', '#ec4899', '#06b6d4', '#22c55e', '#f97316', '#ef4444', '#fbbf24', '#e2e8f0', '#1f2937', '#000000'];
-          var presetsHtml = presets.map(function(c) {
-            return '<div class="color-preset' + (c === state.fill.color ? ' active' : '') + '" style="background:' + c + '" data-color="' + c + '"></div>';
-          }).join('');
-          document.getElementById('fillPresets').innerHTML = presetsHtml;
+          var presetsContainer = document.getElementById('fillPresets');
+          presetsContainer.textContent = ''; // Clear safely
+
+          presets.forEach(function(c) {
+            var colorDiv = document.createElement('div');
+            colorDiv.className = 'color-preset' + (c === state.fill.color ? ' active' : '');
+            colorDiv.style.background = sanitizeColor(c);
+            colorDiv.dataset.color = c;
+            presetsContainer.appendChild(colorDiv);
+          });
         }
 
         bindEvents();

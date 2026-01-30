@@ -608,13 +608,28 @@ export const PipelineControllerHTML = `
         const time = new Date().toLocaleTimeString();
         state.logs.push({ time, level, message });
 
+        // Safe DOM manipulation - avoid innerHTML with user messages
         const entry = document.createElement('div');
         entry.className = 'log-entry';
-        entry.innerHTML = \`
-          <span class="log-time">\${time}</span>
-          <span class="log-level \${level}">\${level.toUpperCase()}</span>
-          <span class="log-message">\${message}</span>
-        \`;
+
+        const timeSpan = document.createElement('span');
+        timeSpan.className = 'log-time';
+        timeSpan.textContent = time;
+
+        const levelSpan = document.createElement('span');
+        // Sanitize level to only allow expected values
+        const safeLevel = ['info', 'success', 'warn', 'error'].includes(level) ? level : 'info';
+        levelSpan.className = 'log-level ' + safeLevel;
+        levelSpan.textContent = level.toUpperCase();
+
+        const messageSpan = document.createElement('span');
+        messageSpan.className = 'log-message';
+        messageSpan.textContent = message;
+
+        entry.appendChild(timeSpan);
+        entry.appendChild(levelSpan);
+        entry.appendChild(messageSpan);
+
         logPanel.appendChild(entry);
         logPanel.scrollTop = logPanel.scrollHeight;
 
