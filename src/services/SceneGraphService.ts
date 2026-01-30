@@ -22,6 +22,13 @@ import type {
   SlotDefinition,
   WidgetCategory,
   WidgetManifestV4,
+  CanvasNavigationState,
+  CreateCanvasOptions,
+} from '../types/hierarchy';
+import {
+  createCanvasNode,
+  createCanvasNavigationState,
+  getCanvasPath as getCanvasPathHelper,
 } from '../types/hierarchy';
 import { checkPortCompatibility, PortCompatibility } from '../types/portTypes';
 
@@ -100,6 +107,10 @@ interface SceneGraphState {
   history: HistoryEntry[];
   historyIndex: number;
   maxHistorySize: number;
+
+  // === Canvas Navigation (V5) ===
+  /** Current canvas navigation state */
+  canvasNavigation: CanvasNavigationState;
 
   // === Version for reactivity ===
   version: number;
@@ -228,6 +239,55 @@ interface SceneGraphActions {
   registerManifests: (manifests: WidgetManifestV4[]) => void;
   getManifest: (id: string) => WidgetManifestV4 | undefined;
 
+  // === Canvas Navigation (V5 - Canvas as Node) ===
+  /**
+   * Enter a nested canvas, updating the navigation state.
+   * @param canvasId - The canvas node ID to enter
+   * @param transition - Animation style for the transition
+   */
+  enterCanvas: (canvasId: string, transition?: 'zoom' | 'replace' | 'overlay') => void;
+
+  /**
+   * Exit the current canvas, going back to the parent canvas.
+   * @param levels - How many levels to go back (default 1)
+   */
+  exitCanvas: (levels?: number) => void;
+
+  /**
+   * Navigate directly to a canvas by its ID.
+   * @param canvasId - The canvas to navigate to
+   */
+  gotoCanvas: (canvasId: string) => void;
+
+  /**
+   * Get the current canvas navigation state.
+   */
+  getCanvasNavigation: () => CanvasNavigationState;
+
+  /**
+   * Get the path from root to a specific canvas.
+   * @param canvasId - The canvas ID to get the path for
+   */
+  getCanvasPath: (canvasId: string) => string[];
+
+  /**
+   * Get the currently active canvas node.
+   */
+  getCurrentCanvas: () => HierarchyNode | null;
+
+  /**
+   * Check if a canvas is currently in the navigation path.
+   * @param canvasId - The canvas ID to check
+   */
+  isCanvasInPath: (canvasId: string) => boolean;
+
+  /**
+   * Create a new canvas node and optionally add it to the scene.
+   * @param options - Canvas creation options
+   * @param parentId - Parent node ID (defaults to current canvas)
+   */
+  createCanvas: (options?: CreateCanvasOptions, parentId?: string | null) => HierarchyNode;
+
   // === Serialization ===
   serialize: () => string;
   deserialize: (json: string) => void;
@@ -308,6 +368,7 @@ export const useSceneGraphStore = create<SceneGraphStore>()(
       history: [],
       historyIndex: -1,
       maxHistorySize: 100,
+      canvasNavigation: createCanvasNavigationState(''),
       version: 0,
 
       // =================================================================
@@ -1530,6 +1591,124 @@ export const useSceneGraphStore = create<SceneGraphStore>()(
       },
 
       getManifest: (id) => get().manifests.get(id),
+
+      // =================================================================
+      // CANVAS NAVIGATION (V5 - Canvas as Node)
+      // =================================================================
+
+      enterCanvas: (canvasId, transition = 'zoom') => {
+        set((state) => {
+          const canvas = state.nodes.get(canvasId);
+          if (!canvas || canvas.type !== 'canvas') {
+            console.warn(`[SceneGraph] Cannot enter canvas: ${canvasId} is not a canvas node`);
+            return;
+          }
+
+          const currentId = state.canvasNavigation.currentCanvasId;
+
+          // Update navigation state
+          state.canvasNavigation.previousCanvasId = currentId;
+          state.canvasNavigation.currentCanvasId = canvasId;
+          state.canvasNavigation.path.push(canvasId);
+          state.canvasNavigation.transition = {
+            active: true,
+            from: currentId,
+            to: canvasId,
+            progress: 0,
+            type: transition,
+          };
+
+          state.version++;
+        });
+      },
+
+      exitCanvas: (levels = 1) => {
+        set((state) => {
+          const { path } = state.canvasNavigation;
+
+          // Can't exit if at root or beyond
+          if (path.length <= 1) {
+            console.warn('[SceneGraph] Cannot exit canvas: already at root');
+            return;
+          }
+
+          // Calculate how many levels to go back (capped at path length - 1)
+          const actualLevels = Math.min(levels, path.length - 1);
+          const newPath = path.slice(0, path.length - actualLevels);
+          const newCurrentId = newPath[newPath.length - 1];
+
+          state.canvasNavigation.previousCanvasId = state.canvasNavigation.currentCanvasId;
+          state.canvasNavigation.currentCanvasId = newCurrentId;
+          state.canvasNavigation.path = newPath;
+          state.canvasNavigation.transition = {
+            active: true,
+            from: state.canvasNavigation.previousCanvasId,
+            to: newCurrentId,
+            progress: 0,
+            type: 'zoom',
+          };
+
+          state.version++;
+        });
+      },
+
+      gotoCanvas: (canvasId) => {
+        const state = get();
+        const canvas = state.nodes.get(canvasId);
+
+        if (!canvas || (canvas.type !== 'canvas' && canvas.type !== 'root')) {
+          console.warn(`[SceneGraph] Cannot goto canvas: ${canvasId} is not a canvas/root node`);
+          return;
+        }
+
+        // Calculate the full path to the target canvas
+        const newPath = getCanvasPathHelper(state.nodes, canvasId);
+
+        set((s) => {
+          s.canvasNavigation.previousCanvasId = s.canvasNavigation.currentCanvasId;
+          s.canvasNavigation.currentCanvasId = canvasId;
+          s.canvasNavigation.path = newPath;
+          s.canvasNavigation.transition = {
+            active: true,
+            from: s.canvasNavigation.previousCanvasId,
+            to: canvasId,
+            progress: 0,
+            type: 'zoom',
+          };
+          s.version++;
+        });
+      },
+
+      getCanvasNavigation: () => get().canvasNavigation,
+
+      getCanvasPath: (canvasId) => {
+        return getCanvasPathHelper(get().nodes, canvasId);
+      },
+
+      getCurrentCanvas: () => {
+        const state = get();
+        const currentId = state.canvasNavigation.currentCanvasId;
+        return currentId ? state.nodes.get(currentId) ?? null : null;
+      },
+
+      isCanvasInPath: (canvasId) => {
+        return get().canvasNavigation.path.includes(canvasId);
+      },
+
+      createCanvas: (options = {}, parentId = null) => {
+        const state = get();
+
+        // Default to current canvas if no parent specified
+        const actualParentId = parentId ?? state.canvasNavigation.currentCanvasId ?? state.rootId;
+
+        // Create the canvas node
+        const canvasNode = createCanvasNode(options, actualParentId);
+
+        // Add it to the scene graph
+        get().addNode(canvasNode, actualParentId);
+
+        return canvasNode;
+      },
 
       // =================================================================
       // SERIALIZATION
