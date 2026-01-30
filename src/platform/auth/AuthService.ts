@@ -19,6 +19,8 @@ import { supabaseClient, isLocalDevMode } from '../../services/supabaseClient';
 import { setAccessToken, clearAuthData, cacheUser, getCachedUser } from '../../services/apiClient';
 import { IdentityManager } from '../../runtime/IdentityManager';
 import { DEV_USER_PROFILE, isDevModeAvailable } from '../../modules/auth/AuthProviders';
+import { generateDevSessionToken, isValidDevToken } from '../utils/security';
+import { STORAGE_KEYS, AUTH_CONFIG, ERROR_CODES } from '../utils/constants';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
 import type {
   IAuthService,
@@ -131,13 +133,19 @@ export class AuthService implements IAuthService {
 
     try {
       // Check for dev mode session
-      const isDevMode = localStorage.getItem('stickernest:dev-mode') === 'true';
-      const storedDevUser = localStorage.getItem('stickernest:dev-user');
-      const wasSignedOut = localStorage.getItem('stickernest:signed_out') === 'true';
+      const isDevMode = localStorage.getItem(STORAGE_KEYS.DEV_MODE) === 'true';
+      const storedDevUser = localStorage.getItem(STORAGE_KEYS.DEV_USER);
+      const wasSignedOut = localStorage.getItem(STORAGE_KEYS.SIGNED_OUT) === 'true';
 
       if (isDevMode && storedDevUser && !wasSignedOut && isDevModeAvailable()) {
         try {
           const devUser = JSON.parse(storedDevUser) as PlatformUser;
+          // Retrieve or generate dev token
+          let devToken = localStorage.getItem(STORAGE_KEYS.ACCESS_TOKEN);
+          if (!devToken || !isValidDevToken(devToken)) {
+            devToken = generateDevSessionToken();
+            localStorage.setItem(STORAGE_KEYS.ACCESS_TOKEN, devToken);
+          }
           console.log('[AuthService] Restoring dev user session');
           this.updateState({
             isAuthenticated: true,
@@ -145,8 +153,8 @@ export class AuthService implements IAuthService {
             user: devUser,
             session: {
               user: devUser,
-              accessToken: 'stickernest-dev-token-bypass',
-              expiresAt: Date.now() + 365 * 24 * 60 * 60 * 1000, // 1 year
+              accessToken: devToken,
+              expiresAt: Date.now() + AUTH_CONFIG.DEV_SESSION_EXPIRY_MS,
               provider: 'demo',
             },
             error: null,
@@ -155,8 +163,8 @@ export class AuthService implements IAuthService {
           this.initialized = true;
           return;
         } catch {
-          localStorage.removeItem('stickernest:dev-mode');
-          localStorage.removeItem('stickernest:dev-user');
+          localStorage.removeItem(STORAGE_KEYS.DEV_MODE);
+          localStorage.removeItem(STORAGE_KEYS.DEV_USER);
         }
       }
 
@@ -242,12 +250,12 @@ export class AuthService implements IAuthService {
         console.log('[AuthService] Auth state change:', event);
 
         if ((event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'INITIAL_SESSION') && session?.user) {
-          const wasSignedOut = localStorage.getItem('stickernest:signed_out') === 'true';
+          const wasSignedOut = localStorage.getItem(STORAGE_KEYS.SIGNED_OUT) === 'true';
           if (wasSignedOut && event === 'INITIAL_SESSION') {
             return;
           }
 
-          localStorage.removeItem('stickernest:signed_out');
+          localStorage.removeItem(STORAGE_KEYS.SIGNED_OUT);
           const user = supabaseUserToPlatformUser(session.user);
           if (session.access_token) {
             setAccessToken(session.access_token);
@@ -349,7 +357,7 @@ export class AuthService implements IAuthService {
   // ============================================================================
 
   async signIn(email: string, password: string): Promise<PlatformResult<AuthSession>> {
-    localStorage.removeItem('stickernest:signed_out');
+    localStorage.removeItem(STORAGE_KEYS.SIGNED_OUT);
 
     if (!supabaseClient) {
       return {
@@ -418,7 +426,7 @@ export class AuthService implements IAuthService {
   }
 
   async signUp(email: string, password: string, username: string): Promise<PlatformResult<AuthSession>> {
-    localStorage.removeItem('stickernest:signed_out');
+    localStorage.removeItem(STORAGE_KEYS.SIGNED_OUT);
 
     if (!supabaseClient) {
       return {
@@ -509,9 +517,9 @@ export class AuthService implements IAuthService {
   async signOut(): Promise<PlatformResult<void>> {
     console.log('[AuthService] Signing out...');
 
-    localStorage.setItem('stickernest:signed_out', 'true');
-    localStorage.removeItem('stickernest:dev-mode');
-    localStorage.removeItem('stickernest:dev-user');
+    localStorage.setItem(STORAGE_KEYS.SIGNED_OUT, 'true');
+    localStorage.removeItem(STORAGE_KEYS.DEV_MODE);
+    localStorage.removeItem(STORAGE_KEYS.DEV_USER);
 
     clearAuthData();
     this.syncIdentity(null);
@@ -551,7 +559,7 @@ export class AuthService implements IAuthService {
       };
     }
 
-    localStorage.removeItem('stickernest:signed_out');
+    localStorage.removeItem(STORAGE_KEYS.SIGNED_OUT);
 
     if (!supabaseClient) {
       return {
@@ -697,7 +705,7 @@ export class AuthService implements IAuthService {
     }
 
     try {
-      localStorage.removeItem('stickernest:signed_out');
+      localStorage.removeItem(STORAGE_KEYS.SIGNED_OUT);
 
       const devUser: PlatformUser = {
         id: DEV_USER_PROFILE.id,
@@ -709,15 +717,19 @@ export class AuthService implements IAuthService {
         metadata: { isDevMode: true },
       };
 
+      // Generate a secure session token for dev mode
+      const devToken = generateDevSessionToken();
+
       const session: AuthSession = {
         user: devUser,
-        accessToken: 'stickernest-dev-token-bypass',
-        expiresAt: Date.now() + 365 * 24 * 60 * 60 * 1000, // 1 year
+        accessToken: devToken,
+        expiresAt: Date.now() + AUTH_CONFIG.DEV_SESSION_EXPIRY_MS,
         provider: 'demo',
       };
 
-      localStorage.setItem('stickernest:dev-mode', 'true');
-      localStorage.setItem('stickernest:dev-user', JSON.stringify(devUser));
+      localStorage.setItem(STORAGE_KEYS.DEV_MODE, 'true');
+      localStorage.setItem(STORAGE_KEYS.DEV_USER, JSON.stringify(devUser));
+      localStorage.setItem(STORAGE_KEYS.ACCESS_TOKEN, devToken);
       setAccessToken(session.accessToken);
 
       this.updateState({

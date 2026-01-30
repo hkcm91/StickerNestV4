@@ -77,6 +77,34 @@ export {
 } from './storage';
 
 // ============================================================================
+// Utilities
+// ============================================================================
+
+export {
+  // Security utilities
+  generateSecureToken,
+  generateDevSessionToken,
+  isValidDevToken,
+  obfuscate,
+  deobfuscate,
+  checkRateLimit,
+  resetRateLimit,
+  debounceAsync,
+  cancelDebounce,
+  sanitizeString,
+  isValidEmail,
+  isValidUrl,
+  // Constants
+  STORAGE_KEYS,
+  CACHE_CONFIG,
+  RATE_LIMITS,
+  UPLOAD_CONFIG,
+  AUTH_CONFIG,
+  DATA_SOURCE_CONFIG,
+  ERROR_CODES,
+} from './utils';
+
+// ============================================================================
 // Types
 // ============================================================================
 

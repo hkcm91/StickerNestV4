@@ -18,6 +18,8 @@
  */
 
 import { supabaseClient, isLocalDevMode } from '../../services/supabaseClient';
+import { checkRateLimit, generateSecureToken } from '../utils/security';
+import { STORAGE_KEYS, CACHE_CONFIG, RATE_LIMITS, ERROR_CODES } from '../utils/constants';
 import type {
   IDataSourceService,
   DataSource,
@@ -37,8 +39,8 @@ import type {
 // Constants
 // ============================================================================
 
-const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
-const LOCAL_STORAGE_KEY = 'stickernest-data-sources';
+const CACHE_TTL_MS = CACHE_CONFIG.DEFAULT_TTL_MS;
+const LOCAL_STORAGE_KEY = STORAGE_KEYS.DATA_SOURCES;
 
 // ============================================================================
 // Types
@@ -169,6 +171,7 @@ export class DataSourceService implements IDataSourceService {
   private cache = new Map<string, CacheEntry<DataQueryResult<Record<string, unknown>>>>();
   private subscribers = new Map<string, Set<DataSubscriber<Record<string, unknown>>>>();
   private connectionStatuses = new Map<string, ConnectionStatus>();
+  private lastSyncTimes = new Map<string, Date>();
 
   constructor(userId: string) {
     this.userId = userId;
@@ -655,8 +658,23 @@ export class DataSourceService implements IDataSourceService {
   async sync(sourceId: string): Promise<PlatformResult<void>> {
     console.log(`[DataSourceService] Syncing source ${sourceId}...`);
 
-    // For local sources, no sync needed
+    // Check rate limit
+    const rateLimitKey = `sync:${this.userId}:${sourceId}`;
+    const rateCheck = checkRateLimit(rateLimitKey, RATE_LIMITS.SYNC.maxRequests, RATE_LIMITS.SYNC.windowMs);
+    if (!rateCheck.allowed) {
+      return {
+        success: false,
+        error: createError(
+          ERROR_CODES.RATE_LIMITED,
+          `Rate limit exceeded. Try again in ${Math.ceil((rateCheck.retryAfterMs || 0) / 1000)} seconds`,
+          true
+        ),
+      };
+    }
+
+    // For local sources, just update local sync time
     if (isLocalDevMode || !supabaseClient) {
+      this.lastSyncTimes.set(sourceId, new Date());
       return { success: true };
     }
 
@@ -665,7 +683,7 @@ export class DataSourceService implements IDataSourceService {
       if (!sourceResult.success || !sourceResult.data) {
         return {
           success: false,
-          error: sourceResult.error || createError('NOT_FOUND', 'Source not found'),
+          error: sourceResult.error || createError(ERROR_CODES.NOT_FOUND, 'Source not found'),
         };
       }
 
@@ -677,10 +695,13 @@ export class DataSourceService implements IDataSourceService {
         }
       }
 
-      // Update last sync time
+      // Update last sync time (both local and remote)
+      const syncTime = new Date();
+      this.lastSyncTimes.set(sourceId, syncTime);
+
       await supabaseClient
         .from('user_integrations')
-        .update({ last_sync_at: new Date().toISOString() })
+        .update({ last_sync_at: syncTime.toISOString() })
         .eq('id', sourceId);
 
       // Notify subscribers
@@ -709,8 +730,7 @@ export class DataSourceService implements IDataSourceService {
   }
 
   getLastSyncTime(sourceId: string): Date | null {
-    // This would need to be tracked - for now return null
-    return null;
+    return this.lastSyncTimes.get(sourceId) || null;
   }
 
   // ============================================================================
@@ -731,6 +751,7 @@ export class DataSourceService implements IDataSourceService {
     this.cache.clear();
     this.subscribers.clear();
     this.connectionStatuses.clear();
+    this.lastSyncTimes.clear();
   }
 }
 
