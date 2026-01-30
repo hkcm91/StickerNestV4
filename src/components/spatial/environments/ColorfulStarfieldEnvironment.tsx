@@ -1,11 +1,12 @@
 /**
- * ColorfulStarfieldEnvironment - Dark blue gradient sky with colorful twinkling stars
+ * ColorfulStarfieldEnvironment - Pure black space with colorful twinkling stars
  *
  * Features:
- * - Dark blue gradient sky background
- * - Multi-colored stars (red, green, blue, yellow, orange, white)
+ * - Pure black space background (no gradient)
+ * - Dense field of multi-colored stars (red, green, blue, yellow, white)
  * - Soft glow effect on stars
  * - Twinkling/sparkling animation
+ * - Multiple star density layers for depth
  * - Various star sizes and brightness levels
  *
  * Inspired by beautiful night sky with colorful star effects
@@ -113,43 +114,43 @@ function ColorfulStarfieldSky({ intensity = 1 }: ColorfulStarfieldSkyProps) {
           float theta = atan(pos.z, pos.x);
           float phi = acos(pos.y);
 
-          // Distinctive Gradient Background (Royal Blue to Deep Purple)
-          // Gradient based on height (pos.y)
-          vec3 topColor = vec3(0.02, 0.02, 0.1); // Deep Purple Zenith
-          vec3 midColor = vec3(0.05, 0.0, 0.15); // Rich Purple Horizon
-          vec3 bottomColor = vec3(0.0, 0.05, 0.1); // Deep Teal Nadir
-          
-          vec3 skyColor = mix(midColor, topColor, smoothstep(0.0, 1.0, pos.y));
-          skyColor = mix(skyColor, bottomColor, smoothstep(0.0, -1.0, pos.y));
+          // Pure black space background (matching reference image)
+          vec3 skyColor = vec3(0.0, 0.0, 0.0);
 
           // Variable Star UV mapping
           vec2 starUV = vec2(theta * 4.0, phi * 2.0); // Adjusted aspect
 
           vec3 stars = vec3(0.0);
 
-          // Giant Hero Stars (Very sparse, huge, colorful)
-          stars += colorfulStars(starUV, 4.0, 0.97, 1.5, 10.0);
+          // Giant Hero Stars (sparse, huge, colorful)
+          stars += colorfulStars(starUV, 6.0, 0.96, 1.8, 10.0);
 
-          // Big Bright Stars
-          stars += colorfulStars(starUV * 1.5, 8.0, 0.95, 1.0, 20.0);
+          // Big Bright Stars (more visible)
+          stars += colorfulStars(starUV * 1.5, 15.0, 0.90, 1.2, 20.0);
 
           // Medium Dense Stars
-          stars += colorfulStars(starUV * 2.5, 20.0, 0.92, 0.7, 30.0);
+          stars += colorfulStars(starUV * 2.5, 35.0, 0.88, 0.8, 30.0);
 
-          // Background Dust Stars (White/Blue mix)
-          float dustVal = hash(floor(starUV * 50.0));
-          if (dustVal > 0.95) {
-             float dustTwinkle = 0.8 + 0.2 * sin(uTime * 5.0 + dustVal * 100.0);
-             stars += vec3(0.5, 0.6, 1.0) * dustTwinkle * 0.2;
+          // Small Dense Stars
+          stars += colorfulStars(starUV * 3.5, 60.0, 0.90, 0.5, 40.0);
+
+          // Tiny Background Stars (very dense, faint)
+          stars += colorfulStars(starUV * 5.0, 100.0, 0.92, 0.3, 50.0) * 0.6;
+
+          // Background Dust Stars (colorful, many more)
+          float dustVal = hash(floor(starUV * 80.0));
+          if (dustVal > 0.88) {
+             float dustTwinkle = 0.7 + 0.3 * sin(uTime * 4.0 + dustVal * 100.0);
+             // Colorful dust instead of just blue
+             float dustColor = hash(floor(starUV * 80.0) + vec2(50.0, 50.0));
+             vec3 dustC = dustColor < 0.3 ? vec3(1.0, 0.4, 0.3) :
+                          dustColor < 0.6 ? vec3(0.3, 1.0, 0.4) :
+                          vec3(0.4, 0.5, 1.0);
+             stars += dustC * dustTwinkle * 0.25;
           }
 
-          // Final Composite
+          // Final Composite (no atmosphere/vignette - pure black space)
           vec3 finalColor = skyColor + stars * uIntensity;
-
-          // Slight vignette/atmosphere
-          float horizon = 1.0 - abs(pos.y);
-          grid_fog: // Label just for structure
-          finalColor += vec3(0.1, 0.0, 0.2) * pow(horizon, 4.0) * 0.3;
 
           gl_FragColor = vec4(finalColor, 1.0);
         }

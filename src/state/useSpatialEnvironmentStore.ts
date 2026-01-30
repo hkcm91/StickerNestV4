@@ -416,13 +416,13 @@ export const SCENE_PRESETS: Record<AmbientSceneType, { scene: AmbientSceneConfig
         environmentMap: null,
         environmentIntensity: 0.5,
       },
-      background: { type: 'solid', color: '#0e0e24' }, // Deep purple/blue background
-      floor: { type: 'grid', height: -2, color: '#0e0e24', gridColor: '#4444aa', gridSize: 2, reflectivity: 0.2, opacity: 0.4, size: 40, shape: 'circular' }, // Added subtle floor grid
-      fog: { enabled: true, type: 'exponential', color: '#0e0e24', near: 20, far: 60, density: 0.012 }, // Matching fog
+      background: { type: 'solid', color: '#000000' }, // Pure black space
+      floor: { type: 'grid', height: -2, color: '#000000', gridColor: '#222244', gridSize: 2, reflectivity: 0.1, opacity: 0.3, size: 40, shape: 'circular' }, // Subtle dark floor grid
+      fog: { enabled: false, type: 'exponential', color: '#000000', near: 30, far: 80, density: 0.008 }, // Disabled for pure black space
       filters: {
-        bloom: { enabled: true, intensity: 1.5, threshold: 0.2, radius: 0.8 }, // Stronger bloom for stars
-        vignette: { enabled: true, offset: 0.4, darkness: 0.5 },
-        colorGrading: { enabled: true, saturation: 1.2, contrast: 1.1, brightness: 1.0, tint: '#ffffff' }, // Boost saturation
+        bloom: { enabled: true, intensity: 1.8, threshold: 0.15, radius: 0.9 }, // Stronger bloom for vibrant stars
+        vignette: { enabled: false, offset: 0.4, darkness: 0.5 }, // Disabled for clean edges
+        colorGrading: { enabled: true, saturation: 1.3, contrast: 1.15, brightness: 1.0, tint: '#ffffff' }, // Boost saturation for colorful stars
         depthOfField: { enabled: false, focusDistance: 2, focalLength: 0.05, bokehScale: 2 },
       },
     },
