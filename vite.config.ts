@@ -1058,9 +1058,56 @@ export default defineConfig(({ command, mode }) => ({
         rollupOptions: {
             output: {
                 manualChunks(id: string) {
-                    // Keep all node_modules together as 'vendor' to avoid
-                    // React import ordering issues (useLayoutEffect undefined errors)
+                    // Split node_modules into logical chunks while keeping React together
+                    // to avoid useLayoutEffect undefined errors
                     if (id.includes('node_modules')) {
+                        // React core must stay together to prevent ordering issues
+                        if (id.includes('/react/') || id.includes('/react-dom/') ||
+                            id.includes('/scheduler/') || id.includes('react-reconciler')) {
+                            return 'vendor-react';
+                        }
+
+                        // Three.js ecosystem (large 3D library)
+                        if (id.includes('/three/') || id.includes('/@react-three/') ||
+                            id.includes('/troika') || id.includes('/meshline') ||
+                            id.includes('/camera-controls') || id.includes('/maath')) {
+                            return 'vendor-three';
+                        }
+
+                        // Supabase and related auth/database
+                        if (id.includes('/@supabase/') || id.includes('/supabase')) {
+                            return 'vendor-supabase';
+                        }
+
+                        // Animation and motion libraries
+                        if (id.includes('/framer-motion/') || id.includes('/@motionone/') ||
+                            id.includes('/popmotion/') || id.includes('/gsap/')) {
+                            return 'vendor-motion';
+                        }
+
+                        // Date utilities
+                        if (id.includes('/date-fns/') || id.includes('/dayjs/')) {
+                            return 'vendor-dates';
+                        }
+
+                        // Markdown and rich text
+                        if (id.includes('/marked/') || id.includes('/prismjs/') ||
+                            id.includes('/highlight.js/') || id.includes('/@codemirror/')) {
+                            return 'vendor-editor';
+                        }
+
+                        // UI component libraries
+                        if (id.includes('/radix-ui/') || id.includes('/@radix/') ||
+                            id.includes('/headlessui/')) {
+                            return 'vendor-ui';
+                        }
+
+                        // Zustand and state management
+                        if (id.includes('/zustand/') || id.includes('/immer/')) {
+                            return 'vendor-state';
+                        }
+
+                        // Everything else stays in vendor
                         return 'vendor';
                     }
 

@@ -13,7 +13,7 @@ import { Component, RegisterComponent } from '../Component';
 import type { IGameObject } from '../../types/gameObject';
 import type { Transform } from '../../types/transform';
 import { isTransform3D } from '../../types/transform';
-import { eventBus } from '../../services/eventBus';
+import { eventBus } from '../../runtime/EventBus';
 import type {
   CanvasEntity,
   CanvasVectorEntity,
@@ -115,7 +115,7 @@ export abstract class EntityComponent extends Component {
     const position = this.extractPosition(newTransform);
     const rotation = this.extractRotation(newTransform);
 
-    eventBus.emit('entityComponent:updateTransform', {
+    eventBus.emitSimple('entityComponent:updateTransform', {
       entityInstanceId: this._entityInstanceId,
       entityType: this.entityType,
       position,
@@ -128,7 +128,7 @@ export abstract class EntityComponent extends Component {
     this.unsubscribers = [];
 
     if (this._entityInstanceId) {
-      eventBus.emit('entityComponent:destroy', {
+      eventBus.emitSimple('entityComponent:destroy', {
         entityInstanceId: this._entityInstanceId,
         entityType: this.entityType,
       });
@@ -141,7 +141,7 @@ export abstract class EntityComponent extends Component {
   setVisible(visible: boolean): void {
     this.visible = visible;
     if (this._entityInstanceId) {
-      eventBus.emit('entityComponent:updateVisibility', {
+      eventBus.emitSimple('entityComponent:updateVisibility', {
         entityInstanceId: this._entityInstanceId,
         visible,
       });
@@ -152,7 +152,7 @@ export abstract class EntityComponent extends Component {
   setLocked(locked: boolean): void {
     this.locked = locked;
     if (this._entityInstanceId) {
-      eventBus.emit('entityComponent:updateLocked', {
+      eventBus.emitSimple('entityComponent:updateLocked', {
         entityInstanceId: this._entityInstanceId,
         locked,
       });
@@ -164,7 +164,7 @@ export abstract class EntityComponent extends Component {
     this.width = width;
     this.height = height;
     if (this._entityInstanceId) {
-      eventBus.emit('entityComponent:updateDimensions', {
+      eventBus.emitSimple('entityComponent:updateDimensions', {
         entityInstanceId: this._entityInstanceId,
         width,
         height,
@@ -176,7 +176,7 @@ export abstract class EntityComponent extends Component {
   setZIndex(zIndex: number): void {
     this.zIndex = zIndex;
     if (this._entityInstanceId) {
-      eventBus.emit('entityComponent:updateZIndex', {
+      eventBus.emitSimple('entityComponent:updateZIndex', {
         entityInstanceId: this._entityInstanceId,
         zIndex,
       });
@@ -277,7 +277,7 @@ export class VectorComponent extends EntityComponent {
     const position = this.extractPosition(transform);
     const rotation = this.extractRotation(transform);
 
-    eventBus.emit('entityComponent:create', {
+    eventBus.emitSimple('entityComponent:create', {
       entityType: this.entityType,
       entityData: {
         ...this.createEntityData(),
@@ -328,7 +328,7 @@ export class VectorComponent extends EntityComponent {
 
   private emitUpdate(patch: Partial<CanvasVectorEntity>): void {
     if (!this._entityInstanceId) return;
-    eventBus.emit('entityComponent:update', {
+    eventBus.emitSimple('entityComponent:update', {
       entityInstanceId: this._entityInstanceId,
       entityType: this.entityType,
       patch,
@@ -404,7 +404,7 @@ export class TextEntityComponent extends EntityComponent {
     const position = this.extractPosition(transform);
     const rotation = this.extractRotation(transform);
 
-    eventBus.emit('entityComponent:create', {
+    eventBus.emitSimple('entityComponent:create', {
       entityType: this.entityType,
       entityData: {
         ...this.createEntityData(),
@@ -458,7 +458,7 @@ export class TextEntityComponent extends EntityComponent {
 
   private emitUpdate(patch: Partial<CanvasTextEntity>): void {
     if (!this._entityInstanceId) return;
-    eventBus.emit('entityComponent:update', {
+    eventBus.emitSimple('entityComponent:update', {
       entityInstanceId: this._entityInstanceId,
       entityType: this.entityType,
       patch,
@@ -526,7 +526,7 @@ export class ImageComponent extends EntityComponent {
     const position = this.extractPosition(transform);
     const rotation = this.extractRotation(transform);
 
-    eventBus.emit('entityComponent:create', {
+    eventBus.emitSimple('entityComponent:create', {
       entityType: this.entityType,
       entityData: {
         ...this.createEntityData(),
@@ -574,7 +574,7 @@ export class ImageComponent extends EntityComponent {
 
   private emitUpdate(patch: Partial<CanvasImageEntity>): void {
     if (!this._entityInstanceId) return;
-    eventBus.emit('entityComponent:update', {
+    eventBus.emitSimple('entityComponent:update', {
       entityInstanceId: this._entityInstanceId,
       entityType: this.entityType,
       patch,
@@ -650,7 +650,7 @@ export class Object3DComponent extends EntityComponent {
     const position = this.extractPosition(transform);
     const rotation = this.extractRotation(transform);
 
-    eventBus.emit('entityComponent:create', {
+    eventBus.emitSimple('entityComponent:create', {
       entityType: this.entityType,
       entityData: {
         ...this.createEntityData(),
@@ -702,7 +702,7 @@ export class Object3DComponent extends EntityComponent {
 
   private emitUpdate(patch: Partial<Canvas3DEntity>): void {
     if (!this._entityInstanceId) return;
-    eventBus.emit('entityComponent:update', {
+    eventBus.emitSimple('entityComponent:update', {
       entityInstanceId: this._entityInstanceId,
       entityType: this.entityType,
       patch,
@@ -763,7 +763,7 @@ export class LottieComponent extends EntityComponent {
     const rotation = this.extractRotation(transform);
 
     // Emit as a special lottie entity type
-    eventBus.emit('entityComponent:create', {
+    eventBus.emitSimple('entityComponent:create', {
       entityType: 'lottie',
       entityData: {
         ...this.createEntityData(),
@@ -795,23 +795,23 @@ export class LottieComponent extends EntityComponent {
 
   /** Play the animation */
   play(): void {
-    eventBus.emit('lottie:play', { entityInstanceId: this._entityInstanceId });
+    eventBus.emitSimple('lottie:play', { entityInstanceId: this._entityInstanceId });
   }
 
   /** Pause the animation */
   pause(): void {
-    eventBus.emit('lottie:pause', { entityInstanceId: this._entityInstanceId });
+    eventBus.emitSimple('lottie:pause', { entityInstanceId: this._entityInstanceId });
   }
 
   /** Stop the animation */
   stop(): void {
-    eventBus.emit('lottie:stop', { entityInstanceId: this._entityInstanceId });
+    eventBus.emitSimple('lottie:stop', { entityInstanceId: this._entityInstanceId });
   }
 
   /** Set playback speed */
   setSpeed(speed: number): void {
     this.speed = speed;
-    eventBus.emit('lottie:setSpeed', {
+    eventBus.emitSimple('lottie:setSpeed', {
       entityInstanceId: this._entityInstanceId,
       speed,
     });
@@ -874,7 +874,7 @@ export class AudioComponent extends EntityComponent {
     const position = this.extractPosition(transform);
     const rotation = this.extractRotation(transform);
 
-    eventBus.emit('entityComponent:create', {
+    eventBus.emitSimple('entityComponent:create', {
       entityType: 'audio',
       entityData: {
         ...this.createEntityData(),
@@ -907,18 +907,18 @@ export class AudioComponent extends EntityComponent {
 
   /** Play audio */
   play(): void {
-    eventBus.emit('audio:play', { entityInstanceId: this._entityInstanceId });
+    eventBus.emitSimple('audio:play', { entityInstanceId: this._entityInstanceId });
   }
 
   /** Pause audio */
   pause(): void {
-    eventBus.emit('audio:pause', { entityInstanceId: this._entityInstanceId });
+    eventBus.emitSimple('audio:pause', { entityInstanceId: this._entityInstanceId });
   }
 
   /** Set volume */
   setVolume(volume: number): void {
     this.volume = Math.max(0, Math.min(1, volume));
-    eventBus.emit('audio:setVolume', {
+    eventBus.emitSimple('audio:setVolume', {
       entityInstanceId: this._entityInstanceId,
       volume: this.volume,
     });
@@ -927,7 +927,7 @@ export class AudioComponent extends EntityComponent {
   /** Toggle mute */
   setMuted(muted: boolean): void {
     this.muted = muted;
-    eventBus.emit('audio:setMuted', {
+    eventBus.emitSimple('audio:setMuted', {
       entityInstanceId: this._entityInstanceId,
       muted,
     });
@@ -998,7 +998,7 @@ export class VideoComponent extends EntityComponent {
     const position = this.extractPosition(transform);
     const rotation = this.extractRotation(transform);
 
-    eventBus.emit('entityComponent:create', {
+    eventBus.emitSimple('entityComponent:create', {
       entityType: 'video',
       entityData: {
         ...this.createEntityData(),
@@ -1033,18 +1033,18 @@ export class VideoComponent extends EntityComponent {
 
   /** Play video */
   play(): void {
-    eventBus.emit('video:play', { entityInstanceId: this._entityInstanceId });
+    eventBus.emitSimple('video:play', { entityInstanceId: this._entityInstanceId });
   }
 
   /** Pause video */
   pause(): void {
-    eventBus.emit('video:pause', { entityInstanceId: this._entityInstanceId });
+    eventBus.emitSimple('video:pause', { entityInstanceId: this._entityInstanceId });
   }
 
   /** Set volume */
   setVolume(volume: number): void {
     this.volume = Math.max(0, Math.min(1, volume));
-    eventBus.emit('video:setVolume', {
+    eventBus.emitSimple('video:setVolume', {
       entityInstanceId: this._entityInstanceId,
       volume: this.volume,
     });
@@ -1052,7 +1052,7 @@ export class VideoComponent extends EntityComponent {
 
   /** Seek to time */
   seek(time: number): void {
-    eventBus.emit('video:seek', {
+    eventBus.emitSimple('video:seek', {
       entityInstanceId: this._entityInstanceId,
       time,
     });
@@ -1107,7 +1107,7 @@ export class GifComponent extends EntityComponent {
     const position = this.extractPosition(transform);
     const rotation = this.extractRotation(transform);
 
-    eventBus.emit('entityComponent:create', {
+    eventBus.emitSimple('entityComponent:create', {
       entityType: 'gif',
       entityData: {
         ...this.createEntityData(),
@@ -1138,12 +1138,12 @@ export class GifComponent extends EntityComponent {
 
   /** Play the GIF */
   play(): void {
-    eventBus.emit('gif:play', { entityInstanceId: this._entityInstanceId });
+    eventBus.emitSimple('gif:play', { entityInstanceId: this._entityInstanceId });
   }
 
   /** Pause the GIF */
   pause(): void {
-    eventBus.emit('gif:pause', { entityInstanceId: this._entityInstanceId });
+    eventBus.emitSimple('gif:pause', { entityInstanceId: this._entityInstanceId });
   }
 }
 
@@ -1313,7 +1313,7 @@ export class ButtonComponent extends EntityComponent {
     const position = this.extractPosition(transform);
     const rotation = this.extractRotation(transform);
 
-    eventBus.emit('entityComponent:create', {
+    eventBus.emitSimple('entityComponent:create', {
       entityType: 'button',
       entityData: {
         ...this.createEntityData(),
@@ -1329,14 +1329,14 @@ export class ButtonComponent extends EntityComponent {
     // Listen for click events
     const clickHandler = () => {
       if (!this.disabled && this.onClickEvent) {
-        eventBus.emit(this.onClickEvent, {
+        eventBus.emitSimple(this.onClickEvent, {
           gameObjectId: this.gameObject?.id,
           buttonId: this._entityInstanceId,
         });
       }
     };
 
-    const unsubscribeClick = eventBus.on(`button:${this._entityInstanceId}:click`, clickHandler);
+    const unsubscribeClick = eventBus.onSimple(`button:${this._entityInstanceId}:click`, clickHandler);
     this.unsubscribers.push(unsubscribeClick);
   }
 
@@ -1397,7 +1397,7 @@ export class ButtonComponent extends EntityComponent {
 
   private emitUpdate(patch: Record<string, unknown>): void {
     if (!this._entityInstanceId) return;
-    eventBus.emit('entityComponent:update', {
+    eventBus.emitSimple('entityComponent:update', {
       entityInstanceId: this._entityInstanceId,
       entityType: 'button',
       patch,

@@ -100,6 +100,10 @@ export type {
   OrderBy,
 } from './useDataBinding';
 
+// TileMap hook for spatial grid systems
+export { useTileMap, default as useTileMapDefault } from './useTileMap';
+export type { UseTileMapOptions, UseTileMapReturn } from './useTileMap';
+
 // Gamepad input hook
 export {
   useGamepadInput,

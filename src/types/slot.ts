@@ -24,11 +24,28 @@ export interface SlotConstraints {
   aspectRatio?: number;
 }
 
-/** Slot definition in manifest */
+/**
+ * Slot definition in manifest.
+ *
+ * IMPORTANT: Slot IDs vs Names
+ * - `id` is a STABLE identifier that NEVER changes between versions
+ * - `name` is a display string that CAN change freely
+ * - Connections reference slots by ID, so IDs must remain stable
+ * - Use migrations to handle ID changes when absolutely necessary
+ */
 export interface SlotDefinition {
-  /** Unique slot ID within the widget */
+  /**
+   * Stable unique identifier within this widget.
+   * NEVER change this value after initial release - it would break existing connections.
+   * Use `slotRenames` in migrations if you absolutely must change an ID.
+   * @example 'visual', 'dataInput', 'triggerOut'
+   */
   id: string;
-  /** Human-readable name */
+  /**
+   * Human-readable display name.
+   * This CAN change between versions without breaking connections.
+   * @example 'Visual Appearance', 'Data Input', 'Trigger Output'
+   */
   name: string;
   /** Slot type for filtering compatible widgets */
   type: SlotType;

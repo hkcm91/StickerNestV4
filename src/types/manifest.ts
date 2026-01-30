@@ -9,9 +9,12 @@ import type { WidgetKind, WidgetCapabilities, WidgetCategory } from './domain';
 import type { WidgetCapabilityDeclaration } from './capabilities';
 import type { SkinSlot } from './skin';
 import type { WidgetStateSchema, StateFieldDefinition } from './widgetState';
+import type { VersionMigrationMap } from './slotMigration';
 
 // Re-export state schema types for convenience when working with widget manifests
 export type { WidgetStateSchema, StateFieldDefinition };
+// Re-export migration types for manifest consumers
+export type { SlotMigration, VersionMigrationMap } from './slotMigration';
 
 export interface WidgetManifest {
   id: string;
@@ -75,6 +78,24 @@ export interface WidgetManifest {
    * @example ['social:read', 'social:write', 'storage:read']
    */
   permissions?: string[];
+  /**
+   * Slot migration rules between versions.
+   * Defines how to migrate existing slot connections when upgrading.
+   * Key format: "fromVersion -> toVersion" (e.g., "1.0.0 -> 2.0.0")
+   *
+   * @example
+   * {
+   *   '1.0.0 -> 2.0.0': {
+   *     slotRenames: { 'img': 'image' },
+   *     removedSlots: ['legacyField'],
+   *     slotTypeChanges: {
+   *       'count': { from: 'string', to: 'number', coerce: true }
+   *     }
+   *   }
+   * }
+   * @see VersionMigrationMap for full migration schema
+   */
+  migrations?: VersionMigrationMap;
 }
 
 /** Declaration of content types a widget can handle */

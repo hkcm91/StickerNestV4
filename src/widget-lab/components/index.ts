@@ -31,3 +31,13 @@ export {
   GeneratorHelp,
   HelpBadge,
 } from './generator-v2';
+
+// Pipeline Planner Components
+export { PlannedWidgetCard } from "./PlannedWidgetCard";
+export { PlannedConnectionLine } from "./PlannedConnectionLine";
+export { PipelineProgress } from "./PipelineProgress";
+export { PipelinePlannerUI } from "./PipelinePlannerUI";
+
+// Undo/Redo Controls
+export { UndoRedoControls } from "./UndoRedoControls";
+export { DraftEditorWithHistory } from "./DraftEditorWithHistory";

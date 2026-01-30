@@ -48,3 +48,12 @@ export * from './connectionStatus';
 
 // Widget Lab types (AI generation, pipelines)
 export * from './widgetLab';
+
+// Slot migration types (versioning, connection migration)
+export * from './slotMigration';
+
+// Physics 2D types
+export * from './physics2d';
+
+// Scene physics configuration types
+export * from './scenePhysics';

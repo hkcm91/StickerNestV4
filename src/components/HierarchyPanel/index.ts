@@ -12,5 +12,10 @@ export {
   type HierarchyNode,
 } from './HierarchyPanel';
 
+export {
+  ConnectionIndicator,
+  type ConnectionIndicatorProps,
+} from './ConnectionIndicator';
+
 // Default export for convenience
 export { HierarchyPanel as default } from './HierarchyPanel';

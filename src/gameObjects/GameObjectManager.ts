@@ -20,7 +20,7 @@ import type {
 } from '../types/gameObject';
 import { GameObject } from './GameObject';
 import { getTransformService } from '../services/TransformService';
-import { eventBus } from '../services/eventBus';
+import { eventBus } from '../runtime/EventBus';
 
 // ============================================================================
 // CONSTANTS
@@ -106,7 +106,7 @@ export class GameObjectManager implements IGameObjectManager {
     // Subscribe to tag changes
     this.watchTagChanges(gameObject);
 
-    eventBus.emit('gameObjectManager:created', { gameObject });
+    eventBus.emitSimple('gameObjectManager:created', { gameObject });
 
     return gameObject;
   }
@@ -138,7 +138,7 @@ export class GameObjectManager implements IGameObjectManager {
     // Remove from map
     this.gameObjects.delete(id);
 
-    eventBus.emit('gameObjectManager:destroyed', {
+    eventBus.emitSimple('gameObjectManager:destroyed', {
       gameObjectId: id,
       name: gameObject.name,
     });
@@ -277,7 +277,7 @@ export class GameObjectManager implements IGameObjectManager {
     // Start the animation frame loop
     this.animationFrameId = requestAnimationFrame(this.updateLoop);
 
-    eventBus.emit('gameObjectManager:started', {});
+    eventBus.emitSimple('gameObjectManager:started', {});
   }
 
   stop(): void {
@@ -297,7 +297,7 @@ export class GameObjectManager implements IGameObjectManager {
       }
     });
 
-    eventBus.emit('gameObjectManager:stopped', {});
+    eventBus.emitSimple('gameObjectManager:stopped', {});
   }
 
   pause(): void {
@@ -309,7 +309,7 @@ export class GameObjectManager implements IGameObjectManager {
       go.enabled = false;
     });
 
-    eventBus.emit('gameObjectManager:paused', {});
+    eventBus.emitSimple('gameObjectManager:paused', {});
   }
 
   resume(): void {
@@ -322,7 +322,7 @@ export class GameObjectManager implements IGameObjectManager {
       go.enabled = true;
     });
 
-    eventBus.emit('gameObjectManager:resumed', {});
+    eventBus.emitSimple('gameObjectManager:resumed', {});
   }
 
   update(deltaTime: number): void {
@@ -376,7 +376,7 @@ export class GameObjectManager implements IGameObjectManager {
     this.tagIndex.clear();
     this.gameObjects.clear();
 
-    eventBus.emit('gameObjectManager:cleared', {});
+    eventBus.emitSimple('gameObjectManager:cleared', {});
   }
 
   // === PRIVATE METHODS ===

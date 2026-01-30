@@ -11,3 +11,21 @@ export { IterativeRefiner } from './IterativeRefiner';
 export { ConnectionSuggestions } from './ConnectionSuggestions';
 export { ExportOptions } from './ExportOptions';
 export { GeneratorHelp, HelpBadge } from './GeneratorHelp';
+
+// Hook and utilities
+export { useWidgetGeneration } from './useWidgetGeneration';
+export type { GeneratorState, GeneratorAction, UseWidgetGenerationOptions } from './useWidgetGeneration';
+
+// Sub-components for custom compositions
+export {
+  GeneratorHeader,
+  GenerationSuccessCard,
+  GenerationErrorCard,
+  FeatureToggles,
+  GenerateButton,
+  AdvancedToggle,
+} from './GeneratorSubComponents';
+
+// Constants
+export { ICONS, FEATURE_OPTIONS, COLORS, GRADIENTS } from './constants';
+export type { FeatureOption } from './constants';

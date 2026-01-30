@@ -26,7 +26,7 @@ import {
   setWidgetState,
   hasWidgetState,
 } from '../state/useWidgetStateStore';
-import { eventBus as globalEventBus } from '../services/eventBus';
+import { eventBus as globalEventBus } from './EventBus';
 
 // Import from extracted modules
 import {
@@ -589,7 +589,7 @@ export class WidgetSandboxHost {
 
     // Bridge vacuum:mode events to global eventBus for VacuumService
     if (event.type === 'vacuum:mode') {
-      globalEventBus.emit('vacuum:mode', {
+      globalEventBus.emitSimple('vacuum:mode', {
         ...event.payload,
         sourceWidgetId: this.widgetInstance.id,
       });
@@ -817,7 +817,7 @@ export class WidgetSandboxHost {
 
     // Bridge vacuum-related outputs to global eventBus for VacuumService
     if (portName === 'vacuum-mode-changed') {
-      globalEventBus.emit('widget:output', outputPayload);
+      globalEventBus.emitSimple('widget:output', outputPayload);
       console.log(`[WidgetSandbox] 📤 Bridged vacuum-mode-changed to global eventBus:`, value);
     }
 

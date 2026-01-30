@@ -1,0 +1,444 @@
+/**
+ * StickerNest - TileMap Types
+ *
+ * Core types for the 2D tile-based spatial system.
+ * Supports tile placement, layers, tilesets, and grid-based operations.
+ *
+ * Features:
+ * - Multi-layer tilemap support
+ * - Tileset definitions with metadata
+ * - Efficient tile storage using sparse maps
+ * - Integration with canvas and widget systems
+ */
+
+// ============================================================================
+// Core Tile Types
+// ============================================================================
+
+/** Position within a tilemap grid (integer coordinates) */
+export interface TilePosition {
+  x: number;
+  y: number;
+}
+
+/** A single tile instance in the map */
+export interface Tile {
+  /** Reference to tileset ID */
+  tilesetId: string;
+  /** Index within the tileset (0-based) */
+  tileIndex: number;
+  /** Optional rotation (0, 90, 180, 270 degrees) */
+  rotation?: 0 | 90 | 180 | 270;
+  /** Optional flip flags */
+  flipX?: boolean;
+  flipY?: boolean;
+  /** Custom metadata for this tile instance */
+  metadata?: Record<string, unknown>;
+}
+
+/** Tile with position context */
+export interface TileWithPosition extends Tile {
+  position: TilePosition;
+  layerId: string;
+}
+
+// ============================================================================
+// Tileset Types
+// ============================================================================
+
+/** Definition of a tileset (sprite sheet or collection of tiles) */
+export interface TilesetDefinition {
+  /** Unique tileset ID */
+  id: string;
+  /** Display name */
+  name: string;
+  /** Image source URL */
+  imageSrc: string;
+  /** Width of each tile in pixels */
+  tileWidth: number;
+  /** Height of each tile in pixels */
+  tileHeight: number;
+  /** Number of columns in the tileset */
+  columns: number;
+  /** Number of rows in the tileset */
+  rows: number;
+  /** Optional spacing between tiles in source image */
+  spacing?: number;
+  /** Optional margin around tileset in source image */
+  margin?: number;
+  /** Individual tile metadata (e.g., collision, animation) */
+  tileProperties?: Record<number, TileProperties>;
+  /** Creation timestamp */
+  createdAt: number;
+  /** Last update timestamp */
+  updatedAt: number;
+}
+
+/** Properties that can be associated with a specific tile in a tileset */
+export interface TileProperties {
+  /** Is this tile solid/collidable? */
+  solid?: boolean;
+  /** Collision shape (for non-rectangular collision) */
+  collisionShape?: 'full' | 'half-top' | 'half-bottom' | 'half-left' | 'half-right' | 'slope-up' | 'slope-down';
+  /** Animation frames (tile indices) */
+  animationFrames?: number[];
+  /** Animation frame duration in ms */
+  animationDuration?: number;
+  /** Custom tags for tile identification */
+  tags?: string[];
+  /** Custom properties */
+  custom?: Record<string, unknown>;
+}
+
+// ============================================================================
+// Layer Types
+// ============================================================================
+
+/** Layer blend modes for compositing */
+export type LayerBlendMode = 'normal' | 'multiply' | 'screen' | 'overlay' | 'add';
+
+/** A single layer within a tilemap */
+export interface TileMapLayer {
+  /** Unique layer ID */
+  id: string;
+  /** Display name */
+  name: string;
+  /** Layer type */
+  type: 'tile' | 'object' | 'collision';
+  /** Visibility flag */
+  visible: boolean;
+  /** Opacity (0-1) */
+  opacity: number;
+  /** Blend mode for rendering */
+  blendMode?: LayerBlendMode;
+  /** Z-index for layer ordering */
+  zIndex: number;
+  /** Tiles stored as sparse map: "x,y" -> Tile */
+  tiles: Record<string, Tile>;
+  /** Parallax scrolling factors */
+  parallax?: { x: number; y: number };
+  /** Layer offset in tiles */
+  offset?: { x: number; y: number };
+  /** Is layer locked from editing? */
+  locked?: boolean;
+  /** Layer tint color */
+  tintColor?: string;
+}
+
+// ============================================================================
+// TileMap Types
+// ============================================================================
+
+/** Complete tilemap definition */
+export interface TileMap {
+  /** Unique tilemap ID */
+  id: string;
+  /** Display name */
+  name: string;
+  /** Width in tiles */
+  width: number;
+  /** Height in tiles */
+  height: number;
+  /** Tile width in pixels */
+  tileWidth: number;
+  /** Tile height in pixels */
+  tileHeight: number;
+  /** Available tilesets */
+  tilesets: TilesetDefinition[];
+  /** Map layers (ordered by zIndex) */
+  layers: TileMapLayer[];
+  /** Background color */
+  backgroundColor?: string;
+  /** Custom properties for the map */
+  properties?: Record<string, unknown>;
+  /** Associated canvas ID (if linked to a canvas) */
+  canvasId?: string;
+  /** World position offset (for multi-map worlds) */
+  worldOffset?: { x: number; y: number };
+  /** Creation timestamp */
+  createdAt: number;
+  /** Last update timestamp */
+  updatedAt: number;
+}
+
+// ============================================================================
+// Query & Operation Types
+// ============================================================================
+
+/** Region selection for batch operations */
+export interface TileRegion {
+  startX: number;
+  startY: number;
+  endX: number;
+  endY: number;
+}
+
+/** Options for tile placement */
+export interface TilePlacementOptions {
+  /** Overwrite existing tiles? (default: true) */
+  overwrite?: boolean;
+  /** Merge with existing tile metadata? */
+  mergeMeta?: boolean;
+}
+
+/** Result of a tile query */
+export interface TileQueryResult {
+  tiles: TileWithPosition[];
+  bounds: TileRegion;
+}
+
+/** Brush for painting tiles */
+export interface TileBrush {
+  /** Brush type */
+  type: 'single' | 'rectangle' | 'fill' | 'line' | 'random';
+  /** Tiles to paint with (can be multiple for random brush) */
+  tiles: Tile[];
+  /** Size for rectangle brush */
+  size?: { width: number; height: number };
+}
+
+// ============================================================================
+// Default Values
+// ============================================================================
+
+export const DEFAULT_TILE_WIDTH = 32;
+export const DEFAULT_TILE_HEIGHT = 32;
+export const DEFAULT_MAP_WIDTH = 32;
+export const DEFAULT_MAP_HEIGHT = 32;
+
+export const DEFAULT_LAYER: Omit<TileMapLayer, 'id' | 'name' | 'zIndex'> = {
+  type: 'tile',
+  visible: true,
+  opacity: 1,
+  blendMode: 'normal',
+  tiles: {},
+  locked: false,
+};
+
+export const DEFAULT_TILEMAP: Omit<TileMap, 'id' | 'name' | 'createdAt' | 'updatedAt'> = {
+  width: DEFAULT_MAP_WIDTH,
+  height: DEFAULT_MAP_HEIGHT,
+  tileWidth: DEFAULT_TILE_WIDTH,
+  tileHeight: DEFAULT_TILE_HEIGHT,
+  tilesets: [],
+  layers: [],
+};
+
+// ============================================================================
+// Factory Functions
+// ============================================================================
+
+/** Generate unique tilemap ID */
+export function generateTileMapId(): string {
+  return `tilemap-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 9)}`;
+}
+
+/** Generate unique layer ID */
+export function generateLayerId(): string {
+  return `layer-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 9)}`;
+}
+
+/** Generate unique tileset ID */
+export function generateTilesetId(): string {
+  return `tileset-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 9)}`;
+}
+
+/** Create a tile position key for sparse map storage */
+export function tileKey(x: number, y: number): string {
+  return `${x},${y}`;
+}
+
+/** Parse a tile key back to coordinates */
+export function parseTileKey(key: string): TilePosition {
+  const [x, y] = key.split(',').map(Number);
+  return { x, y };
+}
+
+/** Create a new tilemap with defaults */
+export function createTileMap(
+  overrides: Partial<TileMap> & { name: string }
+): TileMap {
+  const now = Date.now();
+  const id = generateTileMapId();
+
+  return {
+    ...DEFAULT_TILEMAP,
+    id,
+    name: overrides.name,
+    layers: [
+      createTileMapLayer({ name: 'Ground', zIndex: 0 }),
+      createTileMapLayer({ name: 'Objects', zIndex: 1 }),
+    ],
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  };
+}
+
+/** Create a new tilemap layer with defaults */
+export function createTileMapLayer(
+  overrides: Partial<TileMapLayer> & { name: string; zIndex: number }
+): TileMapLayer {
+  return {
+    ...DEFAULT_LAYER,
+    id: generateLayerId(),
+    name: overrides.name,
+    zIndex: overrides.zIndex,
+    ...overrides,
+  };
+}
+
+/** Create a new tileset definition */
+export function createTilesetDefinition(
+  overrides: Partial<TilesetDefinition> & {
+    name: string;
+    imageSrc: string;
+    tileWidth: number;
+    tileHeight: number;
+    columns: number;
+    rows: number;
+  }
+): TilesetDefinition {
+  const now = Date.now();
+
+  return {
+    id: generateTilesetId(),
+    spacing: 0,
+    margin: 0,
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  };
+}
+
+/** Create a tile reference */
+export function createTile(
+  tilesetId: string,
+  tileIndex: number,
+  options?: Partial<Omit<Tile, 'tilesetId' | 'tileIndex'>>
+): Tile {
+  return {
+    tilesetId,
+    tileIndex,
+    ...options,
+  };
+}
+
+// ============================================================================
+// Utility Functions
+// ============================================================================
+
+/** Check if a position is within tilemap bounds */
+export function isWithinBounds(pos: TilePosition, map: TileMap): boolean {
+  return pos.x >= 0 && pos.x < map.width && pos.y >= 0 && pos.y < map.height;
+}
+
+/** Get tile at position from a layer */
+export function getTileAt(layer: TileMapLayer, x: number, y: number): Tile | null {
+  return layer.tiles[tileKey(x, y)] ?? null;
+}
+
+/** Set tile at position in a layer (returns new tiles object) */
+export function setTileAt(
+  tiles: Record<string, Tile>,
+  x: number,
+  y: number,
+  tile: Tile | null
+): Record<string, Tile> {
+  const key = tileKey(x, y);
+  if (tile === null) {
+    const { [key]: _, ...rest } = tiles;
+    return rest;
+  }
+  return { ...tiles, [key]: tile };
+}
+
+/** Convert tile position to pixel position */
+export function tileToPixel(
+  tilePos: TilePosition,
+  tileWidth: number,
+  tileHeight: number
+): { x: number; y: number } {
+  return {
+    x: tilePos.x * tileWidth,
+    y: tilePos.y * tileHeight,
+  };
+}
+
+/** Convert pixel position to tile position */
+export function pixelToTile(
+  pixelX: number,
+  pixelY: number,
+  tileWidth: number,
+  tileHeight: number
+): TilePosition {
+  return {
+    x: Math.floor(pixelX / tileWidth),
+    y: Math.floor(pixelY / tileHeight),
+  };
+}
+
+/** Get all tiles in a region from a layer */
+export function getTilesInRegion(
+  layer: TileMapLayer,
+  region: TileRegion
+): TileWithPosition[] {
+  const tiles: TileWithPosition[] = [];
+  for (let y = region.startY; y <= region.endY; y++) {
+    for (let x = region.startX; x <= region.endX; x++) {
+      const tile = getTileAt(layer, x, y);
+      if (tile) {
+        tiles.push({ ...tile, position: { x, y }, layerId: layer.id });
+      }
+    }
+  }
+  return tiles;
+}
+
+/** Count total tiles in a layer */
+export function countTiles(layer: TileMapLayer): number {
+  return Object.keys(layer.tiles).length;
+}
+
+/** Get layer by ID from tilemap */
+export function getLayerById(map: TileMap, layerId: string): TileMapLayer | null {
+  return map.layers.find((l) => l.id === layerId) ?? null;
+}
+
+/** Get layers sorted by zIndex */
+export function getSortedLayers(map: TileMap): TileMapLayer[] {
+  return [...map.layers].sort((a, b) => a.zIndex - b.zIndex);
+}
+
+/** Calculate tilemap pixel dimensions */
+export function getTileMapPixelSize(map: TileMap): { width: number; height: number } {
+  return {
+    width: map.width * map.tileWidth,
+    height: map.height * map.tileHeight,
+  };
+}
+
+// ============================================================================
+// Type Guards
+// ============================================================================
+
+export function isTileMapLayer(obj: unknown): obj is TileMapLayer {
+  return (
+    typeof obj === 'object' &&
+    obj !== null &&
+    'id' in obj &&
+    'tiles' in obj &&
+    'type' in obj
+  );
+}
+
+export function isTileMap(obj: unknown): obj is TileMap {
+  return (
+    typeof obj === 'object' &&
+    obj !== null &&
+    'id' in obj &&
+    'layers' in obj &&
+    'width' in obj &&
+    'height' in obj
+  );
+}

@@ -9,8 +9,11 @@ import type { Event, DebugMessage } from '../types/runtime';
 import type { WidgetManifest } from '../types/manifest';
 import type { ParentToWidgetMessage, WidgetToParentMessage } from './WidgetAPITypes';
 import type { NetworkFetchOptions } from './WidgetCapabilityTypes';
+import type { SpawnNodeCommand } from '../types/hierarchy';
+import type { WidgetCapabilities } from '../types/widgetCategory';
 import { useUnifiedHistoryStore } from '../history/useUnifiedHistoryStore';
 import { createWidgetStateCommand } from '../history/commands/WidgetStateCommand';
+import { spawnCommandHandler, type SpawnContext } from './SpawnCommandHandler';
 
 // ============================================================================
 // HOST-SIDE API HANDLER
@@ -26,12 +29,18 @@ export interface WidgetAPIHostConfig {
   assetBaseUrl: string;
   debugEnabled?: boolean;
   capabilities?: string[];
+  /** Canvas ID this widget belongs to (for spawn context) */
+  canvasId?: string;
+  /** Widget capabilities from manifest (for spawn permission checking) */
+  widgetCapabilities?: WidgetCapabilities;
   onEvent?: (event: Event) => void;
   onOutput?: (portName: string, value: unknown) => void;
   onStateChange?: (state: Record<string, unknown>) => void;
   onDebug?: (message: DebugMessage) => void;
   onError?: (error: Error) => void;
   onCanvasRequest?: (request: { action: string; [key: string]: unknown }) => void;
+  /** Callback when a spawn request is processed (for external tracking) */
+  onSpawn?: (nodeId: string, manifestId: string) => void;
 }
 
 /**
@@ -105,6 +114,12 @@ export class WidgetAPIHost {
         break;
       case 'HISTORY_QUERY':
         this.handleHistoryQuery(message.payload as { query: string; requestId: number });
+        break;
+      case 'SPAWN_REQUEST':
+        this.handleSpawnRequest(message.payload as {
+          command: SpawnNodeCommand;
+          requestId: number;
+        });
         break;
     }
   }
@@ -380,6 +395,48 @@ export class WidgetAPIHost {
         result,
       }
     });
+  }
+
+  // ==================
+  // Spawn API Handler
+  // ==================
+
+  /**
+   * Handle a spawn request from the widget.
+   * Validates permissions and creates the node in the scene graph.
+   */
+  private async handleSpawnRequest(payload: {
+    command: SpawnNodeCommand;
+    requestId: number;
+  }): Promise<void> {
+    const { command, requestId } = payload;
+
+    // Build spawn context from config
+    const context: SpawnContext = {
+      requestingWidgetId: this.config.instanceId,
+      requestingManifestId: this.config.manifest.id,
+      requestingWidgetName: this.config.manifest.name || 'Unknown Widget',
+      canvasId: this.config.canvasId || '',
+      capabilities: this.config.widgetCapabilities,
+    };
+
+    // Execute the spawn command
+    const response = await spawnCommandHandler.execute(command, context);
+
+    // Send response back to widget
+    this.postMessage({
+      type: 'SPAWN_RESPONSE',
+      instanceId: this.config.instanceId,
+      payload: {
+        requestId,
+        response,
+      }
+    });
+
+    // Notify via callback if spawn succeeded
+    if (response.success && response.nodeId && response.metadata?.manifestId) {
+      this.config.onSpawn?.(response.nodeId, response.metadata.manifestId);
+    }
   }
 
   /**

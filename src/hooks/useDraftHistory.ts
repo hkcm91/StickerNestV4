@@ -1,0 +1,1 @@
+// useDraftHistory hook - placeholder

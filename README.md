@@ -1,6 +1,6 @@
-# StickerNest V2
+# StickerNest V1.5
 
-A modern widget-based dashboard builder with AI-powered widget generation, visual pipelines, and real-time collaboration features.
+A modern widget-based spatial platform with AI-powered widget generation, visual pipelines, VR/AR support, and real-time collaboration features.
 
 ## Features
 
@@ -23,8 +23,8 @@ A modern widget-based dashboard builder with AI-powered widget generation, visua
 
 ```bash
 # Clone the repository
-git clone https://github.com/hkcm91/StickerNestV2.git
-cd StickerNestV2
+git clone https://github.com/hkcm91/StickerNest.git
+cd StickerNest
 
 # Install dependencies
 npm install
@@ -85,7 +85,7 @@ VITE_ANTHROPIC_API_KEY=your_anthropic_key
 ## Project Structure
 
 ```
-StickerNestV2/
+StickerNest/
 ├── src/
 │   ├── ai/                 # AI widget generation system
 │   ├── components/         # React UI components

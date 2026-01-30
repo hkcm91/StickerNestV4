@@ -11,7 +11,7 @@
 
 import { useEffect, useCallback, useMemo, useRef, useState } from 'react';
 import { useTransformStore } from '../state/useTransformStore';
-import { eventBus } from '../services/eventBus';
+import { eventBus } from '../runtime/EventBus';
 import type { Transform, Transform3D, Position3D, Rotation3D, Scale3D } from '../types/transform';
 import { createDefaultTransform3D, isTransform3D } from '../types/transform';
 
@@ -232,7 +232,7 @@ export function useTransformRegistration3D(
 
   // Subscribe to transform changes
   useEffect(() => {
-    const unsubscribe = eventBus.on(
+    const unsubscribe = eventBus.onSimple(
       `widget:${widgetId}:transform`,
       (data: { worldTransform: Transform }) => {
         setWorldTransformState(ensureTransform3D(data.worldTransform));
@@ -246,7 +246,7 @@ export function useTransformRegistration3D(
 
   // Subscribe to hierarchy changes
   useEffect(() => {
-    const unsubscribe = eventBus.on('hierarchy:changed', () => {
+    const unsubscribe = eventBus.onSimple('hierarchy:changed', () => {
       setChildren(store.getChildren(widgetId));
     });
 

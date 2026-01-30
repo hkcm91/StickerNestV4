@@ -244,4 +244,65 @@ export class EventBus {
       event.metadata?.originTabId !== getTabId()
     );
   }
+
+  // ============================================================================
+  // COMPATIBILITY LAYER (for migration from services/eventBus)
+  // ============================================================================
+
+  /**
+   * Simple emit for backwards compatibility with services/eventBus
+   * @deprecated Use emit() with Event object instead
+   */
+  emitSimple(type: string, payload?: unknown): void {
+    this.emit({
+      type,
+      scope: 'global',
+      payload,
+    });
+  }
+
+  /**
+   * Simple subscribe for backwards compatibility with services/eventBus
+   * Callback receives payload directly instead of Event object
+   * @deprecated Use on() with EventHandler instead
+   */
+  onSimple<T = unknown>(type: string, callback: (payload: T) => void): UnsubscribeFn {
+    return this.on(type, (event) => callback(event.payload as T));
+  }
+
+  /**
+   * Subscribe once for backwards compatibility
+   * @deprecated Use on() with manual unsubscribe instead
+   */
+  once<T = unknown>(type: string, callback: (payload: T) => void): UnsubscribeFn {
+    const unsubscribe = this.onSimple<T>(type, (payload) => {
+      unsubscribe();
+      callback(payload);
+    });
+    return unsubscribe;
+  }
+
+  /**
+   * Remove all listeners for an event type
+   * @deprecated Prefer targeted unsubscribe via returned function
+   */
+  off(type: string, handler?: (payload: unknown) => void): void {
+    if (handler) {
+      // Remove specific handler - find the wrapped handler
+      const handlers = this.listeners.get(type);
+      if (handlers) {
+        // We need to find the handler that wraps this callback
+        // Since onSimple wraps the callback, we need to remove all handlers
+        // that might match. This is a limitation of the wrapper pattern.
+        // For precise removal, use the unsubscribe function returned by on/onSimple
+        this.listeners.delete(type);
+      }
+    } else {
+      // Remove all handlers for this type
+      this.listeners.delete(type);
+    }
+  }
 }
+
+// Create singleton instance for global use
+export const eventBus = new EventBus();
