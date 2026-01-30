@@ -1095,8 +1095,15 @@ export class WidgetSandboxHost {
   /**
    * Handle canvas appearance API requests
    * Allows widgets to read and modify canvas appearance settings (background, glass, border, grid, etc.)
+   * V5: Also handles canvas hierarchy queries and navigation
    */
   private handleCanvasAppearanceRequest(action: string, data: any): any {
+    // === V5 Canvas Hierarchy Operations ===
+    // These are handled directly without going through the canvas protocol handler
+    if (action.startsWith('canvas:hierarchy:') || action.startsWith('canvas:navigate:')) {
+      return this.handleCanvasHierarchyRequest(action, data);
+    }
+
     // Determine widget capabilities for canvas access
     // By default, trusted widgets that declare canvas capabilities get full access
     const manifestCapabilities = (this.manifest as any).capabilities?.canvas;
@@ -1130,6 +1137,142 @@ export class WidgetSandboxHost {
     }
 
     return response.data;
+  }
+
+  /**
+   * Handle V5 canvas hierarchy operations
+   * Provides widgets with access to canvas parent/child relationships and navigation
+   */
+  private handleCanvasHierarchyRequest(action: string, data: any): any {
+    console.log(`[WidgetSandbox] 🏠 Canvas hierarchy request from ${this.manifest.name}:`, { action, data });
+
+    switch (action) {
+      // === Read Operations ===
+      case 'canvas:hierarchy:getParent':
+        return {
+          parentCanvasId: this.canvasContext.parentCanvasId ?? null,
+          canvasId: this.canvasContext.canvasId,
+        };
+
+      case 'canvas:hierarchy:getPath':
+        return {
+          path: this.canvasContext.canvasPath ?? [],
+          currentCanvasId: this.canvasContext.canvasId,
+        };
+
+      case 'canvas:hierarchy:getCurrent':
+        return {
+          canvasId: this.canvasContext.canvasId,
+          canvasName: this.canvasContext.canvasName,
+          parentCanvasId: this.canvasContext.parentCanvasId ?? null,
+          width: this.canvasContext.width,
+          height: this.canvasContext.height,
+          zoom: this.canvasContext.zoom,
+          pan: this.canvasContext.pan ?? { x: 0, y: 0 },
+          theme: this.canvasContext.theme,
+          background: this.canvasContext.background,
+        };
+
+      case 'canvas:hierarchy:isNested':
+        return {
+          isNested: !!this.canvasContext.parentCanvasId,
+          depth: (this.canvasContext.canvasPath ?? []).length,
+        };
+
+      // === Navigation Operations ===
+      case 'canvas:navigate:enter':
+        // Request navigation into a child canvas
+        if (!data?.canvasId) {
+          throw new Error('canvas:navigate:enter requires canvasId');
+        }
+        this.emitCanvasNavigationEvent('canvas:enter', {
+          targetCanvasId: data.canvasId,
+          transition: data.transition ?? 'zoom',
+          sourceWidgetId: this.widgetInstance.id,
+        });
+        return { success: true, navigating: true };
+
+      case 'canvas:navigate:exit':
+        // Request navigation back to parent canvas
+        this.emitCanvasNavigationEvent('canvas:exit', {
+          levels: data?.levels ?? 1,
+          sourceWidgetId: this.widgetInstance.id,
+        });
+        return { success: true, navigating: true };
+
+      case 'canvas:navigate:goto':
+        // Request navigation to specific canvas
+        if (!data?.canvasId) {
+          throw new Error('canvas:navigate:goto requires canvasId');
+        }
+        this.emitCanvasNavigationEvent('canvas:goto', {
+          targetCanvasId: data.canvasId,
+          sourceWidgetId: this.widgetInstance.id,
+        });
+        return { success: true, navigating: true };
+
+      // === State Modification (V5 implicit ports) ===
+      case 'canvas:hierarchy:setBackground':
+        // Widget modifying parent canvas background via implicit port
+        this.emitCanvasStateChange('background', data);
+        return { success: true };
+
+      case 'canvas:hierarchy:setTheme':
+        // Widget modifying parent canvas theme via implicit port
+        this.emitCanvasStateChange('theme', data);
+        return { success: true };
+
+      case 'canvas:hierarchy:setZoom':
+        // Widget modifying parent canvas zoom via implicit port
+        this.emitCanvasStateChange('zoom', data);
+        return { success: true };
+
+      case 'canvas:hierarchy:setPan':
+        // Widget modifying parent canvas pan via implicit port
+        this.emitCanvasStateChange('pan', data);
+        return { success: true };
+
+      default:
+        throw new Error(`Unknown canvas hierarchy action: ${action}`);
+    }
+  }
+
+  /**
+   * Emit canvas navigation event for V5 canvas-as-node navigation
+   */
+  private emitCanvasNavigationEvent(type: string, payload: Record<string, unknown>): void {
+    if (!this.eventBus) return;
+
+    this.eventBus.emit({
+      type,
+      scope: 'canvas',
+      payload: {
+        ...payload,
+        sourceWidgetId: this.widgetInstance.id,
+        sourceWidgetName: this.manifest.name,
+        timestamp: Date.now(),
+      },
+    });
+  }
+
+  /**
+   * Emit canvas state change event for V5 implicit port connections
+   */
+  private emitCanvasStateChange(property: string, data: any): void {
+    if (!this.eventBus) return;
+
+    this.eventBus.emit({
+      type: `canvas:implicit-port:${property}`,
+      scope: 'canvas',
+      payload: {
+        property,
+        value: data.value ?? data,
+        canvasId: this.canvasContext.canvasId,
+        sourceWidgetId: this.widgetInstance.id,
+        sourceWidgetName: this.manifest.name,
+        timestamp: Date.now(),
+      },
+    });
   }
 
   /**
