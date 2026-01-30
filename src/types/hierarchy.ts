@@ -539,6 +539,179 @@ export interface SlotConnection {
     color?: string;
     style?: 'solid' | 'dashed' | 'dotted';
   };
+
+  // === V5 Cross-Canvas Extensions ===
+
+  /**
+   * Cross-canvas routing information.
+   * When a connection spans multiple canvases, this describes the path.
+   */
+  crossCanvas?: CrossCanvasRoute;
+}
+
+/**
+ * V5 Cross-Canvas Route
+ *
+ * Describes how a connection traverses canvas boundaries.
+ * Used when widgets in different nested canvases need to communicate.
+ *
+ * Example: A widget in "bedroom-canvas" connects to a widget in "kitchen-canvas",
+ * both nested inside "dollhouse-canvas". The route would be:
+ * - fromCanvasPath: ['root', 'dollhouse', 'bedroom']
+ * - toCanvasPath: ['root', 'dollhouse', 'kitchen']
+ * - commonAncestor: 'dollhouse'
+ */
+export interface CrossCanvasRoute {
+  /** Full canvas path from root to source widget's canvas */
+  fromCanvasPath: string[];
+  /** Full canvas path from root to target widget's canvas */
+  toCanvasPath: string[];
+  /** Common ancestor canvas ID (where the paths diverge) */
+  commonAncestorId: string;
+  /** Whether this is a same-canvas connection (no boundary crossing) */
+  isSameCanvas: boolean;
+  /** Number of canvas boundaries crossed */
+  boundariesCrossed: number;
+}
+
+/**
+ * V5 DataSource - Platform-mediated cross-user data
+ *
+ * A DataSource represents data that can be shared across users and canvases.
+ * Unlike direct connections, DataSources are published and subscribed to
+ * through the platform, enabling cross-user collaboration.
+ */
+export interface DataSource {
+  id: string;
+  /** Human-readable name */
+  name: string;
+  /** Data type */
+  type: string;
+  /** Owner canvas ID */
+  sourceCanvasId: string;
+  /** Owner user ID */
+  sourceUserId: string;
+  /** Whether this is publicly accessible */
+  isPublic: boolean;
+  /** Current value */
+  value: unknown;
+  /** Last updated timestamp */
+  updatedAt: string;
+  /** Schema for validation */
+  schema?: {
+    type: string;
+    properties?: Record<string, unknown>;
+  };
+}
+
+/**
+ * V5 Published Canvas Output
+ *
+ * When a canvas publishes an output, it becomes available for other
+ * canvases and users to subscribe to via DataSource.
+ */
+export interface PublishedOutput {
+  /** Unique identifier */
+  id: string;
+  /** Canvas that owns this output */
+  canvasId: string;
+  /** Slot ID being published */
+  slotId: string;
+  /** Published name (can differ from slot name) */
+  name: string;
+  /** Data type */
+  type: string;
+  /** Visibility */
+  visibility: 'private' | 'canvas' | 'user' | 'public';
+  /** Current value */
+  currentValue: unknown;
+  /** Subscribers (canvas IDs) */
+  subscribers: string[];
+}
+
+// =============================================================================
+// PART 3.5: CANVAS IMPLICIT PORTS (V5 - Canvas as Node)
+// =============================================================================
+
+/**
+ * Canvas implicit input ports.
+ * Widgets can connect their outputs to these to modify canvas state.
+ *
+ * Example: A "BackgroundController" widget's color output connects to
+ * the canvas's background input to change the canvas background.
+ */
+export interface CanvasImplicitInputs {
+  /** Background color/image - widgets can change the canvas background */
+  background: {
+    slotId: 'canvas:background';
+    type: 'color | image | gradient';
+    currentValue: string;
+    /** Connection from widget output, if any */
+    connectedFrom?: SlotRef;
+  };
+  /** Theme - widgets can switch canvas theme */
+  theme: {
+    slotId: 'canvas:theme';
+    type: 'theme';
+    currentValue: 'light' | 'dark' | 'system' | 'custom';
+    connectedFrom?: SlotRef;
+  };
+  /** Zoom level - widgets can control zoom */
+  zoom: {
+    slotId: 'canvas:zoom';
+    type: 'number';
+    currentValue: number;
+    connectedFrom?: SlotRef;
+  };
+  /** Pan position - widgets can control viewport position */
+  pan: {
+    slotId: 'canvas:pan';
+    type: 'point2d';
+    currentValue: { x: number; y: number };
+    connectedFrom?: SlotRef;
+  };
+}
+
+/**
+ * Canvas implicit output ports.
+ * Widgets can connect these to their inputs to read canvas state.
+ *
+ * Example: A "ViewportIndicator" widget reads the canvas viewport output
+ * to display where the user is looking.
+ */
+export interface CanvasImplicitOutputs {
+  /** Current viewport bounds in world coordinates */
+  viewport: {
+    slotId: 'canvas:viewport';
+    type: 'rect';
+    currentValue: { x: number; y: number; width: number; height: number };
+  };
+  /** Current pointer position in canvas coordinates */
+  pointer: {
+    slotId: 'canvas:pointer';
+    type: 'point2d';
+    currentValue: { x: number; y: number };
+  };
+  /** Time since canvas was entered */
+  time: {
+    slotId: 'canvas:time';
+    type: 'number';
+    currentValue: number;
+  };
+  /** Canvas dimensions */
+  size: {
+    slotId: 'canvas:size';
+    type: 'size2d';
+    currentValue: { width: number; height: number };
+  };
+}
+
+/**
+ * Reference to a specific slot on a node (used in canvas implicit ports)
+ */
+export interface SlotRef {
+  nodeId: string;
+  slotId: string;
 }
 
 // =============================================================================
@@ -554,7 +727,8 @@ export type HierarchyNodeType =
   | 'widget'      // Widget instance
   | 'entity'      // Canvas entity (shape, text, image)
   | 'prefab'      // Prefab instance (reference to template)
-  | 'comment';    // Comment/annotation node
+  | 'comment'     // Comment/annotation node
+  | 'canvas';     // Nestable canvas (V5 - canvas is a node)
 
 /**
  * A HierarchyNode is anything that can exist in the scene tree.
@@ -615,6 +789,72 @@ export interface HierarchyNode {
     templateId: string;
     /** Overrides from the template */
     overrides: Record<string, unknown>;
+  };
+
+  // === Canvas-specific (when type === 'canvas') ===
+  /**
+   * Canvas node properties (V5 - Canvas as Node)
+   *
+   * A canvas is a nestable container that can hold widgets and other canvases.
+   * Unlike the root node, canvas nodes can be nested inside other canvases,
+   * enabling compositions like "room in a dollhouse" or "page in a book".
+   *
+   * Canvas nodes have implicit ports that widgets can connect to:
+   * - Inputs: background, theme, zoom (widgets can modify canvas state)
+   * - Outputs: viewport, pointer, time (widgets can read canvas state)
+   */
+  canvas?: {
+    /** Canvas display name */
+    name: string;
+    /** Canvas dimensions */
+    size: { width: number; height: number };
+    /** Current viewport state */
+    viewport: {
+      /** Pan offset */
+      pan: { x: number; y: number };
+      /** Zoom level (1 = 100%) */
+      zoom: number;
+      /** Viewport bounds in world coordinates */
+      bounds?: { x: number; y: number; width: number; height: number };
+    };
+    /** Background configuration */
+    background: {
+      type: 'color' | 'gradient' | 'image' | 'video' | 'transparent';
+      value: string;
+      /** Optional blur for image/video backgrounds */
+      blur?: number;
+    };
+    /** Theme configuration */
+    theme: {
+      /** Color scheme */
+      colorScheme: 'light' | 'dark' | 'system' | 'custom';
+      /** Primary accent color */
+      accentColor?: string;
+      /** Custom theme overrides */
+      custom?: Record<string, string>;
+    };
+    /** Grid configuration */
+    grid?: {
+      enabled: boolean;
+      type: 'lines' | 'dots' | 'none';
+      size: number;
+      snap: boolean;
+    };
+    /** Canvas-level settings */
+    settings: {
+      /** Whether widgets can escape canvas bounds */
+      constrainChildren: boolean;
+      /** Whether this canvas is publicly viewable */
+      isPublic: boolean;
+      /** Navigation behavior when entering this canvas */
+      enterBehavior: 'zoom' | 'replace' | 'overlay';
+      /** Whether to show minimap */
+      showMinimap: boolean;
+    };
+    /** Implicit input slots (widgets can modify these) */
+    implicitInputs: CanvasImplicitInputs;
+    /** Implicit output slots (widgets can read these) */
+    implicitOutputs: CanvasImplicitOutputs;
   };
 
   // === Display State ===
@@ -971,6 +1211,131 @@ export function createWidgetNode(
 }
 
 /**
+ * Options for creating a canvas node
+ */
+export interface CreateCanvasOptions {
+  name?: string;
+  size?: { width: number; height: number };
+  background?: {
+    type: 'color' | 'gradient' | 'image' | 'video' | 'transparent';
+    value: string;
+  };
+  theme?: 'light' | 'dark' | 'system';
+  isPublic?: boolean;
+}
+
+/**
+ * Creates a canvas node (V5 - Canvas as Node)
+ *
+ * Canvas nodes are nestable containers that can hold widgets and other canvases.
+ * They have implicit input/output ports that widgets can connect to.
+ *
+ * @example
+ * // Create a simple canvas
+ * const canvas = createCanvasNode({ name: 'My Canvas' });
+ *
+ * // Create a canvas inside another canvas
+ * const nested = createCanvasNode({ name: 'Room' }, parentCanvasId);
+ */
+export function createCanvasNode(
+  options: CreateCanvasOptions = {},
+  parentId?: string | null
+): HierarchyNode {
+  const {
+    name = 'New Canvas',
+    size = { width: 1920, height: 1080 },
+    background = { type: 'color', value: '#ffffff' },
+    theme = 'system',
+    isPublic = false,
+  } = options;
+
+  const node = createHierarchyNode('canvas', name, parentId ?? null);
+
+  // Initialize canvas-specific properties
+  node.canvas = {
+    name,
+    size,
+    viewport: {
+      pan: { x: 0, y: 0 },
+      zoom: 1,
+      bounds: { x: 0, y: 0, width: size.width, height: size.height },
+    },
+    background: {
+      type: background.type,
+      value: background.value,
+    },
+    theme: {
+      colorScheme: theme,
+    },
+    grid: {
+      enabled: true,
+      type: 'dots',
+      size: 20,
+      snap: true,
+    },
+    settings: {
+      constrainChildren: false,
+      isPublic,
+      enterBehavior: 'zoom',
+      showMinimap: false,
+    },
+    implicitInputs: {
+      background: {
+        slotId: 'canvas:background',
+        type: 'color | image | gradient',
+        currentValue: background.value,
+      },
+      theme: {
+        slotId: 'canvas:theme',
+        type: 'theme',
+        currentValue: theme,
+      },
+      zoom: {
+        slotId: 'canvas:zoom',
+        type: 'number',
+        currentValue: 1,
+      },
+      pan: {
+        slotId: 'canvas:pan',
+        type: 'point2d',
+        currentValue: { x: 0, y: 0 },
+      },
+    },
+    implicitOutputs: {
+      viewport: {
+        slotId: 'canvas:viewport',
+        type: 'rect',
+        currentValue: { x: 0, y: 0, width: size.width, height: size.height },
+      },
+      pointer: {
+        slotId: 'canvas:pointer',
+        type: 'point2d',
+        currentValue: { x: 0, y: 0 },
+      },
+      time: {
+        slotId: 'canvas:time',
+        type: 'number',
+        currentValue: 0,
+      },
+      size: {
+        slotId: 'canvas:size',
+        type: 'size2d',
+        currentValue: size,
+      },
+    },
+  };
+
+  // Canvas nodes have transform for positioning within parent
+  node.transform = {
+    position: { x: 0, y: 0 },
+    rotation: { z: 0 },
+    scale: { x: 1, y: 1 },
+  };
+
+  return node;
+}
+
+/**
  * Checks if two slots are compatible for connection
  */
 export function areSlotsCompatible(
@@ -1025,6 +1390,181 @@ export function findCompatibleWidgetsForSlot(
     const outputSlots = manifest.slots.filter((s) => s.direction === 'output');
     return outputSlots.some((outputSlot) => areSlotsCompatible(outputSlot, slot));
   });
+}
+
+// =============================================================================
+// PART 8.5: CROSS-CANVAS ROUTING HELPERS (V5)
+// =============================================================================
+
+/**
+ * Calculates the cross-canvas route between two nodes.
+ * Used to determine how a connection traverses canvas boundaries.
+ *
+ * @param nodes - Map of all nodes in the scene
+ * @param fromNodeId - Source node ID
+ * @param toNodeId - Target node ID
+ * @returns CrossCanvasRoute describing the path between nodes
+ */
+export function calculateCrossCanvasRoute(
+  nodes: Map<string, HierarchyNode>,
+  fromNodeId: string,
+  toNodeId: string
+): CrossCanvasRoute {
+  const fromPath = getCanvasPath(nodes, fromNodeId);
+  const toPath = getCanvasPath(nodes, toNodeId);
+
+  // Find common ancestor
+  let commonIndex = 0;
+  while (
+    commonIndex < fromPath.length &&
+    commonIndex < toPath.length &&
+    fromPath[commonIndex] === toPath[commonIndex]
+  ) {
+    commonIndex++;
+  }
+
+  const commonAncestorId = commonIndex > 0 ? fromPath[commonIndex - 1] : fromPath[0] || toPath[0];
+  const isSameCanvas = fromPath.length === toPath.length &&
+    fromPath[fromPath.length - 1] === toPath[toPath.length - 1];
+
+  // Calculate boundaries crossed (going up from source + going down to target)
+  const boundariesCrossed = isSameCanvas ? 0 :
+    (fromPath.length - commonIndex) + (toPath.length - commonIndex);
+
+  return {
+    fromCanvasPath: fromPath,
+    toCanvasPath: toPath,
+    commonAncestorId,
+    isSameCanvas,
+    boundariesCrossed,
+  };
+}
+
+/**
+ * Validates whether a cross-canvas connection is allowed.
+ *
+ * Rules:
+ * 1. Same-canvas connections are always allowed
+ * 2. Cross-canvas connections require a common ancestor
+ * 3. Maximum boundary crossing limit can be enforced
+ *
+ * @param route - The calculated cross-canvas route
+ * @param maxBoundaries - Maximum allowed boundary crossings (default: unlimited)
+ * @returns Validation result with reason if invalid
+ */
+export function validateCrossCanvasConnection(
+  route: CrossCanvasRoute,
+  maxBoundaries: number = Infinity
+): { valid: boolean; reason?: string } {
+  // Same-canvas is always valid
+  if (route.isSameCanvas) {
+    return { valid: true };
+  }
+
+  // Check boundary limit
+  if (route.boundariesCrossed > maxBoundaries) {
+    return {
+      valid: false,
+      reason: `Connection crosses ${route.boundariesCrossed} canvas boundaries, maximum is ${maxBoundaries}`,
+    };
+  }
+
+  // Must have a common ancestor
+  if (!route.commonAncestorId) {
+    return {
+      valid: false,
+      reason: 'No common ancestor canvas found',
+    };
+  }
+
+  return { valid: true };
+}
+
+/**
+ * Creates a cross-canvas connection with routing information.
+ *
+ * @param nodes - Map of all nodes
+ * @param from - Source slot reference
+ * @param to - Target slot reference
+ * @returns SlotConnection with cross-canvas routing populated
+ */
+export function createCrossCanvasConnection(
+  nodes: Map<string, HierarchyNode>,
+  from: SlotRef,
+  to: SlotRef
+): SlotConnection {
+  const route = calculateCrossCanvasRoute(nodes, from.nodeId, to.nodeId);
+
+  return {
+    id: crypto.randomUUID(),
+    from,
+    to,
+    enabled: true,
+    crossCanvas: route,
+  };
+}
+
+/**
+ * Gets all connections that cross into or out of a specific canvas.
+ * Useful for visualizing cross-canvas connections at canvas boundaries.
+ *
+ * @param connections - All connections
+ * @param canvasId - Canvas ID to check
+ * @returns Connections that cross this canvas boundary
+ */
+export function getConnectionsCrossingCanvas(
+  connections: SlotConnection[],
+  canvasId: string
+): SlotConnection[] {
+  return connections.filter((conn) => {
+    if (!conn.crossCanvas || conn.crossCanvas.isSameCanvas) {
+      return false;
+    }
+
+    const { fromCanvasPath, toCanvasPath, commonAncestorId } = conn.crossCanvas;
+
+    // Check if this canvas is on the path between source and target
+    const isOnFromPath = fromCanvasPath.includes(canvasId);
+    const isOnToPath = toCanvasPath.includes(canvasId);
+
+    // Connection crosses this canvas if it's on one path but not both (excluding common ancestor)
+    return (isOnFromPath || isOnToPath) && canvasId !== commonAncestorId;
+  });
+}
+
+/**
+ * Gets the visual "exit point" where a connection leaves a canvas.
+ * Used for rendering cross-canvas connection wires.
+ *
+ * @param connection - The connection
+ * @param canvasId - Canvas to find exit point for
+ * @param nodes - All nodes
+ * @returns The node ID where the connection exits this canvas, or null
+ */
+export function getConnectionExitPoint(
+  connection: SlotConnection,
+  canvasId: string,
+  nodes: Map<string, HierarchyNode>
+): string | null {
+  if (!connection.crossCanvas) return null;
+
+  const { fromCanvasPath, toCanvasPath } = connection.crossCanvas;
+
+  // Check if source is in this canvas
+  const fromCanvasIndex = fromCanvasPath.indexOf(canvasId);
+  if (fromCanvasIndex >= 0 && fromCanvasIndex < fromCanvasPath.length - 1) {
+    // Exit point is the next canvas in the path
+    return fromCanvasPath[fromCanvasIndex + 1];
+  }
+
+  // Check if target is in this canvas
+  const toCanvasIndex = toCanvasPath.indexOf(canvasId);
+  if (toCanvasIndex >= 0 && toCanvasIndex < toCanvasPath.length - 1) {
+    // Entry point from the next canvas in the path
+    return toCanvasPath[toCanvasIndex + 1];
+  }
+
+  return null;
 }
 
 // =============================================================================
@@ -1192,4 +1732,137 @@ export interface SpawnCapability {
    * Prevents spam spawning.
    */
   spawnCooldownMs?: number;
+}
+
+// =============================================================================
+// PART 11: CANVAS NAVIGATION API (V5 - Canvas as Node)
+// =============================================================================
+
+/**
+ * Canvas navigation state for tracking where the user is in the canvas hierarchy.
+ *
+ * Example path: ['root', 'dollhouse-canvas', 'bedroom-canvas']
+ * This means the user is viewing the bedroom canvas, which is nested inside
+ * the dollhouse canvas, which is in the root scene.
+ */
+export interface CanvasNavigationState {
+  /** Stack of canvas IDs from root to current */
+  path: string[];
+  /** Currently active canvas ID */
+  currentCanvasId: string;
+  /** Previous canvas ID (for back navigation) */
+  previousCanvasId: string | null;
+  /** Transition state during navigation */
+  transition: {
+    active: boolean;
+    from: string | null;
+    to: string | null;
+    progress: number; // 0-1
+    type: 'zoom' | 'replace' | 'overlay';
+  };
+}
+
+/**
+ * Canvas navigation commands for widgets.
+ * Widgets can request navigation to other canvases through these commands.
+ */
+export type CanvasNavigationCommand =
+  | { type: 'canvas:enter'; canvasId: string; transition?: 'zoom' | 'replace' | 'overlay' }
+  | { type: 'canvas:exit'; levels?: number } // levels = how many levels to go back (default 1)
+  | { type: 'canvas:goto'; path: string[] } // Navigate to specific path
+  | { type: 'canvas:home' }; // Go to root canvas
+
+/**
+ * Canvas navigation helpers (pure functions for working with navigation state).
+ * These are used by the SceneGraphService to manage canvas navigation.
+ */
+
+/**
+ * Gets the path from root to a specific canvas node.
+ * Returns array of canvas IDs from root to target.
+ */
+export function getCanvasPath(
+  nodes: Map<string, HierarchyNode>,
+  canvasId: string
+): string[] {
+  const path: string[] = [];
+  let current = nodes.get(canvasId);
+
+  while (current) {
+    if (current.type === 'canvas' || current.type === 'root') {
+      path.unshift(current.id);
+    }
+    current = current.parentId ? nodes.get(current.parentId) : undefined;
+  }
+
+  return path;
+}
+
+/**
+ * Checks if a canvas is an ancestor of another canvas.
+ */
+export function isCanvasAncestor(
+  nodes: Map<string, HierarchyNode>,
+  ancestorId: string,
+  descendantId: string
+): boolean {
+  const path = getCanvasPath(nodes, descendantId);
+  return path.includes(ancestorId);
+}
+
+/**
+ * Gets all canvas nodes that are direct children of a given canvas.
+ */
+export function getChildCanvases(
+  nodes: Map<string, HierarchyNode>,
+  parentCanvasId: string
+): HierarchyNode[] {
+  const parent = nodes.get(parentCanvasId);
+  if (!parent) return [];
+
+  return parent.childIds
+    .map(id => nodes.get(id))
+    .filter((node): node is HierarchyNode => node?.type === 'canvas');
+}
+
+/**
+ * Gets the common ancestor canvas of two nodes.
+ * Useful for determining navigation paths between canvases.
+ */
+export function getCommonCanvasAncestor(
+  nodes: Map<string, HierarchyNode>,
+  nodeA: string,
+  nodeB: string
+): string | null {
+  const pathA = getCanvasPath(nodes, nodeA);
+  const pathB = getCanvasPath(nodes, nodeB);
+
+  let common: string | null = null;
+  for (let i = 0; i < Math.min(pathA.length, pathB.length); i++) {
+    if (pathA[i] === pathB[i]) {
+      common = pathA[i];
+    } else {
+      break;
+    }
+  }
+
+  return common;
+}
+
+/**
+ * Creates an initial navigation state for a scene.
+ */
+export function createCanvasNavigationState(rootId: string): CanvasNavigationState {
+  return {
+    path: [rootId],
+    currentCanvasId: rootId,
+    previousCanvasId: null,
+    transition: {
+      active: false,
+      from: null,
+      to: null,
+      progress: 0,
+      type: 'zoom',
+    },
+  };
 }

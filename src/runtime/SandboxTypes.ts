@@ -70,6 +70,20 @@ export interface CanvasContext {
   zoom: number;
   /** Current theme */
   theme: 'dark' | 'light';
+
+  // === V5 Canvas as Node Extensions ===
+  /** Unique ID of the canvas this widget is in */
+  canvasId?: string;
+  /** Parent canvas ID (if this is a nested canvas) */
+  parentCanvasId?: string | null;
+  /** Full path from root to current canvas */
+  canvasPath?: string[];
+  /** Human-readable canvas name */
+  canvasName?: string;
+  /** Current pan offset */
+  pan?: { x: number; y: number };
+  /** Background color/value */
+  background?: string;
 }
 
 /** Default canvas context values */

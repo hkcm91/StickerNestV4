@@ -145,7 +145,12 @@ export const BookmarkWidgetHTML = `
 
         // Check if icon is a URL (image) or emoji
         if (icon.startsWith('http') || icon.startsWith('data:')) {
-          iconEl.innerHTML = '<img src="' + icon + '" alt="" />';
+          // Safe DOM manipulation - avoid innerHTML with user URLs
+          iconEl.textContent = '';
+          var img = document.createElement('img');
+          img.src = icon;
+          img.alt = '';
+          iconEl.appendChild(img);
         } else {
           iconEl.textContent = icon;
         }

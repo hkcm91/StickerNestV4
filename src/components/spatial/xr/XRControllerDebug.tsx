@@ -69,6 +69,11 @@ function FallbackControllerRay({
   // State for visual feedback (isSelecting is updated in useFrame, but we need it for render)
   const [isSelectingState, setIsSelectingState] = useState(false);
 
+  // Reusable Vector3 objects to avoid GC pressure in useFrame
+  const positionRef = useRef(new THREE.Vector3());
+  const directionRef = useRef(new THREE.Vector3());
+  const upVectorRef = useRef(new THREE.Vector3(0, 1, 0));
+
   useFrame((state) => {
     try {
       if (!rayRef.current || !controllerState?.object) return;
@@ -92,22 +97,21 @@ function FallbackControllerRay({
       }
 
       // Get controller world position and direction
+      // Reuse Vector3 refs to avoid GC pressure
       const controllerMatrix = controllerState.object.matrixWorld;
-      const position = new THREE.Vector3();
-      const direction = new THREE.Vector3(0, 0, -1);
-
-      position.setFromMatrixPosition(controllerMatrix);
-      direction.transformDirection(controllerMatrix);
+      positionRef.current.setFromMatrixPosition(controllerMatrix);
+      directionRef.current.set(0, 0, -1).transformDirection(controllerMatrix);
 
       // Position and orient the ray
-      rayRef.current.position.copy(position);
+      rayRef.current.position.copy(positionRef.current);
+      upVectorRef.current.set(0, 1, 0);
       rayRef.current.quaternion.setFromUnitVectors(
-        new THREE.Vector3(0, 1, 0),
-        direction
+        upVectorRef.current,
+        directionRef.current
       );
 
       // Do a raycast
-      raycaster.set(position, direction);
+      raycaster.set(positionRef.current, directionRef.current);
       raycaster.far = length;
       const intersects = raycaster.intersectObjects(scene.children, true);
 

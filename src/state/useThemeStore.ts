@@ -539,20 +539,54 @@ export const useThemeStore = create<ThemeState & ThemeActions>()(
 // System Theme Listener
 // ============================================
 
-if (typeof window !== 'undefined' && window.matchMedia) {
-  const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+// Store cleanup function for media query listener
+let mediaQueryCleanup: (() => void) | null = null;
 
-  const handleChange = (e: MediaQueryListEvent) => {
-    useThemeStore.getState().updateSystemMode(e.matches ? 'dark' : 'light');
-  };
-
-  // Add listener
-  if (mediaQuery.addEventListener) {
-    mediaQuery.addEventListener('change', handleChange);
-  } else {
-    // Fallback for older browsers
-    mediaQuery.addListener(handleChange);
+function initMediaQueryListener() {
+  // Clean up any existing listener first
+  if (mediaQueryCleanup) {
+    mediaQueryCleanup();
+    mediaQueryCleanup = null;
   }
+
+  if (typeof window !== 'undefined' && window.matchMedia) {
+    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+
+    const handleChange = (e: MediaQueryListEvent) => {
+      useThemeStore.getState().updateSystemMode(e.matches ? 'dark' : 'light');
+    };
+
+    // Add listener
+    if (mediaQuery.addEventListener) {
+      mediaQuery.addEventListener('change', handleChange);
+      mediaQueryCleanup = () => mediaQuery.removeEventListener('change', handleChange);
+    } else {
+      // Fallback for older browsers
+      mediaQuery.addListener(handleChange);
+      mediaQueryCleanup = () => mediaQuery.removeListener(handleChange);
+    }
+  }
+}
+
+// Initialize listener
+initMediaQueryListener();
+
+/**
+ * Cleanup function to remove media query listener
+ * Call this when the app unmounts (e.g., in tests or HMR)
+ */
+export function cleanupThemeListener(): void {
+  if (mediaQueryCleanup) {
+    mediaQueryCleanup();
+    mediaQueryCleanup = null;
+  }
+}
+
+// Handle HMR cleanup
+if (import.meta.hot) {
+  import.meta.hot.dispose(() => {
+    cleanupThemeListener();
+  });
 }
 
 // ============================================

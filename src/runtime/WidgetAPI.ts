@@ -615,6 +615,133 @@ export function generateWidgetSDKScript(instanceId: string, assetBaseUrl: string
 
     // ========== End Canvas Appearance API ==========
 
+    // ========== V5 Canvas Hierarchy API ==========
+    // These methods allow widgets to interact with the canvas hierarchy
+    // (Canvas as Node architecture)
+
+    /**
+     * Get the parent canvas of the current widget's canvas
+     * @returns Promise<{ parentCanvasId: string | null, canvasId: string }>
+     */
+    getParentCanvas: function() {
+      return window.WidgetAPI.request('canvas:hierarchy:getParent', {});
+    },
+
+    /**
+     * Get the full path from root to the current canvas
+     * @returns Promise<{ path: string[], currentCanvasId: string }>
+     */
+    getCanvasPath: function() {
+      return window.WidgetAPI.request('canvas:hierarchy:getPath', {});
+    },
+
+    /**
+     * Get the current canvas information
+     * @returns Promise<{ canvasId, canvasName, parentCanvasId, width, height, zoom, pan, theme, background }>
+     */
+    getCurrentCanvas: function() {
+      return window.WidgetAPI.request('canvas:hierarchy:getCurrent', {});
+    },
+
+    /**
+     * Check if the widget is in a nested canvas
+     * @returns Promise<{ isNested: boolean, depth: number }>
+     */
+    isNestedCanvas: function() {
+      return window.WidgetAPI.request('canvas:hierarchy:isNested', {});
+    },
+
+    /**
+     * Request navigation into a child canvas
+     * @param canvasId - The canvas ID to enter
+     * @param transition - 'zoom' | 'replace' | 'overlay' (default: 'zoom')
+     */
+    enterCanvas: function(canvasId, transition) {
+      return window.WidgetAPI.request('canvas:navigate:enter', {
+        canvasId: canvasId,
+        transition: transition || 'zoom'
+      });
+    },
+
+    /**
+     * Request navigation back to parent canvas
+     * @param levels - How many levels to go back (default: 1)
+     */
+    exitCanvas: function(levels) {
+      return window.WidgetAPI.request('canvas:navigate:exit', {
+        levels: levels || 1
+      });
+    },
+
+    /**
+     * Request navigation to a specific canvas by ID
+     * @param canvasId - The target canvas ID
+     */
+    gotoCanvas: function(canvasId) {
+      return window.WidgetAPI.request('canvas:navigate:goto', {
+        canvasId: canvasId
+      });
+    },
+
+    /**
+     * Set the parent canvas background (via implicit port connection)
+     * @param value - Color string or background settings
+     */
+    setParentBackground: function(value) {
+      return window.WidgetAPI.request('canvas:hierarchy:setBackground', {
+        value: value
+      });
+    },
+
+    /**
+     * Set the parent canvas theme (via implicit port connection)
+     * @param theme - 'light' | 'dark' | 'system'
+     */
+    setParentTheme: function(theme) {
+      return window.WidgetAPI.request('canvas:hierarchy:setTheme', {
+        value: theme
+      });
+    },
+
+    /**
+     * Set the parent canvas zoom (via implicit port connection)
+     * @param zoom - Zoom level (1 = 100%)
+     */
+    setParentZoom: function(zoom) {
+      return window.WidgetAPI.request('canvas:hierarchy:setZoom', {
+        value: zoom
+      });
+    },
+
+    /**
+     * Set the parent canvas pan position (via implicit port connection)
+     * @param x - Pan X offset
+     * @param y - Pan Y offset
+     */
+    setParentPan: function(x, y) {
+      return window.WidgetAPI.request('canvas:hierarchy:setPan', {
+        value: { x: x, y: y }
+      });
+    },
+
+    /**
+     * Listen for canvas enter events (when user navigates into a canvas)
+     * @param handler - Callback function receiving { canvasId, canvasName }
+     */
+    onCanvasEnter: function(handler) {
+      return window.WidgetAPI.onEvent('canvas:enter', handler);
+    },
+
+    /**
+     * Listen for canvas exit events (when user navigates out of a canvas)
+     * @param handler - Callback function receiving { canvasId }
+     */
+    onCanvasExit: function(handler) {
+      return window.WidgetAPI.onEvent('canvas:exit', handler);
+    },
+
+    // ========== End V5 Canvas Hierarchy API ==========
+
     reportContentSize: function(width, height) {
       postToParent('CONTENT_SIZE', { width: width, height: height });
     },

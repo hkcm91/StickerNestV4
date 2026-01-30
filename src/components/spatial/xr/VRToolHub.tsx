@@ -623,6 +623,10 @@ export function VRToolHub({
   const groupRef = useRef<THREE.Group>(null);
   const { gl } = useThree();
 
+  // Reusable Vector3 objects to avoid GC pressure in useFrame
+  const tempVec3Ref = useRef(new THREE.Vector3());
+  const directionRef = useRef(new THREE.Vector3());
+
   // Use store for persistent state
   const {
     curveAmount,
@@ -776,15 +780,14 @@ export function VRToolHub({
     if (!groupRef.current) return;
 
     // Update position when following hand gesture
+    // Reuse tempVec3Ref to avoid creating new Vector3 objects every frame
     if (!isPinned && !fixedPosition && menuGesture.isMenuGesture) {
-      groupRef.current.position.lerp(
-        new THREE.Vector3(
-          menuGesture.palmPosition.x,
-          menuGesture.palmPosition.y + 0.15,
-          menuGesture.palmPosition.z
-        ),
-        0.15
+      tempVec3Ref.current.set(
+        menuGesture.palmPosition.x,
+        menuGesture.palmPosition.y + 0.15,
+        menuGesture.palmPosition.z
       );
+      groupRef.current.position.lerp(tempVec3Ref.current, 0.15);
     }
 
     // Make the toolbar face the camera (billboard behavior)
@@ -792,14 +795,15 @@ export function VRToolHub({
     const groupPos = groupRef.current.position;
 
     // Calculate direction from toolbar to camera (only Y rotation to keep upright)
-    const direction = new THREE.Vector3(
+    // Reuse directionRef to avoid creating new Vector3 objects every frame
+    directionRef.current.set(
       cameraPos.x - groupPos.x,
       0, // Keep Y level
       cameraPos.z - groupPos.z
     ).normalize();
 
     // Calculate the angle to face the camera
-    const angle = Math.atan2(direction.x, direction.z);
+    const angle = Math.atan2(directionRef.current.x, directionRef.current.z);
     groupRef.current.rotation.y = angle;
   });
 

@@ -1,12 +1,22 @@
 /**
- * StickerNest v2 - Social Widgets
- * =================================
+ * StickerNest v5 - Social Widgets (Phase 6)
+ * ==========================================
  *
- * This module exports all social widgets for the "hidden" social media layer.
- * These widgets provide social functionality that can be placed on any canvas
- * to preview social content through widget "windows".
+ * This module exports all social widgets for the StickerNest social layer.
+ * Social widgets are first-class widgets that can be placed on any canvas
+ * and connect to platform social services via data binding.
  *
- * ## Available Widgets
+ * ## V5 Social Widgets (Phase 6)
+ *
+ * | Widget              | Description                                      |
+ * |---------------------|--------------------------------------------------|
+ * | CommentThreadWidget | Threaded comments with real-time updates         |
+ * | LikeButtonWidget    | Like/unlike with animated count display          |
+ * | FollowButtonWidget  | Follow/unfollow with stats                       |
+ * | UserAvatarWidget    | Avatar with presence and role badges             |
+ * | ActivityFeedWidget  | Filterable activity stream                       |
+ *
+ * ## Legacy Widgets (V2)
  *
  * | Widget             | Description                               |
  * |--------------------|-------------------------------------------|
@@ -17,53 +27,69 @@
  * | NotificationWidget | Live notification stream                  |
  * | LiveChatWidget     | Real-time canvas chat                     |
  *
- * ## Architecture
+ * ## Architecture (V5)
  *
  * ```
- * ┌─────────────────────────────────────────────────────────────────────┐
- * │                       SOCIAL WIDGETS                                │
- * ├─────────────┬─────────────┬─────────────┬─────────────┬─────────────┤
- * │  Comment    │  LiveFeed   │  UserCard   │  Presence   │  LiveChat   │
- * │  ─────────  │  ─────────  │  ─────────  │  ─────────  │  ─────────  │
- * │  • View/add │  • Global   │  • Profile  │  • Viewers  │  • Messages │
- * │  • Replies  │  • Friends  │  • Follow   │  • Cursors  │  • Typing   │
- * │  • Likes    │  • Canvas   │  • Status   │  • Status   │  • Reactions│
- * └──────┬──────┴──────┬──────┴──────┬──────┴──────┬──────┴──────┬──────┘
- *        │             │             │             │             │
- *        └─────────────┴──────┬──────┴─────────────┴─────────────┘
- *                             ▼
- *               ┌─────────────────────────────┐
- *               │     SocialEventBridge       │
- *               │   (social:* events)         │
- *               └─────────────────────────────┘
- *                             │
- *        ┌────────────────────┼────────────────────┐
- *        ▼                    ▼                    ▼
- *  NotificationWidget   PresenceWidget      LiveChatWidget
- *  (notification-new)   (presence-update)   (chat-message)
+ * ┌─────────────────────────────────────────────────────────────────────────┐
+ * │                     V5 SOCIAL WIDGETS (Phase 6)                         │
+ * ├───────────────┬───────────────┬───────────────┬───────────────┬─────────┤
+ * │ CommentThread │  LikeButton   │ FollowButton  │  UserAvatar   │Activity │
+ * │  ───────────  │  ──────────   │  ───────────  │  ──────────   │  Feed   │
+ * │  • Threaded   │  • Animated   │  • Stats      │  • Presence   │  ─────  │
+ * │  • Real-time  │  • Particles  │  • Mutual     │  • Badges     │  • Live │
+ * │  • Mentions   │  • Count      │  • Confirm    │  • Tooltip    │  • Filter│
+ * └───────┬───────┴───────┬───────┴───────┬───────┴───────┬───────┴────┬────┘
+ *         │               │               │               │            │
+ *         └───────────────┴───────┬───────┴───────────────┴────────────┘
+ *                                 ▼
+ *                ┌─────────────────────────────────┐
+ *                │    Platform Social Services     │
+ *                │  (Data Binding + Event Bus)     │
+ *                └─────────────────────────────────┘
+ *                                 │
+ *         ┌───────────────────────┼───────────────────────┐
+ *         ▼                       ▼                       ▼
+ *   social:comment-*        social:like-*          social:follow-*
+ *   social:activity-*       social:presence-*
  * ```
  *
- * ## Usage
+ * ## Data Binding
  *
- * These widgets are automatically registered in BUILTIN_WIDGETS.
- * They can be added to any canvas like other widgets.
+ * V5 social widgets use input/output ports for data binding:
+ * - Inputs receive data from platform services or other widgets
+ * - Outputs emit events for user interactions
+ * - Real-time events update state automatically
  *
  * ## Pipeline Connections
  *
- * Social widgets are designed to connect via pipelines:
+ * V5 widgets are designed for composability:
+ * - ActivityFeed -> UserAvatar: Click activity to show user
+ * - CommentThread -> UserAvatar: Click commenter to show profile
+ * - UserAvatar -> FollowButton: Avatar click to follow
+ * - LikeButton <-> CommentThread: Like comments
  *
- * - LiveFeed -> UserCard: Click activity to show user profile
- * - UserCard -> CommentWidget: View user's comments
- * - CommentWidget -> UserCard: Click commenter to view profile
- * - PresenceWidget -> UserCard: Click viewer to show profile
- * - LiveChatWidget -> UserCard: Click message author to show profile
- * - NotificationWidget -> UserCard: Click notification actor to show profile
- *
- * @see SocialEventBridge - For event routing
- * @see useSocialStore - For relationship state
- * @see useFeedStore - For activity feed state
- * @see ChatService - For real-time messaging
+ * @see types.ts - For social widget type definitions
+ * @module social
+ * @version 5.0.0
  */
+
+// =============================================================================
+// V5 Social Widgets (Phase 6)
+// =============================================================================
+
+// Core V5 Widgets
+export { CommentThreadWidget, CommentThreadWidgetManifest, CommentThreadWidgetHTML } from './CommentThreadWidget';
+export { LikeButtonWidget, LikeButtonWidgetManifest, LikeButtonWidgetHTML } from './LikeButtonWidget';
+export { FollowButtonWidget, FollowButtonWidgetManifest, FollowButtonWidgetHTML } from './FollowButtonWidget';
+export { UserAvatarWidget, UserAvatarWidgetManifest, UserAvatarWidgetHTML } from './UserAvatarWidget';
+export { ActivityFeedWidget, ActivityFeedWidgetManifest, ActivityFeedWidgetHTML } from './ActivityFeedWidget';
+
+// V5 Types
+export * from './types';
+
+// =============================================================================
+// Legacy V2 Social Widgets
+// =============================================================================
 
 // Core Social Widgets
 export { CommentWidget, CommentWidgetManifest, CommentWidgetHTML } from './CommentWidget';
@@ -75,7 +101,18 @@ export { PresenceWidget, PresenceWidgetManifest, PresenceWidgetHTML } from './Pr
 export { NotificationWidget, NotificationWidgetManifest, NotificationWidgetHTML } from './NotificationWidget';
 export { LiveChatWidget, LiveChatWidgetManifest, LiveChatWidgetHTML } from './LiveChatWidget';
 
-// Re-export for convenience
+// =============================================================================
+// Widget Imports
+// =============================================================================
+
+// V5 Widgets
+import { CommentThreadWidget } from './CommentThreadWidget';
+import { LikeButtonWidget } from './LikeButtonWidget';
+import { FollowButtonWidget } from './FollowButtonWidget';
+import { UserAvatarWidget } from './UserAvatarWidget';
+import { ActivityFeedWidget } from './ActivityFeedWidget';
+
+// Legacy Widgets
 import { CommentWidget } from './CommentWidget';
 import { LiveFeedWidget } from './LiveFeedWidget';
 import { UserCardWidget } from './UserCardWidget';
@@ -85,24 +122,58 @@ import { LiveChatWidget } from './LiveChatWidget';
 
 import type { BuiltinWidget } from '../types';
 
+// =============================================================================
+// Widget Records
+// =============================================================================
+
 /**
- * All social widgets as a record for easy registration
+ * V5 Social Widgets (Phase 6)
+ * New composable widgets with data binding and real-time updates
  */
-export const SOCIAL_WIDGETS: Record<string, BuiltinWidget> = {
-  // Core Social Widgets
+export const SOCIAL_WIDGETS_V5: Record<string, BuiltinWidget> = {
+  'stickernest.comment-thread': CommentThreadWidget,
+  'stickernest.like-button': LikeButtonWidget,
+  'stickernest.follow-button': FollowButtonWidget,
+  'stickernest.user-avatar': UserAvatarWidget,
+  'stickernest.activity-feed': ActivityFeedWidget,
+};
+
+/**
+ * Legacy V2 Social Widgets
+ * Maintained for backward compatibility
+ */
+export const SOCIAL_WIDGETS_LEGACY: Record<string, BuiltinWidget> = {
   'stickernest.comment-widget': CommentWidget,
   'stickernest.live-feed': LiveFeedWidget,
   'stickernest.user-card': UserCardWidget,
-  // Real-time Widgets
   'stickernest.presence': PresenceWidget,
   'stickernest.notification': NotificationWidget,
   'stickernest.live-chat': LiveChatWidget,
 };
 
 /**
- * Widget IDs for the social pipeline
+ * All social widgets combined
  */
-export const SOCIAL_WIDGET_IDS = [
+export const SOCIAL_WIDGETS: Record<string, BuiltinWidget> = {
+  ...SOCIAL_WIDGETS_V5,
+  ...SOCIAL_WIDGETS_LEGACY,
+};
+
+/**
+ * V5 Widget IDs
+ */
+export const SOCIAL_WIDGET_IDS_V5 = [
+  'stickernest.comment-thread',
+  'stickernest.like-button',
+  'stickernest.follow-button',
+  'stickernest.user-avatar',
+  'stickernest.activity-feed',
+] as const;
+
+/**
+ * Legacy Widget IDs
+ */
+export const SOCIAL_WIDGET_IDS_LEGACY = [
   'stickernest.comment-widget',
   'stickernest.live-feed',
   'stickernest.user-card',
@@ -112,19 +183,90 @@ export const SOCIAL_WIDGET_IDS = [
 ] as const;
 
 /**
- * Social Pipeline Preset
+ * All social widget IDs
+ */
+export const SOCIAL_WIDGET_IDS = [
+  ...SOCIAL_WIDGET_IDS_V5,
+  ...SOCIAL_WIDGET_IDS_LEGACY,
+] as const;
+
+// =============================================================================
+// Pipeline Presets
+// =============================================================================
+
+/**
+ * V5 Social Pipeline Preset
  *
- * A pre-configured pipeline for social features on canvases.
+ * A pre-configured pipeline for V5 social widgets with composable
+ * data flow for comments, likes, follows, and activity.
+ *
+ * Flow:
+ * - ActivityFeed user click → UserAvatar (show avatar + follow)
+ * - CommentThread user click → UserAvatar (show commenter)
+ * - UserAvatar click → FollowButton (enable following)
+ * - LikeButton can be composed with CommentThread
+ */
+export const SOCIAL_PIPELINE_PRESET_V5 = {
+  id: 'social-canvas-v5',
+  name: 'Social Canvas V5',
+  description: 'V5 social widgets with composable data binding: activity feed, threaded comments, likes, follows, and avatars',
+  version: '5.0.0',
+  widgets: SOCIAL_WIDGET_IDS_V5,
+  connections: [
+    // ActivityFeed user clicks → UserAvatar (show user avatar)
+    {
+      from: { widgetId: 'stickernest.activity-feed', port: 'user.clicked' },
+      to: { widgetId: 'stickernest.user-avatar', port: 'user.set' },
+    },
+    // ActivityFeed user clicks → FollowButton (set follow target)
+    {
+      from: { widgetId: 'stickernest.activity-feed', port: 'user.clicked' },
+      to: { widgetId: 'stickernest.follow-button', port: 'user.set' },
+    },
+    // CommentThread user clicks → UserAvatar (show commenter)
+    {
+      from: { widgetId: 'stickernest.comment-thread', port: 'user.clicked' },
+      to: { widgetId: 'stickernest.user-avatar', port: 'user.set' },
+    },
+    // CommentThread user clicks → FollowButton (set follow target)
+    {
+      from: { widgetId: 'stickernest.comment-thread', port: 'user.clicked' },
+      to: { widgetId: 'stickernest.follow-button', port: 'user.set' },
+    },
+    // UserAvatar click → FollowButton (trigger follow action)
+    {
+      from: { widgetId: 'stickernest.user-avatar', port: 'avatar.clicked' },
+      to: { widgetId: 'stickernest.follow-button', port: 'user.set' },
+    },
+  ],
+  layout: {
+    positions: [
+      // Left column: Activity Feed
+      { widgetId: 'stickernest.activity-feed', x: 50, y: 50 },
+      // Center: Comments and Like
+      { widgetId: 'stickernest.comment-thread', x: 430, y: 50 },
+      { widgetId: 'stickernest.like-button', x: 430, y: 550 },
+      // Right column: User info
+      { widgetId: 'stickernest.user-avatar', x: 810, y: 50 },
+      { widgetId: 'stickernest.follow-button', x: 810, y: 120 },
+    ],
+  },
+};
+
+/**
+ * Legacy Social Pipeline Preset (V2)
+ *
+ * A pre-configured pipeline for legacy social widgets.
  * All widgets route user clicks to the UserCard for profile viewing.
  *
  * Flow: Activity Feed / Comments / Presence / Chat → UserCard (profile)
  */
 export const SOCIAL_PIPELINE_PRESET = {
   id: 'social-canvas-pipeline',
-  name: 'Social Canvas',
-  description: 'Social features for canvases: activity feed, comments, presence, chat, and notifications',
-  version: '1.0.0',
-  widgets: SOCIAL_WIDGET_IDS,
+  name: 'Social Canvas (Legacy)',
+  description: 'Legacy social features for canvases: activity feed, comments, presence, chat, and notifications',
+  version: '2.0.0',
+  widgets: SOCIAL_WIDGET_IDS_LEGACY,
   connections: [
     // LiveFeed user clicks → UserCard (show profile)
     {
@@ -167,6 +309,10 @@ export const SOCIAL_PIPELINE_PRESET = {
   },
 };
 
+// =============================================================================
+// Utility Functions
+// =============================================================================
+
 /**
  * Get all social widget manifests
  */
@@ -175,10 +321,49 @@ export function getSocialWidgetManifests() {
 }
 
 /**
+ * Get V5 social widget manifests only
+ */
+export function getSocialWidgetManifestsV5() {
+  return Object.values(SOCIAL_WIDGETS_V5).map(w => w.manifest);
+}
+
+/**
+ * Get legacy social widget manifests only
+ */
+export function getSocialWidgetManifestsLegacy() {
+  return Object.values(SOCIAL_WIDGETS_LEGACY).map(w => w.manifest);
+}
+
+/**
  * Check if a widget ID is a social widget
  */
 export function isSocialWidget(id: string): boolean {
   return id in SOCIAL_WIDGETS;
+}
+
+/**
+ * Check if a widget ID is a V5 social widget
+ */
+export function isSocialWidgetV5(id: string): boolean {
+  return id in SOCIAL_WIDGETS_V5;
+}
+
+/**
+ * Check if a widget ID is a legacy social widget
+ */
+export function isSocialWidgetLegacy(id: string): boolean {
+  return id in SOCIAL_WIDGETS_LEGACY;
+}
+
+/**
+ * Get the widget count for each version
+ */
+export function getSocialWidgetCounts() {
+  return {
+    v5: Object.keys(SOCIAL_WIDGETS_V5).length,
+    legacy: Object.keys(SOCIAL_WIDGETS_LEGACY).length,
+    total: Object.keys(SOCIAL_WIDGETS).length,
+  };
 }
 
 export default SOCIAL_WIDGETS;

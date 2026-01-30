@@ -5,7 +5,7 @@
  * Supports multiple controllers for local multiplayer scenarios.
  */
 
-import { eventBus } from './eventBus';
+import { eventBus } from '../runtime/EventBus';
 import {
   InputEvent,
   MoveInputEvent,
@@ -305,7 +305,7 @@ class GamepadServiceImpl {
   }
 
   private emit(event: InputEvent): void {
-    eventBus.emit(event.type, event);
+    eventBus.emitSimple(event.type, event);
   }
 }
 

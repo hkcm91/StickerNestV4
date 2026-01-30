@@ -12,7 +12,7 @@
  * @version 1.0.0
  */
 
-import { eventBus } from '../eventBus';
+import { eventBus } from '../../runtime/EventBus';
 import physics2DEngine from './Physics2DEngine';
 import { useScenePhysicsStore } from '../../state/useScenePhysicsStore';
 import type { ScenePhysicsConfig, PhysicsCapabilities } from '../../types/scenePhysics';
@@ -122,7 +122,7 @@ class PhysicsSceneBridge {
    */
   private setupEventListeners(): void {
     // Listen for config updates to sync gravity
-    const unsubConfigUpdate = eventBus.on(
+    const unsubConfigUpdate = eventBus.onSimple(
       'scene:physics:configUpdated',
       (data: { sceneId: string; config: Partial<ScenePhysicsConfig> }) => {
         if (data.sceneId === this.currentSceneId && this.options.autoSyncGravity) {
@@ -135,7 +135,7 @@ class PhysicsSceneBridge {
     this.unsubscribers.push(unsubConfigUpdate);
 
     // Listen for physics enabled to sync gravity
-    const unsubEnabled = eventBus.on(
+    const unsubEnabled = eventBus.onSimple(
       'scene:physics:enabled',
       (data: { sceneId: string; config: ScenePhysicsConfig }) => {
         if (data.sceneId === this.currentSceneId) {
@@ -147,7 +147,7 @@ class PhysicsSceneBridge {
     this.unsubscribers.push(unsubEnabled);
 
     // Listen for physics disabled
-    const unsubDisabled = eventBus.on(
+    const unsubDisabled = eventBus.onSimple(
       'scene:physics:disabled',
       (data: { sceneId: string }) => {
         if (data.sceneId === this.currentSceneId) {
@@ -324,7 +324,7 @@ class PhysicsSceneBridge {
 
     // Emit stats if configured
     if (this.options.emitStats) {
-      eventBus.emit('physics:stats', this.lastUpdateStats);
+      eventBus.emitSimple('physics:stats', this.lastUpdateStats);
     }
 
     return true;
@@ -349,7 +349,7 @@ class PhysicsSceneBridge {
       switch (config.boundsAction) {
         case 'destroy':
           physics2DEngine.destroyBody(body.id);
-          eventBus.emit('physics:bodyDestroyed', {
+          eventBus.emitSimple('physics:bodyDestroyed', {
             bodyId: body.id,
             gameObjectId: body.gameObjectId,
             reason: 'out-of-bounds',

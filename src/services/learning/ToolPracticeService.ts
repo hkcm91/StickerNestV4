@@ -6,7 +6,7 @@
  */
 
 import { supabaseClient, isLocalDevMode } from '../supabaseClient';
-import { eventBus } from '../eventBus';
+import { eventBus } from '../../runtime/EventBus';
 import type { PracticeSession } from '../../types/ai-memory';
 import type {
   PracticeScenario,
@@ -129,7 +129,7 @@ export class ToolPracticeService {
     }
 
     // Emit event
-    eventBus.emit('ai:practice:start', {
+    eventBus.emitSimple('ai:practice:start', {
       sessionId: session.id,
       toolId,
       difficulty: actualDifficulty,
@@ -206,7 +206,7 @@ export class ToolPracticeService {
     const proficiency = await this.getToolProficiency(toolId);
 
     // Emit completion event
-    eventBus.emit('ai:practice:complete', {
+    eventBus.emitSimple('ai:practice:complete', {
       sessionId,
       toolId,
       results,
@@ -294,7 +294,7 @@ export class ToolPracticeService {
     };
 
     // Emit scenario event
-    eventBus.emit('ai:practice:scenario', {
+    eventBus.emitSimple('ai:practice:scenario', {
       sessionId: null,
       scenario,
       attemptNumber: 1,
@@ -633,7 +633,7 @@ export class ToolPracticeService {
     }
 
     // Emit strategy learned event
-    eventBus.emit('ai:practice:strategy:learned', {
+    eventBus.emitSimple('ai:practice:strategy:learned', {
       toolId,
       strategyId: strategy.id,
       scenarioType: strategy.scenarioType,

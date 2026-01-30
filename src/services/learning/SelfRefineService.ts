@@ -12,7 +12,7 @@
  */
 
 import { supabaseClient, isLocalDevMode } from '../supabaseClient';
-import { eventBus } from '../eventBus';
+import { eventBus } from '../../runtime/EventBus';
 import { getDefaultLearningProvider, createMockLearningProvider } from './AIProviderAdapter';
 import type { LearnedPattern } from '../../types/ai-memory';
 import type {
@@ -781,7 +781,7 @@ List the specific issues (one per line):`;
       config,
       timestamp: Date.now(),
     };
-    eventBus.emit('ai:refine:start', event);
+    eventBus.emitSimple('ai:refine:start', event);
   }
 
   private emitRefineIteration(
@@ -795,7 +795,7 @@ List the specific issues (one per line):`;
       continuing,
       timestamp: Date.now(),
     };
-    eventBus.emit('ai:refine:iteration', event);
+    eventBus.emitSimple('ai:refine:iteration', event);
   }
 
   private emitRefineComplete(
@@ -809,7 +809,7 @@ List the specific issues (one per line):`;
       patternsLearned,
       timestamp: Date.now(),
     };
-    eventBus.emit('ai:refine:complete', event);
+    eventBus.emitSimple('ai:refine:complete', event);
   }
 }
 

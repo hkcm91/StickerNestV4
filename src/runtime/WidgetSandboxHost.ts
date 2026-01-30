@@ -19,6 +19,13 @@ import {
 import { DataAPIService, getDataAPIService } from '../services/DataAPIService';
 import { handleCanvasMessage, FULL_CANVAS_CAPABILITIES, type CanvasCapability } from '../services/protocol/handlers/canvasHandlers';
 
+// V5 Phase 5: Credential system imports
+import {
+  handleCredentialRequest,
+  isCredentialRequest,
+  type CredentialHandlerContext,
+} from '../platform/credentials';
+
 import { getWidgetIOBridge } from './WidgetIOBridge';
 import { WIDGET_API_VERSION } from './WidgetAPI';
 import {
@@ -73,6 +80,12 @@ export class WidgetSandboxHost {
   private canvasContext: CanvasContext;
   private storageCapability: StorageCapability | null = null;
 
+  // AbortController for cancelling in-flight async operations on unmount
+  private abortController: AbortController = new AbortController();
+
+  // Monotonically increasing sequence number for ordering async operations
+  private operationSeq: number = 0;
+
   constructor(
     widgetInstance: WidgetInstance,
     manifest: WidgetManifest,
@@ -117,6 +130,9 @@ export class WidgetSandboxHost {
    * Update canvas context (call when canvas mode/size changes)
    */
   setCanvasContext(context: Partial<CanvasContext>): void {
+    // RACE CONDITION GUARD: Don't update context on destroyed widgets
+    if (this.isDestroyed) return;
+
     this.canvasContext = { ...this.canvasContext, ...context };
   }
 
@@ -128,6 +144,17 @@ export class WidgetSandboxHost {
   }
 
   async mount(containerElement: HTMLElement): Promise<void> {
+    // RACE CONDITION GUARD: Prevent double mount or mounting destroyed widget
+    if (this.isDestroyed) {
+      console.warn(`[WidgetSandbox] ⚠️ Attempted to mount destroyed widget:`, this.manifest.name);
+      return;
+    }
+
+    if (this.iframe) {
+      console.warn(`[WidgetSandbox] ⚠️ Widget already mounted:`, this.manifest.name);
+      return;
+    }
+
     this.containerElement = containerElement;
 
     // Create secure iframe
@@ -142,25 +169,44 @@ export class WidgetSandboxHost {
 
     // Load widget content into iframe
     await this.loadWidgetContent();
+
+    // RACE CONDITION CHECK: If destroyed during async load, cleanup immediately
+    if (this.isDestroyed) {
+      console.log(`[WidgetSandbox] ⏭️ Widget destroyed during mount, cleaning up:`, this.manifest.name);
+      this.unmount();
+    }
   }
 
   async unmount(): Promise<void> {
-    // CRITICAL: Remove message handler FIRST to stop receiving any new messages
+    // CRITICAL: Mark as destroyed FIRST to prevent any new operations from starting
+    // This is the primary guard that all async operations check
+    this.isDestroyed = true;
+
+    // CRITICAL: Abort all in-flight async operations (API requests, etc.)
+    // This triggers AbortError in any pending fetch/async operations
+    this.abortController.abort();
+
+    // Remove message handler to stop receiving any new messages
     // This prevents race conditions where messages arrive during cleanup
     if (this.messageHandler) {
       window.removeEventListener('message', this.messageHandler);
       this.messageHandler = null;
     }
 
-    // Now mark as destroyed
-    this.isDestroyed = true;
-
     // Send destroy message to widget (widget may not receive it but that's OK)
-    this.postMessageToWidget({
-      type: 'DESTROY',
-      payload: null,
-      instanceId: this.widgetInstance.id
-    });
+    // Note: We do this AFTER setting isDestroyed but postMessageToWidget checks
+    // isDestroyed, so we temporarily allow this one message through
+    if (this.iframe?.contentWindow) {
+      try {
+        this.iframe.contentWindow.postMessage({
+          type: 'DESTROY',
+          payload: null,
+          instanceId: this.widgetInstance.id
+        }, '*');
+      } catch (e) {
+        // Ignore errors - iframe may already be detached
+      }
+    }
 
     // Cleanup event subscriptions
     this.eventSubscriptions.forEach(unsub => unsub());
@@ -421,6 +467,10 @@ export class WidgetSandboxHost {
   }
 
   private handleWidgetMessage(message: WidgetToParentMessage): void {
+    // RACE CONDITION GUARD: Defense-in-depth check - message handler already checks this
+    // but handlers can be called from multiple paths
+    if (this.isDestroyed) return;
+
     // Emit parent→widget bridge event for debugging
     this.eventBus.emit({
       type: 'bridge:widgetToParent',
@@ -464,6 +514,12 @@ export class WidgetSandboxHost {
   }
 
   private handleWidgetReady(): void {
+    // RACE CONDITION GUARD: Prevent initialization if widget is being destroyed
+    if (this.isDestroyed) {
+      console.log(`[WidgetSandbox] ⏭️ Ignoring READY - widget being destroyed:`, this.manifest.name);
+      return;
+    }
+
     this.isReady = true;
     console.log(`[WidgetSandbox] Widget READY: ${this.manifest.name} (${this.widgetInstance.id})`);
 
@@ -523,14 +579,30 @@ export class WidgetSandboxHost {
     // Mark INIT as processed - allows STATE_PATCH handling
     // Use a microtask delay to ensure widget has time to process INIT
     // before we start applying incoming state patches
+    //
+    // RACE CONDITION PROTECTION: Check isDestroyed inside microtask
+    // If widget unmounts between scheduling and execution, abort the operation
     queueMicrotask(() => {
+      // CRITICAL: Check if widget was destroyed before microtask executed
+      if (this.isDestroyed) {
+        console.log(`[WidgetSandbox] ⏭️ Skipping INIT processing - widget destroyed:`, this.manifest.name);
+        return;
+      }
+
       this.initProcessed = true;
 
       // Flush any state patches that were queued while waiting for INIT
       if (this.pendingStatePatches.length > 0) {
         console.log(`[WidgetSandbox] 📤 Flushing ${this.pendingStatePatches.length} queued STATE_PATCH for ${this.manifest.name}`);
-        this.pendingStatePatches.forEach(patch => this.handleStatePatch(patch));
+        // Create a copy of patches and clear the queue to prevent re-processing
+        const patches = [...this.pendingStatePatches];
         this.pendingStatePatches = [];
+        patches.forEach(patch => {
+          // Double-check destruction before each patch application
+          if (!this.isDestroyed) {
+            this.handleStatePatch(patch);
+          }
+        });
       }
     });
 
@@ -564,6 +636,9 @@ export class WidgetSandboxHost {
   }
 
   private handleWidgetEvent(event: Event): void {
+    // RACE CONDITION GUARD: Don't forward events from destroyed widgets
+    if (this.isDestroyed) return;
+
     // Add source widget ID and forward to EventBus
     const enrichedEvent: Event = {
       ...event,
@@ -681,6 +756,12 @@ export class WidgetSandboxHost {
   }
 
   private handleStatePatch(patch: any): void {
+    // RACE CONDITION GUARD: Don't persist state for destroyed widgets
+    if (this.isDestroyed) {
+      console.log(`[WidgetSandbox] ⏭️ Ignoring STATE_PATCH - widget destroyed:`, this.manifest.name);
+      return;
+    }
+
     // Queue patches if INIT hasn't been fully processed yet
     // This prevents race conditions where widget sends STATE_PATCH before
     // it has fully processed the INIT message with initial state
@@ -790,6 +871,9 @@ export class WidgetSandboxHost {
    * Handle pipeline output from widget (via WidgetAPI.emitOutput)
    */
   private handlePipelineOutput(payload: any): void {
+    // RACE CONDITION GUARD: Don't emit outputs for destroyed widgets
+    if (this.isDestroyed) return;
+
     const { portName, value } = payload;
 
     if (!portName) {
@@ -830,6 +914,9 @@ export class WidgetSandboxHost {
    * Handle capability requests from widget (storage, network, etc.)
    */
   private handleCapabilityRequest(payload: any): void {
+    // RACE CONDITION GUARD: Don't process capability requests for destroyed widgets
+    if (this.isDestroyed) return;
+
     const { capability, action, requestId, params } = payload;
 
     console.log(`[WidgetSandbox] 🔐 Capability request from ${this.manifest.name}:`, { capability, action, requestId });
@@ -874,13 +961,29 @@ export class WidgetSandboxHost {
   /**
    * Handle API requests from widgets (social, storage, etc.)
    * This enables widgets to fetch data using API.request()
+   *
+   * RACE CONDITION PROTECTION:
+   * - Captures operation sequence at start to detect stale responses
+   * - Checks isDestroyed before/after async operations
+   * - Listens to AbortController signal for cancellation
    */
   private async handleApiRequest(payload: any): Promise<void> {
+    // Early exit if already destroyed
+    if (this.isDestroyed) return;
+
     const { requestId, action, data } = payload;
 
-    console.log(`[WidgetSandbox] 📡 API request from ${this.manifest.name}:`, { action, requestId });
+    // Capture operation sequence for ordering detection
+    const opSeq = ++this.operationSeq;
+
+    console.log(`[WidgetSandbox] 📡 API request from ${this.manifest.name}:`, { action, requestId, opSeq });
 
     try {
+      // Check abort signal before starting async work
+      if (this.abortController.signal.aborted) {
+        throw new DOMException('Widget unmounted', 'AbortError');
+      }
+
       let result: any = null;
 
       // Route based on action prefix
@@ -894,8 +997,17 @@ export class WidgetSandboxHost {
         result = await this.handleDocumentApiRequest(action, data);
       } else if (action.startsWith('canvas:')) {
         result = this.handleCanvasAppearanceRequest(action, data);
+      } else if (action.startsWith('credential:')) {
+        // V5 Phase 5: Handle credential API requests
+        result = await this.handleCredentialApiRequest(action, data);
       } else {
         throw new Error(`Unknown API action: ${action}`);
+      }
+
+      // RACE CONDITION CHECK: Verify widget wasn't destroyed during async operation
+      if (this.isDestroyed) {
+        console.log(`[WidgetSandbox] ⏭️ Discarding API response - widget destroyed during operation:`, { action, requestId, opSeq });
+        return;
       }
 
       // Send success response
@@ -905,6 +1017,18 @@ export class WidgetSandboxHost {
         instanceId: this.widgetInstance.id
       });
     } catch (err) {
+      // Don't send error responses if widget was destroyed or operation was aborted
+      if (this.isDestroyed) {
+        console.log(`[WidgetSandbox] ⏭️ Discarding API error - widget destroyed:`, { action, requestId });
+        return;
+      }
+
+      // Check if this is an abort error (from AbortController)
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        console.log(`[WidgetSandbox] ⏭️ API request aborted - widget unmounting:`, { action, requestId });
+        return;
+      }
+
       // Send error response
       const errorMessage = err instanceof Error ? err.message : 'Unknown error';
       console.error(`[WidgetSandbox] API request failed:`, errorMessage);
@@ -979,10 +1103,80 @@ export class WidgetSandboxHost {
   }
 
   /**
+   * Handle credential API requests (V5 Phase 5)
+   *
+   * Handles credential-related operations from widgets:
+   * - credential:check - Check if a credential type is available
+   * - credential:grants - Get widget's current grants
+   * - credential:requestAccess - Request access to a credential
+   * - credential:proxy - Proxy an API call through the credential system
+   *
+   * Widgets NEVER receive raw API keys. All API calls are proxied
+   * through the platform layer which handles authentication.
+   */
+  private async handleCredentialApiRequest(action: string, data: any): Promise<any> {
+    // Get the user ID from creatorId or fall back to a default
+    const userId = this.creatorId || 'anonymous';
+
+    // Build the credential handler context
+    const context: CredentialHandlerContext = {
+      widgetInstanceId: this.widgetInstance.id,
+      widgetId: this.manifest.id,
+      widgetName: this.manifest.name,
+      canvasId: this.widgetInstance.canvasId,
+      userId,
+      emitEvent: (event) => {
+        // Forward credential events to the EventBus for UI handling
+        this.eventBus.emit({
+          type: event.type,
+          scope: 'canvas',
+          payload: event.payload,
+          sourceWidgetId: this.widgetInstance.id,
+          timestamp: Date.now(),
+        });
+      },
+    };
+
+    // Build the request object
+    const request = {
+      action,
+      ...data,
+    };
+
+    console.log(`[WidgetSandbox] 🔐 Credential request from ${this.manifest.name}:`, {
+      action,
+      credentialType: data?.credentialType,
+      operation: data?.operation,
+    });
+
+    // Delegate to the credential handler
+    const result = await handleCredentialRequest(request, context);
+
+    // Log proxy results for debugging
+    if (action === 'credential:proxy') {
+      const proxyResult = result as { success: boolean; status: number; error?: { message: string } };
+      if (proxyResult.success) {
+        console.log(`[WidgetSandbox] 🔐 Credential proxy success for ${this.manifest.name}`);
+      } else {
+        console.warn(`[WidgetSandbox] 🔐 Credential proxy failed for ${this.manifest.name}:`, proxyResult.error?.message);
+      }
+    }
+
+    return result;
+  }
+
+  /**
    * Handle canvas appearance API requests
    * Allows widgets to read and modify canvas appearance settings (background, glass, border, grid, etc.)
+   * V5: Also handles canvas hierarchy queries and navigation
    */
   private handleCanvasAppearanceRequest(action: string, data: any): any {
+    // === V5 Canvas Hierarchy Operations ===
+    // These are handled directly without going through the canvas protocol handler
+    if (action.startsWith('canvas:hierarchy:') || action.startsWith('canvas:navigate:')) {
+      return this.handleCanvasHierarchyRequest(action, data);
+    }
+
     // Determine widget capabilities for canvas access
     // By default, trusted widgets that declare canvas capabilities get full access
     const manifestCapabilities = (this.manifest as any).capabilities?.canvas;
@@ -1016,6 +1210,142 @@ export class WidgetSandboxHost {
     }
 
     return response.data;
+  }
+
+  /**
+   * Handle V5 canvas hierarchy operations
+   * Provides widgets with access to canvas parent/child relationships and navigation
+   */
+  private handleCanvasHierarchyRequest(action: string, data: any): any {
+    console.log(`[WidgetSandbox] 🏠 Canvas hierarchy request from ${this.manifest.name}:`, { action, data });
+
+    switch (action) {
+      // === Read Operations ===
+      case 'canvas:hierarchy:getParent':
+        return {
+          parentCanvasId: this.canvasContext.parentCanvasId ?? null,
+          canvasId: this.canvasContext.canvasId,
+        };
+
+      case 'canvas:hierarchy:getPath':
+        return {
+          path: this.canvasContext.canvasPath ?? [],
+          currentCanvasId: this.canvasContext.canvasId,
+        };
+
+      case 'canvas:hierarchy:getCurrent':
+        return {
+          canvasId: this.canvasContext.canvasId,
+          canvasName: this.canvasContext.canvasName,
+          parentCanvasId: this.canvasContext.parentCanvasId ?? null,
+          width: this.canvasContext.width,
+          height: this.canvasContext.height,
+          zoom: this.canvasContext.zoom,
+          pan: this.canvasContext.pan ?? { x: 0, y: 0 },
+          theme: this.canvasContext.theme,
+          background: this.canvasContext.background,
+        };
+
+      case 'canvas:hierarchy:isNested':
+        return {
+          isNested: !!this.canvasContext.parentCanvasId,
+          depth: (this.canvasContext.canvasPath ?? []).length,
+        };
+
+      // === Navigation Operations ===
+      case 'canvas:navigate:enter':
+        // Request navigation into a child canvas
+        if (!data?.canvasId) {
+          throw new Error('canvas:navigate:enter requires canvasId');
+        }
+        this.emitCanvasNavigationEvent('canvas:enter', {
+          targetCanvasId: data.canvasId,
+          transition: data.transition ?? 'zoom',
+          sourceWidgetId: this.widgetInstance.id,
+        });
+        return { success: true, navigating: true };
+
+      case 'canvas:navigate:exit':
+        // Request navigation back to parent canvas
+        this.emitCanvasNavigationEvent('canvas:exit', {
+          levels: data?.levels ?? 1,
+          sourceWidgetId: this.widgetInstance.id,
+        });
+        return { success: true, navigating: true };
+
+      case 'canvas:navigate:goto':
+        // Request navigation to specific canvas
+        if (!data?.canvasId) {
+          throw new Error('canvas:navigate:goto requires canvasId');
+        }
+        this.emitCanvasNavigationEvent('canvas:goto', {
+          targetCanvasId: data.canvasId,
+          sourceWidgetId: this.widgetInstance.id,
+        });
+        return { success: true, navigating: true };
+
+      // === State Modification (V5 implicit ports) ===
+      case 'canvas:hierarchy:setBackground':
+        // Widget modifying parent canvas background via implicit port
+        this.emitCanvasStateChange('background', data);
+        return { success: true };
+
+      case 'canvas:hierarchy:setTheme':
+        // Widget modifying parent canvas theme via implicit port
+        this.emitCanvasStateChange('theme', data);
+        return { success: true };
+
+      case 'canvas:hierarchy:setZoom':
+        // Widget modifying parent canvas zoom via implicit port
+        this.emitCanvasStateChange('zoom', data);
+        return { success: true };
+
+      case 'canvas:hierarchy:setPan':
+        // Widget modifying parent canvas pan via implicit port
+        this.emitCanvasStateChange('pan', data);
+        return { success: true };
+
+      default:
+        throw new Error(`Unknown canvas hierarchy action: ${action}`);
+    }
+  }
+
+  /**
+   * Emit canvas navigation event for V5 canvas-as-node navigation
+   */
+  private emitCanvasNavigationEvent(type: string, payload: Record<string, unknown>): void {
+    if (!this.eventBus) return;
+
+    this.eventBus.emit({
+      type,
+      scope: 'canvas',
+      payload: {
+        ...payload,
+        sourceWidgetId: this.widgetInstance.id,
+        sourceWidgetName: this.manifest.name,
+        timestamp: Date.now(),
+      },
+    });
+  }
+
+  /**
+   * Emit canvas state change event for V5 implicit port connections
+   */
+  private emitCanvasStateChange(property: string, data: any): void {
+    if (!this.eventBus) return;
+
+    this.eventBus.emit({
+      type: `canvas:implicit-port:${property}`,
+      scope: 'canvas',
+      payload: {
+        property,
+        value: data.value ?? data,
+        canvasId: this.canvasContext.canvasId,
+        sourceWidgetId: this.widgetInstance.id,
+        sourceWidgetName: this.manifest.name,
+        timestamp: Date.now(),
+      },
+    });
   }
 
   /**
@@ -1116,17 +1446,34 @@ export class WidgetSandboxHost {
 
   /**
    * Handle data query requests from widgets
+   *
+   * RACE CONDITION PROTECTION: Checks abort signal and passes it to service
    */
   private async handleDataQueryRequest(data: any): Promise<any> {
+    // Check for destruction before async work
+    if (this.isDestroyed || this.abortController.signal.aborted) {
+      throw new DOMException('Widget unmounted', 'AbortError');
+    }
+
     const source = data?.source;
     if (!source || typeof source !== 'string') {
       throw new Error('data:query requires a source string');
     }
 
-    const options = data?.options ?? {};
+    const options = {
+      ...(data?.options ?? {}),
+      signal: this.abortController.signal, // Pass abort signal for cancellation
+    };
     const service = this.creatorId ? getDataAPIService(this.creatorId) : new DataAPIService('anonymous');
 
-    return service.query({ schema: source }, options);
+    const result = await service.query({ schema: source }, options);
+
+    // Final check after async completes
+    if (this.isDestroyed) {
+      throw new DOMException('Widget unmounted', 'AbortError');
+    }
+
+    return result;
   }
 
   /**
@@ -1135,6 +1482,9 @@ export class WidgetSandboxHost {
    * This allows proper scaling to fit content within the widget frame
    */
   private handleContentSize(payload: { width: number; height: number }): void {
+    // RACE CONDITION GUARD: Don't process content size for destroyed widgets
+    if (this.isDestroyed) return;
+
     const { width, height } = payload;
 
     // Validate dimensions
@@ -1168,6 +1518,9 @@ export class WidgetSandboxHost {
    * Handle canvas requests from widget (move, resize, close, etc.)
    */
   private handleCanvasRequest(payload: any): void {
+    // RACE CONDITION GUARD: Don't process canvas requests for destroyed widgets
+    if (this.isDestroyed) return;
+
     const { action, ...params } = payload;
 
     console.log(`[WidgetSandbox] 🎨 Canvas request from ${this.manifest.name}:`, { action, params });
@@ -1255,6 +1608,9 @@ export class WidgetSandboxHost {
    * Send resize message to widget
    */
   sendResize(width: number, height: number): void {
+    // RACE CONDITION GUARD: Don't send resize to destroyed widgets
+    if (this.isDestroyed) return;
+
     const previousWidth = this.widgetInstance.width;
     const previousHeight = this.widgetInstance.height;
 
@@ -1502,7 +1858,8 @@ export class WidgetSandboxHost {
   }
 
   private async loadWidgetContent(): Promise<void> {
-    if (!this.iframe) return;
+    // RACE CONDITION GUARD: Don't load content for destroyed widgets
+    if (this.isDestroyed || !this.iframe) return;
 
     // Generate iframe content using extracted module
     const iframeContent = generateIframeContent({
@@ -1512,6 +1869,9 @@ export class WidgetSandboxHost {
       generatedHtml: this.generatedHtml,
       localAssets: this.localAssets
     });
+
+    // Final check before DOM mutation
+    if (this.isDestroyed) return;
 
     // Write content to iframe using srcdoc
     this.iframe.srcdoc = iframeContent;
@@ -1540,6 +1900,9 @@ export class WidgetSandboxHost {
   }
 
   setState(patch: any): void {
+    // RACE CONDITION GUARD: Don't update state on destroyed widgets
+    if (this.isDestroyed) return;
+
     // Merge patch into widget state
     this.widgetInstance.state = {
       ...this.widgetInstance.state,
@@ -1565,6 +1928,9 @@ export class WidgetSandboxHost {
   }
 
   updatePosition(x: number, y: number): void {
+    // RACE CONDITION GUARD: Don't update destroyed widgets
+    if (this.isDestroyed) return;
+
     this.widgetInstance.position = { x, y };
 
     // Apply CSS transform for real-time visual update
@@ -1575,6 +1941,9 @@ export class WidgetSandboxHost {
   }
 
   updateSize(width: number, height: number): void {
+    // RACE CONDITION GUARD: Don't update destroyed widgets
+    if (this.isDestroyed) return;
+
     this.widgetInstance.width = width;
     this.widgetInstance.height = height;
 
@@ -1589,6 +1958,9 @@ export class WidgetSandboxHost {
   }
 
   updateRotation(rotation: number): void {
+    // RACE CONDITION GUARD: Don't update destroyed widgets
+    if (this.isDestroyed) return;
+
     this.widgetInstance.rotation = rotation;
 
     // Apply CSS transform for rotation
