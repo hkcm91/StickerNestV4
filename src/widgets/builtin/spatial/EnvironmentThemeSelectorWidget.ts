@@ -273,30 +273,28 @@ export const EnvironmentThemeSelectorWidgetHTML = `
     }
 
     .theme-preview.colorful-starfield {
-      background: linear-gradient(180deg, #0d1120 0%, #050810 50%, #020408 100%);
+      background: #000000;
     }
     .theme-preview.colorful-starfield::before {
       content: '';
       position: absolute;
       top: 0; left: 0; right: 0; bottom: 0;
       background-image:
-        radial-gradient(2px 2px at 20% 30%, #ff4444, transparent),
+        radial-gradient(3px 3px at 20% 30%, #ff4444, transparent),
         radial-gradient(2px 2px at 40% 70%, #44ff44, transparent),
         radial-gradient(2px 2px at 60% 20%, #4444ff, transparent),
         radial-gradient(3px 3px at 70% 50%, #ffaa44, transparent),
         radial-gradient(2px 2px at 30% 80%, #44ffff, transparent),
         radial-gradient(2px 2px at 80% 30%, #ff44ff, transparent),
         radial-gradient(2px 2px at 15% 50%, #ffff44, transparent),
+        radial-gradient(2px 2px at 85% 65%, #ff6644, transparent),
+        radial-gradient(2px 2px at 45% 15%, #44ff88, transparent),
         radial-gradient(1px 1px at 50% 40%, white, transparent),
         radial-gradient(1px 1px at 90% 80%, white, transparent),
+        radial-gradient(1px 1px at 25% 55%, white, transparent),
+        radial-gradient(1px 1px at 65% 85%, white, transparent),
         radial-gradient(1px 1px at 10% 10%, white, transparent);
       animation: twinkle 3s ease-in-out infinite;
-    }
-    .theme-preview.colorful-starfield::after {
-      content: '';
-      position: absolute;
-      top: 0; left: 0; right: 0; bottom: 0;
-      background: radial-gradient(ellipse at 50% 50%, rgba(20, 30, 60, 0.3) 0%, transparent 60%);
     }
     @keyframes twinkle {
       0%, 100% { opacity: 0.8; }
