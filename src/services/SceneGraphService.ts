@@ -141,6 +141,8 @@ interface SceneGraphActions {
   getConnection: (id: string) => SlotConnection | undefined;
   getConnectionsFrom: (nodeId: string, slotId?: string) => SlotConnection[];
   getConnectionsTo: (nodeId: string, slotId?: string) => SlotConnection[];
+  /** Get all connections where the node is either source or target */
+  getConnectionsInvolving: (nodeId: string) => SlotConnection[];
 
   // === UX Support Methods (Critical for Lego-snap experience) ===
 
@@ -365,16 +367,32 @@ export const useSceneGraphStore = create<SceneGraphStore>()(
           const node = state.nodes.get(id);
           if (!node) return;
 
-          // Store for undo
+          // Store for undo - deep clone to preserve all data
           const removedNodes: HierarchyNode[] = [];
           const removedConnections: SlotConnection[] = [];
+
+          // Collect all connections involving any node we're about to remove
+          const collectConnectionsForNode = (nodeId: string) => {
+            state.connections.forEach((conn) => {
+              if (conn.from.nodeId === nodeId || conn.to.nodeId === nodeId) {
+                // Only add if not already collected (avoid duplicates)
+                if (!removedConnections.find((c) => c.id === conn.id)) {
+                  removedConnections.push(structuredClone(conn));
+                }
+              }
+            });
+          };
 
           // Helper to remove a single node
           const removeOne = (nodeId: string) => {
             const n = state.nodes.get(nodeId);
             if (!n) return;
 
-            removedNodes.push({ ...n });
+            // Deep clone node for undo (preserving widget.connections)
+            removedNodes.push(structuredClone(n));
+
+            // Collect connections before removing
+            collectConnectionsForNode(nodeId);
 
             // Remove from parent's children
             if (n.parentId) {
@@ -384,11 +402,29 @@ export const useSceneGraphStore = create<SceneGraphStore>()(
               }
             }
 
-            // Remove connections involving this node
+            // Remove connections involving this node from the connections map
             state.connections.forEach((conn, connId) => {
               if (conn.from.nodeId === nodeId || conn.to.nodeId === nodeId) {
-                removedConnections.push({ ...conn });
                 state.connections.delete(connId);
+
+                // Also remove from the target node's widget.connections
+                if (conn.to.nodeId !== nodeId) {
+                  const toNode = state.nodes.get(conn.to.nodeId);
+                  if (toNode?.widget) {
+                    toNode.widget.connections = toNode.widget.connections.filter(
+                      (c) => c.id !== connId
+                    );
+                  }
+                }
+                // Also remove from source node's widget.connections if it references this
+                if (conn.from.nodeId !== nodeId) {
+                  const fromNode = state.nodes.get(conn.from.nodeId);
+                  if (fromNode?.widget) {
+                    fromNode.widget.connections = fromNode.widget.connections.filter(
+                      (c) => c.id !== connId
+                    );
+                  }
+                }
               }
             });
 
@@ -423,13 +459,13 @@ export const useSceneGraphStore = create<SceneGraphStore>()(
             removeOne(id);
           }
 
-          // History
+          // History - store in reverse order so undo restores parent before children
           state.history = state.history.slice(0, state.historyIndex + 1);
           state.history.push(
             createHistoryEntry(
               'remove',
               `Remove ${node.name}`,
-              { nodes: removedNodes, connections: removedConnections },
+              { nodes: removedNodes.reverse(), connections: removedConnections },
               { nodeId: id, cascade: options.cascade }
             )
           );
@@ -844,6 +880,12 @@ export const useSceneGraphStore = create<SceneGraphStore>()(
         );
       },
 
+      getConnectionsInvolving: (nodeId) => {
+        return Array.from(get().connections.values()).filter(
+          (c) => c.from.nodeId === nodeId || c.to.nodeId === nodeId
+        );
+      },
+
       // =================================================================
       // UX SUPPORT METHODS
       // =================================================================
@@ -1227,14 +1269,26 @@ export const useSceneGraphStore = create<SceneGraphStore>()(
                 nodes: HierarchyNode[];
                 connections: SlotConnection[];
               };
-              nodes.forEach((n) => state.nodes.set(n.id, n));
-              connections.forEach((c) => state.connections.set(c.id, c));
+              // Restore nodes first (they're stored in parent-first order after reverse)
+              nodes.forEach((n) => state.nodes.set(n.id, structuredClone(n)));
               // Restore parent-child relationships
               nodes.forEach((n) => {
                 if (n.parentId) {
                   const parent = state.nodes.get(n.parentId);
                   if (parent && !parent.childIds.includes(n.id)) {
                     parent.childIds.push(n.id);
+                  }
+                }
+              });
+              // Restore connections to the connections map
+              connections.forEach((c) => state.connections.set(c.id, structuredClone(c)));
+              // Restore connections to target node's widget.connections
+              connections.forEach((c) => {
+                const toNode = state.nodes.get(c.to.nodeId);
+                if (toNode?.widget) {
+                  // Only add if not already present
+                  if (!toNode.widget.connections.find((conn) => conn.id === c.id)) {
+                    toNode.widget.connections.push(structuredClone(c));
                   }
                 }
               });
@@ -1248,12 +1302,29 @@ export const useSceneGraphStore = create<SceneGraphStore>()(
             }
             case 'connect': {
               const { connectionId } = entry.undoData as { connectionId: string };
+              const connection = state.connections.get(connectionId);
+              if (connection) {
+                // Remove from target node's widget.connections
+                const toNode = state.nodes.get(connection.to.nodeId);
+                if (toNode?.widget) {
+                  toNode.widget.connections = toNode.widget.connections.filter(
+                    (c) => c.id !== connectionId
+                  );
+                }
+              }
               state.connections.delete(connectionId);
               break;
             }
             case 'disconnect': {
               const { connection } = entry.undoData as { connection: SlotConnection };
               state.connections.set(connection.id, connection);
+              // Restore to target node's widget.connections
+              const toNode = state.nodes.get(connection.to.nodeId);
+              if (toNode?.widget) {
+                if (!toNode.widget.connections.find((c) => c.id === connection.id)) {
+                  toNode.widget.connections.push(connection);
+                }
+              }
               break;
             }
             case 'reparent': {
@@ -1313,27 +1384,54 @@ export const useSceneGraphStore = create<SceneGraphStore>()(
             }
             case 'remove': {
               const { nodeId, cascade } = entry.redoData as { nodeId: string; cascade: boolean };
-              // Simplified - just remove the node
-              const node = state.nodes.get(nodeId);
-              if (node) {
-                if (node.parentId) {
-                  const parent = state.nodes.get(node.parentId);
+              // Get all connections involving nodes we're about to remove
+              const collectConnections = (nId: string): SlotConnection[] => {
+                const conns: SlotConnection[] = [];
+                state.connections.forEach((conn) => {
+                  if (conn.from.nodeId === nId || conn.to.nodeId === nId) {
+                    conns.push(conn);
+                  }
+                });
+                return conns;
+              };
+
+              const removeRecursive = (id: string) => {
+                const n = state.nodes.get(id);
+                if (!n) return;
+
+                // Remove connections involving this node
+                const conns = collectConnections(id);
+                conns.forEach((conn) => {
+                  state.connections.delete(conn.id);
+                  // Remove from target node's widget.connections
+                  if (conn.to.nodeId !== id) {
+                    const toNode = state.nodes.get(conn.to.nodeId);
+                    if (toNode?.widget) {
+                      toNode.widget.connections = toNode.widget.connections.filter(
+                        (c) => c.id !== conn.id
+                      );
+                    }
+                  }
+                });
+
+                if (cascade) {
+                  [...n.childIds].forEach(removeRecursive);
+                }
+
+                // Remove from parent
+                if (n.parentId) {
+                  const parent = state.nodes.get(n.parentId);
                   if (parent) {
-                    parent.childIds = parent.childIds.filter((id) => id !== nodeId);
+                    parent.childIds = parent.childIds.filter((cid) => cid !== id);
                   }
                 }
-                if (cascade) {
-                  const removeRecursive = (id: string) => {
-                    const n = state.nodes.get(id);
-                    if (!n) return;
-                    [...n.childIds].forEach(removeRecursive);
-                    state.nodes.delete(id);
-                  };
-                  removeRecursive(nodeId);
-                } else {
-                  state.nodes.delete(nodeId);
-                }
-              }
+
+                state.nodes.delete(id);
+                state.selectedIds.delete(id);
+                state.expandedIds.delete(id);
+              };
+
+              removeRecursive(nodeId);
               break;
             }
             case 'update': {
@@ -1348,10 +1446,27 @@ export const useSceneGraphStore = create<SceneGraphStore>()(
             case 'connect': {
               const { connection } = entry.redoData as { connection: SlotConnection };
               state.connections.set(connection.id, connection);
+              // Add to target node's widget.connections
+              const toNode = state.nodes.get(connection.to.nodeId);
+              if (toNode?.widget) {
+                if (!toNode.widget.connections.find((c) => c.id === connection.id)) {
+                  toNode.widget.connections.push(connection);
+                }
+              }
               break;
             }
             case 'disconnect': {
               const { connectionId } = entry.redoData as { connectionId: string };
+              const connection = state.connections.get(connectionId);
+              if (connection) {
+                // Remove from target node's widget.connections
+                const toNode = state.nodes.get(connection.to.nodeId);
+                if (toNode?.widget) {
+                  toNode.widget.connections = toNode.widget.connections.filter(
+                    (c) => c.id !== connectionId
+                  );
+                }
+              }
               state.connections.delete(connectionId);
               break;
             }

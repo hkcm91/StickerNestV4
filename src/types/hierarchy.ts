@@ -10,9 +10,16 @@
  * Core Principle: The hierarchy IS the data flow graph.
  * Parent-child relationships define both spatial and data relationships.
  *
+ * Slot System Key Principles:
+ * - Slot IDs are STABLE identifiers that never change between versions
+ * - Slot names are display strings that can change freely
+ * - Migrations define how to transform connections between widget versions
+ *
  * @module hierarchy
- * @version 4.0.0
+ * @version 4.1.0
  */
+
+import type { VersionMigrationMap } from './slotMigration';
 
 // =============================================================================
 // PART 1: CORE ENGINE vs WIDGET BOUNDARY
@@ -445,6 +452,12 @@ export type SlotCardinality =
  * A Slot is a typed connection point on a widget.
  * Slots are the "Lego pegs" that allow widgets to snap together.
  *
+ * IMPORTANT: Slot IDs vs Names
+ * - `id` is a STABLE identifier that NEVER changes between versions
+ * - `name` is a display string that CAN change freely
+ * - Connections reference slots by ID, so IDs must remain stable
+ * - Use migrations to handle ID changes when absolutely necessary
+ *
  * Example slots on a Character widget:
  * - input "visual" (sprite | model) - what this character looks like
  * - input "ai" (ai) - how this character behaves
@@ -453,10 +466,19 @@ export type SlotCardinality =
  * - output "events" (event) - what this character does (attacked, died, etc.)
  */
 export interface SlotDefinition {
-  /** Unique identifier within this widget */
+  /**
+   * Stable unique identifier within this widget.
+   * NEVER change this value after initial release - it would break existing connections.
+   * Use `slotRenames` in migrations if you absolutely must change an ID.
+   * @example 'visual', 'dataInput', 'triggerOut'
+   */
   id: string;
 
-  /** Human-readable name */
+  /**
+   * Human-readable display name.
+   * This CAN change between versions without breaking connections.
+   * @example 'Visual Appearance', 'Data Input', 'Trigger Output'
+   */
   name: string;
 
   /** Description for tooltips */
@@ -617,6 +639,64 @@ export interface HierarchyNode {
 }
 
 /**
+ * Scene physics configuration.
+ * Full configuration for per-scene physics with opt-in behavior.
+ */
+export interface ScenePhysicsSettings {
+  /**
+   * Whether physics simulation is enabled for this scene.
+   * When false, physics step() is skipped entirely (no CPU cost).
+   * @default false
+   */
+  enabled: boolean;
+
+  /**
+   * Whether to auto-enable physics when a physics widget is added.
+   * If true, adding a widget with capabilities.physics = true will
+   * automatically set enabled = true.
+   * @default true
+   */
+  autoEnable: boolean;
+
+  /**
+   * Gravity vector applied to all dynamic bodies.
+   * @default { x: 0, y: 980 } (downward gravity)
+   */
+  gravity: { x: number; y: number };
+
+  /**
+   * World bounds for physics simulation.
+   * Bodies exiting these bounds can be optionally destroyed or wrapped.
+   * If undefined, world is unbounded.
+   */
+  worldBounds?: {
+    width: number;
+    height: number;
+  };
+
+  /**
+   * What happens when a body exits world bounds.
+   * - 'none': Nothing, body continues outside bounds
+   * - 'destroy': Remove the body from simulation
+   * - 'wrap': Wrap to opposite side
+   * - 'bounce': Bounce off world bounds
+   * @default 'none'
+   */
+  boundsAction?: 'none' | 'destroy' | 'wrap' | 'bounce';
+}
+
+/**
+ * Default scene physics settings.
+ * Physics is OFF by default but will auto-enable when needed.
+ */
+export const DEFAULT_SCENE_PHYSICS_SETTINGS: ScenePhysicsSettings = {
+  enabled: false,
+  autoEnable: true,
+  gravity: { x: 0, y: 980 },
+  boundsAction: 'none',
+};
+
+/**
  * Scene root node - the top of the hierarchy
  */
 export interface SceneRootNode extends HierarchyNode {
@@ -633,7 +713,12 @@ export interface SceneRootNode extends HierarchyNode {
     };
     /** Global scene settings */
     settings: {
-      physics?: { gravity: { x: number; y: number } };
+      /**
+       * Physics configuration for this scene.
+       * Supports full ScenePhysicsSettings or legacy { gravity: { x, y } } format.
+       * @see ScenePhysicsSettings for full options
+       */
+      physics?: ScenePhysicsSettings | { gravity: { x: number; y: number } };
       audio?: { masterVolume: number };
       rendering?: { pixelRatio: number; antialias: boolean };
     };
@@ -753,6 +838,26 @@ export interface WidgetManifestV4 {
       configuration: Record<string, unknown>;
     }>;
   };
+
+  // === Versioning & Migration ===
+  /**
+   * Slot migration rules between versions.
+   * Defines how to migrate existing slot connections when upgrading.
+   * Key format: "fromVersion -> toVersion" (e.g., "1.0.0 -> 2.0.0")
+   *
+   * @example
+   * {
+   *   '1.0.0 -> 2.0.0': {
+   *     slotRenames: { 'img': 'image' },
+   *     removedSlots: ['legacyField'],
+   *     slotTypeChanges: {
+   *       'count': { from: 'string', to: 'number', coerce: true }
+   *     }
+   *   }
+   * }
+   * @see VersionMigrationMap for full migration schema
+   */
+  migrations?: VersionMigrationMap;
 }
 
 // =============================================================================
@@ -986,4 +1091,105 @@ interface InputEvent {
   type: 'key' | 'mouse' | 'touch' | 'gamepad';
   action: 'down' | 'up' | 'move';
   data: unknown;
+}
+
+// =============================================================================
+// PART 10: WIDGET SPAWN COMMAND API
+// =============================================================================
+
+/**
+ * Command for widgets to spawn other widgets through the command system.
+ * Widgets run in iframes and can't directly modify the scene graph,
+ * so they emit spawn commands that core processes.
+ *
+ * Use cases:
+ * - AI Brain spawning enemies
+ * - Storybook creating pages
+ * - Spawner widgets creating entities
+ */
+export interface SpawnNodeCommand {
+  /** Command type identifier */
+  type: 'node:spawn';
+
+  /** Use existing widget template from library */
+  templateId?: string;
+
+  /** Or specify manifest ID directly */
+  manifestId?: string;
+
+  /** Position for the spawned node */
+  position?: { x: number; y: number };
+
+  /** Parent node ID (default: scene root) */
+  parentId?: string;
+
+  /** Initial state to apply to the spawned widget */
+  initialState?: Record<string, unknown>;
+
+  /** Optional name override for the spawned node */
+  name?: string;
+
+  /** Optional tags to apply to the spawned node */
+  tags?: string[];
+}
+
+/**
+ * Response from a spawn command
+ */
+export interface SpawnResponse {
+  /** Whether the spawn succeeded */
+  success: boolean;
+
+  /** ID of the created node (if successful) */
+  nodeId?: string;
+
+  /** Error message (if failed) */
+  error?: string;
+
+  /** Additional spawn metadata */
+  metadata?: {
+    /** The manifest ID that was used */
+    manifestId?: string;
+    /** The template ID that was used (if template-based) */
+    templateId?: string;
+    /** Final position of the spawned node */
+    position?: { x: number; y: number };
+  };
+}
+
+/**
+ * All widget command types (extensible union)
+ */
+export type WidgetCommand =
+  | SpawnNodeCommand
+  | { type: 'node:destroy'; nodeId: string }
+  | { type: 'node:update'; nodeId: string; updates: Partial<HierarchyNode> }
+  | { type: 'slot:connect'; from: { nodeId: string; slotId: string }; to: { nodeId: string; slotId: string } }
+  | { type: 'slot:disconnect'; connectionId: string };
+
+/**
+ * Spawn permission declaration for widget capabilities.
+ * Widgets must declare which templates/manifests they're allowed to spawn.
+ */
+export interface SpawnCapability {
+  /**
+   * Template IDs or manifest IDs this widget is allowed to spawn.
+   * Use wildcards for patterns:
+   * - 'enemy' - specific template called 'enemy'
+   * - 'enemy.*' - any template starting with 'enemy.'
+   * - '*' - any template (requires elevated trust)
+   */
+  canSpawn?: string[];
+
+  /**
+   * Maximum number of nodes this widget can have spawned at once.
+   * Prevents runaway spawning.
+   */
+  maxSpawnedNodes?: number;
+
+  /**
+   * Cooldown in milliseconds between spawn commands.
+   * Prevents spam spawning.
+   */
+  spawnCooldownMs?: number;
 }

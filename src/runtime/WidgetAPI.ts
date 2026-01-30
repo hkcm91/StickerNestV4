@@ -784,6 +784,87 @@ export function generateWidgetSDKScript(instanceId: string, assetBaseUrl: string
         });
         postToParent('HISTORY_QUERY', { query: 'canRedo', requestId: reqId });
       });
+    },
+
+    // ==================
+    // Spawn API
+    // ==================
+
+    /**
+     * Spawn a new widget/node in the scene.
+     * Requires 'canSpawn' capability in manifest declaring allowed templates.
+     *
+     * @param options - Spawn options
+     * @param options.templateId - Use existing widget template from library
+     * @param options.manifestId - Or specify manifest ID directly
+     * @param options.position - Position for the spawned node {x, y}
+     * @param options.parentId - Parent node ID (default: scene root)
+     * @param options.initialState - Initial state to apply to the spawned widget
+     * @param options.name - Optional name override for the spawned node
+     * @param options.tags - Optional tags to apply to the spawned node
+     * @returns Promise resolving to spawn response {success, nodeId?, error?, metadata?}
+     *
+     * @example
+     * // Spawn an enemy at position (100, 200)
+     * const result = await WidgetAPI.spawn({
+     *   templateId: 'enemy',
+     *   position: { x: 100, y: 200 },
+     *   initialState: { health: 100, type: 'goblin' }
+     * });
+     *
+     * if (result.success) {
+     *   console.log('Spawned enemy with ID:', result.nodeId);
+     * } else {
+     *   console.error('Spawn failed:', result.error);
+     * }
+     */
+    spawn: function(options) {
+      return new Promise(function(resolve, reject) {
+        const reqId = ++apiRequestId;
+        const timeoutId = setTimeout(function() {
+          if (pendingApiRequests.has(reqId)) {
+            pendingApiRequests.delete(reqId);
+            resolve({ success: false, error: 'Spawn request timeout' });
+          }
+        }, 30000);
+
+        pendingApiRequests.set(reqId, {
+          resolve: function(response) {
+            resolve(response);
+          },
+          reject: function(err) {
+            resolve({ success: false, error: String(err) });
+          },
+          timeoutId: timeoutId
+        });
+
+        postToParent('SPAWN_REQUEST', {
+          command: {
+            type: 'node:spawn',
+            templateId: options.templateId,
+            manifestId: options.manifestId,
+            position: options.position,
+            parentId: options.parentId,
+            initialState: options.initialState,
+            name: options.name,
+            tags: options.tags
+          },
+          requestId: reqId
+        });
+      });
+    },
+
+    /**
+     * Spawn multiple widgets at once.
+     * Each spawn is processed independently.
+     *
+     * @param spawns - Array of spawn options (same as spawn())
+     * @returns Promise resolving to array of spawn responses
+     */
+    spawnMany: function(spawns) {
+      return Promise.all(spawns.map(function(options) {
+        return window.WidgetAPI.spawn(options);
+      }));
     }
   };
 
@@ -825,6 +906,20 @@ export function generateWidgetSDKScript(instanceId: string, assetBaseUrl: string
       case 'RESPONSE':
         handleApiResponse(data.payload);
         break;
+      case 'SPAWN_RESPONSE':
+        handleSpawnResponse(data.payload);
+        break;
+    }
+  }
+
+  function handleSpawnResponse(payload) {
+    const { requestId, response } = payload;
+    const pending = pendingApiRequests.get(requestId);
+
+    if (pending) {
+      clearTimeout(pending.timeoutId);
+      pendingApiRequests.delete(requestId);
+      pending.resolve(response);
     }
   }
 

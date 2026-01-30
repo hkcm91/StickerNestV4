@@ -28,7 +28,9 @@ export type ParentToWidgetMessageType =
   | 'DESTROY'        // Widget is being destroyed
   | 'RESIZE'         // Widget container was resized
   | 'CAPABILITY'     // Capability response (storage, network, etc.)
-  | 'SETTINGS_UPDATE'; // Settings have changed
+  | 'SETTINGS_UPDATE' // Settings have changed
+  | 'SPAWN_RESPONSE' // Response to a spawn request
+  | 'RESPONSE';      // Generic response (for history queries, etc.)
 
 /**
  * Widget-to-Parent message types
@@ -43,7 +45,12 @@ export type WidgetToParentMessageType =
   | 'CAPABILITY_REQUEST' // Request capability access
   | 'OUTPUT'         // Pipeline output
   | 'CANVAS_REQUEST' // Request canvas operation
-  | 'CONTENT_SIZE';  // Report actual content dimensions
+  | 'CONTENT_SIZE'   // Report actual content dimensions
+  | 'SPAWN_REQUEST'  // Request to spawn a new widget/node
+  | 'HISTORY_RECORD' // Record history entry for undo/redo
+  | 'HISTORY_GROUP_START' // Start a history group
+  | 'HISTORY_GROUP_END'   // End a history group
+  | 'HISTORY_QUERY'; // Query history state
 
 /**
  * Message structure for parent-to-widget communication

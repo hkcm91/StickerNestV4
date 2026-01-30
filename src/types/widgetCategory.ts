@@ -184,6 +184,57 @@ export interface WidgetCapabilities {
   supportsMobile?: boolean;
   /** Works in VR/AR */
   supportsXR?: boolean;
+
+  // === SPAWN CAPABILITY ===
+  /**
+   * Template IDs or manifest IDs this widget is allowed to spawn.
+   * Widgets run in iframes and can't directly modify the scene graph,
+   * so they must declare spawn permissions upfront.
+   *
+   * Use patterns:
+   * - 'enemy' - specific template called 'enemy'
+   * - 'enemy.*' - any template starting with 'enemy.'
+   * - '*' - any template (requires elevated trust)
+   *
+   * Examples:
+   * - ['enemy', 'projectile'] - AI Brain can spawn enemies and projectiles
+   * - ['page'] - Storybook can create pages
+   * - ['spawner.*'] - Spawner manager can spawn other spawners
+   */
+  canSpawn?: string[];
+
+  /**
+   * Maximum number of nodes this widget can have spawned at once.
+   * Prevents runaway spawning (default: 100).
+   */
+  maxSpawnedNodes?: number;
+
+  /**
+   * Cooldown in milliseconds between spawn commands.
+   * Prevents spam spawning (default: 0 - no cooldown).
+   */
+  spawnCooldownMs?: number;
+
+  // === PHYSICS ===
+  /**
+   * Whether this widget uses the physics engine.
+   * When true and scene has autoEnable=true, adding this widget
+   * will automatically enable physics for the scene.
+   */
+  physics?: boolean;
+  /**
+   * Physics body type this widget creates.
+   * - 'dynamic': Affected by forces and gravity
+   * - 'kinematic': Moves but not affected by forces
+   * - 'static': Never moves
+   * @default 'dynamic'
+   */
+  physicsBodyType?: 'dynamic' | 'kinematic' | 'static';
+  /**
+   * Whether this widget acts as a trigger volume (no collision response).
+   * @default false
+   */
+  physicsTrigger?: boolean;
 }
 
 /**
@@ -225,6 +276,7 @@ export const CAPABILITY_FILTERS: CapabilityFilter[] = [
   { id: 'playsMedia', name: 'Media Player', description: 'Plays audio/video', icon: 'play' },
   { id: 'container', name: 'Container', description: 'Can hold other widgets', icon: 'layers' },
   { id: 'supportsXR', name: 'VR/AR Ready', description: 'Works in XR', icon: 'glasses' },
+  { id: 'physics', name: 'Physics', description: 'Uses physics simulation', icon: 'activity' },
 ];
 
 // =============================================================================
