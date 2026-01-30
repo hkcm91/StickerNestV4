@@ -2,6 +2,7 @@
 
 > **Status**: Planning
 > **Created**: 2026-01-30
+> **Updated**: 2026-01-30
 > **Authors**: Architecture Review Session
 
 ---
@@ -25,17 +26,19 @@ StickerNest v4 is conceptually brilliant but structurally overbuilt. The engine 
 1. [Philosophy](#1-philosophy)
 2. [Three-Layer Architecture](#2-three-layer-architecture)
 3. [The Hierarchy Model](#3-the-hierarchy-model)
-4. [Platform Layer Design](#4-platform-layer-design)
-5. [Engine Core Design](#5-engine-core-design)
-6. [Widget Layer Design](#6-widget-layer-design)
-7. [Social System Design](#7-social-system-design)
-8. [Multi-User & Collaboration](#8-multi-user--collaboration)
-9. [API Credentials System](#9-api-credentials-system)
-10. [v4 Audit Plan](#10-v4-audit-plan)
-11. [Migration Strategy](#11-migration-strategy)
-12. [Implementation Phases](#12-implementation-phases)
-13. [Success Criteria](#13-success-criteria)
-14. [Appendix: v4 Problem Inventory](#appendix-v4-problem-inventory)
+4. [Canvas as Node](#4-canvas-as-node)
+5. [Cross-Canvas Communication](#5-cross-canvas-communication)
+6. [Platform Layer Design](#6-platform-layer-design)
+7. [Engine Core Design](#7-engine-core-design)
+8. [Widget Layer Design](#8-widget-layer-design)
+9. [Social System Design](#9-social-system-design)
+10. [Multi-User & Collaboration](#10-multi-user--collaboration)
+11. [API Credentials System](#11-api-credentials-system)
+12. [v4 Audit Plan](#12-v4-audit-plan)
+13. [Migration Strategy](#13-migration-strategy)
+14. [Implementation Phases](#14-implementation-phases)
+15. [Success Criteria](#15-success-criteria)
+16. [Appendix: v4 Problem Inventory](#appendix-v4-problem-inventory)
 
 ---
 
@@ -44,9 +47,9 @@ StickerNest v4 is conceptually brilliant but structurally overbuilt. The engine 
 ### What StickerNest Is
 
 StickerNest is a **creative engine** where:
-- Everything is a canvas
-- Canvases contain widgets (nodes)
-- Widgets connect through typed ports
+- Everything is a node (including canvases)
+- Canvases contain nodes (widgets, groups, other canvases)
+- Nodes connect through typed ports
 - The hierarchy is the source of truth
 - Users build, share, and remix
 
@@ -60,24 +63,29 @@ StickerNest is a **creative engine** where:
 
 ```
 1. HIERARCHY IS INESCAPABLE
-   Nothing exists outside the canvas tree.
+   Nothing exists outside the node tree.
    No exceptions. No shortcuts. No bypass stores.
 
-2. THREE CLEAN LAYERS
+2. CANVAS IS A NODE
+   Canvases are nodes, not special containers.
+   Widgets can alter canvas properties.
+   Canvases can nest inside canvases.
+
+3. THREE CLEAN LAYERS
    Platform = shared backend infrastructure
    Engine = hierarchy, nodes, events, ports
    Widgets = UI built on engine, calling platform
 
-3. LESS IS MORE
+4. LESS IS MORE
    Delete before adding.
    Merge before creating.
    Prove before scaling.
 
-4. ONE WORKING WORLD
+5. ONE WORKING WORLD
    A single canvas with widgets that save and reload
    is worth more than ten theoretical systems.
 
-5. PRODUCT SURFACE IS WIDGETS
+6. PRODUCT SURFACE IS WIDGETS
    If it's user-facing and not structural, it's a widget.
    Social, AI, integrations = widgets, not engine.
 ```
@@ -93,7 +101,7 @@ StickerNest is a **creative engine** where:
 │  Built-in + Marketplace + User-created                         │
 ├─────────────────────────────────────────────────────────────────┤
 │                         ENGINE LAYER                            │
-│  Canvas → Node hierarchy, EventBus, Ports, Capabilities        │
+│  Node hierarchy (canvas is a node), EventBus, Ports, Caps      │
 │  Runtime sandbox, Persistence, Local state                      │
 ├─────────────────────────────────────────────────────────────────┤
 │                        PLATFORM LAYER                           │
@@ -129,42 +137,43 @@ Widget ──calls──▶ Engine API ──if needed──▶ Platform API
 
 ### The Universal Abstraction
 
-Everything is a node in a canvas tree:
+**Everything is a node.** Canvas is not special - it's just a node type.
 
 ```
-Canvas (root node)
-├── Node (widget, group, container, or grid)
-│   ├── Node
-│   │   └── Node
-│   └── Node
-└── Node
-    └── Node
+Node (kind: 'canvas', root)
+├── Node (kind: 'widget')
+├── Node (kind: 'canvas')          ← Nested canvas!
+│   ├── Node (kind: 'widget')
+│   └── Node (kind: 'widget')
+├── Node (kind: 'group')
+│   ├── Node (kind: 'widget')
+│   └── Node (kind: 'widget')
+└── Node (kind: 'grid')
+    ├── Node (kind: 'widget')
+    └── Node (kind: 'widget')
 ```
 
 ### Node Types
 
-| Type | Description | Can Have Children |
-|------|-------------|-------------------|
-| `widget` | Leaf node, renders content | No (unless container) |
-| `container` | Widget with slots for children | Yes |
-| `group` | Logical grouping, no render | Yes |
-| `grid` | Spatial layout for children | Yes |
-| `canvas` | Root node, the world | Yes |
+| Type | Description | Can Have Children | Has Own Coordinate Space |
+|------|-------------|-------------------|-------------------------|
+| `canvas` | A world/workspace | Yes | Yes |
+| `widget` | Leaf node, renders component | No (unless container) | No |
+| `container` | Widget with slots for children | Yes | No |
+| `group` | Logical grouping, no render | Yes | No |
+| `grid` | Spatial layout for children | Yes | Yes (cells) |
 
-### Node Structure
+### Base Node Structure
 
 ```typescript
-interface CanvasNode {
+interface BaseNode {
   // Identity
   id: string;
-  kind: 'widget' | 'container' | 'group' | 'grid' | 'canvas';
+  kind: 'canvas' | 'widget' | 'container' | 'group' | 'grid';
 
   // Hierarchy
   parentId: string | null;
   childIds: string[];
-
-  // For widgets
-  widgetDefId?: string;
 
   // Transform (position in parent's space)
   transform: {
@@ -177,7 +186,7 @@ interface CanvasNode {
     zIndex: number;
   };
 
-  // State (widget-specific data)
+  // State (node-specific data)
   state: Record<string, unknown>;
 
   // Ports (for connections)
@@ -202,7 +211,9 @@ interface CanvasNode {
 ║  - Widget state? Stored on the node.                           ║
 ║  - Widget position? Transform on the node.                     ║
 ║  - Widget connections? Ports on the node.                      ║
+║  - Canvas properties? State on the canvas node.                ║
 ║  - Grid cells? Child nodes of grid node.                       ║
+║  - Nested canvas? Child node with kind: 'canvas'.              ║
 ║  - Persistence? Serialize the hierarchy.                       ║
 ║  - Collaboration? Sync the hierarchy.                          ║
 ╚════════════════════════════════════════════════════════════════╝
@@ -210,7 +221,303 @@ interface CanvasNode {
 
 ---
 
-## 4. Platform Layer Design
+## 4. Canvas as Node
+
+### Canvas is Not Special
+
+Canvas is a node type like any other. This means:
+- Canvases can be nested (canvas inside canvas)
+- Widgets can read/write canvas properties
+- Canvas state follows the same rules as widget state
+- Ports can connect across canvas boundaries
+
+### Canvas Node Structure
+
+```typescript
+interface CanvasNode extends BaseNode {
+  kind: 'canvas';
+
+  // Canvas-specific state (widgets can alter these via ports or direct access)
+  state: {
+    // Appearance
+    background: string | Gradient | Image;
+    theme: ThemeId;
+    gridVisible: boolean;
+    gridSize: number;
+    gridSnap: boolean;
+
+    // Bounds
+    width: number;
+    height: number;
+    infinite: boolean;  // or bounded
+
+    // Viewport (current view state)
+    pannable: boolean;
+    zoomable: boolean;
+    zoomLevel: number;
+    zoomMin: number;
+    zoomMax: number;
+    panOffset: { x: number; y: number };
+
+    // Metadata
+    title: string;
+    description: string;
+    thumbnail?: string;
+    tags: string[];
+
+    // Permissions (synced to platform)
+    visibility: 'private' | 'unlisted' | 'public';
+
+    // Playback (for interactive canvases)
+    playing: boolean;
+    playbackSpeed: number;
+  };
+
+  // Canvas has implicit input ports (widgets can connect to these)
+  implicitInputs: {
+    background: PortDefinition;
+    theme: PortDefinition;
+    zoom: PortDefinition;
+    pan: PortDefinition;
+    playing: PortDefinition;
+  };
+
+  // Canvas can have output ports (publish data to children or siblings)
+  implicitOutputs: {
+    viewport: PortDefinition;     // Current view state
+    dimensions: PortDefinition;   // Width/height
+    pointerPosition: PortDefinition;  // Mouse/touch position
+  };
+}
+```
+
+### Widgets Altering Canvas
+
+Widgets can modify their containing canvas (or any ancestor canvas):
+
+```typescript
+// Method 1: Direct state access
+function BackgroundPicker({ runtime }: WidgetProps) {
+  const setBackground = (color: string) => {
+    const canvas = runtime.nodes.getAncestor(runtime.nodeId, 'canvas');
+    runtime.state.set(canvas.id, 'background', color);
+  };
+
+  return <ColorPicker onChange={setBackground} />;
+}
+
+// Method 2: Port connection
+// Widget outputs connect to canvas implicit inputs
+manifest: {
+  outputs: [
+    { name: 'color', type: 'color' }
+  ]
+}
+
+// User connects: ColorPicker.color → Canvas.background
+// Now color changes automatically update canvas background
+```
+
+### Canvas Implicit Ports
+
+Every canvas node has implicit input ports that widgets can connect to:
+
+| Port | Type | Description |
+|------|------|-------------|
+| `background` | `color \| gradient \| image` | Sets canvas background |
+| `theme` | `themeId` | Switches canvas theme |
+| `zoom` | `number` | Sets zoom level |
+| `pan` | `{ x, y }` | Sets pan offset |
+| `playing` | `boolean` | Starts/stops playback |
+| `gridVisible` | `boolean` | Shows/hides grid |
+| `title` | `string` | Updates canvas title |
+
+And implicit output ports that widgets can read:
+
+| Port | Type | Description |
+|------|------|-------------|
+| `viewport` | `Viewport` | Current zoom, pan, dimensions |
+| `dimensions` | `{ w, h }` | Canvas size |
+| `pointer` | `{ x, y }` | Current pointer position |
+| `time` | `number` | Playback time (if playing) |
+
+### Nested Canvases
+
+Since canvas is a node, canvases can contain other canvases:
+
+```
+Root Canvas (user's workspace)
+├── Header Widget
+├── Sidebar Widget
+└── Game Canvas (nested, kind: 'canvas')
+    ├── Player Widget
+    ├── Enemy Widgets
+    └── Level Canvas (doubly nested)
+        └── Tile Widgets
+```
+
+Each nested canvas:
+- Has its own coordinate space
+- Has its own state (background, zoom, etc.)
+- Can be navigated into (drill-down)
+- Can be collapsed in hierarchy view
+- Receives data from parent via ports
+- Is sandboxed (can't directly access parent's nodes)
+
+### Canvas Navigation
+
+```typescript
+// Engine provides navigation between canvases
+interface EngineAPI {
+  canvas: {
+    // Get current active canvas
+    getActive(): CanvasNode;
+
+    // Navigate into a nested canvas
+    enter(canvasNodeId: string): void;
+
+    // Navigate up to parent canvas
+    exit(): void;
+
+    // Get breadcrumb path
+    getPath(): CanvasNode[];
+  };
+}
+```
+
+UI shows breadcrumbs:
+```
+Root > Game Canvas > Level 1
+[←] [Home] / [Game Canvas] / [Level 1]
+```
+
+---
+
+## 5. Cross-Canvas Communication
+
+### Within the Hierarchy: Ports
+
+Nodes within the same hierarchy tree can connect via ports, even across canvas boundaries:
+
+```
+Root Canvas
+├── Data Canvas (nested)
+│   ├── DataLoader widget
+│   └── DataFilter widget
+│       └── output: filteredData ───────┐
+│                                       │
+└── Display Canvas (nested)             │
+    └── ChartWidget                     │
+        └── input: data ◀───────────────┘
+
+The port connection crosses canvas boundaries but stays in the hierarchy.
+```
+
+### Port Routing Rules
+
+```typescript
+// Ports can connect to:
+// 1. Siblings (same parent)
+// 2. Parent's siblings (uncle/aunt nodes)
+// 3. Descendants of siblings (cousin nodes)
+// 4. Canvas implicit ports (ancestor canvases)
+
+// Ports CANNOT connect to:
+// 1. Nodes in a completely different hierarchy (different user's canvas)
+// 2. Nodes that would create a cycle
+
+interface PortConnection {
+  id: string;
+  fromNode: string;      // Can be in different canvas
+  fromPort: string;
+  toNode: string;        // Can be in different canvas
+  toPort: string;
+  // Path through hierarchy for routing
+  path: string[];
+}
+```
+
+### Across Users: Platform DataSources
+
+When you need data from a canvas you don't own (different user, different session):
+
+```
+Your Canvas                           Platform                        Their Canvas
+├── FeedWidget                                                        ├── Public Output
+│   └── input ◀───────────────── DataSource ◀─────────────────────────┘
+```
+
+DataSources are platform-mediated and require:
+- The source canvas to publish outputs explicitly
+- Permissions (public, or shared with you)
+- Real-time subscription for live updates
+
+### DataSource Types
+
+| Type | Description | Example |
+|------|-------------|---------|
+| **Canvas Output** | Published output from another canvas | Friend's "characterData" |
+| **User Vault** | Your persistent data collections | "My Characters" database |
+| **Shared Collection** | Multi-user shared data | "Party Inventory" |
+| **External API** | Third-party data (via credential system) | Notion database |
+| **Real-time Channel** | Live platform events | Chat, notifications |
+
+### Publishing Canvas Outputs
+
+A canvas can publish some of its data for external consumption:
+
+```typescript
+// Canvas state includes published outputs
+interface CanvasNode {
+  state: {
+    // ... other state ...
+
+    // Published outputs (available as DataSources)
+    publishedOutputs: {
+      [name: string]: {
+        description: string;
+        type: PortType;
+        value: unknown;
+        public: boolean;  // Anyone can subscribe
+      };
+    };
+  };
+}
+```
+
+Widgets can write to published outputs:
+
+```typescript
+// Widget that publishes data for external use
+function CharacterExporter({ runtime }: WidgetProps) {
+  const publishCharacter = (character: Character) => {
+    const canvas = runtime.nodes.getAncestor(runtime.nodeId, 'canvas');
+    runtime.state.patch(canvas.id, {
+      'publishedOutputs.character': {
+        description: 'Current character data',
+        type: 'entity:character',
+        value: character,
+        public: true,
+      }
+    });
+  };
+}
+```
+
+### Cross-Canvas Summary
+
+| Scenario | Mechanism | Speed |
+|----------|-----------|-------|
+| Widget → Widget (same canvas) | Ports | Instant |
+| Widget → Canvas (modify background) | Ports or state access | Instant |
+| Widget → Widget (nested canvas) | Ports (hierarchy traversal) | Instant |
+| Widget → Widget (sibling canvas) | Ports (up then down) | Instant |
+| Widget → Another user's canvas | Platform DataSource | Network latency |
+| Widget → External API | Platform DataSource | Network latency |
+
+---
+
+## 6. Platform Layer Design
 
 ### What Platform Provides
 
@@ -233,6 +540,12 @@ Platform Services (Backend)
 │   ├── Asset storage (images, files)
 │   ├── Version history
 │   └── Permissions
+│
+├── DataSourceService
+│   ├── Published canvas outputs
+│   ├── User vault collections
+│   ├── Shared collections
+│   └── Subscriptions
 │
 ├── DiscoveryService
 │   ├── Public canvas index
@@ -271,8 +584,6 @@ Platform Services (Backend)
 
 ### Platform API Surface
 
-Widgets and engine access platform through a clean API:
-
 ```typescript
 // Platform client (injected into widget runtime)
 interface PlatformClient {
@@ -298,6 +609,13 @@ interface PlatformClient {
     loadCanvas(canvasId: string): Promise<SerializedCanvas>;
     listMyCanvases(): Promise<CanvasMeta[]>;
     deleteCanvas(canvasId: string): Promise<void>;
+  };
+
+  // DataSources (cross-canvas data)
+  dataSources: {
+    list(): Promise<DataSourceMeta[]>;
+    subscribe(sourceId: string, handler: DataHandler): Unsubscribe;
+    publish(name: string, data: unknown, options: PublishOptions): Promise<void>;
   };
 
   // Discovery
@@ -331,32 +649,35 @@ interface PlatformClient {
 
 ---
 
-## 5. Engine Core Design
+## 7. Engine Core Design
 
 ### What Engine Provides
 
 ```
 Engine Core
-├── CanvasManager
-│   ├── Create / Load / Save canvas
-│   ├── Hierarchy operations
-│   └── Serialization
-│
 ├── NodeManager
-│   ├── CRUD for nodes
+│   ├── CRUD for all node types (including canvas)
 │   ├── Parent/child operations
+│   ├── Hierarchy traversal
 │   ├── Transform management
 │   └── State management
 │
+├── CanvasManager
+│   ├── Active canvas tracking
+│   ├── Canvas navigation (enter/exit)
+│   ├── Serialization
+│   └── Canvas-specific operations
+│
 ├── EventBus (ONE, canonical)
 │   ├── Publish / Subscribe
-│   ├── Event routing
-│   ├── Bubbling through hierarchy
+│   ├── Event routing through hierarchy
+│   ├── Bubbling and capturing
 │   └── Debug logging
 │
 ├── PortSystem
 │   ├── Port type registry
 │   ├── Connection validation
+│   ├── Cross-canvas routing
 │   ├── Data flow
 │   └── Compatibility checking
 │
@@ -374,11 +695,12 @@ Engine Core
 ├── RenderEngine
 │   ├── Hierarchy traversal
 │   ├── Transform composition
+│   ├── Canvas viewport management
 │   ├── Visibility culling
 │   └── Z-index sorting
 │
 └── PersistenceEngine
-    ├── Serialize hierarchy
+    ├── Serialize hierarchy (including nested canvases)
     ├── Deserialize hierarchy
     ├── State hydration
     └── Migration support
@@ -388,24 +710,28 @@ Engine Core
 
 ```typescript
 interface EngineAPI {
-  // Canvas
-  canvas: {
-    create(): Canvas;
-    load(data: SerializedCanvas): Canvas;
-    serialize(): SerializedCanvas;
-    getRoot(): CanvasNode;
+  // Nodes (unified API for all node types including canvas)
+  nodes: {
+    create(kind: NodeKind, parentId: string, options?: NodeOptions): Node;
+    delete(nodeId: string): void;
+    move(nodeId: string, newParentId: string, index?: number): void;
+    getNode(nodeId: string): Node | null;
+    getChildren(nodeId: string): Node[];
+    getParent(nodeId: string): Node | null;
+    getAncestor(nodeId: string, kind: NodeKind): Node | null;
+    getDescendants(nodeId: string, kind?: NodeKind): Node[];
+    query(predicate: (node: Node) => boolean): Node[];
   };
 
-  // Nodes
-  nodes: {
-    create(kind: NodeKind, parentId: string): CanvasNode;
-    delete(nodeId: string): void;
-    move(nodeId: string, newParentId: string): void;
-    reorder(nodeId: string, newIndex: number): void;
-    getNode(nodeId: string): CanvasNode | null;
-    getChildren(nodeId: string): CanvasNode[];
-    getParent(nodeId: string): CanvasNode | null;
-    query(predicate: (node: CanvasNode) => boolean): CanvasNode[];
+  // Canvas-specific operations
+  canvas: {
+    getActive(): CanvasNode;
+    getRoot(): CanvasNode;
+    enter(canvasNodeId: string): void;
+    exit(): void;
+    getPath(): CanvasNode[];
+    serialize(canvasId?: string): SerializedCanvas;
+    load(data: SerializedCanvas, parentId?: string): CanvasNode;
   };
 
   // Transform
@@ -413,15 +739,17 @@ interface EngineAPI {
     setPosition(nodeId: string, x: number, y: number): void;
     setSize(nodeId: string, width: number, height: number): void;
     setRotation(nodeId: string, degrees: number): void;
+    getLocalTransform(nodeId: string): Transform;
     getWorldTransform(nodeId: string): WorldTransform;
   };
 
-  // State
+  // State (works for any node, including canvas)
   state: {
     get<T>(nodeId: string, key: string): T | undefined;
     set<T>(nodeId: string, key: string, value: T): void;
     patch(nodeId: string, partial: Record<string, unknown>): void;
     subscribe(nodeId: string, handler: StateHandler): Unsubscribe;
+    subscribeKey(nodeId: string, key: string, handler: ValueHandler): Unsubscribe;
   };
 
   // Events
@@ -431,12 +759,14 @@ interface EngineAPI {
     onNode(nodeId: string, type: string, handler: EventHandler): Unsubscribe;
   };
 
-  // Ports
+  // Ports (supports cross-canvas connections)
   ports: {
-    connect(fromNode: string, fromPort: string, toNode: string, toPort: string): void;
+    connect(fromNode: string, fromPort: string, toNode: string, toPort: string): Connection;
     disconnect(connectionId: string): void;
     getConnections(nodeId: string): Connection[];
+    getConnectionsToCanvas(canvasId: string): Connection[];  // Cross-canvas
     send(nodeId: string, portId: string, data: unknown): void;
+    canConnect(fromNode: string, fromPort: string, toNode: string, toPort: string): boolean;
   };
 }
 ```
@@ -446,16 +776,16 @@ interface EngineAPI {
 ```typescript
 type EngineEvent =
   // Hierarchy
-  | { type: 'node:created'; nodeId: string; parentId: string }
-  | { type: 'node:deleted'; nodeId: string }
+  | { type: 'node:created'; nodeId: string; kind: NodeKind; parentId: string }
+  | { type: 'node:deleted'; nodeId: string; kind: NodeKind }
   | { type: 'node:moved'; nodeId: string; oldParent: string; newParent: string }
   | { type: 'node:reordered'; nodeId: string; newIndex: number }
 
   // Transform
   | { type: 'transform:changed'; nodeId: string; transform: Transform }
 
-  // State
-  | { type: 'state:changed'; nodeId: string; key: string; value: unknown }
+  // State (includes canvas state changes)
+  | { type: 'state:changed'; nodeId: string; key: string; value: unknown; oldValue: unknown }
 
   // Ports
   | { type: 'port:connected'; connectionId: string; from: PortRef; to: PortRef }
@@ -466,14 +796,16 @@ type EngineEvent =
   | { type: 'widget:mounted'; nodeId: string }
   | { type: 'widget:unmounted'; nodeId: string }
 
-  // Canvas
-  | { type: 'canvas:loaded'; canvasId: string }
-  | { type: 'canvas:saved'; canvasId: string };
+  // Canvas-specific
+  | { type: 'canvas:entered'; canvasId: string; previousCanvasId: string }
+  | { type: 'canvas:exited'; canvasId: string; newCanvasId: string }
+  | { type: 'canvas:saved'; canvasId: string }
+  | { type: 'canvas:loaded'; canvasId: string };
 ```
 
 ---
 
-## 6. Widget Layer Design
+## 8. Widget Layer Design
 
 ### Widget Definition
 
@@ -506,6 +838,11 @@ interface WidgetDefinition {
     persistent?: boolean;
     queryable?: boolean;
     emitsEvents?: boolean;
+
+    // Canvas interaction
+    canModifyCanvas?: boolean;   // Can alter parent canvas properties
+    canCreateNodes?: boolean;    // Can create child nodes
+    canNavigate?: boolean;       // Can trigger canvas navigation
 
     // Runtime
     realtime?: boolean;
@@ -546,7 +883,7 @@ type WidgetCategory =
   | 'logic'     // Controls or automates (filters, triggers, state machines)
   | 'layout'    // Organizes other widgets (containers, grids, tabs)
   | 'connect'   // Bridges external sources (API connectors, embeds, imports)
-  | 'world';    // Affects scene/environment (backgrounds, physics, audio zones)
+  | 'world';    // Affects canvas/environment (backgrounds, physics, audio zones)
 ```
 
 ### Built-in Widget Categories
@@ -568,6 +905,11 @@ Built-in Widgets (ship with engine)
 │   ├── TextInput (text editor)
 │   └── ImageUpload (file upload)
 │
+├── Core World
+│   ├── BackgroundController (sets canvas background)
+│   ├── ThemeSwitcher (changes canvas theme)
+│   └── ViewportController (zoom/pan controls)
+│
 └── Core Logic
     └── EventLogger (debug widget)
 
@@ -586,14 +928,14 @@ Marketplace Widgets (user-created, installable)
 
 ---
 
-## 7. Social System Design
+## 9. Social System Design
 
 ### Social as Canvases + Widgets
 
 The insight: **social features are views into shared platform data, rendered as widgets on canvases.**
 
 ```
-User Profile = Public Canvas
+User Profile = Public Canvas (node)
 ├── ProfileHeader widget
 │   └── Data from: platform.auth.getCurrentUser()
 ├── BioWidget
@@ -606,7 +948,7 @@ User Profile = Public Canvas
 └── CanvasGallery widget
     └── Data from: platform.content.getUserCanvases()
 
-Home Feed = Personal Canvas
+Home Feed = Personal Canvas (node)
 ├── FeedWidget
 │   └── Data from: platform.discover.getFeed()
 │   └── Subscribe: platform.realtime.subscribe('feed')
@@ -674,7 +1016,7 @@ interface FeedItem {
 
 ---
 
-## 8. Multi-User & Collaboration
+## 10. Multi-User & Collaboration
 
 ### Collaboration Model
 
@@ -707,6 +1049,9 @@ interface PresenceService {
   updateCursor(canvasId: string, position: Position): void;
   updateSelection(canvasId: string, nodeIds: string[]): void;
 
+  // Nested canvas awareness
+  updateActiveCanvas(canvasId: string): void;
+
   // Get others
   getPresence(canvasId: string): Promise<Presence[]>;
   onPresenceChange(canvasId: string, handler: PresenceHandler): Unsubscribe;
@@ -718,6 +1063,7 @@ interface Presence {
   avatar: string;
   cursor?: Position;
   selection?: string[];
+  activeCanvasId: string;  // Which nested canvas they're in
   color: string;  // Assigned color for this session
   lastActive: number;
 }
@@ -734,7 +1080,7 @@ interface CanvasPermissions {
     [userId: string]: 'view' | 'comment' | 'edit' | 'admin';
   };
 
-  // Node-level overrides (optional)
+  // Node-level overrides (optional, applies to nested canvases too)
   nodePermissions?: {
     [nodeId: string]: {
       [userId: string]: 'view' | 'edit' | 'none';
@@ -748,8 +1094,8 @@ interface CanvasPermissions {
 ```typescript
 // CRDT-based sync for real-time collaboration
 interface SyncService {
-  // Connect to canvas sync session
-  connect(canvasId: string): SyncSession;
+  // Connect to canvas sync session (includes nested canvases)
+  connect(rootCanvasId: string): SyncSession;
 
   // Local changes
   applyLocal(operation: Operation): void;
@@ -762,7 +1108,7 @@ interface SyncService {
 }
 
 type Operation =
-  | { type: 'node:create'; node: CanvasNode }
+  | { type: 'node:create'; node: Node }
   | { type: 'node:delete'; nodeId: string }
   | { type: 'node:move'; nodeId: string; parentId: string; index: number }
   | { type: 'transform:set'; nodeId: string; transform: Partial<Transform> }
@@ -773,7 +1119,7 @@ type Operation =
 
 ---
 
-## 9. API Credentials System
+## 11. API Credentials System
 
 ### The Problem
 
@@ -867,7 +1213,7 @@ async function generateImage(prompt: string) {
 
 ---
 
-## 10. v4 Audit Plan
+## 12. v4 Audit Plan
 
 ### Audit Scope
 
@@ -911,8 +1257,10 @@ WRONG LAYER:
 ├── src/services/GoogleBooksService.ts (should be widget)
 └── src/services/externalStickerAPIs.ts (should be widget)
 
-LIKELY UNUSED:
-├── (TBD - need import analysis)
+NAMING:
+├── Scene vs Canvas (decision: Canvas)
+├── SceneGraph vs NodeManager (decision: NodeManager)
+└── Multiple ways to refer to nodes
 ```
 
 ### Audit Deliverable
@@ -932,14 +1280,14 @@ LIKELY UNUSED:
 ## Detailed Inventory
 | File | Status | Notes | Action |
 |------|--------|-------|--------|
-| src/services/EventBus.ts | CORE | Canonical event bus | Keep |
+| src/runtime/EventBus.ts | CORE | Canonical event bus | Keep |
 | src/services/eventBus.ts | DUPLICATE | Simple version | Delete, use runtime |
 | ... | ... | ... | ... |
 ```
 
 ---
 
-## 11. Migration Strategy
+## 13. Migration Strategy
 
 ### Approach: Parallel Build
 
@@ -962,7 +1310,7 @@ v4 (current)                    v5 (new)
 ```
 FROM v4                           TO v5
 ────────────────────────────────────────────
-CanvasNode concept      ──▶      CanvasNode (refined)
+CanvasNode concept      ──▶      Node (unified, canvas is a kind)
 EventBus (runtime)      ──▶      EventBus (canonical)
 Port types              ──▶      Port system
 Capability flags        ──▶      Capability system
@@ -976,7 +1324,8 @@ React components        ──▶      Widget implementations
 ```
 v4 Concept                        v5 Rebuild
 ────────────────────────────────────────────
-SceneGraph + Canvas + Grid  ──▶   Single hierarchy
+SceneGraph + Canvas + Grid  ──▶   Unified node hierarchy
+Canvas as container         ──▶   Canvas as node type
 Multiple EventBuses         ──▶   One EventBus
 State bypass stores         ──▶   State on nodes only
 Social in engine            ──▶   Social as widgets
@@ -990,10 +1339,11 @@ External APIs in engine     ──▶   Bridge widgets
 v4 Canvas Data                    v5 Canvas Data
 ────────────────────────────────────────────
 {                                 {
-  widgets: [...],                   nodes: [...],
-  grid: {...},          ──▶         // Grid is a node
-  state: {...},                     // State on each node
-  ...                               // Unified structure
+  id: 'canvas-1',                   id: 'canvas-1',
+  widgets: [...],                   kind: 'canvas',
+  grid: {...},          ──▶         state: { background, theme, ... },
+  state: {...},                     childIds: [...],
+  ...                               // Children include widgets AND nested canvases
 }                                 }
 
 Migration script converts v4 → v5 format
@@ -1002,7 +1352,7 @@ Backwards compatibility not required (clean break)
 
 ---
 
-## 12. Implementation Phases
+## 14. Implementation Phases
 
 ### Phase 0: Audit & Plan (1-2 weeks)
 
@@ -1018,15 +1368,16 @@ Backwards compatibility not required (clean break)
 ### Phase 1: Engine Core (3-4 weeks)
 
 ```
-□ Implement CanvasNode type
-□ Implement NodeManager (CRUD, hierarchy ops)
+□ Implement unified Node type (canvas as a kind)
+□ Implement NodeManager (CRUD, hierarchy ops for all node types)
+□ Implement canvas-specific operations (enter/exit, viewport)
 □ Implement single EventBus
-□ Implement basic serialization
+□ Implement basic serialization (including nested canvases)
 □ Implement Transform system
-□ Implement State system (on nodes)
-□ Prove: Create canvas → Add nodes → Save → Load
+□ Implement State system (on nodes, including canvas state)
+□ Prove: Create canvas → Add widgets → Nest canvas → Save → Load
 
-Deliverable: Empty canvas that persists
+Deliverable: Nested canvases that persist
 ```
 
 ### Phase 2: Widget Runtime (2-3 weeks)
@@ -1035,10 +1386,11 @@ Deliverable: Empty canvas that persists
 □ Implement WidgetDefinition type
 □ Implement WidgetRuntime (instantiation, lifecycle)
 □ Implement basic sandbox
-□ Create core widgets: Container, Text, Image
-□ Prove: Canvas with widgets that render and persist
+□ Implement canvas property access from widgets
+□ Create core widgets: Container, Text, Image, BackgroundController
+□ Prove: Widget changes canvas background via port connection
 
-Deliverable: Canvas with 3 working widgets
+Deliverable: Widgets that can alter canvas properties
 ```
 
 ### Phase 3: Port System (2-3 weeks)
@@ -1046,12 +1398,14 @@ Deliverable: Canvas with 3 working widgets
 ```
 □ Implement PortDefinition type
 □ Implement connection validation
+□ Implement cross-canvas port routing
+□ Implement canvas implicit ports
 □ Implement data flow between ports
 □ Implement connection visualization
-□ Create example: DataWidget → DisplayWidget
-□ Prove: Two widgets connected, data flows
+□ Create example: DataWidget → DisplayWidget across nested canvases
+□ Prove: Data flows through port connections, even across canvas boundaries
 
-Deliverable: Connected widget pipeline
+Deliverable: Connected widget pipeline with cross-canvas support
 ```
 
 ### Phase 4: Platform Integration (3-4 weeks)
@@ -1059,12 +1413,13 @@ Deliverable: Connected widget pipeline
 ```
 □ Set up platform service layer
 □ Implement AuthService
-□ Implement ContentService (save/load canvases)
+□ Implement ContentService (save/load canvas hierarchies)
+□ Implement DataSourceService (published outputs, cross-user data)
 □ Implement basic permissions
 □ Connect engine to platform
 □ Prove: Sign in → Create canvas → Save → Sign out → Sign in → Load
 
-Deliverable: Authenticated canvas persistence
+Deliverable: Authenticated canvas persistence with DataSources
 ```
 
 ### Phase 5: Basic Social (2-3 weeks)
@@ -1082,12 +1437,12 @@ Deliverable: Minimal social functionality
 ### Phase 6: Collaboration (3-4 weeks)
 
 ```
-□ Implement PresenceService
-□ Implement SyncService (CRDT)
+□ Implement PresenceService (with nested canvas awareness)
+□ Implement SyncService (CRDT, syncs entire canvas tree)
 □ Implement permission UI
-□ Prove: Two users editing same canvas in real-time
+□ Prove: Two users editing same canvas tree in real-time
 
-Deliverable: Real-time collaboration
+Deliverable: Real-time collaboration on canvas hierarchies
 ```
 
 ### Phase 7: Polish & Launch (2-3 weeks)
@@ -1120,48 +1475,63 @@ Phase 7: ███ (3 weeks)
 
 ---
 
-## 13. Success Criteria
+## 15. Success Criteria
 
-### Phase 1 Success: "It's a Tree"
+### Phase 1 Success: "Canvas is a Node"
 
 ```
-✓ Create empty canvas
-✓ Add node to canvas
-✓ Add child node to node
-✓ Move node to different parent
-✓ Delete node (and children)
-✓ Serialize entire hierarchy
+✓ Create empty canvas (as a node)
+✓ Add widget nodes to canvas
+✓ Create nested canvas (canvas inside canvas)
+✓ Navigate into nested canvas
+✓ Navigate back to parent canvas
+✓ Move nodes between canvases
+✓ Delete canvas node (and all children)
+✓ Serialize entire hierarchy including nested canvases
 ✓ Deserialize and reconstruct
-✓ All state lives on nodes
+✓ All state lives on nodes (including canvas state)
 ```
 
-### Phase 3 Success: "Lego Snaps"
+### Phase 2 Success: "Widgets Control Canvas"
+
+```
+✓ Widget can read canvas state (background, theme, etc.)
+✓ Widget can write canvas state
+✓ Port connection from widget to canvas implicit input works
+✓ Canvas state change triggers re-render
+✓ Widgets work correctly in nested canvases
+```
+
+### Phase 3 Success: "Lego Snaps Across Canvases"
 
 ```
 ✓ Widgets have typed input/output ports
 ✓ Can connect compatible ports
 ✓ Cannot connect incompatible ports
 ✓ Data flows through connections
-✓ Connections persist with canvas
-✓ Visual indication of connections
+✓ Connections can cross canvas boundaries
+✓ Connections persist with canvas hierarchy
+✓ Visual indication of connections (including cross-canvas)
 ```
 
 ### Phase 5 Success: "It's Social"
 
 ```
-✓ User profiles are canvases
+✓ User profiles are canvases (nodes)
 ✓ Can follow other users
-✓ Feed shows followed users' content
+✓ Feed shows followed users' canvases
 ✓ Can comment on public canvases
 ✓ Social widgets work on any canvas
+✓ DataSources work for cross-user data
 ```
 
 ### Phase 6 Success: "Real-Time"
 
 ```
-✓ Two users see same canvas
+✓ Two users see same canvas hierarchy
 ✓ Changes sync in <100ms
 ✓ See other user's cursor
+✓ Presence shows which nested canvas each user is in
 ✓ No conflicts or data loss
 ✓ Graceful offline handling
 ```
@@ -1170,10 +1540,12 @@ Phase 7: ███ (3 weeks)
 
 ```
 ✓ User can create account
-✓ User can create canvas
+✓ User can create canvas (as a node)
+✓ User can nest canvases
 ✓ User can add widgets from library
-✓ User can connect widgets
-✓ User can save and reload
+✓ User can connect widgets (including cross-canvas)
+✓ User can connect widgets to canvas properties
+✓ User can save and reload entire hierarchy
 ✓ User can share publicly or with friends
 ✓ User can collaborate in real-time
 ✓ User can browse and follow others
@@ -1191,6 +1563,7 @@ Phase 7: ███ (3 weeks)
 | Issue | Description | Impact |
 |-------|-------------|--------|
 | Hierarchy bypass | Widgets can exist outside SceneGraph | State fragmentation |
+| Canvas not a node | Canvas is special, can't nest or control | Limited composition |
 | Multiple EventBuses | runtime vs services | Unclear event routing |
 | Multiple grids | Grid, TileMap, Canvas positioning | Confused spatial model |
 | Multiple categories | types/widgetCategory vs widgets/registry | Classification chaos |
@@ -1210,8 +1583,8 @@ Phase 7: ███ (3 weeks)
 
 | Concept | Names Used | Decision |
 |---------|------------|----------|
-| Root container | Canvas, Scene | **Canvas** |
-| Node types | Widget, Entity, Item | **Node** |
+| Root container | Canvas, Scene | **Canvas** (as a node type) |
+| Node types | Widget, Entity, Item | **Node** (with `kind` property) |
 | Event system | EventBus, eventBus | **EventBus (runtime)** |
 | Categories | 7-category, 3-axis, 10-legacy | **7-category** |
 
@@ -1222,6 +1595,7 @@ Phase 7: ███ (3 weeks)
 | Date | Author | Changes |
 |------|--------|---------|
 | 2026-01-30 | Architecture Review | Initial v5 plan |
+| 2026-01-30 | Architecture Review | Added "Canvas as Node" model, cross-canvas communication, nested canvases |
 
 ---
 
