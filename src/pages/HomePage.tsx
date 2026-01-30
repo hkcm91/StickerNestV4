@@ -64,6 +64,19 @@ const DEMO_WIDGETS: Omit<WidgetInstance, 'id' | 'canvasId'>[] = [
     state: { duration: 300, isRunning: false, showControls: true },
     visible: true, locked: false, opacity: 1, metadata: { source: 'official' },
   },
+  {
+    widgetDefId: 'stickernest.book3d', version: '1.1.0', name: 'Book 3D',
+    position: { x: 750, y: 150 }, width: 600, height: 400, sizePreset: 'md', rotation: 0, zIndex: 7,
+    state: {
+      title: 'StickerNest Guide',
+      author: 'The Team',
+      coverUrl: 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=1000',
+      summary: 'Welcome to the 3D Book widget demo. This book is fully interactive and customizable.',
+      pageCount: 120,
+      autoExtractColors: true,
+    },
+    visible: true, locked: false, opacity: 1, metadata: { source: 'official' },
+  },
 ];
 
 // ============================================================================

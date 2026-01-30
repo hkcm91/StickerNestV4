@@ -17,6 +17,7 @@ import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react'
 import { useCanvasStore } from '../../state/useCanvasStore';
 import { useTransformStore } from '../../state/useTransformStore';
 import { SNIcon } from '../../shared-ui/SNIcon';
+import { ConnectionIndicator } from './ConnectionIndicator';
 import type { WidgetInstance, WidgetGroup } from '../../types/domain';
 
 // ============================================
@@ -374,6 +375,14 @@ const TreeNode: React.FC<TreeNodeProps> = ({
         >
           <SNIcon name="chevronRight" size="xs" />
         </button>
+
+        {/* Connection Status Indicator */}
+        {node.type === 'widget' && (
+          <ConnectionIndicator
+            widgetId={node.id}
+            size={10}
+          />
+        )}
 
         {/* Icon */}
         <div style={{

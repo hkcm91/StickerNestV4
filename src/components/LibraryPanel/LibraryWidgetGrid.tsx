@@ -257,6 +257,13 @@ const styles: Record<string, React.CSSProperties> = {
 // ============================================
 
 const categorizeWidget = (manifest: WidgetManifest): WidgetCategory | 'uncategorized' => {
+  // Respect explicit category if it matches a known category
+  if (manifest.category && typeof manifest.category === 'string') {
+    // Check if it's a valid UI category (simple check against common ones or allow it through)
+    // The grid can handle most string keys as long as they map to labels or fall back to the key itself
+    return manifest.category as WidgetCategory;
+  }
+
   const tags = manifest.tags || [];
 
   if (tags.includes('spatial') || tags.includes('vr') || tags.includes('ar') || manifest.kind === '3d') return 'spatial';

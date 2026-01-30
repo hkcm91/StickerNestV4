@@ -209,6 +209,8 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
           {/* Tab Bar - Compact 36px */}
           <LibraryTabBar />
 
+
+
           {/* Tab Content - No QuickAccess header anymore */}
           <div style={styles.tabContent}>{renderTabContent()}</div>
         </div>

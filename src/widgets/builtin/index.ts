@@ -116,7 +116,7 @@ import { YouTubePlaylistWidget, YouTubePlaylistWidgetManifest } from './spatial/
 import { ParrotWidget, ParrotWidgetManifest } from './spatial/Parrot/ParrotWidget';
 import { AquariumWidget } from './spatial/Aquarium';
 import { MediaScreen3DWidget, MediaScreen3DManifest, MediaControllerWidget } from './spatial/MediaScreen3D';
-import { Book3DWidget } from './spatial/Library';
+import { Book3DWidget } from './spatial/Library'; // Book3D Widget
 
 // Collaboration Widgets
 import { ViewSwitcherWidget } from './ViewSwitcherWidget';
