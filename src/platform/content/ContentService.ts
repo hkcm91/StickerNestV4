@@ -186,11 +186,42 @@ export class ContentService implements IContentService {
   // ============================================================================
 
   async upload(file: File, options: UploadOptions = {}): Promise<PlatformResult<ContentItem>> {
+    // Validate file exists and has content
+    if (!file) {
+      return {
+        success: false,
+        error: createError('INVALID_FILE', 'No file provided'),
+      };
+    }
+
+    if (file.size === 0) {
+      return {
+        success: false,
+        error: createError('EMPTY_FILE', 'File is empty'),
+      };
+    }
+
     // Validate file size
     if (file.size > MAX_FILE_SIZE) {
       return {
         success: false,
         error: createError('FILE_TOO_LARGE', `File size exceeds maximum of ${MAX_FILE_SIZE / 1024 / 1024}MB`),
+      };
+    }
+
+    // Validate file name
+    if (!file.name || file.name.trim() === '') {
+      return {
+        success: false,
+        error: createError('INVALID_FILENAME', 'File must have a name'),
+      };
+    }
+
+    // Validate tags if provided
+    if (options.tags && !Array.isArray(options.tags)) {
+      return {
+        success: false,
+        error: createError('INVALID_TAGS', 'Tags must be an array'),
       };
     }
 

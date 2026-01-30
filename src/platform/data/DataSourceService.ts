@@ -307,8 +307,22 @@ export class DataSourceService implements IDataSourceService {
 
   async disconnect(sourceId: string): Promise<PlatformResult<void>> {
     this.connectionStatuses.set(sourceId, 'disconnected');
-    this.cache.delete(sourceId);
-    this.subscribers.delete(sourceId);
+
+    // Clean up all cache entries for this source
+    const cacheKeys = Array.from(this.cache.keys());
+    for (const key of cacheKeys) {
+      if (key === sourceId || key.startsWith(sourceId + ':')) {
+        this.cache.delete(key);
+      }
+    }
+
+    // Clean up all subscribers for this source
+    const subscriberKeys = Array.from(this.subscribers.keys());
+    for (const key of subscriberKeys) {
+      if (key === sourceId || key.startsWith(sourceId + ':')) {
+        this.subscribers.delete(key);
+      }
+    }
 
     if (isLocalDevMode || !supabaseClient) {
       const storage = getLocalData();
@@ -672,11 +686,15 @@ export class DataSourceService implements IDataSourceService {
       // Notify subscribers
       const subscriberEntries = Array.from(this.subscribers.entries());
       for (const [key, subs] of subscriberEntries) {
-        if (key.startsWith(sourceId)) {
-          const query = JSON.parse(key.slice(sourceId.length + 1));
-          const result = await this.query(sourceId, query);
-          if (result.success && result.data) {
-            subs.forEach(cb => cb(result.data as DataQueryResult<Record<string, unknown>>));
+        if (key.startsWith(sourceId + ':')) {
+          try {
+            const query = JSON.parse(key.slice(sourceId.length + 1));
+            const result = await this.query(sourceId, query);
+            if (result.success && result.data) {
+              subs.forEach(cb => cb(result.data as DataQueryResult<Record<string, unknown>>));
+            }
+          } catch (parseError) {
+            console.error('[DataSourceService] Failed to parse subscriber query:', parseError);
           }
         }
       }

@@ -96,10 +96,25 @@ export class AuthService implements IAuthService {
   private subscribers: Set<AuthStateSubscriber> = new Set();
   private unsubscribeSupabase: (() => void) | null = null;
   private initialized = false;
+  private initPromise: Promise<void>;
+  private initResolve!: () => void;
 
   constructor() {
+    // Create a promise that resolves when initialization is complete
+    this.initPromise = new Promise<void>((resolve) => {
+      this.initResolve = resolve;
+    });
     // Initialize asynchronously
     this.initialize();
+  }
+
+  /**
+   * Wait for the auth service to be fully initialized.
+   * Call this before performing any auth operations to ensure
+   * existing sessions are properly restored.
+   */
+  async ready(): Promise<void> {
+    return this.initPromise;
   }
 
   // ============================================================================
@@ -213,6 +228,7 @@ export class AuthService implements IAuthService {
     }
 
     this.initialized = true;
+    this.initResolve();
   }
 
   /**
@@ -571,7 +587,9 @@ export class AuthService implements IAuthService {
       }
 
       // OAuth flow initiated - actual session will come through listener
-      return { success: true };
+      // Return success with undefined data to indicate flow is pending
+      // Callers should subscribe to auth state changes to get the session
+      return { success: true, data: undefined };
     } catch (error) {
       return {
         success: false,
