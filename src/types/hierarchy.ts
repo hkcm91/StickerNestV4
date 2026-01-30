@@ -539,6 +539,94 @@ export interface SlotConnection {
     color?: string;
     style?: 'solid' | 'dashed' | 'dotted';
   };
+
+  // === V5 Cross-Canvas Extensions ===
+
+  /**
+   * Cross-canvas routing information.
+   * When a connection spans multiple canvases, this describes the path.
+   */
+  crossCanvas?: CrossCanvasRoute;
+}
+
+/**
+ * V5 Cross-Canvas Route
+ *
+ * Describes how a connection traverses canvas boundaries.
+ * Used when widgets in different nested canvases need to communicate.
+ *
+ * Example: A widget in "bedroom-canvas" connects to a widget in "kitchen-canvas",
+ * both nested inside "dollhouse-canvas". The route would be:
+ * - fromCanvasPath: ['root', 'dollhouse', 'bedroom']
+ * - toCanvasPath: ['root', 'dollhouse', 'kitchen']
+ * - commonAncestor: 'dollhouse'
+ */
+export interface CrossCanvasRoute {
+  /** Full canvas path from root to source widget's canvas */
+  fromCanvasPath: string[];
+  /** Full canvas path from root to target widget's canvas */
+  toCanvasPath: string[];
+  /** Common ancestor canvas ID (where the paths diverge) */
+  commonAncestorId: string;
+  /** Whether this is a same-canvas connection (no boundary crossing) */
+  isSameCanvas: boolean;
+  /** Number of canvas boundaries crossed */
+  boundariesCrossed: number;
+}
+
+/**
+ * V5 DataSource - Platform-mediated cross-user data
+ *
+ * A DataSource represents data that can be shared across users and canvases.
+ * Unlike direct connections, DataSources are published and subscribed to
+ * through the platform, enabling cross-user collaboration.
+ */
+export interface DataSource {
+  id: string;
+  /** Human-readable name */
+  name: string;
+  /** Data type */
+  type: string;
+  /** Owner canvas ID */
+  sourceCanvasId: string;
+  /** Owner user ID */
+  sourceUserId: string;
+  /** Whether this is publicly accessible */
+  isPublic: boolean;
+  /** Current value */
+  value: unknown;
+  /** Last updated timestamp */
+  updatedAt: string;
+  /** Schema for validation */
+  schema?: {
+    type: string;
+    properties?: Record<string, unknown>;
+  };
+}
+
+/**
+ * V5 Published Canvas Output
+ *
+ * When a canvas publishes an output, it becomes available for other
+ * canvases and users to subscribe to via DataSource.
+ */
+export interface PublishedOutput {
+  /** Unique identifier */
+  id: string;
+  /** Canvas that owns this output */
+  canvasId: string;
+  /** Slot ID being published */
+  slotId: string;
+  /** Published name (can differ from slot name) */
+  name: string;
+  /** Data type */
+  type: string;
+  /** Visibility */
+  visibility: 'private' | 'canvas' | 'user' | 'public';
+  /** Current value */
+  currentValue: unknown;
+  /** Subscribers (canvas IDs) */
+  subscribers: string[];
 }
 
 // =============================================================================
@@ -1302,6 +1390,181 @@ export function findCompatibleWidgetsForSlot(
     const outputSlots = manifest.slots.filter((s) => s.direction === 'output');
     return outputSlots.some((outputSlot) => areSlotsCompatible(outputSlot, slot));
   });
+}
+
+// =============================================================================
+// PART 8.5: CROSS-CANVAS ROUTING HELPERS (V5)
+// =============================================================================
+
+/**
+ * Calculates the cross-canvas route between two nodes.
+ * Used to determine how a connection traverses canvas boundaries.
+ *
+ * @param nodes - Map of all nodes in the scene
+ * @param fromNodeId - Source node ID
+ * @param toNodeId - Target node ID
+ * @returns CrossCanvasRoute describing the path between nodes
+ */
+export function calculateCrossCanvasRoute(
+  nodes: Map<string, HierarchyNode>,
+  fromNodeId: string,
+  toNodeId: string
+): CrossCanvasRoute {
+  const fromPath = getCanvasPath(nodes, fromNodeId);
+  const toPath = getCanvasPath(nodes, toNodeId);
+
+  // Find common ancestor
+  let commonIndex = 0;
+  while (
+    commonIndex < fromPath.length &&
+    commonIndex < toPath.length &&
+    fromPath[commonIndex] === toPath[commonIndex]
+  ) {
+    commonIndex++;
+  }
+
+  const commonAncestorId = commonIndex > 0 ? fromPath[commonIndex - 1] : fromPath[0] || toPath[0];
+  const isSameCanvas = fromPath.length === toPath.length &&
+    fromPath[fromPath.length - 1] === toPath[toPath.length - 1];
+
+  // Calculate boundaries crossed (going up from source + going down to target)
+  const boundariesCrossed = isSameCanvas ? 0 :
+    (fromPath.length - commonIndex) + (toPath.length - commonIndex);
+
+  return {
+    fromCanvasPath: fromPath,
+    toCanvasPath: toPath,
+    commonAncestorId,
+    isSameCanvas,
+    boundariesCrossed,
+  };
+}
+
+/**
+ * Validates whether a cross-canvas connection is allowed.
+ *
+ * Rules:
+ * 1. Same-canvas connections are always allowed
+ * 2. Cross-canvas connections require a common ancestor
+ * 3. Maximum boundary crossing limit can be enforced
+ *
+ * @param route - The calculated cross-canvas route
+ * @param maxBoundaries - Maximum allowed boundary crossings (default: unlimited)
+ * @returns Validation result with reason if invalid
+ */
+export function validateCrossCanvasConnection(
+  route: CrossCanvasRoute,
+  maxBoundaries: number = Infinity
+): { valid: boolean; reason?: string } {
+  // Same-canvas is always valid
+  if (route.isSameCanvas) {
+    return { valid: true };
+  }
+
+  // Check boundary limit
+  if (route.boundariesCrossed > maxBoundaries) {
+    return {
+      valid: false,
+      reason: `Connection crosses ${route.boundariesCrossed} canvas boundaries, maximum is ${maxBoundaries}`,
+    };
+  }
+
+  // Must have a common ancestor
+  if (!route.commonAncestorId) {
+    return {
+      valid: false,
+      reason: 'No common ancestor canvas found',
+    };
+  }
+
+  return { valid: true };
+}
+
+/**
+ * Creates a cross-canvas connection with routing information.
+ *
+ * @param nodes - Map of all nodes
+ * @param from - Source slot reference
+ * @param to - Target slot reference
+ * @returns SlotConnection with cross-canvas routing populated
+ */
+export function createCrossCanvasConnection(
+  nodes: Map<string, HierarchyNode>,
+  from: SlotRef,
+  to: SlotRef
+): SlotConnection {
+  const route = calculateCrossCanvasRoute(nodes, from.nodeId, to.nodeId);
+
+  return {
+    id: crypto.randomUUID(),
+    from,
+    to,
+    enabled: true,
+    crossCanvas: route,
+  };
+}
+
+/**
+ * Gets all connections that cross into or out of a specific canvas.
+ * Useful for visualizing cross-canvas connections at canvas boundaries.
+ *
+ * @param connections - All connections
+ * @param canvasId - Canvas ID to check
+ * @returns Connections that cross this canvas boundary
+ */
+export function getConnectionsCrossingCanvas(
+  connections: SlotConnection[],
+  canvasId: string
+): SlotConnection[] {
+  return connections.filter((conn) => {
+    if (!conn.crossCanvas || conn.crossCanvas.isSameCanvas) {
+      return false;
+    }
+
+    const { fromCanvasPath, toCanvasPath, commonAncestorId } = conn.crossCanvas;
+
+    // Check if this canvas is on the path between source and target
+    const isOnFromPath = fromCanvasPath.includes(canvasId);
+    const isOnToPath = toCanvasPath.includes(canvasId);
+
+    // Connection crosses this canvas if it's on one path but not both (excluding common ancestor)
+    return (isOnFromPath || isOnToPath) && canvasId !== commonAncestorId;
+  });
+}
+
+/**
+ * Gets the visual "exit point" where a connection leaves a canvas.
+ * Used for rendering cross-canvas connection wires.
+ *
+ * @param connection - The connection
+ * @param canvasId - Canvas to find exit point for
+ * @param nodes - All nodes
+ * @returns The node ID where the connection exits this canvas, or null
+ */
+export function getConnectionExitPoint(
+  connection: SlotConnection,
+  canvasId: string,
+  nodes: Map<string, HierarchyNode>
+): string | null {
+  if (!connection.crossCanvas) return null;
+
+  const { fromCanvasPath, toCanvasPath } = connection.crossCanvas;
+
+  // Check if source is in this canvas
+  const fromCanvasIndex = fromCanvasPath.indexOf(canvasId);
+  if (fromCanvasIndex >= 0 && fromCanvasIndex < fromCanvasPath.length - 1) {
+    // Exit point is the next canvas in the path
+    return fromCanvasPath[fromCanvasIndex + 1];
+  }
+
+  // Check if target is in this canvas
+  const toCanvasIndex = toCanvasPath.indexOf(canvasId);
+  if (toCanvasIndex >= 0 && toCanvasIndex < toCanvasPath.length - 1) {
+    // Entry point from the next canvas in the path
+    return toCanvasPath[toCanvasIndex + 1];
+  }
+
+  return null;
 }
 
 // =============================================================================

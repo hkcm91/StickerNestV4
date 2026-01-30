@@ -24,11 +24,16 @@ import type {
   WidgetManifestV4,
   CanvasNavigationState,
   CreateCanvasOptions,
+  CrossCanvasRoute,
+  PublishedOutput,
 } from '../types/hierarchy';
 import {
   createCanvasNode,
   createCanvasNavigationState,
   getCanvasPath as getCanvasPathHelper,
+  calculateCrossCanvasRoute,
+  validateCrossCanvasConnection as validateCrossCanvasRouteHelper,
+  getConnectionsCrossingCanvas as getConnectionsCrossingCanvasHelper,
 } from '../types/hierarchy';
 import { checkPortCompatibility, PortCompatibility } from '../types/portTypes';
 
@@ -112,6 +117,10 @@ interface SceneGraphState {
   /** Current canvas navigation state */
   canvasNavigation: CanvasNavigationState;
 
+  // === Published Outputs (V5) ===
+  /** Published canvas outputs for cross-canvas data sharing */
+  publishedOutputs: Map<string, PublishedOutput>;
+
   // === Version for reactivity ===
   version: number;
 }
@@ -154,6 +163,48 @@ interface SceneGraphActions {
   getConnectionsTo: (nodeId: string, slotId?: string) => SlotConnection[];
   /** Get all connections where the node is either source or target */
   getConnectionsInvolving: (nodeId: string) => SlotConnection[];
+
+  // === V5 Cross-Canvas Connection Methods ===
+
+  /**
+   * Create a cross-canvas connection with routing information.
+   * @param from - Source slot reference
+   * @param to - Target slot reference
+   * @returns The created connection, or null if invalid
+   */
+  connectCrossCanvas: (from: SlotRef, to: SlotRef) => SlotConnection | null;
+
+  /**
+   * Get all connections that cross a specific canvas boundary.
+   * @param canvasId - Canvas to check
+   * @returns Connections crossing this canvas
+   */
+  getConnectionsCrossingCanvas: (canvasId: string) => SlotConnection[];
+
+  /**
+   * Validate whether a cross-canvas connection is allowed.
+   * @param from - Source slot reference
+   * @param to - Target slot reference
+   * @returns Validation result
+   */
+  validateCrossCanvasConnection: (from: SlotRef, to: SlotRef) => { valid: boolean; reason?: string };
+
+  /**
+   * Publish a canvas output as a DataSource.
+   * @param canvasId - Canvas owning the output
+   * @param slotId - Slot to publish
+   * @param options - Publication options
+   */
+  publishCanvasOutput: (canvasId: string, slotId: string, options?: {
+    name?: string;
+    visibility?: 'private' | 'canvas' | 'user' | 'public';
+  }) => PublishedOutput | null;
+
+  /**
+   * Get all published outputs for a canvas.
+   * @param canvasId - Canvas to query
+   */
+  getPublishedOutputs: (canvasId: string) => PublishedOutput[];
 
   // === UX Support Methods (Critical for Lego-snap experience) ===
 
@@ -369,6 +420,7 @@ export const useSceneGraphStore = create<SceneGraphStore>()(
       historyIndex: -1,
       maxHistorySize: 100,
       canvasNavigation: createCanvasNavigationState(''),
+      publishedOutputs: new Map(),
       version: 0,
 
       // =================================================================
@@ -1708,6 +1760,112 @@ export const useSceneGraphStore = create<SceneGraphStore>()(
         get().addNode(canvasNode, actualParentId);
 
         return canvasNode;
+      },
+
+      // =================================================================
+      // V5 CROSS-CANVAS CONNECTIONS
+      // =================================================================
+
+      connectCrossCanvas: (from, to) => {
+        const state = get();
+
+        // Validate nodes exist
+        const fromNode = state.nodes.get(from.nodeId);
+        const toNode = state.nodes.get(to.nodeId);
+        if (!fromNode || !toNode) {
+          console.warn('[SceneGraph] Cross-canvas connect failed: node not found');
+          return null;
+        }
+
+        // Calculate the cross-canvas route
+        const route = calculateCrossCanvasRoute(state.nodes, from.nodeId, to.nodeId);
+
+        // Validate the connection is allowed
+        const validation = validateCrossCanvasRouteHelper(route);
+        if (!validation.valid) {
+          console.warn('[SceneGraph] Cross-canvas connect failed:', validation.reason);
+          return null;
+        }
+
+        // Create the connection with routing info
+        const connection: SlotConnection = {
+          id: crypto.randomUUID(),
+          from,
+          to,
+          enabled: true,
+          crossCanvas: route,
+        };
+
+        // Add to store
+        set((s) => {
+          s.connections.set(connection.id, connection);
+
+          // Add to target node's widget.connections if it's a widget
+          if (toNode.type === 'widget' && toNode.widget) {
+            toNode.widget.connections.push(connection);
+          }
+
+          s.version++;
+        });
+
+        console.log('[SceneGraph] Cross-canvas connection created:', {
+          from: from.nodeId,
+          to: to.nodeId,
+          boundariesCrossed: route.boundariesCrossed,
+          commonAncestor: route.commonAncestorId,
+        });
+
+        return connection;
+      },
+
+      getConnectionsCrossingCanvas: (canvasId) => {
+        const state = get();
+        const allConnections = Array.from(state.connections.values());
+        return getConnectionsCrossingCanvasHelper(allConnections, canvasId);
+      },
+
+      validateCrossCanvasConnection: (from, to) => {
+        const state = get();
+        const route = calculateCrossCanvasRoute(state.nodes, from.nodeId, to.nodeId);
+        return validateCrossCanvasRouteHelper(route);
+      },
+
+      publishCanvasOutput: (canvasId, slotId, options = {}) => {
+        const state = get();
+        const canvas = state.nodes.get(canvasId);
+
+        if (!canvas || canvas.type !== 'canvas') {
+          console.warn('[SceneGraph] Cannot publish output: not a canvas node');
+          return null;
+        }
+
+        const { name = slotId, visibility = 'canvas' } = options;
+
+        const published: PublishedOutput = {
+          id: crypto.randomUUID(),
+          canvasId,
+          slotId,
+          name,
+          type: 'any', // TODO: Get actual type from canvas implicit outputs
+          visibility,
+          currentValue: null,
+          subscribers: [],
+        };
+
+        set((s) => {
+          s.publishedOutputs.set(published.id, published);
+          s.version++;
+        });
+
+        console.log('[SceneGraph] Canvas output published:', { canvasId, slotId, name, visibility });
+
+        return published;
+      },
+
+      getPublishedOutputs: (canvasId) => {
+        const state = get();
+        return Array.from(state.publishedOutputs.values())
+          .filter((pub) => pub.canvasId === canvasId);
       },
 
       // =================================================================
