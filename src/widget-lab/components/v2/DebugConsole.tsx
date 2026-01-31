@@ -432,6 +432,42 @@ const TimelineTabContent: React.FC<TimelineTabContentProps> = ({
     ? (timeline.currentTime / timeline.duration) * 100
     : 0;
 
+  // Find events near the current time
+  const currentEventIndex = useMemo(() => {
+    if (timeline.events.length === 0) return -1;
+    return timeline.events.findIndex(e => e.timestamp >= timeline.currentTime);
+  }, [timeline.events, timeline.currentTime]);
+
+  // Step to next/previous event
+  const stepToEvent = (direction: 'prev' | 'next') => {
+    if (timeline.events.length === 0) return;
+
+    let targetIndex: number;
+    if (direction === 'next') {
+      targetIndex = currentEventIndex === -1
+        ? 0
+        : Math.min(currentEventIndex + 1, timeline.events.length - 1);
+    } else {
+      targetIndex = currentEventIndex <= 0
+        ? 0
+        : currentEventIndex - 1;
+    }
+
+    const targetEvent = timeline.events[targetIndex];
+    if (targetEvent) {
+      onSeek(targetEvent.timestamp);
+    }
+  };
+
+  // Handle scrubber click
+  const handleScrubberClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const clickX = e.clientX - rect.left;
+    const percentage = clickX / rect.width;
+    const newTime = percentage * timeline.duration;
+    onSeek(Math.max(0, Math.min(newTime, timeline.duration)));
+  };
+
   return (
     <div style={{
       height: '100%',
@@ -440,31 +476,53 @@ const TimelineTabContent: React.FC<TimelineTabContentProps> = ({
       padding: 12,
     }}>
       {/* Timeline visualization */}
-      <div style={{
-        flex: 1,
-        background: theme.bg.tertiary,
-        borderRadius: 8,
-        position: 'relative',
-        overflow: 'hidden',
-      }}>
+      <div
+        style={{
+          flex: 1,
+          background: theme.bg.tertiary,
+          borderRadius: 8,
+          position: 'relative',
+          overflow: 'hidden',
+          cursor: timeline.events.length > 0 ? 'pointer' : 'default',
+        }}
+        onClick={handleScrubberClick}
+      >
+        {/* Progress bar */}
+        <div
+          style={{
+            position: 'absolute',
+            left: 0,
+            top: 0,
+            bottom: 0,
+            width: `${progress}%`,
+            background: 'rgba(139, 92, 246, 0.2)',
+            pointerEvents: 'none',
+          }}
+        />
+
         {/* Events markers */}
         {timeline.events.map((event, i) => {
           const position = timeline.duration > 0
             ? (event.timestamp / timeline.duration) * 100
             : 0;
+          const isAtCurrent = i === currentEventIndex;
           return (
             <div
               key={event.id}
               style={{
                 position: 'absolute',
                 left: `${position}%`,
-                top: 0,
-                bottom: 0,
-                width: 2,
+                top: '10%',
+                bottom: '10%',
+                width: isAtCurrent ? 4 : 2,
                 background: event.severity === 'error' ? theme.error :
                   event.severity === 'warning' ? theme.warning : theme.accentPurple,
-                opacity: 0.5,
+                opacity: isAtCurrent ? 1 : 0.5,
+                borderRadius: 1,
+                transform: 'translateX(-50%)',
+                transition: 'all 0.1s',
               }}
+              title={`${formatTime(event.timestamp)} - ${event.type}`}
             />
           );
         })}
@@ -478,9 +536,24 @@ const TimelineTabContent: React.FC<TimelineTabContentProps> = ({
             bottom: 0,
             width: 2,
             background: 'white',
-            boxShadow: '0 0 4px rgba(255, 255, 255, 0.5)',
+            boxShadow: '0 0 8px rgba(255, 255, 255, 0.6)',
+            transform: 'translateX(-50%)',
+            pointerEvents: 'none',
           }}
-        />
+        >
+          {/* Handle */}
+          <div style={{
+            position: 'absolute',
+            top: -4,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            width: 10,
+            height: 10,
+            borderRadius: '50%',
+            background: 'white',
+            boxShadow: '0 0 4px rgba(0, 0, 0, 0.3)',
+          }} />
+        </div>
 
         {/* Empty state */}
         {timeline.events.length === 0 && (
@@ -492,7 +565,20 @@ const TimelineTabContent: React.FC<TimelineTabContentProps> = ({
             color: theme.text.tertiary,
             fontSize: 12,
           }}>
-            {timeline.recording ? 'Recording...' : 'No events recorded. Click Record to start.'}
+            {timeline.recording ? (
+              <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span style={{
+                  width: 8,
+                  height: 8,
+                  borderRadius: '50%',
+                  background: theme.error,
+                  animation: 'pulse 1s infinite',
+                }} />
+                Recording...
+              </span>
+            ) : (
+              'No events recorded. Click Record to start.'
+            )}
           </div>
         )}
       </div>
@@ -504,6 +590,30 @@ const TimelineTabContent: React.FC<TimelineTabContentProps> = ({
         gap: 8,
         marginTop: 12,
       }}>
+        {/* Step backward */}
+        <button
+          onClick={() => stepToEvent('prev')}
+          disabled={timeline.events.length === 0 || currentEventIndex <= 0}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            width: 28,
+            height: 28,
+            padding: 0,
+            background: theme.bg.tertiary,
+            border: `1px solid ${theme.border}`,
+            borderRadius: 4,
+            color: theme.text.secondary,
+            cursor: timeline.events.length === 0 ? 'not-allowed' : 'pointer',
+            opacity: timeline.events.length === 0 || currentEventIndex <= 0 ? 0.5 : 1,
+          }}
+          title="Previous event"
+        >
+          <SNIcon name="skipBack" size="xs" />
+        </button>
+
+        {/* Play/Pause */}
         <button
           onClick={timeline.playing && !timeline.paused ? onPause : onPlay}
           disabled={timeline.events.length === 0}
@@ -511,8 +621,8 @@ const TimelineTabContent: React.FC<TimelineTabContentProps> = ({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            width: 32,
-            height: 32,
+            width: 36,
+            height: 36,
             padding: 0,
             background: theme.accentPurple,
             border: 'none',
@@ -525,14 +635,51 @@ const TimelineTabContent: React.FC<TimelineTabContentProps> = ({
           <SNIcon name={timeline.playing && !timeline.paused ? 'pause' : 'play'} size="sm" />
         </button>
 
+        {/* Step forward */}
+        <button
+          onClick={() => stepToEvent('next')}
+          disabled={timeline.events.length === 0 || currentEventIndex >= timeline.events.length - 1}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            width: 28,
+            height: 28,
+            padding: 0,
+            background: theme.bg.tertiary,
+            border: `1px solid ${theme.border}`,
+            borderRadius: 4,
+            color: theme.text.secondary,
+            cursor: timeline.events.length === 0 ? 'not-allowed' : 'pointer',
+            opacity: timeline.events.length === 0 || currentEventIndex >= timeline.events.length - 1 ? 0.5 : 1,
+          }}
+          title="Next event"
+        >
+          <SNIcon name="skipForward" size="xs" />
+        </button>
+
         {/* Time display */}
         <span style={{
           fontFamily: 'monospace',
           fontSize: 12,
           color: theme.text.secondary,
+          marginLeft: 8,
         }}>
           {formatTime(timeline.currentTime)} / {formatTime(timeline.duration)}
         </span>
+
+        {/* Event counter */}
+        {timeline.events.length > 0 && (
+          <span style={{
+            padding: '2px 8px',
+            background: theme.bg.tertiary,
+            borderRadius: 10,
+            fontSize: 10,
+            color: theme.text.tertiary,
+          }}>
+            {currentEventIndex + 1} / {timeline.events.length} events
+          </span>
+        )}
 
         {/* Speed selector */}
         <select
@@ -548,11 +695,35 @@ const TimelineTabContent: React.FC<TimelineTabContentProps> = ({
             fontSize: 11,
           }}
         >
+          <option value={0.25}>0.25x</option>
           <option value={0.5}>0.5x</option>
           <option value={1}>1x</option>
           <option value={2}>2x</option>
           <option value={4}>4x</option>
         </select>
+
+        {/* Reset button */}
+        <button
+          onClick={() => onSeek(0)}
+          disabled={timeline.events.length === 0}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            width: 28,
+            height: 28,
+            padding: 0,
+            background: theme.bg.tertiary,
+            border: `1px solid ${theme.border}`,
+            borderRadius: 4,
+            color: theme.text.secondary,
+            cursor: timeline.events.length === 0 ? 'not-allowed' : 'pointer',
+            opacity: timeline.events.length === 0 ? 0.5 : 1,
+          }}
+          title="Reset to start"
+        >
+          <SNIcon name="rotateCcw" size="xs" />
+        </button>
       </div>
     </div>
   );

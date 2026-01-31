@@ -14,6 +14,10 @@ export interface LabHeaderProps {
   onViewChange: (view: LabViewMode) => void;
   onToggleDebug: () => void;
   onSwitchToCanvas?: () => void;
+  onToggleAssistant?: () => void;
+  showAssistant?: boolean;
+  onGenerateAll?: () => void;
+  readyToGenerateCount?: number;
 }
 
 export const LabHeader: React.FC<LabHeaderProps> = ({
@@ -21,6 +25,10 @@ export const LabHeader: React.FC<LabHeaderProps> = ({
   onViewChange,
   onToggleDebug,
   onSwitchToCanvas,
+  onToggleAssistant,
+  showAssistant = true,
+  onGenerateAll,
+  readyToGenerateCount = 0,
 }) => {
   return (
     <div
@@ -98,6 +106,30 @@ export const LabHeader: React.FC<LabHeaderProps> = ({
 
       {/* Right - Actions */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        {/* Generate All Button */}
+        {readyToGenerateCount > 0 && onGenerateAll && (
+          <button
+            onClick={onGenerateAll}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '6px 14px',
+              background: 'linear-gradient(135deg, #F59E0B 0%, #D97706 100%)',
+              border: 'none',
+              borderRadius: 6,
+              color: '#fff',
+              fontSize: 12,
+              fontWeight: 500,
+              cursor: 'pointer',
+              transition: 'all 0.15s',
+            }}
+          >
+            <SNIcon name="zap" size="sm" />
+            Generate All ({readyToGenerateCount})
+          </button>
+        )}
+
         {/* Debug Mode Toggle */}
         <button
           onClick={onToggleDebug}
@@ -119,6 +151,30 @@ export const LabHeader: React.FC<LabHeaderProps> = ({
           <SNIcon name="bug" size="sm" />
           Debug
         </button>
+
+        {/* AI Assistant Toggle */}
+        {onToggleAssistant && (
+          <button
+            onClick={onToggleAssistant}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '6px 12px',
+              background: showAssistant ? 'linear-gradient(135deg, rgba(139, 92, 246, 0.15) 0%, rgba(99, 102, 241, 0.15) 100%)' : 'transparent',
+              border: `1px solid ${showAssistant ? theme.accentPurple : theme.border}`,
+              borderRadius: 6,
+              color: showAssistant ? theme.accentPurple : theme.text.secondary,
+              fontSize: 12,
+              fontWeight: 500,
+              cursor: 'pointer',
+              transition: 'all 0.15s',
+            }}
+          >
+            <SNIcon name="sparkles" size="sm" />
+            AI
+          </button>
+        )}
 
         {/* Settings */}
         <button

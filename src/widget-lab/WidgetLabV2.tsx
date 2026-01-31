@@ -41,6 +41,10 @@ import { PreviewCanvas } from './components/v2/PreviewCanvas';
 import { DebugConsole } from './components/v2/DebugConsole';
 import { LabHeader } from './components/v2/LabHeader';
 import { PlannedNodeEditor } from './components/v2/PlannedNodeEditor';
+import { AIAssistantPanel } from './components/v2/AIAssistantPanel';
+
+// Import service
+import { getWidgetLabService } from '../services/WidgetLabService';
 
 // =============================================================================
 // TYPES
@@ -56,6 +60,7 @@ interface PanelSizes {
   outliner: number;
   inspector: number;
   console: number;
+  assistant: number;
 }
 
 // =============================================================================
@@ -77,7 +82,11 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
     outliner: 260,
     inspector: 320,
     console: 200,
+    assistant: 340,
   });
+
+  // AI Assistant visibility
+  const [showAssistant, setShowAssistant] = useState(true);
 
   // Canvas store integration
   const widgetsMap = useCanvasStore(state => state.widgets);
@@ -297,15 +306,33 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
     // Update status to generating
     updatePlannedNode(nodeId, { status: 'generating' });
 
-    // Simulate AI generation (in real implementation, call WidgetLabService)
     try {
-      // TODO: Integrate with actual WidgetLabService.generateWidget()
-      await new Promise(resolve => setTimeout(resolve, 2000));
+      // Use real WidgetLabService
+      const service = getWidgetLabService();
 
-      // For now, simulate success
+      // Build prompt with parent context
+      let prompt = plannedNode.description;
+      if (plannedNode.parentId) {
+        const parentWidget = widgetsMap?.get(plannedNode.parentId);
+        const parentPlanned = session.plannedNodes.nodes.get(plannedNode.parentId);
+        const parentName = parentWidget?.name || parentPlanned?.name || 'parent';
+        prompt = `Create a child widget for "${parentName}": ${plannedNode.description}`;
+      }
+
+      const draft = await service.generateWidget({
+        prompt,
+        categoryHint: plannedNode.suggestedCategory as any,
+        outputType: 'inline',
+      });
+
+      if (draft.status === 'error') {
+        throw new Error(draft.error || 'Generation failed');
+      }
+
+      // Update with generated draft
       updatePlannedNode(nodeId, {
         status: 'generated',
-        generatedDraftId: `draft-${Date.now()}`,
+        generatedDraftId: draft.draftId,
       });
 
       // Log the generation
@@ -317,6 +344,7 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
         message: `Generated widget: ${plannedNode.name}`,
         sourceId: nodeId,
         sourceName: plannedNode.name,
+        details: { draftId: draft.draftId, interpretation: draft.interpretation },
       };
       logsRef.current = [...logsRef.current, logEntry];
       setLogs([...logsRef.current]);
@@ -325,8 +353,54 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
         status: 'error',
         errorMessage: error instanceof Error ? error.message : 'Generation failed',
       });
+
+      // Log the error
+      const logEntry: LogEntry = {
+        id: generateTimelineEventId(),
+        timestamp: Date.now(),
+        severity: 'error',
+        category: 'system',
+        message: `Failed to generate: ${plannedNode.name}`,
+        sourceId: nodeId,
+        sourceName: plannedNode.name,
+        details: { error: error instanceof Error ? error.message : 'Unknown error' },
+      };
+      logsRef.current = [...logsRef.current, logEntry];
+      setLogs([...logsRef.current]);
     }
-  }, [session.plannedNodes.nodes, updatePlannedNode]);
+  }, [session.plannedNodes.nodes, updatePlannedNode, widgetsMap]);
+
+  // Batch generate all ready planned nodes
+  const generateAllPlanned = useCallback(async () => {
+    const readyNodes = Array.from(session.plannedNodes.nodes.values())
+      .filter(node => node.status === 'described')
+      .sort((a, b) => a.order - b.order);
+
+    if (readyNodes.length === 0) return;
+
+    // Log batch start
+    const logEntry: LogEntry = {
+      id: generateTimelineEventId(),
+      timestamp: Date.now(),
+      severity: 'info',
+      category: 'system',
+      message: `Starting batch generation of ${readyNodes.length} widgets`,
+    };
+    logsRef.current = [...logsRef.current, logEntry];
+    setLogs([...logsRef.current]);
+
+    // Generate each node sequentially to respect dependencies
+    for (const node of readyNodes) {
+      // Skip if parent hasn't been generated yet
+      if (node.parentId) {
+        const parentNode = session.plannedNodes.nodes.get(node.parentId);
+        if (parentNode && parentNode.status !== 'generated' && parentNode.status !== 'confirmed') {
+          continue; // Skip, will be generated after parent
+        }
+      }
+      await generatePlannedNode(node.id);
+    }
+  }, [session.plannedNodes.nodes, generatePlannedNode]);
 
   // =========================================================================
   // TIMELINE ACTIONS
@@ -385,6 +459,10 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
     }));
   }, []);
 
+  const toggleAssistant = useCallback(() => {
+    setShowAssistant(prev => !prev);
+  }, []);
+
   // =========================================================================
   // DERIVED STATE
   // =========================================================================
@@ -434,6 +512,18 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
     return false;
   }, [session.plannedNodes.nodes]);
 
+  // Get selected widget ID
+  const selectedWidgetId = useMemo(() => {
+    const ids = Array.from(session.selectedNodeIds);
+    return ids.length === 1 ? ids[0] : null;
+  }, [session.selectedNodeIds]);
+
+  // Count ready-to-generate nodes
+  const readyToGenerateCount = useMemo(() => {
+    return Array.from(session.plannedNodes.nodes.values())
+      .filter(node => node.status === 'described').length;
+  }, [session.plannedNodes.nodes]);
+
   // =========================================================================
   // RENDER
   // =========================================================================
@@ -456,6 +546,10 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
         onViewChange={setView}
         onToggleDebug={toggleDebugMode}
         onSwitchToCanvas={onSwitchToCanvas}
+        onToggleAssistant={toggleAssistant}
+        showAssistant={showAssistant}
+        onGenerateAll={generateAllPlanned}
+        readyToGenerateCount={readyToGenerateCount}
       />
 
       {/* Main Content Area */}
@@ -574,6 +668,30 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
             />
           )}
         </div>
+
+        {/* AI Assistant Panel */}
+        {showAssistant && (
+          <div
+            style={{
+              width: panelSizes.assistant,
+              minWidth: 300,
+              maxWidth: 400,
+              display: 'flex',
+              flexDirection: 'column',
+            }}
+          >
+            <AIAssistantPanel
+              session={session}
+              widgetsMap={widgetsMap}
+              selectedWidgetId={selectedWidgetId}
+              selectedPlannedNode={selectedPlannedNode}
+              onAddPlannedChild={addPlannedChild}
+              onGeneratePlannedNode={generatePlannedNode}
+              onUpdatePlannedNode={updatePlannedNode}
+              onGenerateAll={generateAllPlanned}
+            />
+          </div>
+        )}
       </div>
 
       {/* Bottom Status Bar */}

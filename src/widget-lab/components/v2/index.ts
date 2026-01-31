@@ -10,3 +10,5 @@ export { NodeGraphView } from './NodeGraphView';
 export { LabInspector } from './LabInspector';
 export { PreviewCanvas } from './PreviewCanvas';
 export { DebugConsole } from './DebugConsole';
+export { PlannedNodeEditor } from './PlannedNodeEditor';
+export { AIAssistantPanel } from './AIAssistantPanel';
