@@ -18,6 +18,14 @@ export interface LabHeaderProps {
   showAssistant?: boolean;
   onGenerateAll?: () => void;
   readyToGenerateCount?: number;
+  // History (undo/redo)
+  canUndo?: boolean;
+  canRedo?: boolean;
+  onUndo?: () => void;
+  onRedo?: () => void;
+  // Export/Import
+  onExportSession?: () => void;
+  onImportSession?: () => void;
 }
 
 export const LabHeader: React.FC<LabHeaderProps> = ({
@@ -29,6 +37,12 @@ export const LabHeader: React.FC<LabHeaderProps> = ({
   showAssistant = true,
   onGenerateAll,
   readyToGenerateCount = 0,
+  canUndo = false,
+  canRedo = false,
+  onUndo,
+  onRedo,
+  onExportSession,
+  onImportSession,
 }) => {
   return (
     <div
@@ -106,6 +120,102 @@ export const LabHeader: React.FC<LabHeaderProps> = ({
 
       {/* Right - Actions */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        {/* Undo/Redo Buttons */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+          <button
+            onClick={onUndo}
+            disabled={!canUndo}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: 32,
+              height: 32,
+              padding: 0,
+              background: 'transparent',
+              border: `1px solid ${theme.border}`,
+              borderRadius: '6px 0 0 6px',
+              color: canUndo ? theme.text.secondary : theme.text.tertiary,
+              cursor: canUndo ? 'pointer' : 'not-allowed',
+              opacity: canUndo ? 1 : 0.5,
+            }}
+            title="Undo (Cmd+Z)"
+          >
+            <SNIcon name="undo" size="sm" />
+          </button>
+          <button
+            onClick={onRedo}
+            disabled={!canRedo}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: 32,
+              height: 32,
+              padding: 0,
+              background: 'transparent',
+              border: `1px solid ${theme.border}`,
+              borderLeft: 'none',
+              borderRadius: '0 6px 6px 0',
+              color: canRedo ? theme.text.secondary : theme.text.tertiary,
+              cursor: canRedo ? 'pointer' : 'not-allowed',
+              opacity: canRedo ? 1 : 0.5,
+            }}
+            title="Redo (Cmd+Shift+Z)"
+          >
+            <SNIcon name="redo" size="sm" />
+          </button>
+        </div>
+
+        {/* Separator */}
+        <div style={{ width: 1, height: 20, background: theme.border }} />
+
+        {/* Export/Import Buttons */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+          <button
+            onClick={onImportSession}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: 32,
+              height: 32,
+              padding: 0,
+              background: 'transparent',
+              border: `1px solid ${theme.border}`,
+              borderRadius: '6px 0 0 6px',
+              color: theme.text.secondary,
+              cursor: 'pointer',
+            }}
+            title="Import Session"
+          >
+            <SNIcon name="upload" size="sm" />
+          </button>
+          <button
+            onClick={onExportSession}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: 32,
+              height: 32,
+              padding: 0,
+              background: 'transparent',
+              border: `1px solid ${theme.border}`,
+              borderLeft: 'none',
+              borderRadius: '0 6px 6px 0',
+              color: theme.text.secondary,
+              cursor: 'pointer',
+            }}
+            title="Export Session"
+          >
+            <SNIcon name="download" size="sm" />
+          </button>
+        </div>
+
+        {/* Separator */}
+        <div style={{ width: 1, height: 20, background: theme.border }} />
+
         {/* Generate All Button */}
         {readyToGenerateCount > 0 && onGenerateAll && (
           <button

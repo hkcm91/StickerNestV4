@@ -46,6 +46,10 @@ import { AIAssistantPanel } from './components/v2/AIAssistantPanel';
 // Import service
 import { getWidgetLabService } from '../services/WidgetLabService';
 
+// Import hooks and utilities
+import { useLabHistory, useHistoryKeyboardShortcuts } from './hooks/useLabHistory';
+import { downloadSession, readSessionFile, validateSession } from './utils/sessionIO';
+
 // =============================================================================
 // TYPES
 // =============================================================================
@@ -72,10 +76,26 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
   onSwitchToCanvas,
   initialCanvasId,
 }) => {
-  // Session state
-  const [session, setSession] = useState<WidgetLabSession>(() =>
-    createWidgetLabSession('New Lab Session')
-  );
+  // Session state with history
+  const initialSession = useMemo(() => createWidgetLabSession('New Lab Session'), []);
+  const {
+    current: session,
+    pushState: pushSessionState,
+    canUndo,
+    canRedo,
+    undo: undoSession,
+    redo: redoSession,
+    clearHistory,
+  } = useLabHistory(initialSession);
+
+  // Reference for file input
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Wrapper to update session and push to history
+  const setSession = useCallback((updater: WidgetLabSession | ((prev: WidgetLabSession) => WidgetLabSession), description?: string) => {
+    const newState = typeof updater === 'function' ? updater(session) : updater;
+    pushSessionState(newState, description || 'Update session');
+  }, [session, pushSessionState]);
 
   // Panel sizes (resizable)
   const [panelSizes, setPanelSizes] = useState<PanelSizes>({
@@ -183,12 +203,12 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
   // =========================================================================
 
   const setView = useCallback((view: LabViewMode) => {
-    setSession(prev => ({ ...prev, view }));
-  }, []);
+    setSession(prev => ({ ...prev, view }), `Switch view to ${view}`);
+  }, [setSession]);
 
   const toggleDebugMode = useCallback(() => {
-    setSession(prev => ({ ...prev, debugMode: !prev.debugMode }));
-  }, []);
+    setSession(prev => ({ ...prev, debugMode: !prev.debugMode }), `Toggle debug mode`);
+  }, [setSession]);
 
   const setSelectedNodes = useCallback((nodeIds: string[]) => {
     setSession(prev => ({
@@ -199,8 +219,8 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
         ...prev.plannedNodes,
         selectedPlannedId: null,
       },
-    }));
-  }, []);
+    }), `Select node${nodeIds.length > 1 ? 's' : ''}`);
+  }, [setSession]);
 
   const toggleNodeExpanded = useCallback((nodeId: string) => {
     setSession(prev => {
@@ -211,8 +231,8 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
         expanded.add(nodeId);
       }
       return { ...prev, expandedNodeIds: expanded };
-    });
-  }, []);
+    }, `Toggle node expand`);
+  }, [setSession]);
 
   // =========================================================================
   // PLANNED NODE ACTIONS
@@ -242,10 +262,11 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
           ? new Set([...prev.expandedNodeIds, parentId])
           : prev.expandedNodeIds,
       };
-    });
-  }, [session.plannedNodes.nodes]);
+    }, `Add planned widget`);
+  }, [session.plannedNodes.nodes, setSession]);
 
   const removePlannedNode = useCallback((nodeId: string) => {
+    const nodeName = session.plannedNodes.nodes.get(nodeId)?.name || 'planned node';
     setSession(prev => {
       const nodes = new Map(prev.plannedNodes.nodes);
       nodes.delete(nodeId);
@@ -267,10 +288,11 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
             : prev.plannedNodes.selectedPlannedId,
         },
       };
-    });
-  }, []);
+    }, `Remove ${nodeName}`);
+  }, [session.plannedNodes.nodes, setSession]);
 
   const updatePlannedNode = useCallback((nodeId: string, updates: Partial<PlannedNode>) => {
+    const nodeName = session.plannedNodes.nodes.get(nodeId)?.name || 'planned node';
     setSession(prev => {
       const nodes = new Map(prev.plannedNodes.nodes);
       const existing = nodes.get(nodeId);
@@ -284,8 +306,8 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
           nodes,
         },
       };
-    });
-  }, []);
+    }, `Update ${nodeName}`);
+  }, [session.plannedNodes.nodes, setSession]);
 
   const selectPlannedNode = useCallback((nodeId: string) => {
     setSession(prev => ({
@@ -296,8 +318,8 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
       },
       // Clear widget selection when selecting planned
       selectedNodeIds: new Set(),
-    }));
-  }, []);
+    }), `Select planned node`);
+  }, [setSession]);
 
   const generatePlannedNode = useCallback(async (nodeId: string) => {
     const plannedNode = session.plannedNodes.nodes.get(nodeId);
@@ -416,36 +438,36 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
         duration: 0,
       },
       createdAt: Date.now(),
-    }));
-  }, []);
+    }), `Start recording`);
+  }, [setSession]);
 
   const stopRecording = useCallback(() => {
     setSession(prev => ({
       ...prev,
       timeline: { ...prev.timeline, recording: false },
-    }));
-  }, []);
+    }), `Stop recording`);
+  }, [setSession]);
 
   const playTimeline = useCallback(() => {
     setSession(prev => ({
       ...prev,
       timeline: { ...prev.timeline, playing: true, paused: false },
-    }));
-  }, []);
+    }), `Play timeline`);
+  }, [setSession]);
 
   const pauseTimeline = useCallback(() => {
     setSession(prev => ({
       ...prev,
       timeline: { ...prev.timeline, paused: true },
-    }));
-  }, []);
+    }), `Pause timeline`);
+  }, [setSession]);
 
   const seekTimeline = useCallback((time: number) => {
     setSession(prev => ({
       ...prev,
       timeline: { ...prev.timeline, currentTime: time },
-    }));
-  }, []);
+    }), `Seek timeline`);
+  }, [setSession]);
 
   const clearLogs = useCallback(() => {
     logsRef.current = [];
@@ -462,6 +484,113 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
   const toggleAssistant = useCallback(() => {
     setShowAssistant(prev => !prev);
   }, []);
+
+  // =========================================================================
+  // HISTORY ACTIONS (UNDO/REDO)
+  // =========================================================================
+
+  const handleUndo = useCallback(() => {
+    const result = undoSession();
+    if (result) {
+      const logEntry: LogEntry = {
+        id: generateTimelineEventId(),
+        timestamp: Date.now(),
+        severity: 'info',
+        category: 'system',
+        message: 'Session state restored (undo)',
+      };
+      logsRef.current = [...logsRef.current, logEntry];
+      setLogs([...logsRef.current]);
+    }
+  }, [undoSession]);
+
+  const handleRedo = useCallback(() => {
+    const result = redoSession();
+    if (result) {
+      const logEntry: LogEntry = {
+        id: generateTimelineEventId(),
+        timestamp: Date.now(),
+        severity: 'info',
+        category: 'system',
+        message: 'Session state restored (redo)',
+      };
+      logsRef.current = [...logsRef.current, logEntry];
+      setLogs([...logsRef.current]);
+    }
+  }, [redoSession]);
+
+  // Keyboard shortcuts for undo/redo
+  const historyKeyHandler = useHistoryKeyboardShortcuts(
+    handleUndo,
+    handleRedo,
+    canUndo,
+    canRedo
+  );
+
+  useEffect(() => {
+    window.addEventListener('keydown', historyKeyHandler);
+    return () => window.removeEventListener('keydown', historyKeyHandler);
+  }, [historyKeyHandler]);
+
+  // =========================================================================
+  // EXPORT/IMPORT ACTIONS
+  // =========================================================================
+
+  const handleExportSession = useCallback(() => {
+    downloadSession(session);
+
+    const logEntry: LogEntry = {
+      id: generateTimelineEventId(),
+      timestamp: Date.now(),
+      severity: 'info',
+      category: 'system',
+      message: `Session exported: ${session.name}`,
+    };
+    logsRef.current = [...logsRef.current, logEntry];
+    setLogs([...logsRef.current]);
+  }, [session]);
+
+  const handleImportSession = useCallback(() => {
+    fileInputRef.current?.click();
+  }, []);
+
+  const handleFileSelected = useCallback(async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    const result = await readSessionFile(file);
+
+    if (result.success && result.session) {
+      // Clear history for fresh import
+      clearHistory();
+      pushSessionState(result.session, `Import session: ${result.session.name}`);
+
+      const logEntry: LogEntry = {
+        id: generateTimelineEventId(),
+        timestamp: Date.now(),
+        severity: 'info',
+        category: 'system',
+        message: `Session imported: ${result.session.name}`,
+      };
+      logsRef.current = [...logsRef.current, logEntry];
+      setLogs([...logsRef.current]);
+    } else {
+      const logEntry: LogEntry = {
+        id: generateTimelineEventId(),
+        timestamp: Date.now(),
+        severity: 'error',
+        category: 'system',
+        message: `Failed to import session: ${result.error}`,
+      };
+      logsRef.current = [...logsRef.current, logEntry];
+      setLogs([...logsRef.current]);
+    }
+
+    // Reset file input
+    if (event.target) {
+      event.target.value = '';
+    }
+  }, [clearHistory, pushSessionState]);
 
   // =========================================================================
   // DERIVED STATE
@@ -540,6 +669,15 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
         fontFamily: 'system-ui, -apple-system, sans-serif',
       }}
     >
+      {/* Hidden file input for import */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".json"
+        style={{ display: 'none' }}
+        onChange={handleFileSelected}
+      />
+
       {/* Header */}
       <LabHeader
         session={session}
@@ -550,6 +688,12 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
         showAssistant={showAssistant}
         onGenerateAll={generateAllPlanned}
         readyToGenerateCount={readyToGenerateCount}
+        canUndo={canUndo}
+        canRedo={canRedo}
+        onUndo={handleUndo}
+        onRedo={handleRedo}
+        onExportSession={handleExportSession}
+        onImportSession={handleImportSession}
       />
 
       {/* Main Content Area */}
