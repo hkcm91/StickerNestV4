@@ -30,6 +30,8 @@ export interface NodeGraphViewProps {
   onSelectPlannedNode?: (nodeId: string) => void;
   onAddPlannedChild?: (parentId: string | null) => void;
   onGeneratePlannedNode?: (nodeId: string) => void;
+  onNodePositionChange?: (nodeId: string, position: { x: number; y: number }) => void;
+  onCreateConnection?: (from: { nodeId: string; portId: string }, to: { nodeId: string; portId: string }) => void;
 }
 
 interface GraphNode {
@@ -79,6 +81,15 @@ interface GraphConnection {
 // COMPONENT
 // =============================================================================
 
+// Dragging state
+interface DragState {
+  type: 'pan' | 'node' | 'connection';
+  nodeId?: string;
+  startPosition?: { x: number; y: number };
+  currentPosition?: { x: number; y: number };
+  fromPort?: { nodeId: string; portId: string; x: number; y: number };
+}
+
 export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
   session,
   widgetsMap,
@@ -89,12 +100,23 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
   onSelectPlannedNode,
   onAddPlannedChild,
   onGeneratePlannedNode,
+  onNodePositionChange,
+  onCreateConnection,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(session.nodeGraph.zoom);
   const [pan, setPan] = useState(session.nodeGraph.pan);
   const [isDragging, setIsDragging] = useState(false);
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
+
+  // Node dragging state
+  const [dragState, setDragState] = useState<DragState | null>(null);
+  const [nodePositions, setNodePositions] = useState<Map<string, { x: number; y: number }>>(
+    session.nodeGraph.nodePositions || new Map()
+  );
+
+  // Hover state for connection creation
+  const [hoveredPort, setHoveredPort] = useState<{ nodeId: string; portId: string; type: 'input' | 'output' } | null>(null);
 
   // Build graph nodes from widgets
   const { nodes, connections } = useMemo(() => {
@@ -103,13 +125,20 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
 
     if (!widgetsMap) return { nodes, connections };
 
+    // Helper to get custom position or default
+    const getNodePosition = (id: string, defaultX: number, defaultY: number) => {
+      const customPos = nodePositions.get(id);
+      return customPos || { x: defaultX, y: defaultY };
+    };
+
     // Add canvas node
+    const canvasPos = getNodePosition('canvas-root', 100, 50);
     const canvasNode: GraphNode = {
       id: 'canvas-root',
       type: 'canvas',
       label: `Canvas: ${session.name}`,
-      x: 100,
-      y: 50,
+      x: canvasPos.x,
+      y: canvasPos.y,
       width: 220,
       height: 44,
       expanded: true,
@@ -176,13 +205,14 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
       ];
 
       const nodeHeight = isExpanded ? 280 : 60;
+      const widgetPos = getNodePosition(widget.id, 400, yOffset);
 
       const widgetNode: GraphNode = {
         id: widget.id,
         type: 'widget',
         label: widget.name || widget.widgetDefId?.split('/').pop() || 'Widget',
-        x: 400,
-        y: yOffset,
+        x: widgetPos.x,
+        y: widgetPos.y,
         width: 280,
         height: nodeHeight,
         expanded: isExpanded,
@@ -203,12 +233,13 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
     });
 
     // Add Outputs node
+    const outputsPos = getNodePosition('outputs', 400, yOffset);
     const outputsNode: GraphNode = {
       id: 'outputs',
       type: 'section',
       label: 'Outputs',
-      x: 400,
-      y: yOffset,
+      x: outputsPos.x,
+      y: outputsPos.y,
       width: 280,
       height: 140,
       expanded: true,
@@ -248,13 +279,14 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
 
     plannedNodes.forEach((planned, index) => {
       const isSelectedPlanned = session.plannedNodes.selectedPlannedId === planned.id;
+      const plannedPos = getNodePosition(planned.id, plannedXOffset, 120 + index * 120);
 
       const plannedGraphNode: GraphNode = {
         id: planned.id,
         type: 'planned',
         label: planned.name || 'Planned Widget',
-        x: plannedXOffset,
-        y: 120 + index * 120,
+        x: plannedPos.x,
+        y: plannedPos.y,
         width: 260,
         height: 100,
         expanded: false,
@@ -295,28 +327,105 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
     });
 
     return { nodes, connections };
-  }, [widgetsMap, session.expandedNodeIds, session.selectedNodeIds, session.name, session.plannedNodes]);
+  }, [widgetsMap, session.expandedNodeIds, session.selectedNodeIds, session.name, session.plannedNodes, nodePositions]);
+
+  // Node drag handlers
+  const handleNodeDragStart = useCallback((nodeId: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    const node = nodes.find(n => n.id === nodeId);
+    if (!node) return;
+
+    setDragState({
+      type: 'node',
+      nodeId,
+      startPosition: { x: e.clientX, y: e.clientY },
+      currentPosition: { x: node.x, y: node.y },
+    });
+  }, [nodes]);
+
+  const handleConnectionDragStart = useCallback((nodeId: string, portId: string, portType: 'input' | 'output', e: React.MouseEvent) => {
+    e.stopPropagation();
+    const node = nodes.find(n => n.id === nodeId);
+    if (!node) return;
+
+    const portX = portType === 'output' ? node.x + node.width : node.x;
+    const portY = node.y + 18; // Approximate port position
+
+    setDragState({
+      type: 'connection',
+      fromPort: { nodeId, portId, x: portX, y: portY },
+      currentPosition: { x: e.clientX, y: e.clientY },
+    });
+  }, [nodes]);
 
   // Pan handlers
   const handleMouseDown = useCallback((e: React.MouseEvent) => {
-    if (e.button === 0) {
+    // Only pan if not dragging a node or connection
+    if (e.button === 0 && !dragState) {
       setIsDragging(true);
       setDragStart({ x: e.clientX - pan.x, y: e.clientY - pan.y });
     }
-  }, [pan]);
+  }, [pan, dragState]);
 
   const handleMouseMove = useCallback((e: React.MouseEvent) => {
-    if (isDragging) {
+    if (dragState?.type === 'node' && dragState.nodeId && dragState.startPosition && dragState.currentPosition) {
+      // Node dragging
+      const dx = (e.clientX - dragState.startPosition.x) / zoom;
+      const dy = (e.clientY - dragState.startPosition.y) / zoom;
+
+      const node = nodes.find(n => n.id === dragState.nodeId);
+      if (node) {
+        const originalPos = nodePositions.get(dragState.nodeId) || { x: node.x, y: node.y };
+        const newPos = {
+          x: originalPos.x + dx,
+          y: originalPos.y + dy,
+        };
+
+        // Update local position
+        setNodePositions(prev => {
+          const newMap = new Map(prev);
+          newMap.set(dragState.nodeId!, {
+            x: dragState.currentPosition!.x + dx,
+            y: dragState.currentPosition!.y + dy,
+          });
+          return newMap;
+        });
+      }
+    } else if (dragState?.type === 'connection') {
+      // Connection dragging - update endpoint
+      setDragState(prev => prev ? {
+        ...prev,
+        currentPosition: { x: e.clientX, y: e.clientY },
+      } : null);
+    } else if (isDragging) {
+      // Canvas pan
       setPan({
         x: e.clientX - dragStart.x,
         y: e.clientY - dragStart.y,
       });
     }
-  }, [isDragging, dragStart]);
+  }, [isDragging, dragStart, dragState, zoom, nodes, nodePositions]);
 
-  const handleMouseUp = useCallback(() => {
+  const handleMouseUp = useCallback((e: React.MouseEvent) => {
+    if (dragState?.type === 'node' && dragState.nodeId) {
+      // Notify parent of final position
+      const finalPos = nodePositions.get(dragState.nodeId);
+      if (finalPos && onNodePositionChange) {
+        onNodePositionChange(dragState.nodeId, finalPos);
+      }
+    } else if (dragState?.type === 'connection' && dragState.fromPort && hoveredPort) {
+      // Create connection if hovering over compatible port
+      if (onCreateConnection && hoveredPort.nodeId !== dragState.fromPort.nodeId) {
+        onCreateConnection(
+          { nodeId: dragState.fromPort.nodeId, portId: dragState.fromPort.portId },
+          { nodeId: hoveredPort.nodeId, portId: hoveredPort.portId }
+        );
+      }
+    }
+
+    setDragState(null);
     setIsDragging(false);
-  }, []);
+  }, [dragState, nodePositions, onNodePositionChange, onCreateConnection, hoveredPort]);
 
   // Zoom handlers
   const handleWheel = useCallback((e: React.WheelEvent) => {
@@ -454,6 +563,29 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
               </g>
             );
           })}
+
+          {/* Connection drag preview */}
+          {dragState?.type === 'connection' && dragState.fromPort && dragState.currentPosition && (
+            (() => {
+              const startX = dragState.fromPort.x;
+              const startY = dragState.fromPort.y;
+              // Convert screen coordinates to graph coordinates
+              const endX = (dragState.currentPosition.x - pan.x) / zoom;
+              const endY = (dragState.currentPosition.y - pan.y) / zoom;
+              const controlX1 = startX + 50;
+              const controlX2 = endX - 50;
+
+              return (
+                <path
+                  d={`M ${startX} ${startY} C ${controlX1} ${startY}, ${controlX2} ${endY}, ${endX} ${endY}`}
+                  fill="none"
+                  stroke="rgba(139, 92, 246, 0.8)"
+                  strokeWidth={2}
+                  strokeDasharray="6 4"
+                />
+              );
+            })()
+          )}
         </svg>
 
         {/* Nodes */}
@@ -465,6 +597,12 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
               isSelected={session.plannedNodes.selectedPlannedId === node.id}
               onSelect={() => onSelectPlannedNode?.(node.id)}
               onGenerate={() => onGeneratePlannedNode?.(node.id)}
+              onDragStart={(e) => handleNodeDragStart(node.id, e)}
+              isDragging={dragState?.type === 'node' && dragState.nodeId === node.id}
+              onPortDragStart={(portId, portType, e) => handleConnectionDragStart(node.id, portId, portType, e)}
+              onPortHover={(portId, portType) => setHoveredPort({ nodeId: node.id, portId, type: portType })}
+              onPortLeave={() => setHoveredPort(null)}
+              isPortHovered={hoveredPort?.nodeId === node.id}
             />
           ) : (
             <GraphNodeComponent
@@ -474,6 +612,12 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
               onSelect={() => onSelectNode(node.id)}
               onToggleExpand={() => onToggleExpand(node.id)}
               onAddPlannedChild={onAddPlannedChild}
+              onDragStart={(e) => handleNodeDragStart(node.id, e)}
+              isDragging={dragState?.type === 'node' && dragState.nodeId === node.id}
+              onPortDragStart={(portId, portType, e) => handleConnectionDragStart(node.id, portId, portType, e)}
+              onPortHover={(portId, portType) => setHoveredPort({ nodeId: node.id, portId, type: portType })}
+              onPortLeave={() => setHoveredPort(null)}
+              isPortHovered={hoveredPort?.nodeId === node.id}
             />
           )
         ))}
@@ -543,6 +687,12 @@ interface GraphNodeComponentProps {
   onSelect: () => void;
   onToggleExpand: () => void;
   onAddPlannedChild?: (parentId: string | null) => void;
+  onDragStart?: (e: React.MouseEvent) => void;
+  isDragging?: boolean;
+  onPortDragStart?: (portId: string, portType: 'input' | 'output', e: React.MouseEvent) => void;
+  onPortHover?: (portId: string, portType: 'input' | 'output') => void;
+  onPortLeave?: () => void;
+  isPortHovered?: boolean;
 }
 
 const GraphNodeComponent: React.FC<GraphNodeComponentProps> = ({
@@ -551,6 +701,12 @@ const GraphNodeComponent: React.FC<GraphNodeComponentProps> = ({
   onSelect,
   onToggleExpand,
   onAddPlannedChild,
+  onDragStart,
+  isDragging,
+  onPortDragStart,
+  onPortHover,
+  onPortLeave,
+  isPortHovered,
 }) => {
   const getNodeStyle = (): React.CSSProperties => {
     const baseStyle: React.CSSProperties = {
@@ -563,10 +719,14 @@ const GraphNodeComponent: React.FC<GraphNodeComponentProps> = ({
       borderRadius: 12,
       boxShadow: isSelected
         ? `0 0 0 2px ${theme.accentPurple}40, 0 4px 16px rgba(0, 0, 0, 0.3)`
-        : '0 4px 16px rgba(0, 0, 0, 0.2)',
+        : isDragging
+          ? `0 0 0 2px ${theme.accentPurple}60, 0 8px 24px rgba(0, 0, 0, 0.4)`
+          : '0 4px 16px rgba(0, 0, 0, 0.2)',
       overflow: 'hidden',
-      cursor: 'pointer',
-      transition: 'box-shadow 0.15s, border-color 0.15s',
+      cursor: isDragging ? 'grabbing' : 'grab',
+      transition: isDragging ? 'none' : 'box-shadow 0.15s, border-color 0.15s',
+      zIndex: isDragging ? 1000 : 1,
+      userSelect: 'none',
     };
 
     if (node.type === 'canvas') {
@@ -587,7 +747,7 @@ const GraphNodeComponent: React.FC<GraphNodeComponentProps> = ({
         onSelect();
       }}
     >
-      {/* Header */}
+      {/* Header - Drag Handle */}
       <div
         style={{
           display: 'flex',
@@ -598,6 +758,11 @@ const GraphNodeComponent: React.FC<GraphNodeComponentProps> = ({
             ? 'rgba(255, 255, 255, 0.1)'
             : theme.bg.tertiary,
           borderBottom: node.sections ? `1px solid ${theme.border}` : undefined,
+          cursor: isDragging ? 'grabbing' : 'grab',
+        }}
+        onMouseDown={(e) => {
+          e.stopPropagation();
+          onDragStart?.(e);
         }}
       >
         {/* Icon */}
@@ -757,27 +922,45 @@ const GraphNodeComponent: React.FC<GraphNodeComponentProps> = ({
           <div
             style={{
               position: 'absolute',
-              left: -6,
-              top: 18,
-              width: 12,
-              height: 12,
+              left: -8,
+              top: 16,
+              width: 16,
+              height: 16,
               borderRadius: '50%',
               background: theme.bg.secondary,
               border: `2px solid ${theme.accentPurple}`,
+              cursor: 'crosshair',
+              transition: 'transform 0.1s, background 0.1s',
             }}
+            onMouseEnter={() => onPortHover?.('in', 'input')}
+            onMouseLeave={() => onPortLeave?.()}
+            onMouseDown={(e) => {
+              e.stopPropagation();
+              onPortDragStart?.('in', 'input', e);
+            }}
+            title="Input port - drag to connect"
           />
           {/* Output Port */}
           <div
             style={{
               position: 'absolute',
-              right: -6,
-              top: 18,
-              width: 12,
-              height: 12,
+              right: -8,
+              top: 16,
+              width: 16,
+              height: 16,
               borderRadius: '50%',
               background: theme.bg.secondary,
               border: `2px solid ${theme.accentPurple}`,
+              cursor: 'crosshair',
+              transition: 'transform 0.1s, background 0.1s',
             }}
+            onMouseEnter={() => onPortHover?.('out', 'output')}
+            onMouseLeave={() => onPortLeave?.()}
+            onMouseDown={(e) => {
+              e.stopPropagation();
+              onPortDragStart?.('out', 'output', e);
+            }}
+            title="Output port - drag to connect"
           />
         </>
       )}
@@ -787,15 +970,23 @@ const GraphNodeComponent: React.FC<GraphNodeComponentProps> = ({
         <div
           style={{
             position: 'absolute',
-            right: -6,
+            right: -8,
             top: '50%',
             transform: 'translateY(-50%)',
-            width: 12,
-            height: 12,
+            width: 16,
+            height: 16,
             borderRadius: '50%',
             background: theme.bg.secondary,
             border: `2px solid ${theme.accentPurple}`,
+            cursor: 'crosshair',
           }}
+          onMouseEnter={() => onPortHover?.('out', 'output')}
+          onMouseLeave={() => onPortLeave?.()}
+          onMouseDown={(e) => {
+            e.stopPropagation();
+            onPortDragStart?.('out', 'output', e);
+          }}
+          title="Output port - drag to connect"
         />
       )}
     </div>
@@ -811,6 +1002,12 @@ interface PlannedGraphNodeComponentProps {
   isSelected: boolean;
   onSelect: () => void;
   onGenerate?: () => void;
+  onDragStart?: (e: React.MouseEvent) => void;
+  isDragging?: boolean;
+  onPortDragStart?: (portId: string, portType: 'input' | 'output', e: React.MouseEvent) => void;
+  onPortHover?: (portId: string, portType: 'input' | 'output') => void;
+  onPortLeave?: () => void;
+  isPortHovered?: boolean;
 }
 
 const PlannedGraphNodeComponent: React.FC<PlannedGraphNodeComponentProps> = ({
@@ -818,6 +1015,12 @@ const PlannedGraphNodeComponent: React.FC<PlannedGraphNodeComponentProps> = ({
   isSelected,
   onSelect,
   onGenerate,
+  onDragStart,
+  isDragging,
+  onPortDragStart,
+  onPortHover,
+  onPortLeave,
+  isPortHovered,
 }) => {
   const getStatusColor = (status?: PlannedNodeStatus) => {
     switch (status) {
@@ -859,17 +1062,21 @@ const PlannedGraphNodeComponent: React.FC<PlannedGraphNodeComponentProps> = ({
         borderRadius: 12,
         boxShadow: isSelected
           ? `0 0 0 2px rgba(251, 191, 36, 0.3), 0 4px 16px rgba(0, 0, 0, 0.3)`
-          : '0 4px 16px rgba(0, 0, 0, 0.2)',
+          : isDragging
+            ? `0 0 0 2px rgba(251, 191, 36, 0.5), 0 8px 24px rgba(0, 0, 0, 0.4)`
+            : '0 4px 16px rgba(0, 0, 0, 0.2)',
         overflow: 'hidden',
-        cursor: 'pointer',
-        transition: 'box-shadow 0.15s, border-color 0.15s',
+        cursor: isDragging ? 'grabbing' : 'grab',
+        transition: isDragging ? 'none' : 'box-shadow 0.15s, border-color 0.15s',
+        zIndex: isDragging ? 1000 : 1,
+        userSelect: 'none',
       }}
       onClick={(e) => {
         e.stopPropagation();
         onSelect();
       }}
     >
-      {/* Header */}
+      {/* Header - Drag Handle */}
       <div
         style={{
           display: 'flex',
@@ -878,6 +1085,11 @@ const PlannedGraphNodeComponent: React.FC<PlannedGraphNodeComponentProps> = ({
           padding: '10px 12px',
           background: 'rgba(251, 191, 36, 0.1)',
           borderBottom: '1px dashed rgba(251, 191, 36, 0.2)',
+          cursor: isDragging ? 'grabbing' : 'grab',
+        }}
+        onMouseDown={(e) => {
+          e.stopPropagation();
+          onDragStart?.(e);
         }}
       >
         {/* Icon */}
@@ -1030,28 +1242,44 @@ const PlannedGraphNodeComponent: React.FC<PlannedGraphNodeComponentProps> = ({
       <div
         style={{
           position: 'absolute',
-          left: -6,
-          top: 18,
-          width: 12,
-          height: 12,
+          left: -8,
+          top: 16,
+          width: 16,
+          height: 16,
           borderRadius: '50%',
           background: theme.bg.secondary,
           border: `2px dashed ${theme.warning}`,
+          cursor: 'crosshair',
         }}
+        onMouseEnter={() => onPortHover?.('in', 'input')}
+        onMouseLeave={() => onPortLeave?.()}
+        onMouseDown={(e) => {
+          e.stopPropagation();
+          onPortDragStart?.('in', 'input', e);
+        }}
+        title="Input port - drag to connect"
       />
 
       {/* Output Port */}
       <div
         style={{
           position: 'absolute',
-          right: -6,
-          top: 18,
-          width: 12,
-          height: 12,
+          right: -8,
+          top: 16,
+          width: 16,
+          height: 16,
           borderRadius: '50%',
           background: theme.bg.secondary,
           border: `2px dashed ${theme.warning}`,
+          cursor: 'crosshair',
         }}
+        onMouseEnter={() => onPortHover?.('out', 'output')}
+        onMouseLeave={() => onPortLeave?.()}
+        onMouseDown={(e) => {
+          e.stopPropagation();
+          onPortDragStart?.('out', 'output', e);
+        }}
+        title="Output port - drag to connect"
       />
     </div>
   );

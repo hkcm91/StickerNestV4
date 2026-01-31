@@ -24,3 +24,11 @@ export type {
   UseDraftHistoryOptions,
   UseDraftHistoryReturn,
 } from './useDraftHistory';
+
+// Lab V2 History
+export { useLabHistory, useHistoryKeyboardShortcuts } from './useLabHistory';
+export type {
+  UseLabHistoryReturn,
+  UseLabHistoryOptions,
+  HistoryEntry,
+} from './useLabHistory';
