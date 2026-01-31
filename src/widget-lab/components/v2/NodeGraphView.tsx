@@ -11,7 +11,7 @@
 import React, { useState, useRef, useCallback, useMemo, useEffect } from 'react';
 import { SNIcon } from '../../../shared-ui/SNIcon';
 import { theme } from '../../theme';
-import type { WidgetLabSession, LabGraphNode, LabGraphConnection } from '../../../types/widgetLabExtended';
+import type { WidgetLabSession, LabGraphNode, LabGraphConnection, PlannedNode, PlannedNodeStatus } from '../../../types/widgetLabExtended';
 import type { WidgetInstance, WidgetGroup } from '../../../types/domain';
 
 // =============================================================================
@@ -27,11 +27,14 @@ export interface NodeGraphViewProps {
   };
   onSelectNode: (nodeId: string) => void;
   onToggleExpand: (nodeId: string) => void;
+  onSelectPlannedNode?: (nodeId: string) => void;
+  onAddPlannedChild?: (parentId: string | null) => void;
+  onGeneratePlannedNode?: (nodeId: string) => void;
 }
 
 interface GraphNode {
   id: string;
-  type: 'canvas' | 'widget' | 'section';
+  type: 'canvas' | 'widget' | 'section' | 'planned';
   label: string;
   x: number;
   y: number;
@@ -41,6 +44,10 @@ interface GraphNode {
   parentId?: string;
   data?: any;
   sections?: GraphSection[];
+  // Planned node specific
+  plannedStatus?: PlannedNodeStatus;
+  plannedDescription?: string;
+  plannedCategory?: string;
 }
 
 interface GraphSection {
@@ -63,8 +70,9 @@ interface GraphConnection {
   id: string;
   from: { nodeId: string; portId: string };
   to: { nodeId: string; portId: string };
-  type: 'binding' | 'event' | 'output';
+  type: 'binding' | 'event' | 'output' | 'planned';
   active?: boolean;
+  isPlanned?: boolean;
 }
 
 // =============================================================================
@@ -78,6 +86,9 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
   transformStore,
   onSelectNode,
   onToggleExpand,
+  onSelectPlannedNode,
+  onAddPlannedChild,
+  onGeneratePlannedNode,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(session.nodeGraph.zoom);
@@ -216,9 +227,75 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
       ],
     };
     nodes.push(outputsNode);
+    yOffset += 180;
+
+    // Add planned nodes from session
+    const plannedNodes = Array.from(session.plannedNodes.nodes.values())
+      .sort((a, b) => a.order - b.order);
+
+    // Track positions for planned nodes by their parent
+    const plannedByParent = new Map<string | null, PlannedNode[]>();
+    plannedNodes.forEach(planned => {
+      const parentKey = planned.parentId || 'root';
+      if (!plannedByParent.has(parentKey)) {
+        plannedByParent.set(parentKey, []);
+      }
+      plannedByParent.get(parentKey)!.push(planned);
+    });
+
+    // Add planned nodes that are children of real widgets
+    let plannedXOffset = 720; // Position to the right of regular nodes
+
+    plannedNodes.forEach((planned, index) => {
+      const isSelectedPlanned = session.plannedNodes.selectedPlannedId === planned.id;
+
+      const plannedGraphNode: GraphNode = {
+        id: planned.id,
+        type: 'planned',
+        label: planned.name || 'Planned Widget',
+        x: plannedXOffset,
+        y: 120 + index * 120,
+        width: 260,
+        height: 100,
+        expanded: false,
+        parentId: planned.parentId || undefined,
+        data: planned,
+        plannedStatus: planned.status,
+        plannedDescription: planned.description,
+        plannedCategory: planned.suggestedCategory,
+      };
+
+      nodes.push(plannedGraphNode);
+
+      // Add connection from parent to this planned node
+      if (planned.parentId) {
+        // Check if parent is a real widget
+        const parentWidget = widgetsMap?.get(planned.parentId);
+        const parentPlanned = session.plannedNodes.nodes.get(planned.parentId);
+
+        if (parentWidget || parentPlanned) {
+          connections.push({
+            id: `conn-planned-${planned.parentId}-${planned.id}`,
+            from: { nodeId: planned.parentId, portId: 'out' },
+            to: { nodeId: planned.id, portId: 'in' },
+            type: 'planned',
+            isPlanned: true,
+          });
+        }
+      } else {
+        // Root planned node - connect from canvas
+        connections.push({
+          id: `conn-canvas-planned-${planned.id}`,
+          from: { nodeId: 'canvas-root', portId: 'out' },
+          to: { nodeId: planned.id, portId: 'in' },
+          type: 'planned',
+          isPlanned: true,
+        });
+      }
+    });
 
     return { nodes, connections };
-  }, [widgetsMap, session.expandedNodeIds, session.selectedNodeIds, session.name]);
+  }, [widgetsMap, session.expandedNodeIds, session.selectedNodeIds, session.name, session.plannedNodes]);
 
   // Pan handlers
   const handleMouseDown = useCallback((e: React.MouseEvent) => {
@@ -334,22 +411,43 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
             const controlX1 = startX + 50;
             const controlX2 = endX - 50;
 
+            const isPlannedConnection = conn.isPlanned || conn.type === 'planned';
+            const strokeColor = isPlannedConnection
+              ? 'rgba(251, 191, 36, 0.5)' // Amber for planned
+              : 'rgba(139, 92, 246, 0.4)'; // Purple for regular
+
             return (
               <g key={conn.id}>
                 <path
                   d={`M ${startX} ${startY} C ${controlX1} ${startY}, ${controlX2} ${endY}, ${endX} ${endY}`}
                   fill="none"
-                  stroke="rgba(139, 92, 246, 0.4)"
+                  stroke={strokeColor}
                   strokeWidth={2}
-                  strokeDasharray={conn.active ? undefined : '4 4'}
+                  strokeDasharray={isPlannedConnection ? '6 4' : (conn.active ? undefined : '4 4')}
                 />
                 {/* Animated dot for active connections */}
-                {session.nodeGraph.animateConnections && conn.active && (
+                {session.nodeGraph.animateConnections && conn.active && !isPlannedConnection && (
                   <circle r={3} fill={theme.accentPurple}>
                     <animateMotion
                       dur="2s"
                       repeatCount="indefinite"
                       path={`M ${startX} ${startY} C ${controlX1} ${startY}, ${controlX2} ${endY}, ${endX} ${endY}`}
+                    />
+                  </circle>
+                )}
+                {/* Pulsing dot for planned connections */}
+                {isPlannedConnection && (
+                  <circle r={4} fill="rgba(251, 191, 36, 0.8)">
+                    <animateMotion
+                      dur="3s"
+                      repeatCount="indefinite"
+                      path={`M ${startX} ${startY} C ${controlX1} ${startY}, ${controlX2} ${endY}, ${endX} ${endY}`}
+                    />
+                    <animate
+                      attributeName="opacity"
+                      values="0.4;1;0.4"
+                      dur="1.5s"
+                      repeatCount="indefinite"
                     />
                   </circle>
                 )}
@@ -360,13 +458,24 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
 
         {/* Nodes */}
         {nodes.map(node => (
-          <GraphNodeComponent
-            key={node.id}
-            node={node}
-            isSelected={session.selectedNodeIds.has(node.id)}
-            onSelect={() => onSelectNode(node.id)}
-            onToggleExpand={() => onToggleExpand(node.id)}
-          />
+          node.type === 'planned' ? (
+            <PlannedGraphNodeComponent
+              key={node.id}
+              node={node}
+              isSelected={session.plannedNodes.selectedPlannedId === node.id}
+              onSelect={() => onSelectPlannedNode?.(node.id)}
+              onGenerate={() => onGeneratePlannedNode?.(node.id)}
+            />
+          ) : (
+            <GraphNodeComponent
+              key={node.id}
+              node={node}
+              isSelected={session.selectedNodeIds.has(node.id)}
+              onSelect={() => onSelectNode(node.id)}
+              onToggleExpand={() => onToggleExpand(node.id)}
+              onAddPlannedChild={onAddPlannedChild}
+            />
+          )
         ))}
       </div>
 
@@ -433,6 +542,7 @@ interface GraphNodeComponentProps {
   isSelected: boolean;
   onSelect: () => void;
   onToggleExpand: () => void;
+  onAddPlannedChild?: (parentId: string | null) => void;
 }
 
 const GraphNodeComponent: React.FC<GraphNodeComponentProps> = ({
@@ -440,6 +550,7 @@ const GraphNodeComponent: React.FC<GraphNodeComponentProps> = ({
   isSelected,
   onSelect,
   onToggleExpand,
+  onAddPlannedChild,
 }) => {
   const getNodeStyle = (): React.CSSProperties => {
     const baseStyle: React.CSSProperties = {
@@ -690,6 +801,265 @@ const GraphNodeComponent: React.FC<GraphNodeComponentProps> = ({
     </div>
   );
 };
+
+// =============================================================================
+// PLANNED NODE COMPONENT
+// =============================================================================
+
+interface PlannedGraphNodeComponentProps {
+  node: GraphNode;
+  isSelected: boolean;
+  onSelect: () => void;
+  onGenerate?: () => void;
+}
+
+const PlannedGraphNodeComponent: React.FC<PlannedGraphNodeComponentProps> = ({
+  node,
+  isSelected,
+  onSelect,
+  onGenerate,
+}) => {
+  const getStatusColor = (status?: PlannedNodeStatus) => {
+    switch (status) {
+      case 'empty': return theme.text.tertiary;
+      case 'described': return theme.warning;
+      case 'generating': return theme.accentPurple;
+      case 'generated': return theme.success;
+      case 'confirmed': return '#10B981';
+      case 'error': return theme.error;
+      default: return theme.text.tertiary;
+    }
+  };
+
+  const getStatusLabel = (status?: PlannedNodeStatus) => {
+    switch (status) {
+      case 'empty': return 'Empty';
+      case 'described': return 'Ready';
+      case 'generating': return 'Generating...';
+      case 'generated': return 'Generated';
+      case 'confirmed': return 'Confirmed';
+      case 'error': return 'Error';
+      default: return 'Unknown';
+    }
+  };
+
+  const statusColor = getStatusColor(node.plannedStatus);
+  const canGenerate = node.plannedStatus === 'described';
+
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        left: node.x,
+        top: node.y,
+        width: node.width,
+        minHeight: node.height,
+        background: 'linear-gradient(135deg, rgba(251, 191, 36, 0.08) 0%, rgba(251, 191, 36, 0.04) 100%)',
+        border: `2px dashed ${isSelected ? theme.warning : 'rgba(251, 191, 36, 0.4)'}`,
+        borderRadius: 12,
+        boxShadow: isSelected
+          ? `0 0 0 2px rgba(251, 191, 36, 0.3), 0 4px 16px rgba(0, 0, 0, 0.3)`
+          : '0 4px 16px rgba(0, 0, 0, 0.2)',
+        overflow: 'hidden',
+        cursor: 'pointer',
+        transition: 'box-shadow 0.15s, border-color 0.15s',
+      }}
+      onClick={(e) => {
+        e.stopPropagation();
+        onSelect();
+      }}
+    >
+      {/* Header */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8,
+          padding: '10px 12px',
+          background: 'rgba(251, 191, 36, 0.1)',
+          borderBottom: '1px dashed rgba(251, 191, 36, 0.2)',
+        }}
+      >
+        {/* Icon */}
+        <div style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          width: 24,
+          height: 24,
+          borderRadius: 6,
+          background: 'rgba(251, 191, 36, 0.2)',
+        }}>
+          <SNIcon
+            name="plus"
+            size="sm"
+            style={{ color: theme.warning }}
+          />
+        </div>
+
+        {/* Label */}
+        <span style={{
+          flex: 1,
+          fontSize: 13,
+          fontWeight: 500,
+          color: theme.warning,
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+          whiteSpace: 'nowrap',
+        }}>
+          {node.label}
+        </span>
+
+        {/* Status Badge */}
+        <span style={{
+          padding: '2px 8px',
+          borderRadius: 10,
+          background: `${statusColor}20`,
+          fontSize: 10,
+          fontWeight: 500,
+          color: statusColor,
+          textTransform: 'uppercase',
+        }}>
+          {getStatusLabel(node.plannedStatus)}
+        </span>
+      </div>
+
+      {/* Content */}
+      <div style={{ padding: '8px 12px' }}>
+        {/* Category */}
+        {node.plannedCategory && (
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+            marginBottom: 6,
+            fontSize: 11,
+            color: theme.text.tertiary,
+          }}>
+            <SNIcon name="folder" size="xs" />
+            {node.plannedCategory}
+          </div>
+        )}
+
+        {/* Description preview */}
+        {node.plannedDescription ? (
+          <p style={{
+            margin: 0,
+            fontSize: 11,
+            color: theme.text.secondary,
+            lineHeight: 1.4,
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            display: '-webkit-box',
+            WebkitLineClamp: 2,
+            WebkitBoxOrient: 'vertical',
+          }}>
+            {node.plannedDescription}
+          </p>
+        ) : (
+          <p style={{
+            margin: 0,
+            fontSize: 11,
+            color: theme.text.tertiary,
+            fontStyle: 'italic',
+          }}>
+            No description yet...
+          </p>
+        )}
+
+        {/* Generate Button */}
+        {canGenerate && onGenerate && (
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              onGenerate();
+            }}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 6,
+              width: '100%',
+              marginTop: 8,
+              padding: '6px 12px',
+              background: 'linear-gradient(135deg, #F59E0B 0%, #D97706 100%)',
+              border: 'none',
+              borderRadius: 6,
+              fontSize: 11,
+              fontWeight: 500,
+              color: '#fff',
+              cursor: 'pointer',
+              transition: 'opacity 0.15s',
+            }}
+            onMouseEnter={(e) => { e.currentTarget.style.opacity = '0.9'; }}
+            onMouseLeave={(e) => { e.currentTarget.style.opacity = '1'; }}
+          >
+            <SNIcon name="sparkles" size="xs" />
+            Generate Widget
+          </button>
+        )}
+
+        {/* Generating indicator */}
+        {node.plannedStatus === 'generating' && (
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 8,
+            marginTop: 8,
+            padding: '6px 12px',
+            background: 'rgba(139, 92, 246, 0.15)',
+            borderRadius: 6,
+            fontSize: 11,
+            color: theme.accentPurple,
+          }}>
+            <div style={{
+              width: 12,
+              height: 12,
+              border: `2px solid ${theme.accentPurple}`,
+              borderTopColor: 'transparent',
+              borderRadius: '50%',
+              animation: 'spin 1s linear infinite',
+            }} />
+            Generating...
+          </div>
+        )}
+      </div>
+
+      {/* Input Port */}
+      <div
+        style={{
+          position: 'absolute',
+          left: -6,
+          top: 18,
+          width: 12,
+          height: 12,
+          borderRadius: '50%',
+          background: theme.bg.secondary,
+          border: `2px dashed ${theme.warning}`,
+        }}
+      />
+
+      {/* Output Port */}
+      <div
+        style={{
+          position: 'absolute',
+          right: -6,
+          top: 18,
+          width: 12,
+          height: 12,
+          borderRadius: '50%',
+          background: theme.bg.secondary,
+          border: `2px dashed ${theme.warning}`,
+        }}
+      />
+    </div>
+  );
+};
+
+// =============================================================================
+// CONTROL BUTTON
+// =============================================================================
 
 interface ControlButtonProps {
   icon: string;

@@ -4,6 +4,7 @@
  * Enhanced Widget Lab with:
  * - Node Graph visualization for widget hierarchy
  * - Enhanced Outliner with Systems panel
+ * - Planned/slot nodes for pipeline generation
  * - Unified Inspector panel
  * - 2D/3D Preview canvas with debug overlays
  * - Timeline/playback system
@@ -24,16 +25,22 @@ import type {
   SystemStatus,
   TimelineEvent,
   LogEntry,
+  PlannedNode,
 } from '../types/widgetLabExtended';
-import { createWidgetLabSession, generateTimelineEventId } from '../types/widgetLabExtended';
+import {
+  createWidgetLabSession,
+  generateTimelineEventId,
+  createPlannedNode,
+} from '../types/widgetLabExtended';
 
-// Import sub-components (to be created)
+// Import sub-components
 import { LabOutliner } from './components/v2/LabOutliner';
 import { NodeGraphView } from './components/v2/NodeGraphView';
 import { LabInspector } from './components/v2/LabInspector';
 import { PreviewCanvas } from './components/v2/PreviewCanvas';
 import { DebugConsole } from './components/v2/DebugConsole';
 import { LabHeader } from './components/v2/LabHeader';
+import { PlannedNodeEditor } from './components/v2/PlannedNodeEditor';
 
 // =============================================================================
 // TYPES
@@ -162,7 +169,10 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
     return () => clearInterval(interval);
   }, [runtime, widgetsMap]);
 
-  // Session actions
+  // =========================================================================
+  // SESSION ACTIONS
+  // =========================================================================
+
   const setView = useCallback((view: LabViewMode) => {
     setSession(prev => ({ ...prev, view }));
   }, []);
@@ -175,6 +185,11 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
     setSession(prev => ({
       ...prev,
       selectedNodeIds: new Set(nodeIds),
+      // Clear planned selection when selecting real nodes
+      plannedNodes: {
+        ...prev.plannedNodes,
+        selectedPlannedId: null,
+      },
     }));
   }, []);
 
@@ -190,6 +205,133 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
     });
   }, []);
 
+  // =========================================================================
+  // PLANNED NODE ACTIONS
+  // =========================================================================
+
+  const addPlannedChild = useCallback((parentId: string | null) => {
+    const existingPlanned = Array.from(session.plannedNodes.nodes.values())
+      .filter(p => p.parentId === parentId);
+    const order = existingPlanned.length;
+
+    const newNode = createPlannedNode(parentId, 'New Widget', order);
+
+    setSession(prev => {
+      const nodes = new Map(prev.plannedNodes.nodes);
+      nodes.set(newNode.id, newNode);
+      return {
+        ...prev,
+        plannedNodes: {
+          ...prev.plannedNodes,
+          nodes,
+          selectedPlannedId: newNode.id,
+        },
+        // Clear widget selection when selecting planned
+        selectedNodeIds: new Set(),
+        // Auto-expand parent
+        expandedNodeIds: parentId
+          ? new Set([...prev.expandedNodeIds, parentId])
+          : prev.expandedNodeIds,
+      };
+    });
+  }, [session.plannedNodes.nodes]);
+
+  const removePlannedNode = useCallback((nodeId: string) => {
+    setSession(prev => {
+      const nodes = new Map(prev.plannedNodes.nodes);
+      nodes.delete(nodeId);
+
+      // Also remove any children
+      for (const [id, node] of nodes) {
+        if (node.parentId === nodeId) {
+          nodes.delete(id);
+        }
+      }
+
+      return {
+        ...prev,
+        plannedNodes: {
+          ...prev.plannedNodes,
+          nodes,
+          selectedPlannedId: prev.plannedNodes.selectedPlannedId === nodeId
+            ? null
+            : prev.plannedNodes.selectedPlannedId,
+        },
+      };
+    });
+  }, []);
+
+  const updatePlannedNode = useCallback((nodeId: string, updates: Partial<PlannedNode>) => {
+    setSession(prev => {
+      const nodes = new Map(prev.plannedNodes.nodes);
+      const existing = nodes.get(nodeId);
+      if (existing) {
+        nodes.set(nodeId, { ...existing, ...updates });
+      }
+      return {
+        ...prev,
+        plannedNodes: {
+          ...prev.plannedNodes,
+          nodes,
+        },
+      };
+    });
+  }, []);
+
+  const selectPlannedNode = useCallback((nodeId: string) => {
+    setSession(prev => ({
+      ...prev,
+      plannedNodes: {
+        ...prev.plannedNodes,
+        selectedPlannedId: nodeId,
+      },
+      // Clear widget selection when selecting planned
+      selectedNodeIds: new Set(),
+    }));
+  }, []);
+
+  const generatePlannedNode = useCallback(async (nodeId: string) => {
+    const plannedNode = session.plannedNodes.nodes.get(nodeId);
+    if (!plannedNode) return;
+
+    // Update status to generating
+    updatePlannedNode(nodeId, { status: 'generating' });
+
+    // Simulate AI generation (in real implementation, call WidgetLabService)
+    try {
+      // TODO: Integrate with actual WidgetLabService.generateWidget()
+      await new Promise(resolve => setTimeout(resolve, 2000));
+
+      // For now, simulate success
+      updatePlannedNode(nodeId, {
+        status: 'generated',
+        generatedDraftId: `draft-${Date.now()}`,
+      });
+
+      // Log the generation
+      const logEntry: LogEntry = {
+        id: generateTimelineEventId(),
+        timestamp: Date.now(),
+        severity: 'info',
+        category: 'system',
+        message: `Generated widget: ${plannedNode.name}`,
+        sourceId: nodeId,
+        sourceName: plannedNode.name,
+      };
+      logsRef.current = [...logsRef.current, logEntry];
+      setLogs([...logsRef.current]);
+    } catch (error) {
+      updatePlannedNode(nodeId, {
+        status: 'error',
+        errorMessage: error instanceof Error ? error.message : 'Generation failed',
+      });
+    }
+  }, [session.plannedNodes.nodes, updatePlannedNode]);
+
+  // =========================================================================
+  // TIMELINE ACTIONS
+  // =========================================================================
+
   const startRecording = useCallback(() => {
     setSession(prev => ({
       ...prev,
@@ -199,7 +341,7 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
         events: [],
         duration: 0,
       },
-      createdAt: Date.now(), // Reset start time
+      createdAt: Date.now(),
     }));
   }, []);
 
@@ -243,34 +385,58 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
     }));
   }, []);
 
-  // Memoized context for children
-  const labContext = useMemo(() => ({
-    session,
-    runtime,
-    widgetsMap,
-    groupsMap,
-    transformStore,
-    selection,
-    logs,
-    actions: {
-      setView,
-      toggleDebugMode,
-      setSelectedNodes,
-      toggleNodeExpanded,
-      startRecording,
-      stopRecording,
-      playTimeline,
-      pauseTimeline,
-      seekTimeline,
-      clearLogs,
-      toggleConsole,
-    },
-  }), [
-    session, runtime, widgetsMap, groupsMap, transformStore, selection, logs,
-    setView, toggleDebugMode, setSelectedNodes, toggleNodeExpanded,
-    startRecording, stopRecording, playTimeline, pauseTimeline, seekTimeline,
-    clearLogs, toggleConsole,
-  ]);
+  // =========================================================================
+  // DERIVED STATE
+  // =========================================================================
+
+  // Get selected planned node
+  const selectedPlannedNode = useMemo(() => {
+    if (!session.plannedNodes.selectedPlannedId) return null;
+    return session.plannedNodes.nodes.get(session.plannedNodes.selectedPlannedId) || null;
+  }, [session.plannedNodes.selectedPlannedId, session.plannedNodes.nodes]);
+
+  // Get parent context for selected planned node
+  const parentContext = useMemo(() => {
+    if (!selectedPlannedNode?.parentId) return undefined;
+
+    const parentWidget = widgetsMap?.get(selectedPlannedNode.parentId);
+    if (parentWidget) {
+      return {
+        id: parentWidget.id,
+        name: parentWidget.name || parentWidget.widgetDefId?.split('/').pop() || 'Parent',
+        type: parentWidget.widgetDefId || 'widget',
+        outputs: ['state', 'events'], // TODO: Get actual outputs from widget manifest
+      };
+    }
+
+    // Check if parent is another planned node
+    const parentPlanned = session.plannedNodes.nodes.get(selectedPlannedNode.parentId);
+    if (parentPlanned) {
+      return {
+        id: parentPlanned.id,
+        name: parentPlanned.name,
+        type: 'planned',
+        outputs: parentPlanned.plannedOutputs.map(p => p.name),
+      };
+    }
+
+    return undefined;
+  }, [selectedPlannedNode, widgetsMap, session.plannedNodes.nodes]);
+
+  // Count planned nodes
+  const plannedCount = session.plannedNodes.nodes.size;
+
+  // Check if any planned node is generating
+  const isGenerating = useMemo(() => {
+    for (const node of session.plannedNodes.nodes.values()) {
+      if (node.status === 'generating') return true;
+    }
+    return false;
+  }, [session.plannedNodes.nodes]);
+
+  // =========================================================================
+  // RENDER
+  // =========================================================================
 
   return (
     <div
@@ -319,6 +485,10 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
             transformStore={transformStore}
             onSelectNode={(nodeId) => setSelectedNodes([nodeId])}
             onToggleExpand={toggleNodeExpanded}
+            onAddPlannedChild={addPlannedChild}
+            onRemovePlannedNode={removePlannedNode}
+            onGeneratePlannedNode={generatePlannedNode}
+            onSelectPlannedNode={selectPlannedNode}
           />
         </div>
 
@@ -375,7 +545,7 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
           )}
         </div>
 
-        {/* Right Panel - Inspector */}
+        {/* Right Panel - Inspector or Planned Node Editor */}
         <div
           style={{
             width: panelSizes.inspector,
@@ -387,11 +557,22 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
             background: theme.bg.secondary,
           }}
         >
-          <LabInspector
-            session={session}
-            widgetsMap={widgetsMap}
-            selectedIds={session.selectedNodeIds}
-          />
+          {selectedPlannedNode ? (
+            <PlannedNodeEditor
+              plannedNode={selectedPlannedNode}
+              parentContext={parentContext}
+              onUpdate={(updates) => updatePlannedNode(selectedPlannedNode.id, updates)}
+              onGenerate={() => generatePlannedNode(selectedPlannedNode.id)}
+              onRemove={() => removePlannedNode(selectedPlannedNode.id)}
+              isGenerating={selectedPlannedNode.status === 'generating'}
+            />
+          ) : (
+            <LabInspector
+              session={session}
+              widgetsMap={widgetsMap}
+              selectedIds={session.selectedNodeIds}
+            />
+          )}
         </div>
       </div>
 
@@ -413,6 +594,11 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
           <span>
             {widgetsMap?.size ?? 0} widgets
           </span>
+          {plannedCount > 0 && (
+            <span style={{ color: theme.accent }}>
+              {plannedCount} planned
+            </span>
+          )}
           <span>
             {logs.length} events
           </span>
@@ -426,6 +612,18 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
                 animation: 'pulse 1s infinite',
               }} />
               Recording
+            </span>
+          )}
+          {isGenerating && (
+            <span style={{ color: theme.warning, display: 'flex', alignItems: 'center', gap: 4 }}>
+              <span style={{
+                width: 6,
+                height: 6,
+                borderRadius: '50%',
+                background: theme.warning,
+                animation: 'pulse 1s infinite',
+              }} />
+              Generating
             </span>
           )}
         </div>

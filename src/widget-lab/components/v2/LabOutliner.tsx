@@ -3,15 +3,22 @@
  *
  * Hierarchical tree view with:
  * - Canvas items (stickers, widgets, groups)
+ * - Planned/slot nodes (placeholders for future widgets)
  * - Systems panel (EventBus, DataStore, Runtime)
+ * - Context menu with "Add Planned Child"
  * - Search and filter
  * - Status indicators
  */
 
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import { SNIcon } from '../../../shared-ui/SNIcon';
 import { theme } from '../../theme';
-import type { WidgetLabSession, SystemStatus } from '../../../types/widgetLabExtended';
+import type {
+  WidgetLabSession,
+  SystemStatus,
+  PlannedNode,
+  PlannedNodeStatus,
+} from '../../../types/widgetLabExtended';
 import type { WidgetInstance, WidgetGroup } from '../../../types/domain';
 
 // =============================================================================
@@ -27,12 +34,17 @@ export interface LabOutlinerProps {
   };
   onSelectNode: (nodeId: string) => void;
   onToggleExpand: (nodeId: string) => void;
+  // Planned node actions
+  onAddPlannedChild: (parentId: string | null) => void;
+  onRemovePlannedNode: (nodeId: string) => void;
+  onGeneratePlannedNode: (nodeId: string) => void;
+  onSelectPlannedNode: (nodeId: string) => void;
 }
 
 interface OutlinerNode {
   id: string;
   name: string;
-  type: 'widget' | 'group' | 'system';
+  type: 'widget' | 'group' | 'system' | 'planned';
   icon: string;
   depth: number;
   parentId: string | null;
@@ -43,6 +55,17 @@ interface OutlinerNode {
   hasBehaviors?: boolean;
   hasWidget?: boolean;
   hasData?: boolean;
+  // Planned node specific
+  plannedStatus?: PlannedNodeStatus;
+  plannedNode?: PlannedNode;
+}
+
+interface ContextMenuState {
+  x: number;
+  y: number;
+  nodeId: string;
+  nodeType: OutlinerNode['type'];
+  parentId: string | null;
 }
 
 // =============================================================================
@@ -56,15 +79,22 @@ export const LabOutliner: React.FC<LabOutlinerProps> = ({
   transformStore,
   onSelectNode,
   onToggleExpand,
+  onAddPlannedChild,
+  onRemovePlannedNode,
+  onGeneratePlannedNode,
+  onSelectPlannedNode,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
+  const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
 
-  // Build hierarchy tree
+  // Get planned nodes from session
+  const plannedNodesMap = session.plannedNodes.nodes;
+
+  // Build hierarchy tree including planned nodes
   const hierarchyTree = useMemo((): OutlinerNode[] => {
-    if (!widgetsMap) return [];
-
-    const widgets = Array.from(widgetsMap.values());
+    const widgets = widgetsMap ? Array.from(widgetsMap.values()) : [];
     const groups = groupsMap ? Array.from(groupsMap.values()) : [];
+    const plannedNodes = Array.from(plannedNodesMap.values());
     const processedIds = new Set<string>();
 
     const getWidgetIcon = (widgetDefId: string): string => {
@@ -78,20 +108,55 @@ export const LabOutliner: React.FC<LabOutlinerProps> = ({
       return 'widget';
     };
 
+    const getPlannedIcon = (category?: string): string => {
+      switch (category) {
+        case 'display': return 'monitor';
+        case 'input': return 'edit3';
+        case 'data': return 'database';
+        case 'behavior': return 'zap';
+        case 'ai': return 'cpu';
+        case 'connector': return 'link';
+        case 'container': return 'layout';
+        case 'utility': return 'tool';
+        default: return 'plus-square';
+      }
+    };
+
+    // Get planned children for a parent
+    const getPlannedChildren = (parentId: string | null, depth: number): OutlinerNode[] => {
+      return plannedNodes
+        .filter(p => p.parentId === parentId)
+        .sort((a, b) => a.order - b.order)
+        .map(planned => ({
+          id: planned.id,
+          name: planned.name,
+          type: 'planned' as const,
+          icon: getPlannedIcon(planned.suggestedCategory),
+          depth,
+          parentId: planned.parentId,
+          children: getPlannedChildren(planned.id, depth + 1),
+          plannedStatus: planned.status,
+          plannedNode: planned,
+        }));
+    };
+
     const buildWidgetNode = (widget: WidgetInstance, depth: number): OutlinerNode => {
       processedIds.add(widget.id);
       const childIds = transformStore.getChildren(widget.id);
       const children: OutlinerNode[] = [];
 
+      // Add real widget children
       childIds.forEach(childId => {
-        const child = widgetsMap.get(childId);
+        const child = widgetsMap?.get(childId);
         if (child && !processedIds.has(childId)) {
           children.push(buildWidgetNode(child, depth + 1));
         }
       });
 
-      // Determine what sub-items this widget has
-      const hasState = true; // Assume all widgets can have state
+      // Add planned children for this widget
+      children.push(...getPlannedChildren(widget.id, depth + 1));
+
+      const hasState = true;
       const hasBehaviors = widget.widgetDefId?.includes('sticker') ?? false;
       const hasWidget = !widget.widgetDefId?.includes('sticker');
       const hasData = true;
@@ -116,11 +181,14 @@ export const LabOutliner: React.FC<LabOutlinerProps> = ({
       const children: OutlinerNode[] = [];
 
       group.widgetIds.forEach(widgetId => {
-        const widget = widgetsMap.get(widgetId);
+        const widget = widgetsMap?.get(widgetId);
         if (widget && !processedIds.has(widgetId)) {
           children.push(buildWidgetNode(widget, depth + 1));
         }
       });
+
+      // Add planned children for this group
+      children.push(...getPlannedChildren(group.id, depth + 1));
 
       return {
         id: group.id,
@@ -147,8 +215,11 @@ export const LabOutliner: React.FC<LabOutlinerProps> = ({
       .filter(w => !w.parentId && !w.groupId && !processedIds.has(w.id))
       .forEach(w => roots.push(buildWidgetNode(w, 0)));
 
+    // Add root-level planned nodes (no parent)
+    roots.push(...getPlannedChildren(null, 0));
+
     return roots;
-  }, [widgetsMap, groupsMap, transformStore]);
+  }, [widgetsMap, groupsMap, transformStore, plannedNodesMap]);
 
   // Filter nodes by search
   const filteredTree = useMemo(() => {
@@ -172,18 +243,38 @@ export const LabOutliner: React.FC<LabOutlinerProps> = ({
       .filter((n): n is OutlinerNode => n !== null);
   }, [hierarchyTree, searchQuery]);
 
-  // Get flat node count
-  const nodeCount = useMemo(() => {
-    let count = 0;
+  // Count nodes (including planned)
+  const { realCount, plannedCount } = useMemo(() => {
+    let real = 0;
+    let planned = 0;
     const countNodes = (nodes: OutlinerNode[]) => {
       nodes.forEach(node => {
-        count++;
+        if (node.type === 'planned') {
+          planned++;
+        } else {
+          real++;
+        }
         countNodes(node.children);
       });
     };
     countNodes(hierarchyTree);
-    return count;
+    return { realCount: real, plannedCount: planned };
   }, [hierarchyTree]);
+
+  // Context menu handler
+  const handleContextMenu = useCallback((
+    e: React.MouseEvent,
+    nodeId: string,
+    nodeType: OutlinerNode['type'],
+    parentId: string | null
+  ) => {
+    e.preventDefault();
+    setContextMenu({ x: e.clientX, y: e.clientY, nodeId, nodeType, parentId });
+  }, []);
+
+  const closeContextMenu = useCallback(() => {
+    setContextMenu(null);
+  }, []);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
@@ -257,15 +348,19 @@ export const LabOutliner: React.FC<LabOutlinerProps> = ({
       {/* Tree Content */}
       <div style={{ flex: 1, overflow: 'auto', padding: 8 }}>
         {/* Canvas Item */}
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 8,
-          padding: '8px 12px',
-          background: theme.bg.tertiary,
-          borderRadius: 8,
-          marginBottom: 8,
-        }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            padding: '8px 12px',
+            background: theme.bg.tertiary,
+            borderRadius: 8,
+            marginBottom: 8,
+            cursor: 'pointer',
+          }}
+          onContextMenu={(e) => handleContextMenu(e, 'canvas-root', 'widget', null)}
+        >
           <SNIcon name="layout" size="sm" />
           <span style={{
             flex: 1,
@@ -282,8 +377,19 @@ export const LabOutliner: React.FC<LabOutlinerProps> = ({
             fontSize: 10,
             color: theme.accentPurple,
           }}>
-            {nodeCount}
+            {realCount}
           </span>
+          {plannedCount > 0 && (
+            <span style={{
+              padding: '2px 6px',
+              background: 'rgba(59, 130, 246, 0.15)',
+              borderRadius: 4,
+              fontSize: 10,
+              color: theme.accent,
+            }}>
+              +{plannedCount} planned
+            </span>
+          )}
         </div>
 
         {/* Hierarchy Items */}
@@ -302,8 +408,11 @@ export const LabOutliner: React.FC<LabOutlinerProps> = ({
               key={node.id}
               node={node}
               session={session}
-              onSelect={onSelectNode}
+              onSelect={node.type === 'planned' ? onSelectPlannedNode : onSelectNode}
               onToggleExpand={onToggleExpand}
+              onContextMenu={handleContextMenu}
+              onAddPlannedChild={onAddPlannedChild}
+              onGeneratePlannedNode={onGeneratePlannedNode}
             />
           ))
         )}
@@ -349,6 +458,7 @@ export const LabOutliner: React.FC<LabOutlinerProps> = ({
 
         {/* Add New Button */}
         <button
+          onClick={() => onAddPlannedChild(null)}
           style={{
             display: 'flex',
             alignItems: 'center',
@@ -377,6 +487,29 @@ export const LabOutliner: React.FC<LabOutlinerProps> = ({
           Add New
         </button>
       </div>
+
+      {/* Context Menu */}
+      {contextMenu && (
+        <OutlinerContextMenu
+          x={contextMenu.x}
+          y={contextMenu.y}
+          nodeId={contextMenu.nodeId}
+          nodeType={contextMenu.nodeType}
+          onClose={closeContextMenu}
+          onAddPlannedChild={() => {
+            onAddPlannedChild(contextMenu.nodeId === 'canvas-root' ? null : contextMenu.nodeId);
+            closeContextMenu();
+          }}
+          onRemovePlannedNode={() => {
+            onRemovePlannedNode(contextMenu.nodeId);
+            closeContextMenu();
+          }}
+          onGenerate={() => {
+            onGeneratePlannedNode(contextMenu.nodeId);
+            closeContextMenu();
+          }}
+        />
+      )}
     </div>
   );
 };
@@ -390,6 +523,14 @@ interface OutlinerTreeNodeProps {
   session: WidgetLabSession;
   onSelect: (nodeId: string) => void;
   onToggleExpand: (nodeId: string) => void;
+  onContextMenu: (
+    e: React.MouseEvent,
+    nodeId: string,
+    nodeType: OutlinerNode['type'],
+    parentId: string | null
+  ) => void;
+  onAddPlannedChild: (parentId: string | null) => void;
+  onGeneratePlannedNode: (nodeId: string) => void;
 }
 
 const OutlinerTreeNode: React.FC<OutlinerTreeNodeProps> = ({
@@ -397,29 +538,56 @@ const OutlinerTreeNode: React.FC<OutlinerTreeNodeProps> = ({
   session,
   onSelect,
   onToggleExpand,
+  onContextMenu,
+  onAddPlannedChild,
+  onGeneratePlannedNode,
 }) => {
   const isExpanded = session.expandedNodeIds.has(node.id);
-  const isSelected = session.selectedNodeIds.has(node.id);
+  const isSelected = node.type === 'planned'
+    ? session.plannedNodes.selectedPlannedId === node.id
+    : session.selectedNodeIds.has(node.id);
   const hasChildren = node.children.length > 0;
   const indent = node.depth * 16;
+  const isPlanned = node.type === 'planned';
 
   // Check if this is a "Sticker" type (has State/Behaviors)
   const isSticker = node.name.toLowerCase().includes('sticker') || node.hasBehaviors;
+
+  // Planned node status styling
+  const getPlannedStatusColor = (status?: PlannedNodeStatus): string => {
+    switch (status) {
+      case 'empty': return theme.text.tertiary;
+      case 'described': return theme.accent;
+      case 'generating': return theme.warning;
+      case 'generated': return theme.success;
+      case 'confirmed': return theme.accentPurple;
+      case 'error': return theme.error;
+      default: return theme.text.tertiary;
+    }
+  };
 
   return (
     <div>
       <div
         onClick={() => onSelect(node.id)}
+        onContextMenu={(e) => onContextMenu(e, node.id, node.type, node.parentId)}
         style={{
           display: 'flex',
           alignItems: 'center',
           gap: 6,
           padding: '6px 8px',
           paddingLeft: 8 + indent,
-          background: isSelected ? theme.accentPurpleMuted : 'transparent',
+          background: isSelected
+            ? isPlanned
+              ? 'rgba(59, 130, 246, 0.15)'
+              : theme.accentPurpleMuted
+            : 'transparent',
           borderRadius: 6,
           cursor: 'pointer',
           transition: 'background 0.1s',
+          // Planned nodes have dashed border
+          border: isPlanned ? `1px dashed ${getPlannedStatusColor(node.plannedStatus)}` : '1px solid transparent',
+          opacity: isPlanned && node.plannedStatus === 'empty' ? 0.7 : 1,
         }}
         onMouseEnter={(e) => {
           if (!isSelected) e.currentTarget.style.background = 'rgba(148, 163, 184, 0.08)';
@@ -432,7 +600,7 @@ const OutlinerTreeNode: React.FC<OutlinerTreeNodeProps> = ({
         <button
           onClick={(e) => {
             e.stopPropagation();
-            if (hasChildren || isSticker) onToggleExpand(node.id);
+            if (hasChildren || isSticker || isPlanned) onToggleExpand(node.id);
           }}
           style={{
             display: 'flex',
@@ -443,8 +611,8 @@ const OutlinerTreeNode: React.FC<OutlinerTreeNodeProps> = ({
             padding: 0,
             background: 'transparent',
             border: 'none',
-            color: (hasChildren || isSticker) ? theme.text.tertiary : 'transparent',
-            cursor: (hasChildren || isSticker) ? 'pointer' : 'default',
+            color: (hasChildren || isSticker || isPlanned) ? theme.text.tertiary : 'transparent',
+            cursor: (hasChildren || isSticker || isPlanned) ? 'pointer' : 'default',
             transform: isExpanded ? 'rotate(90deg)' : 'none',
             transition: 'transform 0.15s',
           }}
@@ -460,8 +628,18 @@ const OutlinerTreeNode: React.FC<OutlinerTreeNodeProps> = ({
           width: 20,
           height: 20,
           borderRadius: 4,
-          background: isSelected ? theme.accentPurple + '30' : 'rgba(100, 116, 139, 0.15)',
-          color: isSelected ? theme.accentPurple : theme.text.secondary,
+          background: isPlanned
+            ? `${getPlannedStatusColor(node.plannedStatus)}20`
+            : isSelected
+              ? theme.accentPurple + '30'
+              : 'rgba(100, 116, 139, 0.15)',
+          color: isPlanned
+            ? getPlannedStatusColor(node.plannedStatus)
+            : isSelected
+              ? theme.accentPurple
+              : theme.text.secondary,
+          // Planned nodes have dashed icon border
+          border: isPlanned ? `1px dashed ${getPlannedStatusColor(node.plannedStatus)}50` : 'none',
         }}>
           <SNIcon name={node.icon as any} size="xs" />
         </div>
@@ -474,9 +652,53 @@ const OutlinerTreeNode: React.FC<OutlinerTreeNodeProps> = ({
           overflow: 'hidden',
           textOverflow: 'ellipsis',
           whiteSpace: 'nowrap',
+          fontStyle: isPlanned ? 'italic' : 'normal',
         }}>
+          {isPlanned && '[ '}
           {isSticker ? `Sticker: ${node.name}` : node.name}
+          {isPlanned && ' ]'}
         </span>
+
+        {/* Planned Status Badge */}
+        {isPlanned && node.plannedStatus && (
+          <span style={{
+            padding: '1px 5px',
+            borderRadius: 3,
+            fontSize: 9,
+            fontWeight: 500,
+            background: `${getPlannedStatusColor(node.plannedStatus)}20`,
+            color: getPlannedStatusColor(node.plannedStatus),
+            textTransform: 'uppercase',
+          }}>
+            {node.plannedStatus}
+          </span>
+        )}
+
+        {/* Generate Button for described planned nodes */}
+        {isPlanned && (node.plannedStatus === 'described' || node.plannedStatus === 'error') && (
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              onGeneratePlannedNode(node.id);
+            }}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: 20,
+              height: 20,
+              padding: 0,
+              background: theme.accentPurple,
+              border: 'none',
+              borderRadius: 4,
+              color: 'white',
+              cursor: 'pointer',
+            }}
+            title="Generate Widget"
+          >
+            <SNIcon name="play" size="xs" />
+          </button>
+        )}
 
         {/* Status Badge */}
         {node.status === 'warning' && (
@@ -484,6 +706,44 @@ const OutlinerTreeNode: React.FC<OutlinerTreeNodeProps> = ({
         )}
         {node.status === 'error' && (
           <SNIcon name="alertCircle" size="xs" style={{ color: theme.error }} />
+        )}
+
+        {/* Add Child Button (on hover) */}
+        {!isPlanned && (
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              onAddPlannedChild(node.id);
+            }}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: 18,
+              height: 18,
+              padding: 0,
+              background: 'transparent',
+              border: `1px dashed ${theme.border}`,
+              borderRadius: 4,
+              color: theme.text.tertiary,
+              cursor: 'pointer',
+              opacity: 0.5,
+              transition: 'opacity 0.15s',
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.opacity = '1';
+              e.currentTarget.style.borderColor = theme.accent;
+              e.currentTarget.style.color = theme.accent;
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.opacity = '0.5';
+              e.currentTarget.style.borderColor = theme.border;
+              e.currentTarget.style.color = theme.text.tertiary;
+            }}
+            title="Add Planned Child"
+          >
+            <SNIcon name="plus" size="xs" />
+          </button>
         )}
       </div>
 
@@ -505,6 +765,19 @@ const OutlinerTreeNode: React.FC<OutlinerTreeNodeProps> = ({
         </div>
       )}
 
+      {/* Expanded planned node shows description preview */}
+      {isExpanded && isPlanned && node.plannedNode && (
+        <div style={{
+          marginLeft: indent + 24,
+          padding: '6px 8px',
+          fontSize: 11,
+          color: theme.text.tertiary,
+          fontStyle: 'italic',
+        }}>
+          {node.plannedNode.description || 'No description yet...'}
+        </div>
+      )}
+
       {/* Child Nodes */}
       {isExpanded && hasChildren && (
         <div>
@@ -513,11 +786,137 @@ const OutlinerTreeNode: React.FC<OutlinerTreeNodeProps> = ({
               key={child.id}
               node={child}
               session={session}
-              onSelect={onSelect}
+              onSelect={child.type === 'planned'
+                ? (id) => onSelect(id) // Will be handled by parent
+                : onSelect}
               onToggleExpand={onToggleExpand}
+              onContextMenu={onContextMenu}
+              onAddPlannedChild={onAddPlannedChild}
+              onGeneratePlannedNode={onGeneratePlannedNode}
             />
           ))}
         </div>
+      )}
+    </div>
+  );
+};
+
+interface OutlinerContextMenuProps {
+  x: number;
+  y: number;
+  nodeId: string;
+  nodeType: OutlinerNode['type'];
+  onClose: () => void;
+  onAddPlannedChild: () => void;
+  onRemovePlannedNode: () => void;
+  onGenerate: () => void;
+}
+
+const OutlinerContextMenu: React.FC<OutlinerContextMenuProps> = ({
+  x,
+  y,
+  nodeId,
+  nodeType,
+  onClose,
+  onAddPlannedChild,
+  onRemovePlannedNode,
+  onGenerate,
+}) => {
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        onClose();
+      }
+    };
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [onClose]);
+
+  const MenuItem: React.FC<{
+    icon: string;
+    label: string;
+    onClick: () => void;
+    danger?: boolean;
+    accent?: boolean;
+  }> = ({ icon, label, onClick, danger, accent }) => (
+    <button
+      onClick={onClick}
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 8,
+        width: '100%',
+        padding: '8px 12px',
+        background: 'transparent',
+        border: 'none',
+        borderRadius: 4,
+        color: danger ? theme.error : accent ? theme.accent : theme.text.primary,
+        fontSize: 12,
+        cursor: 'pointer',
+        textAlign: 'left',
+      }}
+      onMouseEnter={(e) => {
+        e.currentTarget.style.background = 'rgba(148, 163, 184, 0.1)';
+      }}
+      onMouseLeave={(e) => {
+        e.currentTarget.style.background = 'transparent';
+      }}
+    >
+      <SNIcon name={icon as any} size="sm" />
+      {label}
+    </button>
+  );
+
+  return (
+    <div
+      ref={menuRef}
+      style={{
+        position: 'fixed',
+        left: x,
+        top: y,
+        minWidth: 180,
+        background: theme.bg.secondary,
+        border: `1px solid ${theme.border}`,
+        borderRadius: 8,
+        padding: 4,
+        boxShadow: '0 8px 32px rgba(0, 0, 0, 0.4)',
+        zIndex: 10000,
+      }}
+    >
+      <MenuItem
+        icon="plus-square"
+        label="Add Planned Child"
+        onClick={onAddPlannedChild}
+        accent
+      />
+      {nodeType === 'planned' && (
+        <>
+          <MenuItem
+            icon="play"
+            label="Generate Widget"
+            onClick={onGenerate}
+          />
+          <div style={{
+            height: 1,
+            background: theme.border,
+            margin: '4px 8px',
+          }} />
+          <MenuItem
+            icon="trash2"
+            label="Remove Planned"
+            onClick={onRemovePlannedNode}
+            danger
+          />
+        </>
       )}
     </div>
   );
