@@ -1,0 +1,12 @@
+/**
+ * StickerNest Widget Lab V2 Components
+ *
+ * Enhanced Widget Lab with node graph, inspector, preview, and debug tools.
+ */
+
+export { LabHeader } from './LabHeader';
+export { LabOutliner } from './LabOutliner';
+export { NodeGraphView } from './NodeGraphView';
+export { LabInspector } from './LabInspector';
+export { PreviewCanvas } from './PreviewCanvas';
+export { DebugConsole } from './DebugConsole';
