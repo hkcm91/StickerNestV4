@@ -251,6 +251,47 @@ interface CanvasPermissions {
 - [ ] NodeGraphView (alternative to tree)
 - [ ] HierarchyContainer (switches views)
 
+### Task 6.5: AI Mode System (Inspired by Aura/Cursor)
+> Research: `Docs/RESEARCH-AI-MODES-DEBUGGING.md`
+- [ ] Define `WidgetLabMode` type: `agent | ask | plan | debug`
+- [ ] Add mode parameter to WidgetPipelineAI methods
+- [ ] Create mode-specific system prompts
+- [ ] Add mode toggle UI to Widget Lab
+- [ ] Implement Ask Mode (read-only, no generation)
+- [ ] Implement Plan Mode (draft plan, wait for approval)
+- [ ] Wire mode state through Zustand store
+
+### Task 6.6: AI-Powered Debugging
+> Research: ChatDBG pattern, Cursor Debug Mode
+- [ ] Create `WidgetDebugAI` class
+- [ ] Integrate with `WidgetDebugService` data collection
+- [ ] Build diagnostic prompt template
+- [ ] Parse AI response into structured `DebugAnalysis`
+- [ ] Add "Diagnose with AI" button to debug UI
+- [ ] Implement `suggestFix()` for actionable recommendations
+- [ ] Optional: Implement `autoFix()` for one-click repairs
+
+### Task 6.7: Widget Modification Mode
+> Instead of always generating new widgets, edit existing ones
+- [ ] Extend `modifyWidget` to accept existing widget ID
+- [ ] Generate diff view (before/after)
+- [ ] Support `preserveConnections` flag
+- [ ] Add "Edit Widget" flow to Widget Lab UI
+
+### Task 6.8: Multi-Session AI
+> Support 2-4 concurrent Widget Lab sessions (like Aura)
+- [ ] Define `AISession` interface
+- [ ] Allow multiple `WidgetLabPanel` instances
+- [ ] Independent prompt/draft state per session
+- [ ] Session persistence and recovery
+
+### Task 6.9: Canvas Theme Generation
+> AI-generated canvas appearance from text prompts
+- [ ] Create theme generation prompt template
+- [ ] Generate: `backgroundColor`, `accentColor`, `gridConfig`
+- [ ] Optional: Suggest stickers based on theme
+- [ ] Wire to existing theme presets system
+
 ---
 
 ## Decisions Log
@@ -263,6 +304,8 @@ interface CanvasPermissions {
 | API keys | **User settings** | Never in widgets; runtime injects |
 | Social model | **Canvases + widgets** | Profile = canvas, feed = widget |
 | Hierarchy | **Inescapable** | Nothing exists outside the tree |
+| AI Mode System | **4-mode** (agent/ask/plan/debug) | Industry standard (Cursor, Claude Code); prevents premature generation |
+| AI Debugging | **WidgetDebugAI** | Leverage existing WidgetDebugService data with AI analysis |
 
 ---
 
@@ -308,6 +351,7 @@ After audit, likely candidates:
 - `Docs/ARCHITECTURE-DECISIONS.md` - Core decisions
 - `Docs/WIDGET-MANIFEST-GUIDE.md` - Widget manifest schema
 - `Docs/WIDGET-PROTOCOL.md` - Widget communication protocol
+- `Docs/RESEARCH-AI-MODES-DEBUGGING.md` - AI mode system research (Aura, Cursor, ChatDBG)
 
 ---
 
