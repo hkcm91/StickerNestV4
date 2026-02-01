@@ -6,23 +6,31 @@
  * - Debug overlays
  * - Connection visualization
  * - Floating error badges
+ * - 3D Preview mode
  */
 
-import React, { useState, useRef, useCallback, useEffect } from 'react';
+import React, { useState, useRef, useCallback, useEffect, Suspense, lazy } from 'react';
 import { SNIcon } from '../../../shared-ui/SNIcon';
 import { theme } from '../../theme';
 import { RuntimeContext } from '../../../runtime/RuntimeContext';
 import type { WidgetLabSession } from '../../../types/widgetLabExtended';
 import type { WidgetInstance } from '../../../types/domain';
 
+// Lazy load 3D preview to avoid loading Three.js if not needed
+const Preview3D = lazy(() => import('./Preview3D'));
+
 // =============================================================================
 // TYPES
 // =============================================================================
+
+type PreviewMode = '2d' | '3d';
 
 export interface PreviewCanvasProps {
   session: WidgetLabSession;
   runtime: RuntimeContext;
   widgetsMap: Map<string, WidgetInstance> | null;
+  onSelectWidget?: (widgetId: string) => void;
+  onSelectPlanned?: (nodeId: string) => void;
 }
 
 // =============================================================================
@@ -33,11 +41,14 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
   session,
   runtime,
   widgetsMap,
+  onSelectWidget,
+  onSelectPlanned,
 }) => {
   const canvasRef = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(session.preview.viewport.zoom);
   const [pan, setPan] = useState(session.preview.viewport.pan);
   const [isRunning, setIsRunning] = useState(session.preview.running);
+  const [previewMode, setPreviewMode] = useState<PreviewMode>('2d');
 
   // Sample widget positions for demo
   const demoWidgets = [
@@ -69,6 +80,75 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
   const toggleRunning = useCallback(() => {
     setIsRunning(prev => !prev);
   }, []);
+
+  const togglePreviewMode = useCallback(() => {
+    setPreviewMode(prev => prev === '2d' ? '3d' : '2d');
+  }, []);
+
+  // Render 3D mode
+  if (previewMode === '3d') {
+    return (
+      <div
+        style={{
+          width: '100%',
+          height: '100%',
+          position: 'relative',
+          background: '#1a1a2e',
+        }}
+      >
+        <Suspense
+          fallback={
+            <div
+              style={{
+                width: '100%',
+                height: '100%',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: theme.text.tertiary,
+              }}
+            >
+              Loading 3D Preview...
+            </div>
+          }
+        >
+          <Preview3D
+            session={session}
+            widgetsMap={widgetsMap}
+            debugMode={session.debugMode}
+            onSelectWidget={onSelectWidget}
+            onSelectPlanned={onSelectPlanned}
+          />
+        </Suspense>
+
+        {/* 2D/3D Toggle */}
+        <div
+          style={{
+            position: 'absolute',
+            top: 12,
+            right: 60,
+            display: 'flex',
+            gap: 2,
+            padding: 3,
+            background: 'rgba(15, 23, 42, 0.8)',
+            backdropFilter: 'blur(8px)',
+            borderRadius: 6,
+          }}
+        >
+          <ModeToggleButton
+            label="2D"
+            active={false}
+            onClick={() => setPreviewMode('2d')}
+          />
+          <ModeToggleButton
+            label="3D"
+            active={true}
+            onClick={() => {}}
+          />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -187,6 +267,32 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
             </>
           )}
         </button>
+      </div>
+
+      {/* 2D/3D Toggle */}
+      <div
+        style={{
+          position: 'absolute',
+          top: 12,
+          right: 140,
+          display: 'flex',
+          gap: 2,
+          padding: 3,
+          background: 'rgba(15, 23, 42, 0.8)',
+          backdropFilter: 'blur(8px)',
+          borderRadius: 6,
+        }}
+      >
+        <ModeToggleButton
+          label="2D"
+          active={true}
+          onClick={() => {}}
+        />
+        <ModeToggleButton
+          label="3D"
+          active={false}
+          onClick={() => setPreviewMode('3d')}
+        />
       </div>
 
       {/* Zoom Controls */}
@@ -694,6 +800,31 @@ const ControlButton: React.FC<ControlButtonProps> = ({ icon, onClick }) => (
     }}
   >
     <SNIcon name={icon as any} size="sm" />
+  </button>
+);
+
+interface ModeToggleButtonProps {
+  label: string;
+  active: boolean;
+  onClick: () => void;
+}
+
+const ModeToggleButton: React.FC<ModeToggleButtonProps> = ({ label, active, onClick }) => (
+  <button
+    onClick={onClick}
+    style={{
+      padding: '4px 10px',
+      background: active ? theme.accentPurple : 'transparent',
+      border: 'none',
+      borderRadius: 4,
+      color: active ? 'white' : theme.text.tertiary,
+      fontSize: 11,
+      fontWeight: 500,
+      cursor: 'pointer',
+      transition: 'all 0.15s',
+    }}
+  >
+    {label}
   </button>
 );
 

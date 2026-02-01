@@ -756,6 +756,8 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
                 session={session}
                 runtime={runtime}
                 widgetsMap={widgetsMap}
+                onSelectWidget={(nodeId) => setSelectedNodes([nodeId])}
+                onSelectPlanned={selectPlannedNode}
               />
             )}
           </div>
