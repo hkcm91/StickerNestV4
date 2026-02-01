@@ -6,9 +6,11 @@
  */
 
 import React, { useCallback, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   // Tool icons
   MousePointer2,
+  FlaskConical,
   Square,
   Circle,
   Triangle,
@@ -202,6 +204,7 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
   isHierarchyOpen = false,
   isDataSourcesOpen = false,
 }) => {
+  const navigate = useNavigate();
   const [showShapeDropdown, setShowShapeDropdown] = React.useState(false);
   const [show3DDropdown, setShow3DDropdown] = React.useState(false);
 
@@ -1183,6 +1186,11 @@ export const ExpandableToolbar: React.FC<ExpandableToolbarProps> = ({
               icon={Maximize2}
               label="Fullscreen"
               onClick={() => onEnterFullscreen?.()}
+            />
+            <ToolButton
+              icon={FlaskConical}
+              label="Widget Lab"
+              onClick={() => navigate('/widget-lab')}
             />
           </div>
 

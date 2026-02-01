@@ -24,6 +24,7 @@ import {
   UserPlus,
   Store,
   Grid,
+  FlaskConical,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import type { CanvasMode } from '../../canvas/MainCanvas';
@@ -345,6 +346,16 @@ export const LandingControlsBar: React.FC<LandingControlsBarProps> = ({
             <UserPlus size={16} />
           </button>
         )}
+
+        {/* Widget Lab button */}
+        <button
+          onClick={() => navigate('/widget-lab')}
+          className="sn-icon-btn sn-icon-green"
+          aria-label="Widget Lab"
+          title="Widget Lab"
+        >
+          <FlaskConical size={16} />
+        </button>
 
         {/* Dev Tools button - only for dev users */}
         {isAuthenticated && isDevUser && (
