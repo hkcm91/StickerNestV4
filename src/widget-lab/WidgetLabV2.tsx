@@ -50,6 +50,7 @@ import { getWidgetLabService } from '../services/WidgetLabService';
 
 // Import hooks and utilities
 import { useLabHistory, useHistoryKeyboardShortcuts } from './hooks/useLabHistory';
+import { useClipboard, createClipboardKeyboardHandler } from './hooks/useClipboard';
 import { downloadSession, readSessionFile, validateSession } from './utils/sessionIO';
 
 // =============================================================================
@@ -92,6 +93,33 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
 
   // Reference for file input
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Clipboard hook for copy/paste of planned nodes
+  const clipboardHook = useClipboard({
+    onCut: (nodeIds) => {
+      // Remove cut nodes after paste
+      setSession(prev => {
+        const nodes = new Map(prev.plannedNodes.nodes);
+        nodeIds.forEach(id => {
+          nodes.delete(id);
+          // Also remove children
+          for (const [childId, node] of nodes) {
+            if (node.parentId === id) {
+              nodes.delete(childId);
+            }
+          }
+        });
+        return {
+          ...prev,
+          plannedNodes: {
+            ...prev.plannedNodes,
+            nodes,
+            selectedPlannedId: null,
+          },
+        };
+      }, `Cut ${nodeIds.length} planned node${nodeIds.length > 1 ? 's' : ''}`);
+    },
+  });
 
   // Wrapper to update session and push to history
   const setSession = useCallback((updater: WidgetLabSession | ((prev: WidgetLabSession) => WidgetLabSession), description?: string) => {
@@ -326,6 +354,126 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
     }), `Select planned node`);
   }, [setSession]);
 
+  // Handle pasting nodes from clipboard
+  const handlePasteNodes = useCallback((newNodes: PlannedNode[]) => {
+    if (newNodes.length === 0) return;
+
+    setSession(prev => {
+      const nodes = new Map(prev.plannedNodes.nodes);
+      newNodes.forEach(node => {
+        nodes.set(node.id, node);
+      });
+
+      // Select the first pasted node
+      const firstNodeId = newNodes[0].id;
+
+      return {
+        ...prev,
+        plannedNodes: {
+          ...prev.plannedNodes,
+          nodes,
+          selectedPlannedId: firstNodeId,
+        },
+        selectedNodeIds: new Set(),
+      };
+    }, `Paste ${newNodes.length} planned node${newNodes.length > 1 ? 's' : ''}`);
+
+    // Log the paste action
+    const logEntry: LogEntry = {
+      id: generateTimelineEventId(),
+      timestamp: Date.now(),
+      severity: 'info',
+      category: 'system',
+      message: `Pasted ${newNodes.length} planned node${newNodes.length > 1 ? 's' : ''}`,
+    };
+    logsRef.current = [...logsRef.current, logEntry];
+    setLogs([...logsRef.current]);
+  }, [setSession]);
+
+  // Handle copy operation for selected planned nodes
+  const handleCopyPlannedNodes = useCallback(() => {
+    const selectedId = session.plannedNodes.selectedPlannedId;
+    if (!selectedId) return;
+
+    const nodesToCopy: PlannedNode[] = [];
+    const selectedNode = session.plannedNodes.nodes.get(selectedId);
+    if (selectedNode) {
+      nodesToCopy.push(selectedNode);
+      // Also include children
+      for (const [id, node] of session.plannedNodes.nodes) {
+        if (node.parentId === selectedId) {
+          nodesToCopy.push(node);
+        }
+      }
+    }
+
+    if (nodesToCopy.length > 0) {
+      clipboardHook.copy(nodesToCopy);
+
+      // Log the copy action
+      const logEntry: LogEntry = {
+        id: generateTimelineEventId(),
+        timestamp: Date.now(),
+        severity: 'info',
+        category: 'system',
+        message: `Copied ${nodesToCopy.length} planned node${nodesToCopy.length > 1 ? 's' : ''} to clipboard`,
+      };
+      logsRef.current = [...logsRef.current, logEntry];
+      setLogs([...logsRef.current]);
+    }
+  }, [session.plannedNodes.selectedPlannedId, session.plannedNodes.nodes, clipboardHook]);
+
+  // Handle cut operation for selected planned nodes
+  const handleCutPlannedNodes = useCallback(() => {
+    const selectedId = session.plannedNodes.selectedPlannedId;
+    if (!selectedId) return;
+
+    const nodesToCut: PlannedNode[] = [];
+    const selectedNode = session.plannedNodes.nodes.get(selectedId);
+    if (selectedNode) {
+      nodesToCut.push(selectedNode);
+      // Also include children
+      for (const [id, node] of session.plannedNodes.nodes) {
+        if (node.parentId === selectedId) {
+          nodesToCut.push(node);
+        }
+      }
+    }
+
+    if (nodesToCut.length > 0) {
+      clipboardHook.cut(nodesToCut);
+
+      // Log the cut action
+      const logEntry: LogEntry = {
+        id: generateTimelineEventId(),
+        timestamp: Date.now(),
+        severity: 'info',
+        category: 'system',
+        message: `Cut ${nodesToCut.length} planned node${nodesToCut.length > 1 ? 's' : ''} to clipboard`,
+      };
+      logsRef.current = [...logsRef.current, logEntry];
+      setLogs([...logsRef.current]);
+    }
+  }, [session.plannedNodes.selectedPlannedId, session.plannedNodes.nodes, clipboardHook]);
+
+  // Handle paste from clipboard
+  const handlePasteFromClipboard = useCallback(() => {
+    if (!clipboardHook.hasClipboard) return;
+
+    // Determine target parent: use selected planned node's parent, or null for root
+    const selectedId = session.plannedNodes.selectedPlannedId;
+    let targetParentId: string | null = null;
+    if (selectedId) {
+      const selectedNode = session.plannedNodes.nodes.get(selectedId);
+      targetParentId = selectedNode?.parentId ?? null;
+    }
+
+    const newNodes = clipboardHook.paste(targetParentId, session.plannedNodes.nodes);
+    if (newNodes.length > 0) {
+      handlePasteNodes(newNodes);
+    }
+  }, [clipboardHook, session.plannedNodes.selectedPlannedId, session.plannedNodes.nodes, handlePasteNodes]);
+
   const generatePlannedNode = useCallback(async (nodeId: string) => {
     const plannedNode = session.plannedNodes.nodes.get(nodeId);
     if (!plannedNode) return;
@@ -532,10 +680,49 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
     canRedo
   );
 
+  // Combined keyboard handler for history and clipboard
+  const combinedKeyHandler = useCallback((e: KeyboardEvent) => {
+    const isMeta = e.metaKey || e.ctrlKey;
+
+    // Handle clipboard shortcuts first (only for planned nodes)
+    if (isMeta && session.plannedNodes.selectedPlannedId) {
+      // Cmd/Ctrl + C: Copy
+      if (e.key === 'c' && !e.shiftKey) {
+        e.preventDefault();
+        handleCopyPlannedNodes();
+        return;
+      }
+
+      // Cmd/Ctrl + X: Cut
+      if (e.key === 'x' && !e.shiftKey) {
+        e.preventDefault();
+        handleCutPlannedNodes();
+        return;
+      }
+    }
+
+    // Cmd/Ctrl + V: Paste (can paste even without selection)
+    if (isMeta && e.key === 'v' && !e.shiftKey && clipboardHook.hasClipboard) {
+      e.preventDefault();
+      handlePasteFromClipboard();
+      return;
+    }
+
+    // Fall through to history handler for undo/redo
+    historyKeyHandler(e);
+  }, [
+    session.plannedNodes.selectedPlannedId,
+    handleCopyPlannedNodes,
+    handleCutPlannedNodes,
+    handlePasteFromClipboard,
+    clipboardHook.hasClipboard,
+    historyKeyHandler,
+  ]);
+
   useEffect(() => {
-    window.addEventListener('keydown', historyKeyHandler);
-    return () => window.removeEventListener('keydown', historyKeyHandler);
-  }, [historyKeyHandler]);
+    window.addEventListener('keydown', combinedKeyHandler);
+    return () => window.removeEventListener('keydown', combinedKeyHandler);
+  }, [combinedKeyHandler]);
 
   // =========================================================================
   // EXPORT/IMPORT ACTIONS

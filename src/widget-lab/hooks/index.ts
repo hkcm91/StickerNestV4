@@ -32,3 +32,12 @@ export type {
   UseLabHistoryOptions,
   HistoryEntry,
 } from './useLabHistory';
+
+// Clipboard (Copy/Paste)
+export { useClipboard, createClipboardKeyboardHandler } from './useClipboard';
+export type {
+  ClipboardEntry,
+  UseClipboardOptions,
+  UseClipboardReturn,
+  ClipboardKeyboardOptions,
+} from './useClipboard';

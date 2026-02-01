@@ -6,6 +6,7 @@
  * - Widget internals (State, Bindings, Events, Outputs)
  * - Connection lines with data flow indicators
  * - Zoom and pan controls
+ * - Multi-select with shift+click and box/marquee selection
  */
 
 import React, { useState, useRef, useCallback, useMemo, useEffect } from 'react';
@@ -13,6 +14,12 @@ import { SNIcon } from '../../../shared-ui/SNIcon';
 import { theme } from '../../theme';
 import type { WidgetLabSession, LabGraphNode, LabGraphConnection, PlannedNode, PlannedNodeStatus } from '../../../types/widgetLabExtended';
 import type { WidgetInstance, WidgetGroup } from '../../../types/domain';
+
+// =============================================================================
+// CONSTANTS
+// =============================================================================
+
+const GRID_SIZE = 20; // Grid size in pixels for snap-to-grid functionality
 
 // =============================================================================
 // TYPES
@@ -25,7 +32,12 @@ export interface NodeGraphViewProps {
   transformStore: {
     getChildren: (id: string) => string[];
   };
-  onSelectNode: (nodeId: string) => void;
+  /** @deprecated Use onSelectNodes instead for multi-selection support */
+  onSelectNode?: (nodeId: string) => void;
+  /** Called when selection changes - receives array of selected node IDs */
+  onSelectNodes: (nodeIds: string[]) => void;
+  /** Currently selected node IDs for controlled multi-selection */
+  selectedNodeIds?: Set<string>;
   onToggleExpand: (nodeId: string) => void;
   onSelectPlannedNode?: (nodeId: string) => void;
   onAddPlannedChild?: (parentId: string | null) => void;
@@ -77,17 +89,27 @@ interface GraphConnection {
   isPlanned?: boolean;
 }
 
+/** Selection box rectangle in graph coordinates */
+interface SelectionBox {
+  startX: number;
+  startY: number;
+  endX: number;
+  endY: number;
+}
+
 // =============================================================================
 // COMPONENT
 // =============================================================================
 
-// Dragging state
+// Dragging state - extended to support 'selection' for box/marquee selection
 interface DragState {
-  type: 'pan' | 'node' | 'connection';
+  type: 'pan' | 'node' | 'connection' | 'selection';
   nodeId?: string;
   startPosition?: { x: number; y: number };
   currentPosition?: { x: number; y: number };
   fromPort?: { nodeId: string; portId: string; x: number; y: number };
+  /** Screen coordinates for selection box start */
+  selectionStart?: { x: number; y: number };
 }
 
 export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
@@ -96,6 +118,8 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
   groupsMap,
   transformStore,
   onSelectNode,
+  onSelectNodes,
+  selectedNodeIds: controlledSelectedNodeIds,
   onToggleExpand,
   onSelectPlannedNode,
   onAddPlannedChild,
@@ -117,6 +141,67 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
 
   // Hover state for connection creation
   const [hoveredPort, setHoveredPort] = useState<{ nodeId: string; portId: string; type: 'input' | 'output' } | null>(null);
+
+  // Multi-selection state - use controlled if provided, otherwise internal state
+  const [internalSelectedNodeIds, setInternalSelectedNodeIds] = useState<Set<string>>(
+    session.selectedNodeIds || new Set()
+  );
+  const selectedNodeIds = controlledSelectedNodeIds ?? internalSelectedNodeIds;
+
+  // Selection box state for visual feedback during box selection
+  const [selectionBox, setSelectionBox] = useState<SelectionBox | null>(null);
+
+  // Snap to grid state
+  const [snapToGridEnabled, setSnapToGridEnabled] = useState(false);
+  const [showGridOverlay, setShowGridOverlay] = useState(false);
+
+  // Helper function to snap position to grid
+  const snapPositionToGrid = useCallback((position: { x: number; y: number }) => {
+    if (!snapToGridEnabled) return position;
+    return {
+      x: Math.round(position.x / GRID_SIZE) * GRID_SIZE,
+      y: Math.round(position.y / GRID_SIZE) * GRID_SIZE,
+    };
+  }, [snapToGridEnabled]);
+
+  // Convert screen coordinates to graph coordinates
+  const screenToGraphCoords = useCallback((screenX: number, screenY: number) => {
+    const container = containerRef.current;
+    if (!container) return { x: screenX, y: screenY };
+
+    const rect = container.getBoundingClientRect();
+    return {
+      x: (screenX - rect.left - pan.x) / zoom,
+      y: (screenY - rect.top - pan.y) / zoom,
+    };
+  }, [pan, zoom]);
+
+  // Helper to update selection and notify parent
+  const updateSelection = useCallback((newSelection: Set<string>) => {
+    if (!controlledSelectedNodeIds) {
+      setInternalSelectedNodeIds(newSelection);
+    }
+    onSelectNodes(Array.from(newSelection));
+    // Also call deprecated onSelectNode for backward compatibility
+    if (onSelectNode && newSelection.size === 1) {
+      onSelectNode(Array.from(newSelection)[0]);
+    }
+  }, [controlledSelectedNodeIds, onSelectNodes, onSelectNode]);
+
+  // Check if a node intersects with the selection box
+  const nodeIntersectsSelectionBox = useCallback((node: GraphNode, box: SelectionBox): boolean => {
+    // Normalize box coordinates (handle dragging in any direction)
+    const boxLeft = Math.min(box.startX, box.endX);
+    const boxRight = Math.max(box.startX, box.endX);
+    const boxTop = Math.min(box.startY, box.endY);
+    const boxBottom = Math.max(box.startY, box.endY);
+
+    const nodeRight = node.x + node.width;
+    const nodeBottom = node.y + node.height;
+
+    // Check for intersection
+    return !(node.x > boxRight || nodeRight < boxLeft || node.y > boxBottom || nodeBottom < boxTop);
+  }, []);
 
   // Build graph nodes from widgets
   const { nodes, connections } = useMemo(() => {
@@ -151,7 +236,6 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
 
     widgets.filter(w => !w.parentId).forEach((widget, index) => {
       const isExpanded = session.expandedNodeIds.has(widget.id);
-      const isSelected = session.selectedNodeIds.has(widget.id);
 
       // Create sections for the widget
       const sections: GraphSection[] = [
@@ -327,7 +411,7 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
     });
 
     return { nodes, connections };
-  }, [widgetsMap, session.expandedNodeIds, session.selectedNodeIds, session.name, session.plannedNodes, nodePositions]);
+  }, [widgetsMap, session.expandedNodeIds, session.name, session.plannedNodes, nodePositions]);
 
   // Node drag handlers
   const handleNodeDragStart = useCallback((nodeId: string, e: React.MouseEvent) => {
@@ -358,36 +442,100 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
     });
   }, [nodes]);
 
-  // Pan handlers
+  // Handle node click with shift support for multi-select
+  const handleNodeClick = useCallback((nodeId: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+
+    if (e.shiftKey) {
+      // Shift+click: toggle node in selection
+      const newSelection = new Set(selectedNodeIds);
+      if (newSelection.has(nodeId)) {
+        newSelection.delete(nodeId);
+      } else {
+        newSelection.add(nodeId);
+      }
+      updateSelection(newSelection);
+    } else {
+      // Regular click: select only this node
+      updateSelection(new Set([nodeId]));
+    }
+  }, [selectedNodeIds, updateSelection]);
+
+  // Pan and selection handlers
   const handleMouseDown = useCallback((e: React.MouseEvent) => {
-    // Only pan if not dragging a node or connection
-    if (e.button === 0 && !dragState) {
+    // Only start if primary button and not already dragging
+    if (e.button !== 0 || dragState) return;
+
+    // Get the target element to check if we're clicking on empty canvas
+    const target = e.target as HTMLElement;
+    const isClickOnCanvas = target === containerRef.current ||
+                           target.tagName === 'svg' ||
+                           target.tagName === 'rect' ||
+                           target.tagName === 'pattern' ||
+                           target.closest('[data-graph-content]') === null;
+
+    if (isClickOnCanvas) {
+      // Start box selection
+      const graphCoords = screenToGraphCoords(e.clientX, e.clientY);
+      setDragState({
+        type: 'selection',
+        selectionStart: { x: e.clientX, y: e.clientY },
+        startPosition: graphCoords,
+        currentPosition: graphCoords,
+      });
+      setSelectionBox({
+        startX: graphCoords.x,
+        startY: graphCoords.y,
+        endX: graphCoords.x,
+        endY: graphCoords.y,
+      });
+
+      // Clear selection unless shift is held
+      if (!e.shiftKey) {
+        updateSelection(new Set());
+      }
+    } else {
+      // Start panning
       setIsDragging(true);
       setDragStart({ x: e.clientX - pan.x, y: e.clientY - pan.y });
     }
-  }, [pan, dragState]);
+  }, [pan, dragState, screenToGraphCoords, updateSelection]);
 
   const handleMouseMove = useCallback((e: React.MouseEvent) => {
-    if (dragState?.type === 'node' && dragState.nodeId && dragState.startPosition && dragState.currentPosition) {
+    if (dragState?.type === 'selection' && dragState.startPosition) {
+      // Box selection dragging
+      const graphCoords = screenToGraphCoords(e.clientX, e.clientY);
+
+      setDragState(prev => prev ? {
+        ...prev,
+        currentPosition: graphCoords,
+      } : null);
+
+      setSelectionBox(prev => prev ? {
+        ...prev,
+        endX: graphCoords.x,
+        endY: graphCoords.y,
+      } : null);
+    } else if (dragState?.type === 'node' && dragState.nodeId && dragState.startPosition && dragState.currentPosition) {
       // Node dragging
       const dx = (e.clientX - dragState.startPosition.x) / zoom;
       const dy = (e.clientY - dragState.startPosition.y) / zoom;
 
       const node = nodes.find(n => n.id === dragState.nodeId);
       if (node) {
-        const originalPos = nodePositions.get(dragState.nodeId) || { x: node.x, y: node.y };
-        const newPos = {
-          x: originalPos.x + dx,
-          y: originalPos.y + dy,
+        // Calculate raw position
+        const rawPos = {
+          x: dragState.currentPosition!.x + dx,
+          y: dragState.currentPosition!.y + dy,
         };
+
+        // Apply snap-to-grid if enabled
+        const snappedPos = snapPositionToGrid(rawPos);
 
         // Update local position
         setNodePositions(prev => {
           const newMap = new Map(prev);
-          newMap.set(dragState.nodeId!, {
-            x: dragState.currentPosition!.x + dx,
-            y: dragState.currentPosition!.y + dy,
-          });
+          newMap.set(dragState.nodeId!, snappedPos);
           return newMap;
         });
       }
@@ -404,10 +552,23 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
         y: e.clientY - dragStart.y,
       });
     }
-  }, [isDragging, dragStart, dragState, zoom, nodes, nodePositions]);
+  }, [isDragging, dragStart, dragState, zoom, nodes, nodePositions, snapPositionToGrid, screenToGraphCoords]);
 
   const handleMouseUp = useCallback((e: React.MouseEvent) => {
-    if (dragState?.type === 'node' && dragState.nodeId) {
+    if (dragState?.type === 'selection' && selectionBox) {
+      // Finish box selection - find all nodes within the selection box
+      const nodesInSelection = nodes.filter(node =>
+        node.type !== 'planned' && nodeIntersectsSelectionBox(node, selectionBox)
+      );
+
+      if (nodesInSelection.length > 0) {
+        const newSelection = new Set(e.shiftKey ? selectedNodeIds : new Set<string>());
+        nodesInSelection.forEach(node => newSelection.add(node.id));
+        updateSelection(newSelection);
+      }
+
+      setSelectionBox(null);
+    } else if (dragState?.type === 'node' && dragState.nodeId) {
       // Notify parent of final position
       const finalPos = nodePositions.get(dragState.nodeId);
       if (finalPos && onNodePositionChange) {
@@ -425,7 +586,7 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
 
     setDragState(null);
     setIsDragging(false);
-  }, [dragState, nodePositions, onNodePositionChange, onCreateConnection, hoveredPort]);
+  }, [dragState, selectionBox, nodes, nodeIntersectsSelectionBox, selectedNodeIds, updateSelection, nodePositions, onNodePositionChange, onCreateConnection, hoveredPort]);
 
   // Zoom handlers
   const handleWheel = useCallback((e: React.WheelEvent) => {
@@ -439,6 +600,32 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
     setPan({ x: 0, y: 0 });
   }, []);
 
+  // Handle click on empty canvas to clear selection
+  const handleCanvasClick = useCallback((e: React.MouseEvent) => {
+    // Only clear if clicking directly on canvas (not on a node)
+    if (e.target === e.currentTarget && !e.shiftKey) {
+      updateSelection(new Set());
+    }
+  }, [updateSelection]);
+
+  // Calculate selection box in screen coordinates for rendering
+  const selectionBoxScreenCoords = useMemo(() => {
+    if (!selectionBox) return null;
+
+    // Convert graph coordinates back to screen coordinates for rendering
+    const startX = selectionBox.startX * zoom + pan.x;
+    const startY = selectionBox.startY * zoom + pan.y;
+    const endX = selectionBox.endX * zoom + pan.x;
+    const endY = selectionBox.endY * zoom + pan.y;
+
+    return {
+      left: Math.min(startX, endX),
+      top: Math.min(startY, endY),
+      width: Math.abs(endX - startX),
+      height: Math.abs(endY - startY),
+    };
+  }, [selectionBox, zoom, pan]);
+
   return (
     <div
       ref={containerRef}
@@ -448,7 +635,9 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
         overflow: 'hidden',
         background: theme.bg.primary,
         position: 'relative',
+        cursor: dragState?.type === 'selection' ? 'crosshair' : undefined,
       }}
+      onClick={handleCanvasClick}
       onMouseDown={handleMouseDown}
       onMouseMove={handleMouseMove}
       onMouseUp={handleMouseUp}
@@ -469,10 +658,10 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
         <defs>
           <pattern
             id="grid-pattern"
-            width={20 * zoom}
-            height={20 * zoom}
+            width={GRID_SIZE * zoom}
+            height={GRID_SIZE * zoom}
             patternUnits="userSpaceOnUse"
-            patternTransform={`translate(${pan.x % (20 * zoom)} ${pan.y % (20 * zoom)})`}
+            patternTransform={`translate(${pan.x % (GRID_SIZE * zoom)} ${pan.y % (GRID_SIZE * zoom)})`}
           >
             <circle
               cx={1}
@@ -481,12 +670,69 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
               fill="rgba(148, 163, 184, 0.1)"
             />
           </pattern>
+          {/* Enhanced grid pattern for snap-to-grid overlay */}
+          <pattern
+            id="snap-grid-pattern"
+            width={GRID_SIZE * zoom}
+            height={GRID_SIZE * zoom}
+            patternUnits="userSpaceOnUse"
+            patternTransform={`translate(${pan.x % (GRID_SIZE * zoom)} ${pan.y % (GRID_SIZE * zoom)})`}
+          >
+            {/* Vertical line */}
+            <line
+              x1={0}
+              y1={0}
+              x2={0}
+              y2={GRID_SIZE * zoom}
+              stroke="rgba(139, 92, 246, 0.15)"
+              strokeWidth={1}
+            />
+            {/* Horizontal line */}
+            <line
+              x1={0}
+              y1={0}
+              x2={GRID_SIZE * zoom}
+              y2={0}
+              stroke="rgba(139, 92, 246, 0.15)"
+              strokeWidth={1}
+            />
+            {/* Intersection dot */}
+            <circle
+              cx={0}
+              cy={0}
+              r={2}
+              fill="rgba(139, 92, 246, 0.3)"
+            />
+          </pattern>
         </defs>
         <rect width="100%" height="100%" fill="url(#grid-pattern)" />
+        {/* Show enhanced grid overlay when snap-to-grid is enabled */}
+        {showGridOverlay && (
+          <rect width="100%" height="100%" fill="url(#snap-grid-pattern)" />
+        )}
       </svg>
+
+      {/* Selection Box Visual Feedback */}
+      {selectionBoxScreenCoords && (
+        <div
+          style={{
+            position: 'absolute',
+            left: selectionBoxScreenCoords.left,
+            top: selectionBoxScreenCoords.top,
+            width: selectionBoxScreenCoords.width,
+            height: selectionBoxScreenCoords.height,
+            background: 'rgba(139, 92, 246, 0.1)',
+            border: `1px solid ${theme.accentPurple}`,
+            borderRadius: 2,
+            pointerEvents: 'none',
+            zIndex: 1000,
+          }}
+        />
+      )}
 
       {/* Graph Content */}
       <div
+        data-graph-content
         style={{
           transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
           transformOrigin: '0 0',
@@ -608,8 +854,8 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
             <GraphNodeComponent
               key={node.id}
               node={node}
-              isSelected={session.selectedNodeIds.has(node.id)}
-              onSelect={() => onSelectNode(node.id)}
+              isSelected={selectedNodeIds.has(node.id)}
+              onSelect={(e) => handleNodeClick(node.id, e)}
               onToggleExpand={() => onToggleExpand(node.id)}
               onAddPlannedChild={onAddPlannedChild}
               onDragStart={(e) => handleNodeDragStart(node.id, e)}
@@ -646,7 +892,34 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
         </div>
         <ControlButton icon="plus" onClick={() => setZoom(z => Math.min(2, z + 0.1))} />
         <ControlButton icon="maximize2" onClick={resetView} />
+
+        {/* Snap to Grid Toggle */}
+        <SnapToGridToggle
+          enabled={snapToGridEnabled}
+          showGrid={showGridOverlay}
+          onToggleSnap={() => setSnapToGridEnabled(prev => !prev)}
+          onToggleGrid={() => setShowGridOverlay(prev => !prev)}
+        />
       </div>
+
+      {/* Selection Count Badge */}
+      {selectedNodeIds.size > 1 && (
+        <div
+          style={{
+            position: 'absolute',
+            top: 12,
+            left: 12,
+            padding: '6px 12px',
+            background: theme.accentPurple,
+            borderRadius: 6,
+            fontSize: 12,
+            fontWeight: 500,
+            color: '#fff',
+          }}
+        >
+          {selectedNodeIds.size} nodes selected
+        </div>
+      )}
 
       {/* Mini Map (placeholder) */}
       {session.nodeGraph.showMiniMap && (
@@ -684,7 +957,7 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
 interface GraphNodeComponentProps {
   node: GraphNode;
   isSelected: boolean;
-  onSelect: () => void;
+  onSelect: (e: React.MouseEvent) => void;
   onToggleExpand: () => void;
   onAddPlannedChild?: (parentId: string | null) => void;
   onDragStart?: (e: React.MouseEvent) => void;
@@ -715,17 +988,17 @@ const GraphNodeComponent: React.FC<GraphNodeComponentProps> = ({
       top: node.y,
       width: node.width,
       background: theme.bg.secondary,
-      border: `1px solid ${isSelected ? theme.accentPurple : theme.border}`,
+      border: `2px solid ${isSelected ? theme.accentPurple : theme.border}`,
       borderRadius: 12,
       boxShadow: isSelected
-        ? `0 0 0 2px ${theme.accentPurple}40, 0 4px 16px rgba(0, 0, 0, 0.3)`
+        ? `0 0 0 3px ${theme.accentPurple}40, 0 4px 16px rgba(0, 0, 0, 0.3)`
         : isDragging
           ? `0 0 0 2px ${theme.accentPurple}60, 0 8px 24px rgba(0, 0, 0, 0.4)`
           : '0 4px 16px rgba(0, 0, 0, 0.2)',
       overflow: 'hidden',
       cursor: isDragging ? 'grabbing' : 'grab',
       transition: isDragging ? 'none' : 'box-shadow 0.15s, border-color 0.15s',
-      zIndex: isDragging ? 1000 : 1,
+      zIndex: isDragging ? 1000 : isSelected ? 2 : 1,
       userSelect: 'none',
     };
 
@@ -742,10 +1015,7 @@ const GraphNodeComponent: React.FC<GraphNodeComponentProps> = ({
   return (
     <div
       style={getNodeStyle()}
-      onClick={(e) => {
-        e.stopPropagation();
-        onSelect();
-      }}
+      onClick={onSelect}
     >
       {/* Header - Drag Handle */}
       <div
@@ -795,6 +1065,17 @@ const GraphNodeComponent: React.FC<GraphNodeComponentProps> = ({
         }}>
           {node.label}
         </span>
+
+        {/* Selection indicator for multi-select */}
+        {isSelected && (
+          <div style={{
+            width: 8,
+            height: 8,
+            borderRadius: '50%',
+            background: theme.accentPurple,
+            flexShrink: 0,
+          }} />
+        )}
 
         {/* Expand Toggle */}
         {node.sections && (
@@ -1281,6 +1562,114 @@ const PlannedGraphNodeComponent: React.FC<PlannedGraphNodeComponentProps> = ({
         }}
         title="Output port - drag to connect"
       />
+    </div>
+  );
+};
+
+// =============================================================================
+// SNAP TO GRID TOGGLE
+// =============================================================================
+
+interface SnapToGridToggleProps {
+  enabled: boolean;
+  showGrid: boolean;
+  onToggleSnap: () => void;
+  onToggleGrid: () => void;
+}
+
+const SnapToGridToggle: React.FC<SnapToGridToggleProps> = ({
+  enabled,
+  showGrid,
+  onToggleSnap,
+  onToggleGrid,
+}) => {
+  const [isExpanded, setIsExpanded] = useState(false);
+
+  return (
+    <div
+      style={{
+        position: 'relative',
+        display: 'flex',
+        alignItems: 'center',
+      }}
+      onMouseEnter={() => setIsExpanded(true)}
+      onMouseLeave={() => setIsExpanded(false)}
+    >
+      {/* Main toggle button */}
+      <button
+        onClick={onToggleSnap}
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 6,
+          height: 32,
+          padding: '0 12px',
+          background: enabled ? theme.accentPurpleMuted : theme.bg.secondary,
+          border: `1px solid ${enabled ? theme.accentPurple : theme.border}`,
+          borderRadius: isExpanded ? '6px 0 0 6px' : 6,
+          color: enabled ? theme.accentPurple : theme.text.secondary,
+          cursor: 'pointer',
+          transition: 'all 0.15s',
+          fontSize: 12,
+          fontWeight: 500,
+        }}
+        onMouseEnter={(e) => {
+          if (!enabled) {
+            e.currentTarget.style.background = theme.bg.tertiary;
+            e.currentTarget.style.color = theme.text.primary;
+          }
+        }}
+        onMouseLeave={(e) => {
+          if (!enabled) {
+            e.currentTarget.style.background = theme.bg.secondary;
+            e.currentTarget.style.color = theme.text.secondary;
+          }
+        }}
+        title={enabled ? 'Disable snap to grid' : 'Enable snap to grid'}
+      >
+        <SNIcon name="grid" size="sm" />
+        <span>Snap</span>
+      </button>
+
+      {/* Expanded options */}
+      {isExpanded && (
+        <button
+          onClick={onToggleGrid}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 6,
+            height: 32,
+            padding: '0 12px',
+            background: showGrid ? theme.accentPurpleMuted : theme.bg.secondary,
+            border: `1px solid ${showGrid ? theme.accentPurple : theme.border}`,
+            borderLeft: 'none',
+            borderRadius: '0 6px 6px 0',
+            color: showGrid ? theme.accentPurple : theme.text.secondary,
+            cursor: 'pointer',
+            transition: 'all 0.15s',
+            fontSize: 12,
+            fontWeight: 500,
+          }}
+          onMouseEnter={(e) => {
+            if (!showGrid) {
+              e.currentTarget.style.background = theme.bg.tertiary;
+              e.currentTarget.style.color = theme.text.primary;
+            }
+          }}
+          onMouseLeave={(e) => {
+            if (!showGrid) {
+              e.currentTarget.style.background = theme.bg.secondary;
+              e.currentTarget.style.color = theme.text.secondary;
+            }
+          }}
+          title={showGrid ? 'Hide grid overlay' : 'Show grid overlay'}
+        >
+          <SNIcon name="eye" size="sm" />
+        </button>
+      )}
     </div>
   );
 };
