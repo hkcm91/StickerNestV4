@@ -44,6 +44,7 @@ import { PlannedNodeEditor } from './components/v2/PlannedNodeEditor';
 import { AIAssistantPanel } from './components/v2/AIAssistantPanel';
 import { WidgetTemplateLibrary } from './components/v2/WidgetTemplateLibrary';
 import type { WidgetTemplate } from './components/v2/WidgetTemplateLibrary';
+import { KeyboardShortcutsPanel } from './components/v2/KeyboardShortcutsPanel';
 
 // Import service
 import { getWidgetLabService } from '../services/WidgetLabService';
@@ -141,6 +142,16 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
   // Widget Template Library visibility
   const [showTemplates, setShowTemplates] = useState(false);
 
+  // Keyboard Shortcuts Panel visibility
+  const [showShortcuts, setShowShortcuts] = useState(false);
+
+  // System status - separate from session to avoid history pollution
+  const [systemStatus, setSystemStatus] = useState<WidgetLabSession['systems']>({
+    eventBus: { status: 'disconnected', stats: {} },
+    dataStore: { status: 'disconnected', stats: {} },
+    runtime: { status: 'disconnected', stats: {} },
+  });
+
   // Canvas store integration
   const widgetsMap = useCanvasStore(state => state.widgets);
   const groupsMap = useCanvasStore(state => state.groups);
@@ -198,36 +209,33 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
     return () => eventBus.off('*', handleEvent);
   }, [runtime.eventBus, session.timeline.recording, widgetsMap]);
 
-  // Update systems status
+  // Update systems status - uses separate state to avoid polluting history
   useEffect(() => {
-    const updateSystemStatus = () => {
-      setSession(prev => ({
-        ...prev,
-        systems: {
-          eventBus: {
-            status: runtime.eventBus ? 'active' : 'disconnected',
-            stats: {
-              totalEvents: logsRef.current.length,
-            },
-          },
-          dataStore: {
-            status: 'active',
-            stats: {
-              totalKeys: runtime.globalState?.size ?? 0,
-            },
-          },
-          runtime: {
-            status: 'active',
-            stats: {
-              activeWidgets: widgetsMap?.size ?? 0,
-            },
+    const updateSystemStatusLocal = () => {
+      setSystemStatus({
+        eventBus: {
+          status: runtime.eventBus ? 'active' : 'disconnected',
+          stats: {
+            totalEvents: logsRef.current.length,
           },
         },
-      }));
+        dataStore: {
+          status: 'active',
+          stats: {
+            totalKeys: runtime.globalState?.size ?? 0,
+          },
+        },
+        runtime: {
+          status: 'active',
+          stats: {
+            activeWidgets: widgetsMap?.size ?? 0,
+          },
+        },
+      });
     };
 
-    updateSystemStatus();
-    const interval = setInterval(updateSystemStatus, 2000);
+    updateSystemStatusLocal();
+    const interval = setInterval(updateSystemStatusLocal, 2000);
     return () => clearInterval(interval);
   }, [runtime, widgetsMap]);
 
@@ -622,6 +630,40 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
     }), `Seek timeline`);
   }, [setSession]);
 
+  const skipTimeline = useCallback(() => {
+    setSession(prev => ({
+      ...prev,
+      timeline: { ...prev.timeline, currentTime: prev.timeline.duration, playing: false },
+    }), `Skip to end`);
+  }, [setSession]);
+
+  const stepTimeline = useCallback(() => {
+    // Step forward by 1 second or to next event
+    setSession(prev => {
+      const stepAmount = 1000; // 1 second
+      const newTime = Math.min(prev.timeline.currentTime + stepAmount, prev.timeline.duration);
+      return {
+        ...prev,
+        timeline: { ...prev.timeline, currentTime: newTime },
+      };
+    }, `Step forward`);
+  }, [setSession]);
+
+  const clearTimeline = useCallback(() => {
+    setSession(prev => ({
+      ...prev,
+      timeline: {
+        ...prev.timeline,
+        events: [],
+        currentTime: 0,
+        duration: 0,
+        recording: false,
+        playing: false,
+        paused: false,
+      },
+    }), `Clear timeline`);
+  }, [setSession]);
+
   const clearLogs = useCallback(() => {
     logsRef.current = [];
     setLogs([]);
@@ -792,6 +834,10 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
     setShowTemplates(prev => !prev);
   }, []);
 
+  const toggleShortcuts = useCallback(() => {
+    setShowShortcuts(prev => !prev);
+  }, []);
+
   const handleTemplateSelect = useCallback((template: WidgetTemplate) => {
     // Create a new planned node from the template
     const existingPlanned = Array.from(session.plannedNodes.nodes.values())
@@ -918,6 +964,7 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
     <div
       className="widget-lab-v2"
       style={{
+        position: 'relative', // Required for absolute positioned modal/backdrop
         display: 'flex',
         flexDirection: 'column',
         height: '100%',
@@ -953,6 +1000,7 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
         onImportSession={handleImportSession}
         onToggleTemplates={toggleTemplates}
         showTemplates={showTemplates}
+        onOpenSettings={toggleShortcuts}
       />
 
       {/* Main Content Area */}
@@ -986,6 +1034,7 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
             onRemovePlannedNode={removePlannedNode}
             onGeneratePlannedNode={generatePlannedNode}
             onSelectPlannedNode={selectPlannedNode}
+            systemStatus={systemStatus}
           />
         </div>
 
@@ -1017,6 +1066,11 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
                 widgetsMap={widgetsMap}
                 onSelectWidget={(nodeId) => setSelectedNodes([nodeId])}
                 onSelectPlanned={selectPlannedNode}
+                onToggleDebug={toggleDebugMode}
+                onSeek={seekTimeline}
+                onSkip={skipTimeline}
+                onStep={stepTimeline}
+                onClearTimeline={clearTimeline}
               />
             )}
           </div>
@@ -1099,11 +1153,25 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
         )}
       </div>
 
+      {/* Modal Backdrop - rendered first so modal appears on top */}
+      {showTemplates && (
+        <div
+          onClick={() => setShowTemplates(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0, 0, 0, 0.5)',
+            zIndex: 99,
+          }}
+        />
+      )}
+
       {/* Widget Template Library Modal */}
       {showTemplates && (
         <div
+          onClick={(e) => e.stopPropagation()}
           style={{
-            position: 'absolute',
+            position: 'fixed',
             top: '50%',
             left: '50%',
             transform: 'translate(-50%, -50%)',
@@ -1125,18 +1193,11 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
         </div>
       )}
 
-      {/* Modal Backdrop */}
-      {showTemplates && (
-        <div
-          onClick={() => setShowTemplates(false)}
-          style={{
-            position: 'absolute',
-            inset: 0,
-            background: 'rgba(0, 0, 0, 0.5)',
-            zIndex: 99,
-          }}
-        />
-      )}
+      {/* Keyboard Shortcuts Panel */}
+      <KeyboardShortcutsPanel
+        isOpen={showShortcuts}
+        onClose={() => setShowShortcuts(false)}
+      />
 
       {/* Bottom Status Bar */}
       <div
@@ -1192,15 +1253,15 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <SystemStatusIndicator
             label="EventBus"
-            status={session.systems.eventBus.status}
+            status={systemStatus.eventBus.status}
           />
           <SystemStatusIndicator
             label="DataStore"
-            status={session.systems.dataStore.status}
+            status={systemStatus.dataStore.status}
           />
           <SystemStatusIndicator
             label="Runtime"
-            status={session.systems.runtime.status}
+            status={systemStatus.runtime.status}
           />
         </div>
       </div>

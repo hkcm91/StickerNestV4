@@ -29,6 +29,8 @@ export interface LabHeaderProps {
   // Template Library
   onToggleTemplates?: () => void;
   showTemplates?: boolean;
+  // Settings
+  onOpenSettings?: () => void;
 }
 
 export const LabHeader: React.FC<LabHeaderProps> = ({
@@ -48,6 +50,7 @@ export const LabHeader: React.FC<LabHeaderProps> = ({
   onImportSession,
   onToggleTemplates,
   showTemplates = false,
+  onOpenSettings,
 }) => {
   return (
     <div
@@ -319,6 +322,7 @@ export const LabHeader: React.FC<LabHeaderProps> = ({
 
         {/* Settings */}
         <button
+          onClick={onOpenSettings}
           style={{
             display: 'flex',
             alignItems: 'center',
