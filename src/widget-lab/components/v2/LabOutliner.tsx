@@ -39,6 +39,8 @@ export interface LabOutlinerProps {
   onRemovePlannedNode: (nodeId: string) => void;
   onGeneratePlannedNode: (nodeId: string) => void;
   onSelectPlannedNode: (nodeId: string) => void;
+  // System status (separate from session to avoid history pollution)
+  systemStatus?: WidgetLabSession['systems'];
 }
 
 interface OutlinerNode {
@@ -83,7 +85,10 @@ export const LabOutliner: React.FC<LabOutlinerProps> = ({
   onRemovePlannedNode,
   onGeneratePlannedNode,
   onSelectPlannedNode,
+  systemStatus,
 }) => {
+  // Use provided systemStatus or fall back to session.systems
+  const systems = systemStatus ?? session.systems;
   const [searchQuery, setSearchQuery] = useState('');
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
 
@@ -443,17 +448,20 @@ export const LabOutliner: React.FC<LabOutlinerProps> = ({
         <SystemItem
           name="EventBus"
           icon="radio"
-          status={session.systems.eventBus.status}
+          status={systems.eventBus.status}
+          stats={systems.eventBus.stats}
         />
         <SystemItem
           name="DataStore"
           icon="database"
-          status={session.systems.dataStore.status}
+          status={systems.dataStore.status}
+          stats={systems.dataStore.stats}
         />
         <SystemItem
           name="Runtime"
           icon="zap"
-          status={session.systems.runtime.status}
+          status={systems.runtime.status}
+          stats={systems.runtime.stats}
         />
 
         {/* Add New Button */}
@@ -947,9 +955,12 @@ interface SystemItemProps {
   name: string;
   icon: string;
   status: SystemStatus;
+  stats?: Record<string, number | string>;
 }
 
-const SystemItem: React.FC<SystemItemProps> = ({ name, icon, status }) => {
+const SystemItem: React.FC<SystemItemProps> = ({ name, icon, status, stats }) => {
+  const [isExpanded, setIsExpanded] = useState(false);
+
   const statusColors: Record<SystemStatus, string> = {
     active: theme.success,
     idle: theme.warning,
@@ -957,58 +968,99 @@ const SystemItem: React.FC<SystemItemProps> = ({ name, icon, status }) => {
     disconnected: theme.text.tertiary,
   };
 
+  const hasStats = stats && Object.keys(stats).length > 0;
+
   return (
-    <div
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 8,
-        padding: '6px 12px',
-        borderRadius: 6,
-        cursor: 'pointer',
-        transition: 'background 0.1s',
-      }}
-      onMouseEnter={(e) => {
-        e.currentTarget.style.background = 'rgba(148, 163, 184, 0.08)';
-      }}
-      onMouseLeave={(e) => {
-        e.currentTarget.style.background = 'transparent';
-      }}
-    >
-      <button
+    <div>
+      <div
+        onClick={() => hasStats && setIsExpanded(!isExpanded)}
         style={{
           display: 'flex',
           alignItems: 'center',
-          justifyContent: 'center',
-          width: 16,
-          height: 16,
-          padding: 0,
-          background: 'transparent',
-          border: 'none',
-          color: theme.text.tertiary,
-          cursor: 'pointer',
+          gap: 8,
+          padding: '6px 12px',
+          borderRadius: 6,
+          cursor: hasStats ? 'pointer' : 'default',
+          transition: 'background 0.1s',
+        }}
+        onMouseEnter={(e) => {
+          e.currentTarget.style.background = 'rgba(148, 163, 184, 0.08)';
+        }}
+        onMouseLeave={(e) => {
+          e.currentTarget.style.background = 'transparent';
         }}
       >
-        <SNIcon name="chevronRight" size="xs" />
-      </button>
-      <SNIcon name={icon as any} size="sm" />
-      <span style={{
-        flex: 1,
-        fontSize: 12,
-        color: theme.text.secondary,
-      }}>
-        {name}
-      </span>
-      <span
-        style={{
-          width: 8,
-          height: 8,
-          borderRadius: '50%',
-          background: statusColors[status],
-        }}
-      />
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            if (hasStats) setIsExpanded(!isExpanded);
+          }}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            width: 16,
+            height: 16,
+            padding: 0,
+            background: 'transparent',
+            border: 'none',
+            color: hasStats ? theme.text.tertiary : 'transparent',
+            cursor: hasStats ? 'pointer' : 'default',
+            transform: isExpanded ? 'rotate(90deg)' : 'none',
+            transition: 'transform 0.15s',
+          }}
+        >
+          <SNIcon name="chevronRight" size="xs" />
+        </button>
+        <SNIcon name={icon as any} size="sm" />
+        <span style={{
+          flex: 1,
+          fontSize: 12,
+          color: theme.text.secondary,
+        }}>
+          {name}
+        </span>
+        <span
+          style={{
+            width: 8,
+            height: 8,
+            borderRadius: '50%',
+            background: statusColors[status],
+          }}
+        />
+      </div>
+
+      {/* Expanded Stats */}
+      {isExpanded && hasStats && (
+        <div style={{ marginLeft: 36, paddingBottom: 4 }}>
+          {Object.entries(stats).map(([key, value]) => (
+            <div
+              key={key}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                padding: '3px 8px',
+                fontSize: 11,
+                color: theme.text.tertiary,
+              }}
+            >
+              <span>{formatStatKey(key)}</span>
+              <span style={{ color: theme.text.secondary, fontFamily: 'monospace' }}>
+                {value}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 };
+
+// Helper to format stat keys for display
+function formatStatKey(key: string): string {
+  // Convert camelCase to Title Case
+  return key.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase());
+}
 
 export default LabOutliner;

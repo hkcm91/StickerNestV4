@@ -31,6 +31,12 @@ export interface PreviewCanvasProps {
   widgetsMap: Map<string, WidgetInstance> | null;
   onSelectWidget?: (widgetId: string) => void;
   onSelectPlanned?: (nodeId: string) => void;
+  // Timeline and debug controls
+  onToggleDebug?: () => void;
+  onSeek?: (time: number) => void;
+  onSkip?: () => void;
+  onStep?: () => void;
+  onClearTimeline?: () => void;
 }
 
 // =============================================================================
@@ -43,6 +49,11 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
   widgetsMap,
   onSelectWidget,
   onSelectPlanned,
+  onToggleDebug,
+  onSeek,
+  onSkip,
+  onStep,
+  onClearTimeline,
 }) => {
   const canvasRef = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(session.preview.viewport.zoom);
@@ -432,7 +443,7 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
 
         {/* Debug Toggle */}
         <button
-          onClick={() => {}}
+          onClick={onToggleDebug}
           style={{
             padding: '4px 8px',
             background: session.debugMode ? theme.accentPurple : theme.bg.tertiary,
@@ -487,18 +498,22 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
         </button>
 
         {/* Skip */}
-        <button style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          width: 24,
-          height: 24,
-          padding: 0,
-          background: 'transparent',
-          border: 'none',
-          color: theme.text.tertiary,
-          cursor: 'pointer',
-        }}>
+        <button
+          onClick={onSkip}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            width: 24,
+            height: 24,
+            padding: 0,
+            background: 'transparent',
+            border: 'none',
+            color: theme.text.tertiary,
+            cursor: 'pointer',
+          }}
+          title="Skip to end"
+        >
           <SNIcon name="skipForward" size="sm" />
         </button>
 
@@ -511,76 +526,58 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
           color: theme.text.primary,
           fontFamily: 'monospace',
         }}>
-          00:00
+          {formatTime(session.timeline.currentTime)}
         </div>
 
         {/* Timeline Slider */}
-        <div style={{
-          flex: 1,
-          height: 4,
-          background: theme.bg.tertiary,
-          borderRadius: 2,
-          position: 'relative',
-          cursor: 'pointer',
-        }}>
-          {/* Progress */}
-          <div style={{
-            position: 'absolute',
-            left: 0,
-            top: 0,
-            height: '100%',
-            width: '30%',
-            background: theme.accentPurple,
-            borderRadius: 2,
-          }} />
-          {/* Handle */}
-          <div style={{
-            position: 'absolute',
-            left: '30%',
-            top: '50%',
-            transform: 'translate(-50%, -50%)',
-            width: 12,
-            height: 12,
-            background: 'white',
-            borderRadius: '50%',
-            boxShadow: '0 2px 4px rgba(0, 0, 0, 0.3)',
-          }} />
-        </div>
+        <TimelineSlider
+          currentTime={session.timeline.currentTime}
+          duration={session.timeline.duration}
+          onSeek={onSeek}
+        />
 
         {/* Duration */}
         <span style={{ fontSize: 11, color: theme.text.tertiary }}>
-          --:--
+          {session.timeline.duration > 0 ? formatTime(session.timeline.duration) : '--:--'}
         </span>
 
         {/* Step Button */}
-        <button style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          width: 24,
-          height: 24,
-          padding: 0,
-          background: 'transparent',
-          border: 'none',
-          color: theme.text.tertiary,
-          cursor: 'pointer',
-        }}>
+        <button
+          onClick={onStep}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            width: 24,
+            height: 24,
+            padding: 0,
+            background: 'transparent',
+            border: 'none',
+            color: theme.text.tertiary,
+            cursor: 'pointer',
+          }}
+          title="Step forward"
+        >
           <SNIcon name="chevronRight" size="sm" />
         </button>
 
-        {/* Delete Button */}
-        <button style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          width: 24,
-          height: 24,
-          padding: 0,
-          background: 'transparent',
-          border: 'none',
-          color: theme.text.tertiary,
-          cursor: 'pointer',
-        }}>
+        {/* Delete/Clear Timeline Button */}
+        <button
+          onClick={onClearTimeline}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            width: 24,
+            height: 24,
+            padding: 0,
+            background: 'transparent',
+            border: 'none',
+            color: theme.text.tertiary,
+            cursor: 'pointer',
+          }}
+          title="Clear timeline"
+        >
           <SNIcon name="trash2" size="sm" />
         </button>
       </div>
@@ -850,5 +847,80 @@ const ModeToggleButton: React.FC<ModeToggleButtonProps> = ({ label, active, onCl
     {label}
   </button>
 );
+
+// Helper to format milliseconds as MM:SS
+function formatTime(ms: number): string {
+  const totalSeconds = Math.floor(ms / 1000);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+}
+
+interface TimelineSliderProps {
+  currentTime: number;
+  duration: number;
+  onSeek?: (time: number) => void;
+}
+
+const TimelineSlider: React.FC<TimelineSliderProps> = ({ currentTime, duration, onSeek }) => {
+  const sliderRef = useRef<HTMLDivElement>(null);
+  const progress = duration > 0 ? Math.min((currentTime / duration) * 100, 100) : 0;
+
+  const handleClick = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
+    if (!sliderRef.current || !onSeek || duration <= 0) return;
+
+    const rect = sliderRef.current.getBoundingClientRect();
+    const clickX = e.clientX - rect.left;
+    const percent = Math.max(0, Math.min(clickX / rect.width, 1));
+    const newTime = percent * duration;
+    onSeek(newTime);
+  }, [onSeek, duration]);
+
+  const handleDrag = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
+    if (e.buttons !== 1) return; // Only respond to left mouse button
+    handleClick(e);
+  }, [handleClick]);
+
+  return (
+    <div
+      ref={sliderRef}
+      onClick={handleClick}
+      onMouseMove={handleDrag}
+      style={{
+        flex: 1,
+        height: 4,
+        background: theme.bg.tertiary,
+        borderRadius: 2,
+        position: 'relative',
+        cursor: 'pointer',
+      }}
+    >
+      {/* Progress */}
+      <div style={{
+        position: 'absolute',
+        left: 0,
+        top: 0,
+        height: '100%',
+        width: `${progress}%`,
+        background: theme.accentPurple,
+        borderRadius: 2,
+        pointerEvents: 'none',
+      }} />
+      {/* Handle */}
+      <div style={{
+        position: 'absolute',
+        left: `${progress}%`,
+        top: '50%',
+        transform: 'translate(-50%, -50%)',
+        width: 12,
+        height: 12,
+        background: 'white',
+        borderRadius: '50%',
+        boxShadow: '0 2px 4px rgba(0, 0, 0, 0.3)',
+        pointerEvents: 'none',
+      }} />
+    </div>
+  );
+};
 
 export default PreviewCanvas;
