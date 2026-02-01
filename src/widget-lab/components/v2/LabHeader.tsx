@@ -26,6 +26,9 @@ export interface LabHeaderProps {
   // Export/Import
   onExportSession?: () => void;
   onImportSession?: () => void;
+  // Template Library
+  onToggleTemplates?: () => void;
+  showTemplates?: boolean;
 }
 
 export const LabHeader: React.FC<LabHeaderProps> = ({
@@ -43,6 +46,8 @@ export const LabHeader: React.FC<LabHeaderProps> = ({
   onRedo,
   onExportSession,
   onImportSession,
+  onToggleTemplates,
+  showTemplates = false,
 }) => {
   return (
     <div
@@ -212,6 +217,32 @@ export const LabHeader: React.FC<LabHeaderProps> = ({
             <SNIcon name="download" size="sm" />
           </button>
         </div>
+
+        {/* Template Library Button */}
+        {onToggleTemplates && (
+          <button
+            onClick={onToggleTemplates}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '6px 12px',
+              background: showTemplates
+                ? 'linear-gradient(135deg, rgba(59, 130, 246, 0.15) 0%, rgba(99, 102, 241, 0.15) 100%)'
+                : 'transparent',
+              border: `1px solid ${showTemplates ? '#3B82F6' : theme.border}`,
+              borderRadius: 6,
+              color: showTemplates ? '#3B82F6' : theme.text.secondary,
+              fontSize: 12,
+              fontWeight: 500,
+              cursor: 'pointer',
+              transition: 'all 0.15s',
+            }}
+          >
+            <SNIcon name="grid" size="sm" />
+            Templates
+          </button>
+        )}
 
         {/* Separator */}
         <div style={{ width: 1, height: 20, background: theme.border }} />

@@ -13,3 +13,5 @@ export { DebugConsole } from './DebugConsole';
 export { PlannedNodeEditor } from './PlannedNodeEditor';
 export { AIAssistantPanel } from './AIAssistantPanel';
 export { Preview3D } from './Preview3D';
+export { WidgetTemplateLibrary } from './WidgetTemplateLibrary';
+export type { WidgetTemplate, TemplateCategory } from './WidgetTemplateLibrary';

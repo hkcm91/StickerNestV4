@@ -42,6 +42,8 @@ import { DebugConsole } from './components/v2/DebugConsole';
 import { LabHeader } from './components/v2/LabHeader';
 import { PlannedNodeEditor } from './components/v2/PlannedNodeEditor';
 import { AIAssistantPanel } from './components/v2/AIAssistantPanel';
+import { WidgetTemplateLibrary } from './components/v2/WidgetTemplateLibrary';
+import type { WidgetTemplate } from './components/v2/WidgetTemplateLibrary';
 
 // Import service
 import { getWidgetLabService } from '../services/WidgetLabService';
@@ -107,6 +109,9 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
 
   // AI Assistant visibility
   const [showAssistant, setShowAssistant] = useState(true);
+
+  // Widget Template Library visibility
+  const [showTemplates, setShowTemplates] = useState(false);
 
   // Canvas store integration
   const widgetsMap = useCanvasStore(state => state.widgets);
@@ -593,6 +598,71 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
   }, [clearHistory, pushSessionState]);
 
   // =========================================================================
+  // TEMPLATE LIBRARY ACTIONS
+  // =========================================================================
+
+  const toggleTemplates = useCallback(() => {
+    setShowTemplates(prev => !prev);
+  }, []);
+
+  const handleTemplateSelect = useCallback((template: WidgetTemplate) => {
+    // Create a new planned node from the template
+    const existingPlanned = Array.from(session.plannedNodes.nodes.values())
+      .filter(p => !p.parentId);
+    const order = existingPlanned.length;
+
+    const newNode = createPlannedNode(null, template.name, order);
+    newNode.description = template.description;
+    newNode.status = 'described';
+    newNode.suggestedCategory = template.category as any;
+
+    // Add suggested inputs/outputs
+    if (template.suggestedInputs) {
+      newNode.plannedInputs = template.suggestedInputs.map(name => ({
+        id: `input-${name}`,
+        name: name.replace('[]', ''),
+        type: name.includes('[]') ? 'array' : 'any',
+        required: true,
+      }));
+    }
+    if (template.suggestedOutputs) {
+      newNode.plannedOutputs = template.suggestedOutputs.map(name => ({
+        id: `output-${name}`,
+        name,
+        type: 'any',
+      }));
+    }
+
+    setSession(prev => {
+      const nodes = new Map(prev.plannedNodes.nodes);
+      nodes.set(newNode.id, newNode);
+      return {
+        ...prev,
+        plannedNodes: {
+          ...prev.plannedNodes,
+          nodes,
+          selectedPlannedId: newNode.id,
+        },
+        selectedNodeIds: new Set(),
+      };
+    }, `Add template: ${template.name}`);
+
+    // Close template library after selection
+    setShowTemplates(false);
+
+    // Log the action
+    const logEntry: LogEntry = {
+      id: generateTimelineEventId(),
+      timestamp: Date.now(),
+      severity: 'info',
+      category: 'system',
+      message: `Added template: ${template.name}`,
+    };
+    logsRef.current = [...logsRef.current, logEntry];
+    setLogs([...logsRef.current]);
+  }, [session.plannedNodes.nodes, setSession]);
+
+  // =========================================================================
   // DERIVED STATE
   // =========================================================================
 
@@ -694,6 +764,8 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
         onRedo={handleRedo}
         onExportSession={handleExportSession}
         onImportSession={handleImportSession}
+        onToggleTemplates={toggleTemplates}
+        showTemplates={showTemplates}
       />
 
       {/* Main Content Area */}
@@ -839,6 +911,45 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
           </div>
         )}
       </div>
+
+      {/* Widget Template Library Modal */}
+      {showTemplates && (
+        <div
+          style={{
+            position: 'absolute',
+            top: '50%',
+            left: '50%',
+            transform: 'translate(-50%, -50%)',
+            width: 600,
+            maxWidth: '90vw',
+            maxHeight: '80vh',
+            background: theme.bg.secondary,
+            borderRadius: 12,
+            boxShadow: '0 20px 60px rgba(0, 0, 0, 0.5)',
+            border: `1px solid ${theme.border}`,
+            overflow: 'hidden',
+            zIndex: 100,
+          }}
+        >
+          <WidgetTemplateLibrary
+            onSelectTemplate={handleTemplateSelect}
+            onClose={() => setShowTemplates(false)}
+          />
+        </div>
+      )}
+
+      {/* Modal Backdrop */}
+      {showTemplates && (
+        <div
+          onClick={() => setShowTemplates(false)}
+          style={{
+            position: 'absolute',
+            inset: 0,
+            background: 'rgba(0, 0, 0, 0.5)',
+            zIndex: 99,
+          }}
+        />
+      )}
 
       {/* Bottom Status Bar */}
       <div
