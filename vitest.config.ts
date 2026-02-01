@@ -12,6 +12,7 @@ export default defineConfig({
       ['src/hooks/__tests__/**/*.test.ts', 'happy-dom'],
       ['src/widgets/**/*.test.tsx', 'happy-dom'],
       ['src/**/*.test.tsx', 'happy-dom'],
+      ['src/widget-lab/__tests__/*.test.ts', 'happy-dom'],
     ],
     coverage: {
       provider: 'v8',
