@@ -24,3 +24,20 @@ export type {
   UseDraftHistoryOptions,
   UseDraftHistoryReturn,
 } from './useDraftHistory';
+
+// Lab V2 History
+export { useLabHistory, useHistoryKeyboardShortcuts } from './useLabHistory';
+export type {
+  UseLabHistoryReturn,
+  UseLabHistoryOptions,
+  HistoryEntry,
+} from './useLabHistory';
+
+// Clipboard (Copy/Paste)
+export { useClipboard, createClipboardKeyboardHandler } from './useClipboard';
+export type {
+  ClipboardEntry,
+  UseClipboardOptions,
+  UseClipboardReturn,
+  ClipboardKeyboardOptions,
+} from './useClipboard';
