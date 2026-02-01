@@ -36,6 +36,7 @@ const BusinessCardDemoPage = lazyWithRetryNamed(() => import('../pages/BusinessC
 const DemoMessagingPage = lazyWithRetry(() => import('../pages/DemoMessagingPage'));
 const CommerceDemoPage = lazyWithRetry(() => import('../pages/CommerceDemoPage'));
 const StickerLabPage = lazyWithRetry(() => import('../pages/StickerLabPage'));
+const WidgetLabV2Page = lazyWithRetry(() => import('../pages/WidgetLabV2Page'));
 const InviteAcceptPage = lazyWithRetry(() => import('../pages/InviteAcceptPage'));
 const SharedWithMePage = lazyWithRetry(() => import('../pages/SharedWithMePage'));
 const MessagesPage = lazyWithRetry(() => import('../pages/MessagesPage'));
@@ -386,6 +387,11 @@ const router = createBrowserRouter([
       {
         path: 'lab',
         element: <StickerLabPage />,
+      },
+      // Widget Lab V2 - Enhanced widget development with node graph
+      {
+        path: 'widget-lab',
+        element: <WidgetLabV2Page />,
       },
       // Dev Dashboard - Developer tools for feature tracking and system health
       {

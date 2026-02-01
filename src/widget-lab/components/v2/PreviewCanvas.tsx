@@ -49,33 +49,16 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
   const [pan, setPan] = useState(session.preview.viewport.pan);
   const [isRunning, setIsRunning] = useState(session.preview.running);
   const [previewMode, setPreviewMode] = useState<PreviewMode>('2d');
+  const [consoleMessages, setConsoleMessages] = useState<Array<{ type: 'log' | 'warn' | 'error'; message: string; timestamp: Date }>>([]);
 
-  // Sample widget positions for demo
-  const demoWidgets = [
-    {
-      id: 'cat-widget',
-      name: 'Sleeping Cat',
-      x: 150,
-      y: 300,
-      width: 200,
-      height: 200,
-      image: '/demo/sleeping-cat.png',
-    },
-    {
-      id: 'calendar-widget',
-      name: 'Calendar',
-      x: 400,
-      y: 150,
-      width: 180,
-      height: 140,
-      hasError: true,
-      errorMessage: 'Invalid Date!',
-      content: {
-        date: 'Apri 24',
-        reminder: 'Meeting with Vet.',
-      },
-    },
-  ];
+  // Convert widgetsMap to array for rendering
+  const widgets = widgetsMap ? Array.from(widgetsMap.values()) : [];
+  const widgetCount = widgets.length;
+
+  // Get latest console message for status bar
+  const latestMessage = consoleMessages[consoleMessages.length - 1];
+  const errorCount = consoleMessages.filter(m => m.type === 'error').length;
+  const warningCount = consoleMessages.filter(m => m.type === 'warn').length;
 
   const toggleRunning = useCallback(() => {
     setIsRunning(prev => !prev);
@@ -168,33 +151,57 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
           height: '100%',
           position: 'relative',
           overflow: 'hidden',
-          backgroundImage: 'url(/demo/cozy-room-bg.jpg)',
-          backgroundSize: 'cover',
-          backgroundPosition: 'center',
+          background: 'linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f0f23 100%)',
         }}
       >
-        {/* Gradient Overlay */}
+        {/* Grid Pattern Overlay */}
         <div
           style={{
             position: 'absolute',
             inset: 0,
-            background: 'linear-gradient(135deg, rgba(30, 30, 60, 0.3) 0%, rgba(20, 20, 40, 0.5) 100%)',
+            backgroundImage: `
+              linear-gradient(rgba(139, 92, 246, 0.05) 1px, transparent 1px),
+              linear-gradient(90deg, rgba(139, 92, 246, 0.05) 1px, transparent 1px)
+            `,
+            backgroundSize: '40px 40px',
             pointerEvents: 'none',
           }}
         />
 
-        {/* Demo Widgets */}
-        {demoWidgets.map(widget => (
-          <DemoWidget
+        {/* Empty State */}
+        {widgetCount === 0 && (
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: theme.text.tertiary,
+              gap: 12,
+            }}
+          >
+            <SNIcon name="widget" size="xl" style={{ opacity: 0.5 }} />
+            <div style={{ fontSize: 14, fontWeight: 500 }}>No widgets in preview</div>
+            <div style={{ fontSize: 12, opacity: 0.7 }}>Add widgets to see them here</div>
+          </div>
+        )}
+
+        {/* Actual Widgets from widgetsMap */}
+        {widgets.map(widget => (
+          <WidgetPreviewItem
             key={widget.id}
             widget={widget}
             debugMode={session.debugMode}
             showOverlays={session.preview.overlays}
+            isRunning={isRunning}
+            onClick={() => onSelectWidget?.(widget.id)}
           />
         ))}
 
         {/* Connection Lines (Debug Mode) */}
-        {session.debugMode && session.preview.overlays.connections && (
+        {session.debugMode && session.preview.overlays.connections && widgets.length >= 2 && (
           <svg
             style={{
               position: 'absolute',
@@ -204,12 +211,25 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
               pointerEvents: 'none',
             }}
           >
-            {/* Connection from cat to calendar */}
-            <ConnectionLine
-              from={{ x: 250, y: 350 }}
-              to={{ x: 400, y: 220 }}
-              active={isRunning}
-            />
+            {/* Render connections between widgets if any exist */}
+            {widgets.slice(0, -1).map((widget, i) => {
+              const nextWidget = widgets[i + 1];
+              if (!nextWidget) return null;
+              return (
+                <ConnectionLine
+                  key={`connection-${widget.id}-${nextWidget.id}`}
+                  from={{
+                    x: widget.position.x + widget.width / 2,
+                    y: widget.position.y + widget.height / 2,
+                  }}
+                  to={{
+                    x: nextWidget.position.x + nextWidget.width / 2,
+                    y: nextWidget.position.y + nextWidget.height / 2,
+                  }}
+                  active={isRunning}
+                />
+              );
+            })}
           </svg>
         )}
       </div>
@@ -224,7 +244,7 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
           gap: 8,
         }}
       >
-        <button
+        <div
           style={{
             padding: '6px 12px',
             background: 'rgba(15, 23, 42, 0.8)',
@@ -233,11 +253,10 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
             borderRadius: 6,
             color: theme.text.tertiary,
             fontSize: 12,
-            cursor: 'pointer',
           }}
         >
-          Ranva 3
-        </button>
+          Canvas {session.sessionId.slice(0, 6)}
+        </div>
         <button
           onClick={toggleRunning}
           style={{
@@ -343,33 +362,63 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
           borderRadius: 8,
         }}
       >
-        {/* Warning Badge */}
+        {/* Widget Count Badge */}
         <div style={{
           display: 'flex',
           alignItems: 'center',
           gap: 6,
           padding: '4px 8px',
-          background: 'rgba(245, 158, 11, 0.2)',
+          background: 'rgba(139, 92, 246, 0.2)',
           borderRadius: 4,
         }}>
-          <SNIcon name="alertTriangle" size="xs" style={{ color: theme.warning }} />
-          <span style={{ fontSize: 11, color: theme.warning }}>
-            10:14
+          <SNIcon name="widget" size="xs" style={{ color: theme.accentPurple }} />
+          <span style={{ fontSize: 11, color: theme.accentPurple }}>
+            {widgetCount} widget{widgetCount !== 1 ? 's' : ''}
           </span>
         </div>
 
+        {/* Warning/Error Count */}
+        {(warningCount > 0 || errorCount > 0) && (
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+            padding: '4px 8px',
+            background: errorCount > 0 ? 'rgba(239, 68, 68, 0.2)' : 'rgba(245, 158, 11, 0.2)',
+            borderRadius: 4,
+          }}>
+            <SNIcon
+              name={errorCount > 0 ? 'alertCircle' : 'alertTriangle'}
+              size="xs"
+              style={{ color: errorCount > 0 ? theme.error : theme.warning }}
+            />
+            <span style={{ fontSize: 11, color: errorCount > 0 ? theme.error : theme.warning }}>
+              {errorCount > 0 ? `${errorCount} error${errorCount !== 1 ? 's' : ''}` : `${warningCount} warning${warningCount !== 1 ? 's' : ''}`}
+            </span>
+          </div>
+        )}
+
         {/* Status Text */}
         <span style={{ fontSize: 11, color: theme.text.tertiary }}>
-          Delise
+          {isRunning ? 'Runtime active' : 'Runtime paused'}
         </span>
-        <span style={{ fontSize: 11, color: theme.warning }}>
-          Warning: Invalid date binding
-        </span>
+        {latestMessage && (
+          <span style={{
+            fontSize: 11,
+            color: latestMessage.type === 'error' ? theme.error : latestMessage.type === 'warn' ? theme.warning : theme.text.secondary,
+            maxWidth: 200,
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+          }}>
+            {latestMessage.message}
+          </span>
+        )}
 
         {/* Spacer */}
         <div style={{ flex: 1 }} />
 
-        {/* Timeline Controls */}
+        {/* Zoom Level */}
         <div style={{
           display: 'flex',
           alignItems: 'center',
@@ -377,25 +426,28 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
           color: theme.text.tertiary,
           fontSize: 11,
         }}>
-          <span>06:0</span>
-          <span>····</span>
-          <span>f4</span>
+          <SNIcon name="zoomIn" size="xs" />
+          <span>{Math.round(zoom * 100)}%</span>
         </div>
 
-        {/* Action Buttons */}
-        <button style={{
-          padding: '4px 8px',
-          background: theme.bg.tertiary,
-          border: `1px solid ${theme.border}`,
-          borderRadius: 4,
-          color: theme.text.tertiary,
-          fontSize: 10,
-          cursor: 'pointer',
-        }}>
-          Debug
+        {/* Debug Toggle */}
+        <button
+          onClick={() => {}}
+          style={{
+            padding: '4px 8px',
+            background: session.debugMode ? theme.accentPurple : theme.bg.tertiary,
+            border: `1px solid ${session.debugMode ? theme.accentPurple : theme.border}`,
+            borderRadius: 4,
+            color: session.debugMode ? 'white' : theme.text.tertiary,
+            fontSize: 10,
+            cursor: 'pointer',
+          }}
+        >
+          Debug {session.debugMode ? 'ON' : 'OFF'}
         </button>
 
-        <SNIcon name="mail" size="sm" style={{ color: theme.text.tertiary }} />
+        {/* Console Icon */}
+        <SNIcon name="terminal" size="sm" style={{ color: theme.text.tertiary }} />
       </div>
 
       {/* Playback Timeline */}
@@ -459,7 +511,7 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
           color: theme.text.primary,
           fontFamily: 'monospace',
         }}>
-          00:00f o
+          00:00
         </div>
 
         {/* Timeline Slider */}
@@ -497,7 +549,7 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
 
         {/* Duration */}
         <span style={{ fontSize: 11, color: theme.text.tertiary }}>
-          20:21
+          --:--
         </span>
 
         {/* Step Button */}
@@ -540,41 +592,41 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
 // SUB-COMPONENTS
 // =============================================================================
 
-interface DemoWidgetProps {
-  widget: {
-    id: string;
-    name: string;
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-    image?: string;
-    hasError?: boolean;
-    errorMessage?: string;
-    content?: {
-      date: string;
-      reminder: string;
-    };
-  };
+interface WidgetPreviewItemProps {
+  widget: WidgetInstance;
   debugMode: boolean;
   showOverlays: any;
+  isRunning: boolean;
+  onClick?: () => void;
 }
 
-const DemoWidget: React.FC<DemoWidgetProps> = ({ widget, debugMode, showOverlays }) => {
-  const isCalendar = widget.id === 'calendar-widget';
+const WidgetPreviewItem: React.FC<WidgetPreviewItemProps> = ({
+  widget,
+  debugMode,
+  showOverlays,
+  isRunning,
+  onClick,
+}) => {
+  const hasError = widget.state?.error;
+  const errorMessage = widget.state?.errorMessage || 'Widget error';
 
   return (
     <div
+      onClick={onClick}
       style={{
         position: 'absolute',
-        left: widget.x,
-        top: widget.y,
+        left: widget.position.x,
+        top: widget.position.y,
         width: widget.width,
         height: widget.height,
+        transform: `rotate(${widget.rotation}deg)`,
+        opacity: widget.opacity ?? 1,
+        cursor: 'pointer',
+        transition: 'box-shadow 0.2s ease',
       }}
     >
       {/* Error Badge */}
-      {widget.hasError && debugMode && showOverlays.validation && (
+      {hasError && debugMode && showOverlays.validation && (
         <div
           style={{
             position: 'absolute',
@@ -593,120 +645,72 @@ const DemoWidget: React.FC<DemoWidgetProps> = ({ widget, debugMode, showOverlays
         >
           <SNIcon name="alertTriangle" size="xs" style={{ color: 'white' }} />
           <span style={{ fontSize: 12, color: 'white', fontWeight: 500 }}>
-            {widget.errorMessage}
+            {errorMessage}
           </span>
         </div>
       )}
 
       {/* Widget Content */}
-      {isCalendar ? (
-        <div
-          style={{
-            width: '100%',
-            height: '100%',
-            background: 'linear-gradient(135deg, #4a9e7c 0%, #3d8b6a 100%)',
-            borderRadius: 16,
-            padding: 12,
-            display: 'flex',
-            flexDirection: 'column',
-            boxShadow: '0 8px 32px rgba(0, 0, 0, 0.3)',
-            border: debugMode ? `2px solid ${theme.accentPurple}` : 'none',
-          }}
-        >
-          {/* Calendar Header */}
-          <div style={{
-            display: 'flex',
-            justifyContent: 'center',
-            gap: 4,
-            marginBottom: 8,
-          }}>
-            {[1, 2, 3].map(i => (
-              <div
-                key={i}
-                style={{
-                  width: 8,
-                  height: 8,
-                  borderRadius: '50%',
-                  background: i === 2 ? '#f0da6b' : 'rgba(255, 255, 255, 0.3)',
-                }}
-              />
-            ))}
-          </div>
+      <div
+        style={{
+          width: '100%',
+          height: '100%',
+          borderRadius: 12,
+          background: 'linear-gradient(135deg, rgba(139, 92, 246, 0.2) 0%, rgba(168, 85, 247, 0.1) 100%)',
+          border: debugMode ? `2px solid ${theme.accentPurple}` : '1px solid rgba(139, 92, 246, 0.3)',
+          boxShadow: '0 8px 32px rgba(0, 0, 0, 0.3)',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: 12,
+          gap: 8,
+          overflow: 'hidden',
+        }}
+      >
+        {/* Widget Icon */}
+        <SNIcon name="widget" size="lg" style={{ color: theme.accentPurple, opacity: 0.7 }} />
 
-          {/* Date */}
-          <div style={{
-            flex: 1,
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}>
-            <div style={{
-              fontSize: 28,
-              fontWeight: 700,
-              color: '#1a1a2e',
-              lineHeight: 1,
-            }}>
-              {widget.content?.date}
-            </div>
-          </div>
-
-          {/* Reminder */}
-          <div style={{
-            background: '#f5e6c8',
-            borderRadius: 8,
-            padding: '8px 12px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 8,
-          }}>
-            <span style={{ fontSize: 16 }}>🐾</span>
-            <span style={{
-              fontSize: 11,
-              color: '#1a1a2e',
-              fontWeight: 500,
-            }}>
-              {widget.content?.reminder}
-            </span>
-          </div>
-
-          {/* Fold Corner */}
-          <div
-            style={{
-              position: 'absolute',
-              top: 0,
-              right: 0,
-              width: 20,
-              height: 20,
-              background: 'linear-gradient(135deg, transparent 50%, #2d7a5a 50%)',
-              borderTopRightRadius: 16,
-            }}
-          />
+        {/* Widget Name */}
+        <div style={{
+          fontSize: 12,
+          fontWeight: 500,
+          color: theme.text.primary,
+          textAlign: 'center',
+          maxWidth: '100%',
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+          whiteSpace: 'nowrap',
+        }}>
+          {widget.name || widget.widgetDefId}
         </div>
-      ) : (
-        // Cat Widget Placeholder
-        <div
-          style={{
-            width: '100%',
-            height: '100%',
-            borderRadius: '50%',
-            background: 'radial-gradient(circle at 30% 30%, #f5a050 0%, #e08030 100%)',
-            position: 'relative',
-            border: debugMode ? `2px solid ${theme.accentPurple}` : 'none',
-          }}
-        >
-          {/* Cat face placeholder */}
+
+        {/* Widget ID (debug mode) */}
+        {debugMode && (
+          <div style={{
+            fontSize: 9,
+            color: theme.text.tertiary,
+            fontFamily: 'monospace',
+          }}>
+            {widget.id.slice(0, 8)}...
+          </div>
+        )}
+
+        {/* Running Indicator */}
+        {isRunning && (
           <div style={{
             position: 'absolute',
-            top: '50%',
-            left: '50%',
-            transform: 'translate(-50%, -50%)',
-            fontSize: 48,
-          }}>
-            😺
-          </div>
-        </div>
-      )}
+            top: 8,
+            right: 8,
+            width: 8,
+            height: 8,
+            borderRadius: '50%',
+            background: theme.success,
+            boxShadow: `0 0 8px ${theme.success}`,
+            animation: 'pulse 2s infinite',
+          }} />
+        )}
+      </div>
 
       {/* Debug Bounds */}
       {debugMode && showOverlays.bounds && (
@@ -715,7 +719,7 @@ const DemoWidget: React.FC<DemoWidgetProps> = ({ widget, debugMode, showOverlays
             position: 'absolute',
             inset: -2,
             border: `2px dashed ${theme.accentPurple}`,
-            borderRadius: isCalendar ? 18 : '50%',
+            borderRadius: 14,
             pointerEvents: 'none',
           }}
         />
@@ -737,6 +741,25 @@ const DemoWidget: React.FC<DemoWidgetProps> = ({ widget, debugMode, showOverlays
             boxShadow: `0 0 8px ${theme.success}`,
           }}
         />
+      )}
+
+      {/* Z-Index Label */}
+      {debugMode && (
+        <div
+          style={{
+            position: 'absolute',
+            top: -8,
+            left: -8,
+            padding: '2px 6px',
+            background: theme.accentPurple,
+            borderRadius: 4,
+            fontSize: 9,
+            fontWeight: 600,
+            color: 'white',
+          }}
+        >
+          z:{widget.zIndex}
+        </div>
       )}
     </div>
   );

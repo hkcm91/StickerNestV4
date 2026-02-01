@@ -204,6 +204,8 @@ export const iconMap = {
   play: LucideIcons.Play,
   pause: LucideIcons.Pause,
   stop: LucideIcons.StopCircle,
+  skipForward: LucideIcons.SkipForward,
+  skipBack: LucideIcons.SkipBack,
   power: LucideIcons.Power,
   trash: LucideIcons.Trash2,
   archive: LucideIcons.Archive,
@@ -330,6 +332,23 @@ export const iconMap = {
   briefcase: LucideIcons.Briefcase,
   compass: LucideIcons.Compass,
   film: LucideIcons.Film,
+
+  // Widget Lab V2 aliases (kebab-case and alternative names)
+  'git-branch': LucideIcons.GitBranch,
+  'git-merge': LucideIcons.GitMerge,
+  radio: LucideIcons.Radio,
+  share2: LucideIcons.Share2,
+  maximize2: LucideIcons.Maximize2,
+  trash2: LucideIcons.Trash2,
+  mousePointer: LucideIcons.MousePointer2,
+  plusCircle: LucideIcons.PlusCircle,
+  'plus-square': LucideIcons.PlusSquare,
+  'file-text': LucideIcons.FileText,
+  tag: LucideIcons.Tag,
+  monitor: LucideIcons.Monitor,
+  edit3: LucideIcons.Edit3,
+  box: LucideIcons.Box,
+  'arrow-right': LucideIcons.ArrowRight,
 } as const;
 
 export type IconName = keyof typeof iconMap;
