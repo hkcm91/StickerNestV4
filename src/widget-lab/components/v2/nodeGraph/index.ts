@@ -37,3 +37,23 @@ export type {
   ConnectionSuggestionsRendererProps,
   ConnectionDragPreviewProps,
 } from './ConnectionRenderer';
+
+// Aliveness Indicators
+export { RippleEffect, MultiRippleRenderer, getDataTypeColor } from './RippleEffect';
+export type { RippleEffectProps, RippleInstance, MultiRippleRendererProps } from './RippleEffect';
+
+export {
+  ProcessingGlow,
+  SvgGlowFilter,
+  ProcessingDot,
+  ActivityBorder,
+} from './ProcessingGlow';
+export type {
+  ProcessingGlowProps,
+  SvgGlowFilterProps,
+  ProcessingDotProps,
+  ActivityBorderProps,
+} from './ProcessingGlow';
+
+export { DataPacketRenderer, PacketTrail } from './DataPacketRenderer';
+export type { DataPacketRendererProps, PacketTrailProps } from './DataPacketRenderer';

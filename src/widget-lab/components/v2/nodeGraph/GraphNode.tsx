@@ -1,12 +1,16 @@
 /**
  * StickerNest Widget Lab - Graph Node Components
  *
- * Renders individual nodes in the node graph view.
+ * Renders individual nodes in the node graph view with activity indicators.
  */
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import { SNIcon } from '../../../../shared-ui/SNIcon';
 import { theme } from '../../../theme';
+import { Port } from './Port';
+import { ProcessingGlow, ActivityBorder } from './ProcessingGlow';
+import { useActivityStore } from '../../../hooks/useActivityStore';
+import type { PortDataType } from '../../../theme';
 import type { GraphNode, GraphSection } from './types';
 import type { PlannedNodeStatus } from '../../../../types/widgetLabExtended';
 
@@ -41,6 +45,21 @@ export const GraphNodeComponent: React.FC<GraphNodeComponentProps> = ({
   onPortLeave,
   isPortHovered,
 }) => {
+  // Activity state from store
+  const isNodeActive = useActivityStore((s) => s.isNodeActive(node.id));
+  const isInputPortActive = useActivityStore((s) => s.isPortActive(node.id, 'in', 600));
+  const isOutputPortActive = useActivityStore((s) => s.isPortActive(node.id, 'out', 600));
+
+  // Determine activity type for border animation
+  const activityType = useMemo(() => {
+    if (isNodeActive) return 'processing';
+    if (isInputPortActive) return 'receiving';
+    if (isOutputPortActive) return 'sending';
+    return 'processing';
+  }, [isNodeActive, isInputPortActive, isOutputPortActive]);
+
+  const hasActivity = isNodeActive || isInputPortActive || isOutputPortActive;
+
   const getNodeStyle = (): React.CSSProperties => {
     const baseStyle: React.CSSProperties = {
       position: 'absolute',
@@ -73,11 +92,24 @@ export const GraphNodeComponent: React.FC<GraphNodeComponentProps> = ({
   };
 
   return (
-    <div
-      style={getNodeStyle()}
-      onClick={onSelect}
-    >
-      {/* Header - Drag Handle */}
+    <ProcessingGlow isProcessing={isNodeActive}>
+      <div
+        style={getNodeStyle()}
+        onClick={onSelect}
+        className={hasActivity ? 'sn-node-active' : ''}
+      >
+        {/* Activity Border Overlay */}
+        {hasActivity && (
+          <ActivityBorder
+            width={node.width}
+            height={node.height}
+            borderRadius={12}
+            isActive={hasActivity}
+            activityType={activityType as 'processing' | 'receiving' | 'sending' | 'error'}
+          />
+        )}
+
+        {/* Header - Drag Handle */}
       <div
         style={{
           display: 'flex',
@@ -189,83 +221,46 @@ export const GraphNodeComponent: React.FC<GraphNodeComponentProps> = ({
       {node.type !== 'canvas' && (
         <>
           {/* Input Port */}
-          <div
-            style={{
-              position: 'absolute',
-              left: -12,
-              top: 12,
-              width: 24,
-              height: 24,
-              borderRadius: '50%',
-              background: isPortHovered ? theme.accentPurple : theme.bg.secondary,
-              border: `2px solid ${theme.accentPurple}`,
-              cursor: 'crosshair',
-              transition: 'transform 0.1s, background 0.1s',
-              zIndex: 100,
-            }}
-            onMouseEnter={() => {
-              onPortHover?.('in', 'input');
-            }}
-            onMouseLeave={() => onPortLeave?.()}
-            onMouseDown={(e) => {
-              e.stopPropagation();
-              onPortDragStart?.('in', 'input', e);
-            }}
-            title="Input port - drag to connect"
+          <Port
+            nodeId={node.id}
+            portId="in"
+            direction="input"
+            dataType={(node.inputDataType as PortDataType) || 'any'}
+            isConnected={!!node.inputConnected}
+            onDragStart={(e) => onPortDragStart?.('in', 'input', e)}
+            onHover={() => onPortHover?.('in', 'input')}
+            onLeave={() => onPortLeave?.()}
           />
           {/* Output Port */}
-          <div
-            style={{
-              position: 'absolute',
-              right: -12,
-              top: 12,
-              width: 24,
-              height: 24,
-              borderRadius: '50%',
-              background: isPortHovered ? theme.accentPurple : theme.bg.secondary,
-              border: `2px solid ${theme.accentPurple}`,
-              cursor: 'crosshair',
-              transition: 'transform 0.1s, background 0.1s',
-              zIndex: 100,
-            }}
-            onMouseEnter={() => {
-              onPortHover?.('out', 'output');
-            }}
-            onMouseLeave={() => onPortLeave?.()}
-            onMouseDown={(e) => {
-              e.stopPropagation();
-              onPortDragStart?.('out', 'output', e);
-            }}
-            title="Output port - drag to connect"
+          <Port
+            nodeId={node.id}
+            portId="out"
+            direction="output"
+            dataType={(node.outputDataType as PortDataType) || 'any'}
+            isConnected={!!node.outputConnected}
+            onDragStart={(e) => onPortDragStart?.('out', 'output', e)}
+            onHover={() => onPortHover?.('out', 'output')}
+            onLeave={() => onPortLeave?.()}
           />
         </>
       )}
 
       {/* Canvas Output Port */}
       {node.type === 'canvas' && (
-        <div
-          style={{
-            position: 'absolute',
-            right: -8,
-            top: '50%',
-            transform: 'translateY(-50%)',
-            width: 16,
-            height: 16,
-            borderRadius: '50%',
-            background: theme.bg.secondary,
-            border: `2px solid ${theme.accentPurple}`,
-            cursor: 'crosshair',
-          }}
-          onMouseEnter={() => onPortHover?.('out', 'output')}
-          onMouseLeave={() => onPortLeave?.()}
-          onMouseDown={(e) => {
-            e.stopPropagation();
-            onPortDragStart?.('out', 'output', e);
-          }}
-          title="Output port - drag to connect"
+        <Port
+          nodeId={node.id}
+          portId="out"
+          direction="output"
+          dataType="any"
+          isConnected={!!node.outputConnected}
+          onDragStart={(e) => onPortDragStart?.('out', 'output', e)}
+          onHover={() => onPortHover?.('out', 'output')}
+          onLeave={() => onPortLeave?.()}
+          style={{ top: '50%', transform: 'translateY(-50%)' }}
         />
       )}
-    </div>
+      </div>
+    </ProcessingGlow>
   );
 };
 
@@ -598,47 +593,29 @@ export const PlannedGraphNodeComponent: React.FC<PlannedGraphNodeComponentProps>
       </div>
 
       {/* Input Port */}
-      <div
-        style={{
-          position: 'absolute',
-          left: -8,
-          top: 16,
-          width: 16,
-          height: 16,
-          borderRadius: '50%',
-          background: theme.bg.secondary,
-          border: `2px dashed ${theme.warning}`,
-          cursor: 'crosshair',
-        }}
-        onMouseEnter={() => onPortHover?.('in', 'input')}
-        onMouseLeave={() => onPortLeave?.()}
-        onMouseDown={(e) => {
-          e.stopPropagation();
-          onPortDragStart?.('in', 'input', e);
-        }}
-        title="Input port - drag to connect"
+      <Port
+        nodeId={node.id}
+        portId="in"
+        direction="input"
+        dataType={(node.inputDataType as PortDataType) || 'any'}
+        isConnected={!!node.inputConnected}
+        onDragStart={(e) => onPortDragStart?.('in', 'input', e)}
+        onHover={() => onPortHover?.('in', 'input')}
+        onLeave={() => onPortLeave?.()}
+        style={{ top: 14 }}
       />
 
       {/* Output Port */}
-      <div
-        style={{
-          position: 'absolute',
-          right: -8,
-          top: 16,
-          width: 16,
-          height: 16,
-          borderRadius: '50%',
-          background: theme.bg.secondary,
-          border: `2px dashed ${theme.warning}`,
-          cursor: 'crosshair',
-        }}
-        onMouseEnter={() => onPortHover?.('out', 'output')}
-        onMouseLeave={() => onPortLeave?.()}
-        onMouseDown={(e) => {
-          e.stopPropagation();
-          onPortDragStart?.('out', 'output', e);
-        }}
-        title="Output port - drag to connect"
+      <Port
+        nodeId={node.id}
+        portId="out"
+        direction="output"
+        dataType={(node.outputDataType as PortDataType) || 'any'}
+        isConnected={!!node.outputConnected}
+        onDragStart={(e) => onPortDragStart?.('out', 'output', e)}
+        onHover={() => onPortHover?.('out', 'output')}
+        onLeave={() => onPortLeave?.()}
+        style={{ top: 14 }}
       />
     </div>
   );

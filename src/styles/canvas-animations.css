@@ -171,6 +171,96 @@
 }
 
 /* ===========================================
+ * NODE GRAPH - MAGNETIC SNAP CONNECTION
+ * =========================================== */
+
+/* Port snap confirmation pulse */
+@keyframes sn-port-snap-confirm {
+  0% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.5);
+  }
+  30% {
+    transform: scale(1.15);
+    box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.4);
+  }
+  60% {
+    transform: scale(1.25);
+    box-shadow: 0 0 0 8px rgba(16, 185, 129, 0.2);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
+  }
+}
+
+/* Connection establish animation */
+@keyframes sn-connection-establish {
+  0% {
+    stroke-width: 3;
+    filter: drop-shadow(0 0 0 rgba(16, 185, 129, 0));
+  }
+  40% {
+    stroke-width: 5;
+    filter: drop-shadow(0 0 8px rgba(16, 185, 129, 0.6));
+  }
+  100% {
+    stroke-width: 2;
+    filter: drop-shadow(0 0 0 rgba(16, 185, 129, 0));
+  }
+}
+
+/* Checkmark appear animation */
+@keyframes sn-checkmark-appear {
+  0% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  30% {
+    opacity: 1;
+    transform: scale(1.2);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+
+/* Port snap ring pulse during snap state */
+@keyframes sn-port-snap-ring-pulse {
+  0%, 100% {
+    r: 14;
+    stroke-opacity: 0.4;
+  }
+  50% {
+    r: 18;
+    stroke-opacity: 0.2;
+  }
+}
+
+/* Utility classes for magnetic snap */
+.sn-port-snap-confirm {
+  animation: sn-port-snap-confirm 400ms var(--sn-ease-spring-snappy, cubic-bezier(0.34, 1.56, 0.64, 1));
+}
+
+.sn-connection-establish {
+  animation: sn-connection-establish 500ms var(--sn-ease-out-expo, cubic-bezier(0.19, 1, 0.22, 1));
+}
+
+.sn-checkmark-appear {
+  animation: sn-checkmark-appear 600ms var(--sn-ease-spring-smooth, cubic-bezier(0.175, 0.885, 0.32, 1.275)) forwards;
+  transform-origin: center center;
+}
+
+.sn-port-snap-ring {
+  animation: sn-port-snap-ring-pulse 800ms ease-in-out infinite;
+}
+
+/* ===========================================
  * CROP OVERLAY
  * =========================================== */
 
@@ -349,6 +439,125 @@
 }
 
 /* ===========================================
+ * NODE GRAPH ALIVENESS INDICATORS
+ * =========================================== */
+
+/* Port ripple - expanding rings with fade */
+@keyframes sn-port-ripple {
+  0% {
+    transform: scale(1);
+    opacity: 0.8;
+    stroke-width: 2;
+  }
+  50% {
+    transform: scale(2);
+    opacity: 0.4;
+    stroke-width: 1.5;
+  }
+  100% {
+    transform: scale(3);
+    opacity: 0;
+    stroke-width: 1;
+  }
+}
+
+/* Node heartbeat - subtle green glow pulse for processing */
+@keyframes sn-node-heartbeat {
+  0%, 100% {
+    box-shadow:
+      0 0 10px rgba(34, 197, 94, 0.3),
+      0 0 20px rgba(34, 197, 94, 0.15),
+      inset 0 0 5px rgba(34, 197, 94, 0.1);
+    transform: scale(1);
+  }
+  50% {
+    box-shadow:
+      0 0 16px rgba(34, 197, 94, 0.5),
+      0 0 32px rgba(34, 197, 94, 0.25),
+      inset 0 0 8px rgba(34, 197, 94, 0.15);
+    transform: scale(1.005);
+  }
+}
+
+/* Activity dash - animated dashed border */
+@keyframes sn-activity-dash {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -12;
+  }
+}
+
+/* Packet travel - for CSS-based packet animation */
+@keyframes sn-packet-travel {
+  0% {
+    offset-distance: 0%;
+    opacity: 0;
+  }
+  5% {
+    opacity: 1;
+  }
+  95% {
+    opacity: 1;
+  }
+  100% {
+    offset-distance: 100%;
+    opacity: 0;
+  }
+}
+
+/* Packet pulse - subtle size variation while traveling */
+@keyframes sn-packet-pulse {
+  0%, 100% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+  50% {
+    transform: scale(1.15);
+    filter: brightness(1.2);
+  }
+}
+
+/* Port highlight - glow when port is receiving data */
+@keyframes sn-port-highlight {
+  0% {
+    box-shadow: 0 0 0 0 rgba(139, 92, 246, 0.7);
+  }
+  70% {
+    box-shadow: 0 0 0 8px rgba(139, 92, 246, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(139, 92, 246, 0);
+  }
+}
+
+/* Processing glow classes */
+.sn-processing-glow {
+  position: relative;
+}
+
+.sn-processing-active {
+  animation: sn-node-heartbeat 1.5s ease-in-out infinite;
+}
+
+/* Port with recent activity */
+.sn-port-active {
+  animation: sn-port-highlight 0.6s ease-out;
+}
+
+/* Data packet styling */
+.sn-data-packet circle {
+  transition: r 0.1s ease-out;
+}
+
+/* Ripple effect container */
+.sn-ripple-effect circle {
+  transform-origin: center;
+  pointer-events: none;
+}
+
+/* ===========================================
  * REDUCED MOTION SUPPORT
  * =========================================== */
 
@@ -373,6 +582,14 @@
   .sn-crop-overlay,
   .sn-dropdown-enter,
   .sn-toast-enter,
+  .sn-processing-active,
+  .sn-port-active,
+  .sn-ripple-effect circle,
+  .sn-data-packet circle,
+  .sn-port-snap-confirm,
+  .sn-connection-establish,
+  .sn-checkmark-appear,
+  .sn-port-snap-ring,
   [data-marquee-selection] {
     animation: none !important;
   }

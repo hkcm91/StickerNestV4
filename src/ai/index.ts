@@ -21,6 +21,10 @@ export * from './WidgetTemplates';
 // Connection analysis
 export * from './ConnectionAnalyzer';
 
+// Pipeline explainer and auto-fix services
+export * from './PipelineExplainerService';
+export * from './PipelineAutoFixService';
+
 // AI providers
 export * from './providers';
 

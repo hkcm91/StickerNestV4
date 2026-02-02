@@ -80,4 +80,11 @@ export {
   calculateConnectionPath,
   getConnectionMidpoint,
   getPortPosition,
+  // Magnetic snap utilities
+  MAGNETIC_PULL_DISTANCE,
+  MAGNETIC_SNAP_DISTANCE,
+  distanceBetweenPoints,
+  findNearestPort,
+  getMagneticPhase,
+  interpolateMagneticPosition,
 } from './graphGeometry';

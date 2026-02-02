@@ -13,8 +13,11 @@ import React, { useState, useRef, useCallback, useEffect, useMemo, Suspense, laz
 import { SNIcon } from '../../../shared-ui/SNIcon';
 import { theme } from '../../theme';
 import { RuntimeContext } from '../../../runtime/RuntimeContext';
+import { LabPreviewCanvas, LabPreviewCanvasRef } from './LabPreviewCanvas';
+import { useLabCanvasStore } from '../../stores';
 import type { WidgetLabSession } from '../../../types/widgetLabExtended';
 import type { WidgetInstance, Pipeline, PipelineNode } from '../../../types/domain';
+import type { WidgetManifest } from '../../../types/manifest';
 
 // Lazy load 3D preview to avoid loading Three.js if not needed
 const Preview3D = lazy(() => import('./Preview3D'));
@@ -23,12 +26,14 @@ const Preview3D = lazy(() => import('./Preview3D'));
 // TYPES
 // =============================================================================
 
-type PreviewMode = '2d' | '3d';
+type PreviewMode = '2d' | '3d' | 'live';
 
 export interface PreviewCanvasProps {
   session: WidgetLabSession;
   runtime: RuntimeContext;
   widgetsMap: Map<string, WidgetInstance> | null;
+  /** Widget manifests for live preview mode */
+  manifests?: Map<string, WidgetManifest>;
   pipelines?: Pipeline[];
   connectionActivity?: Map<string, number>;
   demoActive?: boolean;
@@ -37,6 +42,8 @@ export interface PreviewCanvasProps {
   onTriggerDemo?: () => void;
   onSelectWidget?: (widgetId: string) => void;
   onSelectPlanned?: (nodeId: string) => void;
+  /** Callback when widgets are saved to a canvas */
+  onSaveToCanvas?: (targetCanvasId: string) => Promise<void>;
   // Timeline and debug controls
   onToggleDebug?: () => void;
   onSeek?: (time: number) => void;
@@ -53,6 +60,7 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
   session,
   runtime,
   widgetsMap,
+  manifests,
   pipelines = [],
   connectionActivity,
   demoActive = false,
@@ -61,6 +69,7 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
   onTriggerDemo,
   onSelectWidget,
   onSelectPlanned,
+  onSaveToCanvas,
   onToggleDebug,
   onSeek,
   onSkip,
@@ -68,11 +77,43 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
   onClearTimeline,
 }) => {
   const canvasRef = useRef<HTMLDivElement>(null);
+  const livePreviewRef = useRef<LabPreviewCanvasRef>(null);
   const [zoom, setZoom] = useState(session.preview.viewport.zoom);
   const [pan, setPan] = useState(session.preview.viewport.pan);
   const [isRunning, setIsRunning] = useState(session.preview.running);
   const [previewMode, setPreviewMode] = useState<PreviewMode>('2d');
   const [consoleMessages, setConsoleMessages] = useState<Array<{ type: 'log' | 'warn' | 'error'; message: string; timestamp: Date }>>([]);
+  const [isSaving, setIsSaving] = useState(false);
+
+  // Initialize lab canvas store when in live mode
+  const labCanvasStore = useLabCanvasStore();
+
+  // Sync widgets to lab canvas store when in live mode
+  useEffect(() => {
+    if (previewMode === 'live' && widgetsMap) {
+      labCanvasStore.initialize(session.sessionId);
+      labCanvasStore.setWidgets(widgetsMap);
+    }
+  }, [previewMode, widgetsMap, session.sessionId]);
+
+  // Handle save to canvas
+  const handleSaveToCanvas = useCallback(async () => {
+    if (isSaving) return;
+
+    const targetCanvasId = 'default-canvas'; // TODO: Allow user to select canvas
+    setIsSaving(true);
+
+    try {
+      if (livePreviewRef.current) {
+        await livePreviewRef.current.saveToCanvas(targetCanvasId);
+      }
+      onSaveToCanvas?.(targetCanvasId);
+    } catch (error) {
+      console.error('[PreviewCanvas] Save failed:', error);
+    } finally {
+      setIsSaving(false);
+    }
+  }, [isSaving, onSaveToCanvas]);
 
   // Convert widgetsMap to array for rendering
   const widgets = widgetsMap ? Array.from(widgetsMap.values()) : [];
@@ -143,6 +184,157 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
     return () => clearInterval(interval);
   }, [demoActive, isRunning, onTriggerDemo]);
 
+  // Render Live mode (actual iframed widgets)
+  if (previewMode === 'live') {
+    return (
+      <div
+        style={{
+          width: '100%',
+          height: '100%',
+          position: 'relative',
+          background: '#1a1a2e',
+        }}
+      >
+        <LabPreviewCanvas
+          ref={livePreviewRef}
+          session={session}
+          widgetsMap={widgetsMap}
+          manifests={manifests || new Map()}
+          activePipeline={pipelines[0] || null}
+          isRunning={isRunning}
+          debugMode={session.debugMode}
+          onSelectWidget={onSelectWidget}
+        />
+
+        {/* Mode Toggle */}
+        <div
+          style={{
+            position: 'absolute',
+            top: 12,
+            right: 160,
+            display: 'flex',
+            gap: 2,
+            padding: 3,
+            background: 'rgba(15, 23, 42, 0.8)',
+            backdropFilter: 'blur(8px)',
+            borderRadius: 6,
+          }}
+        >
+          <ModeToggleButton
+            label="2D"
+            active={false}
+            onClick={() => setPreviewMode('2d')}
+          />
+          <ModeToggleButton
+            label="3D"
+            active={false}
+            onClick={() => setPreviewMode('3d')}
+          />
+          <ModeToggleButton
+            label="Live"
+            active={true}
+            onClick={() => {}}
+          />
+        </div>
+
+        {/* Save to Canvas Button */}
+        <div
+          style={{
+            position: 'absolute',
+            top: 12,
+            right: 12,
+            display: 'flex',
+            gap: 8,
+          }}
+        >
+          <button
+            onClick={handleSaveToCanvas}
+            disabled={isSaving || widgetCount === 0}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '8px 14px',
+              background: isSaving
+                ? 'rgba(139, 92, 246, 0.4)'
+                : 'linear-gradient(135deg, rgba(139, 92, 246, 0.9) 0%, rgba(168, 85, 247, 0.9) 100%)',
+              backdropFilter: 'blur(8px)',
+              border: 'none',
+              borderRadius: 6,
+              color: 'white',
+              fontSize: 12,
+              fontWeight: 600,
+              cursor: isSaving || widgetCount === 0 ? 'not-allowed' : 'pointer',
+              opacity: widgetCount === 0 ? 0.5 : 1,
+              transition: 'all 0.2s',
+            }}
+          >
+            <SNIcon name={isSaving ? 'refresh' : 'save'} size="xs" />
+            {isSaving ? 'Saving...' : 'Save to Canvas'}
+          </button>
+        </div>
+
+        {/* Status Bar */}
+        <div
+          style={{
+            position: 'absolute',
+            bottom: 12,
+            left: 12,
+            right: 12,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 12,
+            padding: '8px 12px',
+            background: 'rgba(15, 23, 42, 0.9)',
+            backdropFilter: 'blur(8px)',
+            border: `1px solid ${theme.border}`,
+            borderRadius: 8,
+          }}
+        >
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+            padding: '4px 8px',
+            background: 'rgba(34, 197, 94, 0.2)',
+            borderRadius: 4,
+          }}>
+            <div style={{
+              width: 6,
+              height: 6,
+              borderRadius: '50%',
+              background: theme.success,
+              boxShadow: `0 0 8px ${theme.success}`,
+            }} />
+            <span style={{ fontSize: 11, color: theme.success }}>
+              Live Preview
+            </span>
+          </div>
+
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+            padding: '4px 8px',
+            background: 'rgba(139, 92, 246, 0.2)',
+            borderRadius: 4,
+          }}>
+            <SNIcon name="widget" size="xs" style={{ color: theme.accentPurple }} />
+            <span style={{ fontSize: 11, color: theme.accentPurple }}>
+              {widgetCount} widget{widgetCount !== 1 ? 's' : ''}
+            </span>
+          </div>
+
+          <div style={{ flex: 1 }} />
+
+          <span style={{ fontSize: 11, color: theme.text.tertiary }}>
+            Widgets render in sandboxed iframes
+          </span>
+        </div>
+      </div>
+    );
+  }
+
   // Render 3D mode
   if (previewMode === '3d') {
     return (
@@ -179,7 +371,7 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
           />
         </Suspense>
 
-        {/* 2D/3D Toggle */}
+        {/* Mode Toggle */}
         <div
           style={{
             position: 'absolute',
@@ -202,6 +394,11 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
             label="3D"
             active={true}
             onClick={() => {}}
+          />
+          <ModeToggleButton
+            label="Live"
+            active={false}
+            onClick={() => setPreviewMode('live')}
           />
         </div>
       </div>
@@ -427,7 +624,7 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
         )}
       </div>
 
-      {/* 2D/3D Toggle */}
+      {/* Mode Toggle */}
       <div
         style={{
           position: 'absolute',
@@ -450,6 +647,11 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
           label="3D"
           active={false}
           onClick={() => setPreviewMode('3d')}
+        />
+        <ModeToggleButton
+          label="Live"
+          active={false}
+          onClick={() => setPreviewMode('live')}
         />
       </div>
 

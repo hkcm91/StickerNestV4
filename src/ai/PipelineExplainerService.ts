@@ -35,6 +35,32 @@ export interface PipelineContext {
   nodes: PipelineNodeContext[];
   connections: PipelineConnectionContext[];
   issues: PipelineIssue[];
+  /** Detected strengths and positive aspects (Phase 4) */
+  strengths?: PipelineStrength[];
+  /** Enhanced context data (Phase 5) */
+  enhanced?: {
+    /** Widget source code snippets */
+    widgetCodeSnippets?: Array<{
+      nodeId: string;
+      code: string;
+      language?: string;
+    }>;
+    /** Canvas positions and sizes */
+    nodePositions?: Array<{
+      nodeId: string;
+      x: number;
+      y: number;
+      width?: number;
+      height?: number;
+    }>;
+    /** Current widget state values */
+    widgetStates?: Array<{
+      nodeId: string;
+      state: Record<string, unknown>;
+    }>;
+    /** Version history summary */
+    versionHistory?: PipelineVersionEntry[];
+  };
 }
 
 /** Context for a single node in the pipeline */
@@ -86,6 +112,65 @@ export interface PipelineIssue {
   connectionId?: string;
   message: string;
   suggestion?: string;
+}
+
+// =============================================================================
+// STRENGTHS ANALYSIS (Phase 4)
+// =============================================================================
+
+/** Categories of pipeline strengths */
+export type PipelineStrengthCategory = 'architecture' | 'connection' | 'widget' | 'performance';
+
+/** A detected strength or positive aspect of the pipeline */
+export interface PipelineStrength {
+  /** Category of the strength */
+  category: PipelineStrengthCategory;
+  /** Short title describing the strength */
+  title: string;
+  /** Detailed description of why this is a strength */
+  description: string;
+  /** Node IDs that contribute to this strength */
+  affectedNodeIds?: string[];
+  /** Confidence score (0-100) */
+  score?: number;
+}
+
+// =============================================================================
+// WIDGET SOURCE CODE (Phase 5)
+// =============================================================================
+
+/** Source code information for a widget */
+export interface WidgetSourceCode {
+  /** Widget instance ID */
+  widgetId: string;
+  /** Main component/entry file code */
+  code: string;
+  /** Optional CSS/styles */
+  styles?: string;
+  /** Language (tsx, jsx, ts, js) */
+  language?: string;
+}
+
+/** Version history entry for tracking changes */
+export interface PipelineVersionEntry {
+  /** Version timestamp or number */
+  version: number | string;
+  /** Description of changes */
+  changes: string;
+  /** When the change was made */
+  timestamp?: number;
+}
+
+/** Enhanced context options for serialization */
+export interface EnhancedContextOptions {
+  /** Include widget source code snippets */
+  widgetCodes?: Map<string, WidgetSourceCode>;
+  /** Include widget state values */
+  widgetStates?: Map<string, Record<string, unknown>>;
+  /** Include version history */
+  versionHistory?: PipelineVersionEntry[];
+  /** Include strengths analysis */
+  includeStrengths?: boolean;
 }
 
 /** Result of explaining a pipeline */
@@ -188,10 +273,14 @@ export class PipelineExplainerService {
 
   /**
    * Serialize a pipeline into context for AI analysis
+   * @param pipeline - The pipeline to serialize
+   * @param manifests - Widget manifests indexed by widget instance ID
+   * @param options - Enhanced context options (Phase 5)
    */
   serializePipelineContext(
     pipeline: Pipeline,
-    manifests: Map<string, WidgetManifest>
+    manifests: Map<string, WidgetManifest>,
+    options?: EnhancedContextOptions
   ): PipelineContext {
     const issues: PipelineIssue[] = [];
 
@@ -421,7 +510,8 @@ export class PipelineExplainerService {
       }
     }
 
-    return {
+    // Build base context
+    const context: PipelineContext = {
       pipeline: {
         id: pipeline.id,
         name: pipeline.name,
@@ -433,6 +523,586 @@ export class PipelineExplainerService {
       connections: connectionContexts,
       issues,
     };
+
+    // Phase 4: Add strengths analysis if requested
+    if (options?.includeStrengths) {
+      context.strengths = this.analyzeStrengths(pipeline, manifests, options?.widgetCodes);
+    }
+
+    // Phase 5: Add enhanced context
+    if (options) {
+      context.enhanced = this.buildEnhancedContext(pipeline, nodeContexts, options);
+    }
+
+    return context;
+  }
+
+  /**
+   * Build enhanced context data (Phase 5)
+   */
+  private buildEnhancedContext(
+    pipeline: Pipeline,
+    nodeContexts: PipelineNodeContext[],
+    options: EnhancedContextOptions
+  ): PipelineContext['enhanced'] {
+    const enhanced: PipelineContext['enhanced'] = {};
+
+    // Include widget source code snippets
+    if (options.widgetCodes && options.widgetCodes.size > 0) {
+      enhanced.widgetCodeSnippets = [];
+      for (const node of pipeline.nodes) {
+        if (node.widgetInstanceId) {
+          const sourceCode = options.widgetCodes.get(node.widgetInstanceId);
+          if (sourceCode) {
+            // Truncate code to reasonable snippet size for AI context
+            const maxCodeLength = 2000;
+            const truncatedCode = sourceCode.code.length > maxCodeLength
+              ? sourceCode.code.substring(0, maxCodeLength) + '\n// ... (truncated)'
+              : sourceCode.code;
+
+            enhanced.widgetCodeSnippets.push({
+              nodeId: node.id,
+              code: truncatedCode,
+              language: sourceCode.language,
+            });
+          }
+        }
+      }
+    }
+
+    // Include canvas positions from node metadata
+    // Note: PipelineNode.position only has x/y; width/height would come from widget instances
+    enhanced.nodePositions = pipeline.nodes.map(node => ({
+      nodeId: node.id,
+      x: node.position?.x ?? 0,
+      y: node.position?.y ?? 0,
+      // width and height are optional - could be populated from widget instance data
+      width: undefined,
+      height: undefined,
+    }));
+
+    // Include widget state values if available
+    if (options.widgetStates && options.widgetStates.size > 0) {
+      enhanced.widgetStates = [];
+      for (const node of pipeline.nodes) {
+        if (node.widgetInstanceId) {
+          const state = options.widgetStates.get(node.widgetInstanceId);
+          if (state && Object.keys(state).length > 0) {
+            enhanced.widgetStates.push({
+              nodeId: node.id,
+              state,
+            });
+          }
+        }
+      }
+    }
+
+    // Include version history if available
+    if (options.versionHistory && options.versionHistory.length > 0) {
+      // Only include recent history (last 10 entries)
+      enhanced.versionHistory = options.versionHistory.slice(-10);
+    }
+
+    return enhanced;
+  }
+
+  /**
+   * Analyze pipeline strengths and positive aspects (Phase 4)
+   * @param pipeline - The pipeline to analyze
+   * @param manifests - Widget manifests indexed by widget instance ID
+   * @param widgetCodes - Optional widget source code for deeper analysis
+   */
+  analyzeStrengths(
+    pipeline: Pipeline,
+    manifests: Map<string, WidgetManifest>,
+    widgetCodes?: Map<string, WidgetSourceCode>
+  ): PipelineStrength[] {
+    const strengths: PipelineStrength[] = [];
+
+    // Get context for analysis
+    const nodeContexts = this.buildNodeContextsForStrengths(pipeline, manifests);
+    const connectionContexts = this.buildConnectionContextsForStrengths(pipeline, nodeContexts, manifests);
+
+    // 1. Check for clean data flow (no orphans, clear source→sink path)
+    const cleanDataFlowStrength = this.checkCleanDataFlow(pipeline, nodeContexts, connectionContexts);
+    if (cleanDataFlowStrength) {
+      strengths.push(cleanDataFlowStrength);
+    }
+
+    // 2. Check for type-safe connections
+    const typeSafeStrength = this.checkTypeSafeConnections(connectionContexts, manifests);
+    if (typeSafeStrength) {
+      strengths.push(typeSafeStrength);
+    }
+
+    // 3. Check for well-documented widgets
+    const documentationStrength = this.checkWidgetDocumentation(nodeContexts, manifests);
+    if (documentationStrength) {
+      strengths.push(documentationStrength);
+    }
+
+    // 4. Check for extensible design (unused output ports ready for expansion)
+    const extensibleStrength = this.checkExtensibleDesign(nodeContexts, connectionContexts);
+    if (extensibleStrength) {
+      strengths.push(extensibleStrength);
+    }
+
+    // 5. Check for proper error handling in widget code
+    if (widgetCodes && widgetCodes.size > 0) {
+      const errorHandlingStrength = this.checkErrorHandling(pipeline, widgetCodes);
+      if (errorHandlingStrength) {
+        strengths.push(errorHandlingStrength);
+      }
+    }
+
+    // 6. Check for good widget naming conventions
+    const namingStrength = this.checkNamingConventions(nodeContexts, manifests);
+    if (namingStrength) {
+      strengths.push(namingStrength);
+    }
+
+    // 7. Check for efficient connection patterns
+    const efficiencyStrength = this.checkConnectionEfficiency(pipeline, connectionContexts);
+    if (efficiencyStrength) {
+      strengths.push(efficiencyStrength);
+    }
+
+    return strengths;
+  }
+
+  /**
+   * Build node contexts for strengths analysis (simplified version)
+   */
+  private buildNodeContextsForStrengths(
+    pipeline: Pipeline,
+    manifests: Map<string, WidgetManifest>
+  ): PipelineNodeContext[] {
+    return pipeline.nodes.map(node => {
+      const manifest = node.widgetInstanceId
+        ? manifests.get(node.widgetInstanceId)
+        : undefined;
+
+      const inputs: PortContext[] = (node.inputs || []).map(port => ({
+        name: port.name,
+        type: port.type || 'any',
+        description: port.description,
+        connected: false,
+      }));
+
+      const outputs: PortContext[] = (node.outputs || []).map(port => ({
+        name: port.name,
+        type: port.type || 'any',
+        description: port.description,
+        connected: false,
+      }));
+
+      // Mark connected ports
+      for (const conn of pipeline.connections) {
+        if (conn.to.nodeId === node.id) {
+          const input = inputs.find(i => i.name === conn.to.portName);
+          if (input) input.connected = true;
+        }
+        if (conn.from.nodeId === node.id) {
+          const output = outputs.find(o => o.name === conn.from.portName);
+          if (output) output.connected = true;
+        }
+      }
+
+      return {
+        id: node.id,
+        label: node.label || manifest?.name || node.id,
+        type: node.type,
+        widgetDefId: node.widgetInstanceId || undefined,
+        widgetName: manifest?.name,
+        description: manifest?.description,
+        inputs,
+        outputs,
+        hasManifest: !!manifest,
+      };
+    });
+  }
+
+  /**
+   * Build connection contexts for strengths analysis
+   */
+  private buildConnectionContextsForStrengths(
+    pipeline: Pipeline,
+    nodeContexts: PipelineNodeContext[],
+    manifests: Map<string, WidgetManifest>
+  ): PipelineConnectionContext[] {
+    return pipeline.connections.map(conn => {
+      const fromNode = nodeContexts.find(n => n.id === conn.from.nodeId);
+      const toNode = nodeContexts.find(n => n.id === conn.to.nodeId);
+      const fromPort = fromNode?.outputs.find(p => p.name === conn.from.portName);
+      const toPort = toNode?.inputs.find(p => p.name === conn.to.portName);
+
+      // Check validity
+      let isValid = true;
+      if (fromNode?.widgetDefId && toNode?.widgetDefId) {
+        const fromManifest = manifests.get(fromNode.widgetDefId);
+        const toManifest = manifests.get(toNode.widgetDefId);
+        if (fromManifest && toManifest) {
+          const validation = validateConnection(
+            fromManifest,
+            conn.from.portName,
+            toManifest,
+            conn.to.portName
+          );
+          isValid = validation.valid;
+        }
+      }
+
+      return {
+        id: conn.id,
+        from: {
+          nodeId: conn.from.nodeId,
+          nodeLabel: fromNode?.label || conn.from.nodeId,
+          portName: conn.from.portName,
+          portType: fromPort?.type,
+        },
+        to: {
+          nodeId: conn.to.nodeId,
+          nodeLabel: toNode?.label || conn.to.nodeId,
+          portName: conn.to.portName,
+          portType: toPort?.type,
+        },
+        isValid,
+      };
+    });
+  }
+
+  /**
+   * Check for clean data flow (no orphans, clear source to sink path)
+   */
+  private checkCleanDataFlow(
+    pipeline: Pipeline,
+    nodeContexts: PipelineNodeContext[],
+    connectionContexts: PipelineConnectionContext[]
+  ): PipelineStrength | null {
+    if (pipeline.nodes.length === 0) return null;
+
+    // Find orphaned nodes (no connections)
+    const orphanedNodes = nodeContexts.filter(node => {
+      const hasInput = connectionContexts.some(c => c.to.nodeId === node.id);
+      const hasOutput = connectionContexts.some(c => c.from.nodeId === node.id);
+      return !hasInput && !hasOutput;
+    });
+
+    // Find source nodes (only outputs) and sink nodes (only inputs)
+    const sourceNodes = nodeContexts.filter(node => {
+      const hasInput = connectionContexts.some(c => c.to.nodeId === node.id);
+      const hasOutput = connectionContexts.some(c => c.from.nodeId === node.id);
+      return !hasInput && hasOutput;
+    });
+
+    const sinkNodes = nodeContexts.filter(node => {
+      const hasInput = connectionContexts.some(c => c.to.nodeId === node.id);
+      const hasOutput = connectionContexts.some(c => c.from.nodeId === node.id);
+      return hasInput && !hasOutput;
+    });
+
+    // Score based on how clean the flow is
+    const noOrphans = orphanedNodes.length === 0 || pipeline.nodes.length === 1;
+    const hasSourceSink = sourceNodes.length > 0 && sinkNodes.length > 0;
+    const allConnected = pipeline.nodes.length === 1 || connectionContexts.length >= pipeline.nodes.length - 1;
+
+    if (noOrphans && (pipeline.nodes.length <= 1 || hasSourceSink)) {
+      const score = noOrphans && hasSourceSink && allConnected ? 95 : noOrphans ? 80 : 70;
+
+      return {
+        category: 'architecture',
+        title: 'Clean Data Flow',
+        description: noOrphans && hasSourceSink
+          ? `Pipeline has a clear data flow from ${sourceNodes.length} source(s) to ${sinkNodes.length} sink(s) with no orphaned widgets.`
+          : 'All widgets in the pipeline are properly connected with no orphaned components.',
+        affectedNodeIds: [...sourceNodes.map(n => n.id), ...sinkNodes.map(n => n.id)],
+        score,
+      };
+    }
+
+    return null;
+  }
+
+  /**
+   * Check for type-safe connections
+   */
+  private checkTypeSafeConnections(
+    connectionContexts: PipelineConnectionContext[],
+    manifests: Map<string, WidgetManifest>
+  ): PipelineStrength | null {
+    if (connectionContexts.length === 0) return null;
+
+    const validConnections = connectionContexts.filter(c => c.isValid);
+    const typedConnections = connectionContexts.filter(c =>
+      c.from.portType && c.from.portType !== 'any' &&
+      c.to.portType && c.to.portType !== 'any'
+    );
+
+    const allValid = validConnections.length === connectionContexts.length;
+    const mostTyped = typedConnections.length >= connectionContexts.length * 0.7;
+
+    if (allValid && connectionContexts.length > 0) {
+      const score = mostTyped ? 95 : 85;
+
+      return {
+        category: 'connection',
+        title: 'Type-Safe Connections',
+        description: mostTyped
+          ? `All ${connectionContexts.length} connection(s) are valid and ${typedConnections.length} use explicit types for compile-time safety.`
+          : `All ${connectionContexts.length} connection(s) pass type validation checks.`,
+        score,
+      };
+    }
+
+    return null;
+  }
+
+  /**
+   * Check for well-documented widgets
+   */
+  private checkWidgetDocumentation(
+    nodeContexts: PipelineNodeContext[],
+    manifests: Map<string, WidgetManifest>
+  ): PipelineStrength | null {
+    if (nodeContexts.length === 0) return null;
+
+    let documentedWidgets = 0;
+    let documentedPorts = 0;
+    let totalPorts = 0;
+
+    for (const node of nodeContexts) {
+      // Check widget has description
+      if (node.description && node.description.length > 10) {
+        documentedWidgets++;
+      }
+
+      // Check ports have descriptions and types
+      for (const port of [...node.inputs, ...node.outputs]) {
+        totalPorts++;
+        if (port.description && port.type && port.type !== 'any') {
+          documentedPorts++;
+        }
+      }
+    }
+
+    const widgetDocRatio = documentedWidgets / nodeContexts.length;
+    const portDocRatio = totalPorts > 0 ? documentedPorts / totalPorts : 0;
+
+    if (widgetDocRatio >= 0.7 || portDocRatio >= 0.5) {
+      const score = Math.round((widgetDocRatio * 50 + portDocRatio * 50));
+      const wellDocumented = nodeContexts.filter(n => n.description && n.description.length > 10);
+
+      return {
+        category: 'widget',
+        title: 'Well-Documented Widgets',
+        description: `${documentedWidgets} of ${nodeContexts.length} widget(s) have descriptions, and ${documentedPorts} of ${totalPorts} port(s) have type definitions.`,
+        affectedNodeIds: wellDocumented.map(n => n.id),
+        score,
+      };
+    }
+
+    return null;
+  }
+
+  /**
+   * Check for extensible design (unused output ports for future expansion)
+   */
+  private checkExtensibleDesign(
+    nodeContexts: PipelineNodeContext[],
+    connectionContexts: PipelineConnectionContext[]
+  ): PipelineStrength | null {
+    if (nodeContexts.length === 0) return null;
+
+    // Find nodes with unused output ports (potential expansion points)
+    const extensibleNodes: string[] = [];
+    let totalUnusedOutputs = 0;
+
+    for (const node of nodeContexts) {
+      const unusedOutputs = node.outputs.filter(o => !o.connected);
+      if (unusedOutputs.length > 0 && node.outputs.some(o => o.connected)) {
+        // Node has some connected and some unused outputs - extensible design
+        extensibleNodes.push(node.id);
+        totalUnusedOutputs += unusedOutputs.length;
+      }
+    }
+
+    if (extensibleNodes.length > 0 && totalUnusedOutputs > 0) {
+      return {
+        category: 'architecture',
+        title: 'Extensible Design',
+        description: `${extensibleNodes.length} widget(s) have ${totalUnusedOutputs} unused output port(s) ready for future expansion and additional data consumers.`,
+        affectedNodeIds: extensibleNodes,
+        score: 75,
+      };
+    }
+
+    return null;
+  }
+
+  /**
+   * Check for proper error handling in widget code
+   */
+  private checkErrorHandling(
+    pipeline: Pipeline,
+    widgetCodes: Map<string, WidgetSourceCode>
+  ): PipelineStrength | null {
+    const widgetsWithErrorHandling: string[] = [];
+
+    const errorPatterns = [
+      /try\s*\{/,           // try blocks
+      /catch\s*\(/,         // catch blocks
+      /\.catch\s*\(/,       // Promise .catch()
+      /onError/i,           // error callbacks
+      /handleError/i,       // error handler functions
+      /throw new Error/,    // explicit error throwing
+      /Error\s*\(/,         // Error constructor
+    ];
+
+    for (const node of pipeline.nodes) {
+      if (node.widgetInstanceId) {
+        const sourceCode = widgetCodes.get(node.widgetInstanceId);
+        if (sourceCode) {
+          const hasErrorHandling = errorPatterns.some(pattern =>
+            pattern.test(sourceCode.code)
+          );
+          if (hasErrorHandling) {
+            widgetsWithErrorHandling.push(node.id);
+          }
+        }
+      }
+    }
+
+    const totalChecked = pipeline.nodes.filter(n =>
+      n.widgetInstanceId && widgetCodes.has(n.widgetInstanceId)
+    ).length;
+
+    if (widgetsWithErrorHandling.length > 0 && totalChecked > 0) {
+      const ratio = widgetsWithErrorHandling.length / totalChecked;
+      const score = Math.round(ratio * 100);
+
+      return {
+        category: 'performance',
+        title: 'Proper Error Handling',
+        description: `${widgetsWithErrorHandling.length} of ${totalChecked} widget(s) implement error handling patterns (try/catch, error callbacks).`,
+        affectedNodeIds: widgetsWithErrorHandling,
+        score,
+      };
+    }
+
+    return null;
+  }
+
+  /**
+   * Check for good widget naming conventions
+   */
+  private checkNamingConventions(
+    nodeContexts: PipelineNodeContext[],
+    manifests: Map<string, WidgetManifest>
+  ): PipelineStrength | null {
+    if (nodeContexts.length === 0) return null;
+
+    let goodNames = 0;
+    const wellNamedNodes: string[] = [];
+
+    // Good naming patterns
+    const goodPatterns = [
+      /^[A-Z][a-z]+(?:[A-Z][a-z]+)*$/,    // PascalCase
+      /^[a-z]+(?:-[a-z]+)*$/,              // kebab-case
+      /^[a-z]+(?:_[a-z]+)*$/,              // snake_case
+      /^[a-z]+(?:[A-Z][a-z]+)*$/,          // camelCase
+    ];
+
+    // Bad patterns (generic/unclear names)
+    const badPatterns = [
+      /^widget\d*$/i,
+      /^node\d*$/i,
+      /^component\d*$/i,
+      /^test\d*$/i,
+      /^temp\d*$/i,
+      /^untitled/i,
+      /^new\s/i,
+    ];
+
+    for (const node of nodeContexts) {
+      const name = node.widgetName || node.label;
+
+      // Check if name matches good patterns and doesn't match bad patterns
+      const isGoodPattern = goodPatterns.some(p => p.test(name));
+      const isBadPattern = badPatterns.some(p => p.test(name));
+      const isDescriptive = name.length >= 3 && name.length <= 50;
+
+      if (isDescriptive && !isBadPattern && (isGoodPattern || name.includes(' '))) {
+        goodNames++;
+        wellNamedNodes.push(node.id);
+      }
+    }
+
+    const ratio = goodNames / nodeContexts.length;
+
+    if (ratio >= 0.7) {
+      return {
+        category: 'widget',
+        title: 'Good Naming Conventions',
+        description: `${goodNames} of ${nodeContexts.length} widget(s) follow clear naming conventions, making the pipeline easier to understand.`,
+        affectedNodeIds: wellNamedNodes,
+        score: Math.round(ratio * 100),
+      };
+    }
+
+    return null;
+  }
+
+  /**
+   * Check for efficient connection patterns (no unnecessary hops)
+   */
+  private checkConnectionEfficiency(
+    pipeline: Pipeline,
+    connectionContexts: PipelineConnectionContext[]
+  ): PipelineStrength | null {
+    if (connectionContexts.length === 0 || pipeline.nodes.length <= 2) return null;
+
+    // Build adjacency map
+    const adjacency = new Map<string, Set<string>>();
+    for (const conn of connectionContexts) {
+      if (!adjacency.has(conn.from.nodeId)) {
+        adjacency.set(conn.from.nodeId, new Set());
+      }
+      adjacency.get(conn.from.nodeId)!.add(conn.to.nodeId);
+    }
+
+    // Check for pass-through nodes (single input, single output, same type)
+    let passThroughCount = 0;
+
+    for (const node of pipeline.nodes) {
+      const incoming = connectionContexts.filter(c => c.to.nodeId === node.id);
+      const outgoing = connectionContexts.filter(c => c.from.nodeId === node.id);
+
+      // A node with exactly 1 input and 1 output where types match might be unnecessary
+      if (incoming.length === 1 && outgoing.length === 1) {
+        if (incoming[0].from.portType === outgoing[0].to.portType) {
+          passThroughCount++;
+        }
+      }
+    }
+
+    // Calculate efficiency score
+    const potentialRedundancy = passThroughCount / pipeline.nodes.length;
+    const efficiency = 1 - potentialRedundancy;
+
+    if (efficiency >= 0.8) {
+      const score = Math.round(efficiency * 100);
+
+      return {
+        category: 'performance',
+        title: 'Efficient Connection Patterns',
+        description: efficiency >= 0.95
+          ? 'Pipeline has an optimal connection structure with no unnecessary intermediate nodes.'
+          : `Pipeline connections are efficient with minimal pass-through nodes (${Math.round(efficiency * 100)}% efficiency).`,
+        score,
+      };
+    }
+
+    return null;
   }
 
   /**
