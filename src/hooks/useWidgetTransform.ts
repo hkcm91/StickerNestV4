@@ -106,31 +106,41 @@ export function useWidgetTransform(
     parentId: initialParentId = null,
   } = options ?? {};
 
-  // Store access
-  const store = useTransformStore();
+  // Store access - use individual selectors to avoid re-renders on unrelated state changes
+  const isRegistered = useTransformStore(state => state.isRegistered);
+  const register = useTransformStore(state => state.register);
+  const getWorldTransform = useTransformStore(state => state.getWorldTransform);
+  const getLocalTransform = useTransformStore(state => state.getLocalTransform);
+  const getParent = useTransformStore(state => state.getParent);
+  const getChildren = useTransformStore(state => state.getChildren);
+  const getAncestors = useTransformStore(state => state.getAncestors);
+  const getDescendants = useTransformStore(state => state.getDescendants);
+  const setLocalTransformStore = useTransformStore(state => state.setLocalTransform);
+  const setWorldTransformStore = useTransformStore(state => state.setWorldTransform);
+  const setParentStore = useTransformStore(state => state.setParent);
 
   // Local state for reactive updates
   const [worldTransform, setWorldTransform] = useState<Transform | null>(null);
   const [localTransform, setLocalTransformState] = useState<Transform | null>(null);
 
   // Check if registered
-  const isRegistered = useMemo(
-    () => store.isRegistered(widgetId),
-    [store, widgetId]
+  const isWidgetRegistered = useMemo(
+    () => isRegistered(widgetId),
+    [isRegistered, widgetId]
   );
 
   // Auto-register if enabled and not registered
   useEffect(() => {
-    if (autoRegister && !store.isRegistered(widgetId)) {
-      store.register(widgetId, initialParentId, defaultTransform);
+    if (autoRegister && !isRegistered(widgetId)) {
+      register(widgetId, initialParentId, defaultTransform);
     }
-  }, [autoRegister, widgetId, initialParentId, defaultTransform, store]);
+  }, [autoRegister, widgetId, initialParentId, defaultTransform, isRegistered, register]);
 
   // Get initial transforms
   useEffect(() => {
-    setWorldTransform(store.getWorldTransform(widgetId));
-    setLocalTransformState(store.getLocalTransform(widgetId));
-  }, [store, widgetId]);
+    setWorldTransform(getWorldTransform(widgetId));
+    setLocalTransformState(getLocalTransform(widgetId));
+  }, [getWorldTransform, getLocalTransform, widgetId]);
 
   // Subscribe to transform changes via event bus
   useEffect(() => {
@@ -138,12 +148,12 @@ export function useWidgetTransform(
       `widget:${widgetId}:transform`,
       (data: { worldTransform: Transform }) => {
         setWorldTransform(data.worldTransform);
-        setLocalTransformState(store.getLocalTransform(widgetId));
+        setLocalTransformState(getLocalTransform(widgetId));
       }
     );
 
     return unsubscribe;
-  }, [widgetId, store]);
+  }, [widgetId, getLocalTransform]);
 
   // Subscribe to reparenting events
   useEffect(() => {
@@ -151,98 +161,98 @@ export function useWidgetTransform(
       `widget:${widgetId}:reparented`,
       () => {
         // Refresh transforms after reparenting
-        setWorldTransform(store.getWorldTransform(widgetId));
-        setLocalTransformState(store.getLocalTransform(widgetId));
+        setWorldTransform(getWorldTransform(widgetId));
+        setLocalTransformState(getLocalTransform(widgetId));
       }
     );
 
     return unsubscribe;
-  }, [widgetId, store]);
+  }, [widgetId, getWorldTransform, getLocalTransform]);
 
   // Get hierarchy information
-  const parentId = useMemo(() => store.getParent(widgetId), [store, widgetId]);
-  const children = useMemo(() => store.getChildren(widgetId), [store, widgetId]);
-  const ancestors = useMemo(() => store.getAncestors(widgetId), [store, widgetId]);
+  const parentId = useMemo(() => getParent(widgetId), [getParent, widgetId]);
+  const children = useMemo(() => getChildren(widgetId), [getChildren, widgetId]);
+  const ancestors = useMemo(() => getAncestors(widgetId), [getAncestors, widgetId]);
   const depth = ancestors.length;
 
   // Get descendants
-  const getDescendants = useCallback(
-    () => store.getDescendants(widgetId),
-    [store, widgetId]
+  const getDescendantsFn = useCallback(
+    () => getDescendants(widgetId),
+    [getDescendants, widgetId]
   );
 
   // ========== Position Setters ==========
 
   const setLocalPosition = useCallback(
     (position: Position2D | Position3D) => {
-      store.setLocalTransform(widgetId, { position });
+      setLocalTransformStore(widgetId, { position });
     },
-    [store, widgetId]
+    [setLocalTransformStore, widgetId]
   );
 
   const setWorldPosition = useCallback(
     (position: Position2D | Position3D) => {
-      const currentWorld = store.getWorldTransform(widgetId);
+      const currentWorld = getWorldTransform(widgetId);
       if (!currentWorld) return;
 
       const newWorld = { ...currentWorld, position } as Transform;
-      store.setWorldTransform(widgetId, newWorld);
+      setWorldTransformStore(widgetId, newWorld);
     },
-    [store, widgetId]
+    [getWorldTransform, setWorldTransformStore, widgetId]
   );
 
   // ========== Rotation Setters ==========
 
   const setLocalRotation = useCallback(
     (rotation: number | { x: number; y: number; z: number }) => {
-      store.setLocalTransform(widgetId, { rotation } as Partial<Transform>);
+      setLocalTransformStore(widgetId, { rotation } as Partial<Transform>);
     },
-    [store, widgetId]
+    [setLocalTransformStore, widgetId]
   );
 
   const setWorldRotation = useCallback(
     (rotation: number | { x: number; y: number; z: number }) => {
-      const currentWorld = store.getWorldTransform(widgetId);
+      const currentWorld = getWorldTransform(widgetId);
       if (!currentWorld) return;
 
       const newWorld = { ...currentWorld, rotation } as Transform;
-      store.setWorldTransform(widgetId, newWorld);
+      setWorldTransformStore(widgetId, newWorld);
     },
-    [store, widgetId]
+    [getWorldTransform, setWorldTransformStore, widgetId]
   );
 
   // ========== Scale Setters ==========
 
   const setLocalScale = useCallback(
     (scale: { x: number; y: number; z?: number }) => {
-      store.setLocalTransform(widgetId, { scale } as Partial<Transform>);
+      setLocalTransformStore(widgetId, { scale } as Partial<Transform>);
     },
-    [store, widgetId]
+    [setLocalTransformStore, widgetId]
   );
 
   // ========== Full Transform Setters ==========
 
   const setLocalTransform = useCallback(
     (transform: Partial<Transform>) => {
-      store.setLocalTransform(widgetId, transform);
+      setLocalTransformStore(widgetId, transform);
     },
-    [store, widgetId]
+    [setLocalTransformStore, widgetId]
   );
 
   const setWorldTransformFull = useCallback(
     (transform: Transform) => {
-      store.setWorldTransform(widgetId, transform);
+      setWorldTransformStore(widgetId, transform);
     },
-    [store, widgetId]
+    [setWorldTransformStore, widgetId]
   );
 
   // ========== Hierarchy Operations ==========
 
   const setParent = useCallback(
     (newParentId: string | null) => {
-      store.setParent(widgetId, newParentId);
+      setParentStore(widgetId, newParentId);
     },
-    [store, widgetId]
+    [setParentStore, widgetId]
   );
 
   return {
@@ -251,7 +261,7 @@ export function useWidgetTransform(
     parentId,
     children,
     ancestors,
-    isRegistered,
+    isRegistered: isWidgetRegistered,
     depth,
 
     setLocalPosition,
@@ -262,7 +272,7 @@ export function useWidgetTransform(
     setLocalTransform,
     setWorldTransform: setWorldTransformFull,
     setParent,
-    getDescendants,
+    getDescendants: getDescendantsFn,
   };
 }
 
@@ -278,25 +288,25 @@ export function useTransformChanges(
   widgetId: string,
   callback: (event: TransformChangeEvent) => void
 ): void {
-  const store = useTransformStore();
+  const onTransformChange = useTransformStore(state => state.onTransformChange);
 
   useEffect(() => {
-    return store.onTransformChange(widgetId, callback);
-  }, [store, widgetId, callback]);
+    return onTransformChange(widgetId, callback);
+  }, [onTransformChange, widgetId, callback]);
 }
 
 /**
  * Hook for getting world position only (optimized for rendering)
  */
 export function useWorldPosition(widgetId: string): Position2D | Position3D | null {
-  const store = useTransformStore();
+  const getWorldTransform = useTransformStore(state => state.getWorldTransform);
   const [position, setPosition] = useState<Position2D | Position3D | null>(null);
 
   // Get initial position
   useEffect(() => {
-    const transform = store.getWorldTransform(widgetId);
+    const transform = getWorldTransform(widgetId);
     setPosition(transform?.position ?? null);
-  }, [store, widgetId]);
+  }, [getWorldTransform, widgetId]);
 
   // Subscribe to changes
   useEffect(() => {
@@ -322,48 +332,53 @@ export function useWidgetGroup(groupParentId: string): {
   removeChild: (childId: string) => void;
   moveAll: (deltaX: number, deltaY: number) => void;
 } {
-  const store = useTransformStore();
+  const getChildren = useTransformStore(state => state.getChildren);
+  const isRegistered = useTransformStore(state => state.isRegistered);
+  const register = useTransformStore(state => state.register);
+  const setParent = useTransformStore(state => state.setParent);
+  const getWorldTransform = useTransformStore(state => state.getWorldTransform);
+  const setWorldTransform = useTransformStore(state => state.setWorldTransform);
   const [children, setChildren] = useState<string[]>([]);
 
   // Get children
   useEffect(() => {
-    setChildren(store.getChildren(groupParentId));
-  }, [store, groupParentId]);
+    setChildren(getChildren(groupParentId));
+  }, [getChildren, groupParentId]);
 
   // Subscribe to hierarchy changes
   useEffect(() => {
     const unsubscribe = eventBus.onSimple('hierarchy:changed', () => {
-      setChildren(store.getChildren(groupParentId));
+      setChildren(getChildren(groupParentId));
     });
 
     return unsubscribe;
-  }, [store, groupParentId]);
+  }, [getChildren, groupParentId]);
 
   const addChild = useCallback(
     (childId: string, localTransform?: Transform) => {
-      if (localTransform && !store.isRegistered(childId)) {
-        store.register(childId, groupParentId, localTransform);
+      if (localTransform && !isRegistered(childId)) {
+        register(childId, groupParentId, localTransform);
       } else {
-        store.setParent(childId, groupParentId);
+        setParent(childId, groupParentId);
       }
     },
-    [store, groupParentId]
+    [isRegistered, register, setParent, groupParentId]
   );
 
   const removeChild = useCallback(
     (childId: string) => {
-      store.setParent(childId, null);
+      setParent(childId, null);
     },
-    [store]
+    [setParent]
   );
 
   const moveAll = useCallback(
     (deltaX: number, deltaY: number) => {
-      const parentTransform = store.getWorldTransform(groupParentId);
+      const parentTransform = getWorldTransform(groupParentId);
       if (!parentTransform) return;
 
       if (isTransform3D(parentTransform)) {
-        store.setWorldTransform(groupParentId, {
+        setWorldTransform(groupParentId, {
           ...parentTransform,
           position: {
             x: parentTransform.position.x + deltaX,
@@ -373,7 +388,7 @@ export function useWidgetGroup(groupParentId: string): {
         });
       } else {
         const t2d = parentTransform as Transform2D;
-        store.setWorldTransform(groupParentId, {
+        setWorldTransform(groupParentId, {
           ...t2d,
           position: {
             x: t2d.position.x + deltaX,
@@ -382,7 +397,7 @@ export function useWidgetGroup(groupParentId: string): {
         });
       }
     },
-    [store, groupParentId]
+    [getWorldTransform, setWorldTransform, groupParentId]
   );
 
   return {
@@ -397,18 +412,18 @@ export function useWidgetGroup(groupParentId: string): {
  * Hook to get transform as CSS transform string (for 2D transforms)
  */
 export function useTransformCSS(widgetId: string): string {
-  const store = useTransformStore();
+  const getWorldTransform = useTransformStore(state => state.getWorldTransform);
   const [css, setCSS] = useState('');
 
   useEffect(() => {
-    const transform = store.getWorldTransform(widgetId);
+    const transform = getWorldTransform(widgetId);
     if (transform && !isTransform3D(transform)) {
       const t2d = transform as Transform2D;
       setCSS(
         `translate(${t2d.position.x}px, ${t2d.position.y}px) rotate(${t2d.rotation}deg) scale(${t2d.scale.x}, ${t2d.scale.y})`
       );
     }
-  }, [store, widgetId]);
+  }, [getWorldTransform, widgetId]);
 
   useEffect(() => {
     const unsubscribe = eventBus.onSimple(

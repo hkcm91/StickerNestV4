@@ -202,10 +202,10 @@ export const UnifiedHierarchyPanel: React.FC<UnifiedHierarchyPanelProps> = ({
     select: selectGameObject,
   } = useGameObjectStore();
 
-  // Transform hierarchy
-  const transformStore = useTransformStore();
-  const transformVersion = transformStore.version;
-  const setParent = transformStore.setParent;
+  // Transform hierarchy - use selectors to avoid re-renders on every store state change
+  const transformVersion = useTransformStore(state => state.version);
+  const setParent = useTransformStore(state => state.setParent);
+  const getChildrenFromStore = useTransformStore(state => state.getChildren);
 
   // === BUILD HIERARCHY ===
 
@@ -227,7 +227,7 @@ export const UnifiedHierarchyPanel: React.FC<UnifiedHierarchyPanelProps> = ({
 
     // Helper to get children from TransformService
     const getChildren = (id: string): string[] => {
-      return transformStore.getChildren(id);
+      return getChildrenFromStore(id);
     };
 
     // === BUILD WIDGETS ===
@@ -339,7 +339,7 @@ export const UnifiedHierarchyPanel: React.FC<UnifiedHierarchyPanelProps> = ({
     items.sort((a, b) => b.zIndex - a.zIndex);
 
     return items;
-  }, [widgetCount, entityCount, gameObjectIds.length, transformVersion, transformStore]);
+  }, [widgetCount, entityCount, gameObjectIds.length, transformVersion, getChildrenFromStore]);
 
   const allItems = useMemo(() => buildHierarchy(), [buildHierarchy]);
 

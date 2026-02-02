@@ -10,10 +10,10 @@ export default async function handler(req: any, res: any) {
         return res.status(405).json({ error: 'Method not allowed' });
     }
 
-    const apiKey = process.env.VITE_REPLICATE_API_TOKEN;
+    const apiKey = process.env.VITE_REPLICATE_API_TOKEN || req.body?.apiKey;
 
     if (!apiKey) {
-        return res.status(500).json({ error: 'Replicate API token not configured' });
+        return res.status(500).json({ error: 'Replicate API token not configured (env or request body)' });
     }
 
     try {

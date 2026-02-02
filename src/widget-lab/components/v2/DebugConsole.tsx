@@ -11,6 +11,7 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { SNIcon } from '../../../shared-ui/SNIcon';
 import { theme } from '../../theme';
 import type { WidgetLabSession, LogEntry, TimelineEventCategory } from '../../../types/widgetLabExtended';
+import type { Pipeline, PipelineConnection } from '../../../types/domain';
 
 // =============================================================================
 // TYPES
@@ -25,9 +26,22 @@ export interface DebugConsoleProps {
   onPlay: () => void;
   onPause: () => void;
   onSeek: (time: number) => void;
+  /** Active pipeline for connections display */
+  pipeline?: Pipeline | null;
+  /** Validation state for each connection */
+  connectionValidation?: Map<string, ConnectionValidationState>;
+  /** Callback when user selects a connection for inspection */
+  onSelectConnection?: (connectionId: string | null) => void;
+  /** Currently selected connection ID */
+  selectedConnectionId?: string | null;
 }
 
-type ConsoleTab = 'log' | 'timeline' | 'inspector';
+type ConsoleTab = 'log' | 'timeline' | 'inspector' | 'connections';
+
+export interface ConnectionValidationState {
+  valid: boolean;
+  message?: string;
+}
 
 // =============================================================================
 // COMPONENT
@@ -42,6 +56,10 @@ export const DebugConsole: React.FC<DebugConsoleProps> = ({
   onPlay,
   onPause,
   onSeek,
+  pipeline,
+  connectionValidation,
+  onSelectConnection,
+  selectedConnectionId,
 }) => {
   const [activeTab, setActiveTab] = useState<ConsoleTab>('log');
   const [filterSeverity, setFilterSeverity] = useState<Set<string>>(new Set(['info', 'warning', 'error']));
@@ -80,8 +98,31 @@ export const DebugConsole: React.FC<DebugConsoleProps> = ({
   const tabs: { id: ConsoleTab; label: string; icon: string }[] = [
     { id: 'log', label: 'Log', icon: 'terminal' },
     { id: 'timeline', label: 'Timeline', icon: 'clock' },
+    { id: 'connections', label: 'Connections', icon: 'link' },
     { id: 'inspector', label: 'Inspector', icon: 'eye' },
   ];
+
+  // Count connections by validation status
+  const connectionCounts = useMemo(() => {
+    if (!pipeline || !connectionValidation) {
+      return { total: 0, valid: 0, invalid: 0, enabled: 0 };
+    }
+    let valid = 0;
+    let invalid = 0;
+    let enabled = 0;
+    for (const conn of pipeline.connections) {
+      const validation = connectionValidation.get(conn.id);
+      if (validation?.valid === false) {
+        invalid++;
+      } else {
+        valid++;
+      }
+      if (conn.enabled !== false) {
+        enabled++;
+      }
+    }
+    return { total: pipeline.connections.length, valid, invalid, enabled };
+  }, [pipeline, connectionValidation]);
 
   const severityCounts = useMemo(() => ({
     info: logs.filter(l => l.severity === 'info').length,
@@ -244,6 +285,15 @@ export const DebugConsole: React.FC<DebugConsoleProps> = ({
             onPlay={onPlay}
             onPause={onPause}
             onSeek={onSeek}
+          />
+        )}
+        {activeTab === 'connections' && (
+          <ConnectionsTabContent
+            pipeline={pipeline}
+            connectionValidation={connectionValidation}
+            selectedConnectionId={selectedConnectionId}
+            onSelectConnection={onSelectConnection}
+            searchQuery={searchQuery}
           />
         )}
         {activeTab === 'inspector' && (
@@ -775,6 +825,233 @@ const InspectorTabContent: React.FC<InspectorTabContentProps> = ({ session }) =>
           </pre>
         </div>
       )}
+    </div>
+  );
+};
+
+interface ConnectionsTabContentProps {
+  pipeline?: Pipeline | null;
+  connectionValidation?: Map<string, ConnectionValidationState>;
+  selectedConnectionId?: string | null;
+  onSelectConnection?: (connectionId: string | null) => void;
+  searchQuery: string;
+}
+
+const ConnectionsTabContent: React.FC<ConnectionsTabContentProps> = ({
+  pipeline,
+  connectionValidation,
+  selectedConnectionId,
+  onSelectConnection,
+  searchQuery,
+}) => {
+  // Filter connections based on search query
+  const filteredConnections = useMemo(() => {
+    if (!pipeline) return [];
+    return pipeline.connections.filter(conn => {
+      if (!searchQuery) return true;
+      const query = searchQuery.toLowerCase();
+      return (
+        conn.from.portName.toLowerCase().includes(query) ||
+        conn.to.portName.toLowerCase().includes(query) ||
+        conn.from.nodeId.toLowerCase().includes(query) ||
+        conn.to.nodeId.toLowerCase().includes(query)
+      );
+    });
+  }, [pipeline, searchQuery]);
+
+  // Find node label by id
+  const getNodeLabel = (nodeId: string): string => {
+    if (!pipeline) return nodeId.slice(0, 8);
+    const node = pipeline.nodes.find(n => n.id === nodeId);
+    return node?.label || nodeId.slice(0, 8);
+  };
+
+  if (!pipeline) {
+    return (
+      <div style={{
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        height: '100%',
+        color: theme.text.tertiary,
+        fontSize: 12,
+      }}>
+        <SNIcon name="link" size="lg" style={{ marginBottom: 8 }} />
+        <span>No active pipeline</span>
+      </div>
+    );
+  }
+
+  if (filteredConnections.length === 0) {
+    return (
+      <div style={{
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        height: '100%',
+        color: theme.text.tertiary,
+        fontSize: 12,
+      }}>
+        <SNIcon name="link" size="lg" style={{ marginBottom: 8 }} />
+        <span>{searchQuery ? 'No matching connections' : 'No connections in pipeline'}</span>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{
+      height: '100%',
+      overflow: 'auto',
+      padding: 8,
+    }}>
+      {/* Summary header */}
+      <div style={{
+        display: 'flex',
+        gap: 12,
+        marginBottom: 12,
+        padding: '8px 12px',
+        background: theme.bg.tertiary,
+        borderRadius: 6,
+        fontSize: 11,
+        color: theme.text.secondary,
+      }}>
+        <span>
+          <strong>{filteredConnections.length}</strong> connections
+        </span>
+        {connectionValidation && (
+          <>
+            <span style={{ color: '#10B981' }}>
+              ✓ {filteredConnections.filter(c => connectionValidation.get(c.id)?.valid !== false).length} valid
+            </span>
+            {filteredConnections.filter(c => connectionValidation.get(c.id)?.valid === false).length > 0 && (
+              <span style={{ color: theme.error }}>
+                ✗ {filteredConnections.filter(c => connectionValidation.get(c.id)?.valid === false).length} invalid
+              </span>
+            )}
+          </>
+        )}
+      </div>
+
+      {/* Connection list */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+        {filteredConnections.map(conn => {
+          const validation = connectionValidation?.get(conn.id);
+          const isSelected = selectedConnectionId === conn.id;
+          const isEnabled = conn.enabled !== false;
+
+          return (
+            <div
+              key={conn.id}
+              onClick={() => onSelectConnection?.(isSelected ? null : conn.id)}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                padding: '8px 12px',
+                background: isSelected ? theme.accentPurpleMuted : theme.bg.secondary,
+                border: `1px solid ${isSelected ? theme.accentPurple : 'transparent'}`,
+                borderRadius: 6,
+                cursor: 'pointer',
+                opacity: isEnabled ? 1 : 0.5,
+              }}
+            >
+              {/* Validation status indicator */}
+              <div
+                style={{
+                  width: 8,
+                  height: 8,
+                  borderRadius: '50%',
+                  background: validation?.valid === false ? theme.error :
+                    validation?.message ? theme.warning : '#10B981',
+                  flexShrink: 0,
+                }}
+                title={validation?.message || 'Valid'}
+              />
+
+              {/* From node/port */}
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 4,
+                flex: 1,
+                minWidth: 0,
+              }}>
+                <span style={{
+                  color: theme.accentPurple,
+                  fontSize: 11,
+                  fontWeight: 500,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}>
+                  {getNodeLabel(conn.from.nodeId)}
+                </span>
+                <span style={{
+                  color: theme.text.tertiary,
+                  fontSize: 10,
+                  padding: '2px 6px',
+                  background: theme.bg.tertiary,
+                  borderRadius: 4,
+                }}>
+                  {conn.from.portName}
+                </span>
+              </div>
+
+              {/* Arrow */}
+              <SNIcon
+                name="arrowRight"
+                size="xs"
+                style={{ color: theme.text.tertiary, flexShrink: 0 }}
+              />
+
+              {/* To node/port */}
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 4,
+                flex: 1,
+                minWidth: 0,
+              }}>
+                <span style={{
+                  color: theme.accent,
+                  fontSize: 11,
+                  fontWeight: 500,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}>
+                  {getNodeLabel(conn.to.nodeId)}
+                </span>
+                <span style={{
+                  color: theme.text.tertiary,
+                  fontSize: 10,
+                  padding: '2px 6px',
+                  background: theme.bg.tertiary,
+                  borderRadius: 4,
+                }}>
+                  {conn.to.portName}
+                </span>
+              </div>
+
+              {/* Enabled/Disabled badge */}
+              {!isEnabled && (
+                <span style={{
+                  fontSize: 9,
+                  padding: '2px 6px',
+                  background: 'rgba(239, 68, 68, 0.2)',
+                  color: theme.error,
+                  borderRadius: 4,
+                  flexShrink: 0,
+                }}>
+                  DISABLED
+                </span>
+              )}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 };

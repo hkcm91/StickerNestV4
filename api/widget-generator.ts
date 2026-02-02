@@ -601,17 +601,22 @@ export default async function handler(req: any, res: any) {
     }
 
     // Check for API keys - Claude preferred, Replicate as fallback
-    const anthropicKey = process.env.ANTHROPIC_API_KEY;
-    const replicateKey = process.env.VITE_REPLICATE_API_TOKEN;
+    const body = req.body as {
+        requests?: GenerationRequest[];
+        apiKeys?: { anthropic?: string; replicate?: string };
+    };
+    const requestKeys = body?.apiKeys ?? {};
+    const anthropicKey = process.env.ANTHROPIC_API_KEY || requestKeys.anthropic;
+    const replicateKey = process.env.VITE_REPLICATE_API_TOKEN || requestKeys.replicate;
 
     if (!anthropicKey && !replicateKey) {
         return res.status(500).json({
-            error: 'No AI provider configured. Set ANTHROPIC_API_KEY (recommended) or VITE_REPLICATE_API_TOKEN.'
+            error: 'No AI provider configured. Set ANTHROPIC_API_KEY or VITE_REPLICATE_API_TOKEN, or pass apiKeys in the request.'
         });
     }
 
     try {
-        const { requests } = req.body as { requests: GenerationRequest[] };
+        const { requests } = body;
 
         if (!requests || !Array.isArray(requests)) {
             return res.status(400).json({ error: 'Invalid request: requests array required' });

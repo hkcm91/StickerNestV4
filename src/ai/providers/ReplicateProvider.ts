@@ -13,6 +13,7 @@ import type {
 } from './AIProvider';
 import { AIProviderError } from './AIProvider';
 import { MODEL_PRESETS } from './ModelRegistry';
+import { getRuntimeApiKey } from './runtimeApiKey';
 
 const REPLICATE_API_URL = 'https://api.replicate.com/v1/predictions';
 
@@ -97,6 +98,11 @@ export class ReplicateProvider implements AIProvider {
     this.abortController = new AbortController();
 
     try {
+      const runtimeKey = this.apiToken || getRuntimeApiKey('replicate') || '';
+      if (!this.apiToken && runtimeKey) {
+        this.apiToken = runtimeKey;
+      }
+
       // Call our local API proxy to avoid CORS issues
       const response = await fetch('/api/replicate', {
         method: 'POST',
@@ -109,6 +115,7 @@ export class ReplicateProvider implements AIProvider {
           max_tokens: options?.maxTokens || 4000,
           temperature: options?.temperature || 0.7,
           system_prompt: options?.systemPrompt,
+          apiKey: runtimeKey || undefined,
         }),
         signal: this.abortController.signal,
       });
@@ -266,7 +273,7 @@ export class ReplicateProvider implements AIProvider {
    * Check if provider is available
    */
   async isAvailable(): Promise<boolean> {
-    return !!this.apiToken;
+    return !!(this.apiToken || getRuntimeApiKey('replicate'));
   }
 
   /**

@@ -74,8 +74,10 @@ export const LayerPanel: React.FC<LayerPanelProps> = ({ isOpen, onClose }) => {
   } = useCanvasStore();
 
   // Get transform hierarchy for depth calculation
-  const transformStore = useTransformStore();
-  const transformVersion = transformStore.version; // Subscribe to transform changes
+  // Use selectors to avoid re-renders on every store state change
+  const transformVersion = useTransformStore(state => state.version);
+  const getAncestors = useTransformStore(state => state.getAncestors);
+  const getChildren = useTransformStore(state => state.getChildren);
 
   // Build layer tree - use getState() inside to avoid Map reference deps
   // Now includes parent-child hierarchy from TransformService
@@ -96,12 +98,12 @@ export const LayerPanel: React.FC<LayerPanelProps> = ({ isOpen, onClose }) => {
 
     // Helper to get depth from TransformService
     const getWidgetDepth = (widgetId: string): number => {
-      return transformStore.getAncestors(widgetId).length;
+      return getAncestors(widgetId).length;
     };
 
     // Helper to get children from TransformService
     const getWidgetChildren = (widgetId: string): string[] => {
-      return transformStore.getChildren(widgetId);
+      return getChildren(widgetId);
     };
 
     // Helper to build widget layer item with children
@@ -177,7 +179,7 @@ export const LayerPanel: React.FC<LayerPanelProps> = ({ isOpen, onClose }) => {
 
     // Sort by zIndex (highest first)
     return layers.sort((a, b) => b.zIndex - a.zIndex);
-  }, [widgetCount, groupCount, transformVersion, transformStore]); // Re-run when counts or hierarchy changes
+  }, [widgetCount, groupCount, transformVersion, getAncestors, getChildren]); // Re-run when counts or hierarchy changes
 
   const getWidgetDisplayName = (widget: WidgetInstance): string => {
     // Extract a nice display name from widget definition ID

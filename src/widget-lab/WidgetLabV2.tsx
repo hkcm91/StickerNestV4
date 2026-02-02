@@ -27,6 +27,8 @@ import type {
   LogEntry,
   PlannedNode,
 } from '../types/widgetLabExtended';
+import type { Pipeline, PipelineNode, PipelinePort, PipelineConnection, WidgetInstance } from '../types/domain';
+import type { WidgetManifest } from '../types/manifest';
 import {
   createWidgetLabSession,
   generateTimelineEventId,
@@ -44,15 +46,63 @@ import { PlannedNodeEditor } from './components/v2/PlannedNodeEditor';
 import { AIAssistantPanel } from './components/v2/AIAssistantPanel';
 import { WidgetTemplateLibrary } from './components/v2/WidgetTemplateLibrary';
 import type { WidgetTemplate } from './components/v2/WidgetTemplateLibrary';
+import { WidgetSelector } from './components/v2/WidgetSelector';
+import type { SelectableWidget } from '../types/widgetLabExtended';
 import { KeyboardShortcutsPanel } from './components/v2/KeyboardShortcutsPanel';
+import { ResizeHandle } from './components/v2/ResizeHandle';
+import { SavePipelineDialog } from './components/v2/SavePipelineDialog';
+import { PipelineTemplatesPanel } from './components/v2/PipelineTemplatesPanel';
+import { PipelineLibraryPanel } from './components/v2/PipelineLibraryPanel';
+import { ConnectionContextMenu } from './components/v2/ConnectionContextMenu';
+import { ConnectionPropertiesPanel } from './components/v2/ConnectionPropertiesPanel';
+import { SimplifiedCanvasView } from './components/v2/SimplifiedCanvasView';
+import { PIPELINE_PRESETS, type PipelinePreset } from '../presets/PipelinePresets';
 
-// Import service
+// Import services
 import { getWidgetLabService } from '../services/WidgetLabService';
+import { pipelineTemplateService } from '../services/pipelineTemplateService';
+import { listAllPipelines, savePipeline, createConnection } from '../services/pipelinesClient';
+import { PipelineRuntime } from '../runtime/PipelineRuntime';
+import { detectCompatiblePorts, extractPorts } from '../runtime/PortCompatibility';
 
 // Import hooks and utilities
 import { useLabHistory, useHistoryKeyboardShortcuts } from './hooks/useLabHistory';
 import { useClipboard, createClipboardKeyboardHandler } from './hooks/useClipboard';
+import { useConnectionKeyboardShortcuts } from './hooks/useConnectionKeyboardShortcuts';
+import { useConnectionValidation } from './hooks/useConnectionValidation';
+import { useConnectionSuggestions, type ConnectionSuggestion as LabConnectionSuggestion } from './hooks/useConnectionSuggestions';
+import { useToast } from '../shared-ui';
 import { downloadSession, readSessionFile, validateSession } from './utils/sessionIO';
+
+// Import extracted utilities and constants
+import {
+  DEMO_PIPELINE_NAME,
+  DEMO_WIDGET_FOLDERS,
+  DEMO_WIDGET_IDS,
+  DEMO_LAYOUT,
+  REGISTRY_WIDGET_IDS,
+  DEFAULT_PANEL_SIZES,
+  type DemoStatus,
+  type PanelSizes,
+} from './utils/widgetLabConstants';
+import {
+  generateId,
+  isDefinitionId,
+  normalizeDemoWidgetFolder,
+  resolveDefinitionId,
+  fetchBuiltinManifest,
+  fetchWidgetManifest,
+  buildPipelinePorts,
+  buildSelectablePorts,
+  computeBounds,
+  getPipelineNodePosition,
+  getPipelineBounds,
+  getWidgetBounds,
+  getPipelineOffset,
+  getPipelineInsertionPosition,
+  createFallbackDemoPipeline,
+  type Bounds,
+} from './utils/widgetLabUtils';
 
 // =============================================================================
 // TYPES
@@ -62,13 +112,6 @@ export interface WidgetLabV2Props {
   runtime: RuntimeContext;
   onSwitchToCanvas?: () => void;
   initialCanvasId?: string;
-}
-
-interface PanelSizes {
-  outliner: number;
-  inspector: number;
-  console: number;
-  assistant: number;
 }
 
 // =============================================================================
@@ -142,8 +185,47 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
   // Widget Template Library visibility
   const [showTemplates, setShowTemplates] = useState(false);
 
+  // Widget Selector visibility (for adding existing widgets to pipeline)
+  const [showWidgetSelector, setShowWidgetSelector] = useState(false);
+  const [showPipelineWidgetSelector, setShowPipelineWidgetSelector] = useState(false);
+
   // Keyboard Shortcuts Panel visibility
   const [showShortcuts, setShowShortcuts] = useState(false);
+
+  // Pipeline Template dialogs visibility
+  const [showSavePipelineDialog, setShowSavePipelineDialog] = useState(false);
+  const [showPipelineTemplates, setShowPipelineTemplates] = useState(false);
+
+  // Demo pipeline state
+  const [demoEnabled, setDemoEnabled] = useState(true);
+  const [demoStatus, setDemoStatus] = useState<DemoStatus>('idle');
+  const [demoError, setDemoError] = useState<string | null>(null);
+  const [demoPipeline, setDemoPipeline] = useState<Pipeline | null>(null);
+  const [demoTrigger, setDemoTrigger] = useState<{ widgetInstanceId: string; portName: string } | null>(null);
+  const [pipelineActivity, setPipelineActivity] = useState<Map<string, number>>(new Map());
+  const pipelineRuntimeRef = useRef<PipelineRuntime | null>(null);
+  const demoWidgetIdsRef = useRef<Set<string>>(new Set());
+  const demoCounterRef = useRef(0);
+
+  // Pipeline library state
+  const [showPipelineLibrary, setShowPipelineLibrary] = useState(false);
+  const [availablePipelines, setAvailablePipelines] = useState<Pipeline[]>([]);
+  const [loadedPipelines, setLoadedPipelines] = useState<Pipeline[]>([]);
+  const [activePipelineId, setActivePipelineId] = useState<string | null>(null);
+  const [pipelineLoadError, setPipelineLoadError] = useState<string | null>(null);
+  const pipelineWidgetIdsRef = useRef<Map<string, Set<string>>>(new Map());
+  const [registryWidgets, setRegistryWidgets] = useState<SelectableWidget[]>([]);
+  const registryManifestsRef = useRef<Map<string, WidgetManifest>>(new Map());
+
+  // Connection selection state
+  const [selectedConnectionId, setSelectedConnectionId] = useState<string | null>(null);
+  const [connectionContextMenu, setConnectionContextMenu] = useState<{ connectionId: string; position: { x: number; y: number } } | null>(null);
+
+  // Toast notifications
+  const toast = useToast();
+
+  // Store last deleted connection for undo support
+  const lastDeletedConnectionRef = useRef<{ connection: PipelineConnection; pipelineId: string } | null>(null);
 
   // System status - separate from session to avoid history pollution
   const [systemStatus, setSystemStatus] = useState<WidgetLabSession['systems']>({
@@ -156,7 +238,12 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
   const widgetsMap = useCanvasStore(state => state.widgets);
   const groupsMap = useCanvasStore(state => state.groups);
   const selection = useCanvasStore(state => state.selection);
-  const transformStore = useTransformStore();
+  const addWidget = useCanvasStore(state => state.addWidget);
+  const removeWidget = useCanvasStore(state => state.removeWidget);
+
+  // Use a selector for stable action reference - avoids re-renders on every store state change
+  const getChildren = useTransformStore(state => state.getChildren);
+  const transformStore = useMemo(() => ({ getChildren }), [getChildren]);
 
   // Event log
   const [logs, setLogs] = useState<LogEntry[]>([]);
@@ -240,6 +327,724 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
   }, [runtime, widgetsMap]);
 
   // =========================================================================
+  // DEMO PIPELINE SETUP
+  // =========================================================================
+
+  const cleanupDemoWidgets = useCallback(() => {
+    demoWidgetIdsRef.current.forEach(id => removeWidget(id));
+    demoWidgetIdsRef.current.clear();
+  }, [removeWidget]);
+
+  const ensurePipelineRuntime = useCallback(() => {
+    if (!pipelineRuntimeRef.current) {
+      pipelineRuntimeRef.current = new PipelineRuntime(runtime.canvasId, runtime.eventBus, true);
+    }
+    return pipelineRuntimeRef.current;
+  }, [runtime]);
+
+  interface PipelineBuildOptions {
+    source: 'demo' | 'library';
+    instancePrefix: string;
+    positionOffset?: { x: number; y: number };
+    includeTrigger?: boolean;
+  }
+
+  const buildPipelineFromSource = useCallback(async (pipeline: Pipeline, options: PipelineBuildOptions) => {
+    const manifestMap = new Map<string, WidgetManifest>();
+    const positionOffset = options.positionOffset ?? { x: 0, y: 0 };
+
+    for (const node of pipeline.nodes) {
+      if (!node.widgetInstanceId && !node.label) continue;
+      let defId = node.widgetInstanceId || '';
+      if (defId && !isDefinitionId(defId) && node.label && isDefinitionId(node.label)) {
+        defId = node.label;
+      }
+      if (!defId || manifestMap.has(defId)) continue;
+      const manifest = await fetchWidgetManifest(defId);
+      if (manifest) {
+        manifestMap.set(defId, manifest);
+      }
+    }
+
+    const enrichedNodes = pipeline.nodes.map((node, index) => {
+      const definitionId = resolveDefinitionId(node);
+      const manifest = manifestMap.get(definitionId) || null;
+      const inputs = buildPipelinePorts(manifest, 'input');
+      const outputs = buildPipelinePorts(manifest, 'output');
+      return {
+        ...node,
+        label: node.label || manifest?.name || definitionId,
+        inputs: inputs.length > 0 ? inputs : node.inputs,
+        outputs: outputs.length > 0 ? outputs : node.outputs,
+      };
+    });
+
+    const enrichedPipeline: Pipeline = {
+      ...pipeline,
+      nodes: enrichedNodes,
+    };
+
+    const widgetInstances: WidgetInstance[] = enrichedNodes.map((node, index) => {
+      const rawId = node.widgetInstanceId || '';
+      const treatAsDefinition = !rawId || isDefinitionId(rawId);
+      const definitionId = resolveDefinitionId(node);
+      const instanceId = treatAsDefinition ? `${options.instancePrefix}-${node.id}` : rawId;
+      const manifest = manifestMap.get(definitionId) || null;
+      const size = manifest?.size || {};
+      const basePosition = getPipelineNodePosition(node, index);
+      const position = {
+        x: basePosition.x + positionOffset.x,
+        y: basePosition.y + positionOffset.y,
+      };
+
+      return {
+        id: instanceId,
+        canvasId: runtime.canvasId,
+        widgetDefId: definitionId,
+        version: manifest?.version,
+        position,
+        sizePreset: 'md',
+        width: size.width || 260,
+        height: size.height || 180,
+        rotation: 0,
+        zIndex: index + 1,
+        state: {},
+        name: manifest?.name || node.label || definitionId,
+        metadata: {
+          source: options.source,
+          pipelineId: pipeline.id,
+          pipelineName: pipeline.name,
+          demoPipelineId: options.source === 'demo' ? pipeline.id : undefined,
+        },
+      };
+    });
+
+    let trigger: { widgetInstanceId: string; portName: string } | null = null;
+    if (options.includeTrigger) {
+      const connection = enrichedPipeline.connections[0];
+      if (connection) {
+        const sourceNode = enrichedNodes.find(n => n.id === connection.from.nodeId);
+        if (sourceNode) {
+          const sourceWidget = widgetInstances.find(w =>
+            sourceNode.widgetInstanceId === w.id ||
+            sourceNode.widgetInstanceId === w.widgetDefId ||
+            sourceNode.label === w.widgetDefId
+          ) || widgetInstances[0];
+          if (sourceWidget) {
+            trigger = {
+              widgetInstanceId: sourceWidget.id,
+              portName: connection.from.portName,
+            };
+          }
+        }
+      }
+    }
+
+    return { enrichedPipeline, widgetInstances, manifestMap, trigger };
+  }, [runtime.canvasId]);
+
+  const loadDemoPipeline = useCallback(async () => {
+    setDemoStatus('loading');
+    setDemoError(null);
+
+    try {
+      const pipelines = await listAllPipelines();
+      let pipeline = pipelines.find(p => p.nodes.length > 0 && p.connections.length > 0) || null;
+
+      if (!pipeline) {
+        pipeline = createFallbackDemoPipeline();
+        await savePipeline(pipeline);
+      }
+
+      const { enrichedPipeline, widgetInstances, manifestMap, trigger } = await buildPipelineFromSource(pipeline, {
+        source: 'demo',
+        instancePrefix: 'demo',
+        includeTrigger: true,
+      });
+
+      cleanupDemoWidgets();
+      widgetInstances.forEach(addWidget);
+      demoWidgetIdsRef.current = new Set(widgetInstances.map(w => w.id));
+
+      setDemoPipeline(enrichedPipeline);
+      setDemoTrigger(trigger);
+      setDemoStatus('ready');
+
+      const runtimeInstance = ensurePipelineRuntime();
+      widgetInstances.forEach(widget => runtimeInstance.registerWidget(widget.id, widget.widgetDefId));
+      manifestMap.forEach((manifest, defId) => runtimeInstance.registerManifest(defId, manifest));
+    } catch (error) {
+      setDemoStatus('error');
+      setDemoError(error instanceof Error ? error.message : 'Failed to load demo pipeline');
+    }
+  }, [addWidget, buildPipelineFromSource, cleanupDemoWidgets, ensurePipelineRuntime]);
+
+  const handleToggleDemo = useCallback(() => {
+    setDemoEnabled(prev => !prev);
+  }, []);
+
+  const triggerDemoEvent = useCallback(() => {
+    if (!demoTrigger) return;
+
+    demoCounterRef.current += 1;
+    const tick = demoCounterRef.current;
+    const port = demoTrigger.portName.toLowerCase();
+
+    let value: any = { value: tick, timestamp: Date.now() };
+    if (port.includes('click')) {
+      value = { count: tick, timestamp: Date.now() };
+    } else if (port.includes('tick') || port.includes('value') || port.includes('progress')) {
+      value = tick % 100;
+    }
+
+    runtime.eventBus.emit({
+      type: 'widget:output',
+      scope: 'widget',
+      payload: {
+        widgetInstanceId: demoTrigger.widgetInstanceId,
+        portName: demoTrigger.portName,
+        value,
+      },
+    });
+  }, [demoTrigger, runtime.eventBus]);
+
+  useEffect(() => {
+    if (!demoEnabled) {
+      cleanupDemoWidgets();
+      setDemoPipeline(null);
+      setDemoTrigger(null);
+      setDemoStatus('idle');
+      setDemoError(null);
+      if (loadedPipelines.length === 0) {
+        setPipelineActivity(new Map());
+        if (pipelineRuntimeRef.current) {
+          pipelineRuntimeRef.current.destroy();
+          pipelineRuntimeRef.current = null;
+        }
+      }
+      return;
+    }
+
+    let cancelled = false;
+    loadDemoPipeline().catch(() => {
+      if (!cancelled) {
+        setDemoStatus('error');
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [demoEnabled, loadedPipelines.length, cleanupDemoWidgets, loadDemoPipeline]);
+
+  useEffect(() => {
+    if (!demoEnabled && loadedPipelines.length === 0) return;
+    const unsub = runtime.eventBus.on('pipeline:activity', (event: any) => {
+      const connectionId = event?.payload?.connectionId;
+      if (!connectionId) return;
+      setPipelineActivity(prev => {
+        const next = new Map(prev);
+        next.set(connectionId, Date.now());
+        return next;
+      });
+    });
+    return () => unsub();
+  }, [demoEnabled, loadedPipelines.length, runtime.eventBus]);
+
+  useEffect(() => {
+    return () => {
+      if (pipelineRuntimeRef.current) {
+        pipelineRuntimeRef.current.destroy();
+        pipelineRuntimeRef.current = null;
+      }
+    };
+  }, []);
+
+  // =========================================================================
+  // PIPELINE LIBRARY
+  // =========================================================================
+
+  const activePipelines = useMemo(() => {
+    const pipelines: Pipeline[] = [...loadedPipelines];
+    if (demoEnabled && demoStatus === 'ready' && demoPipeline) {
+      pipelines.unshift(demoPipeline);
+    }
+    return pipelines;
+  }, [demoEnabled, demoStatus, demoPipeline, loadedPipelines]);
+
+  const loadedPipelineIds = useMemo(() => {
+    const ids = new Set(loadedPipelines.map(p => p.id));
+    if (demoEnabled && demoPipeline) {
+      ids.add(demoPipeline.id);
+    }
+    return ids;
+  }, [demoEnabled, demoPipeline, loadedPipelines]);
+
+  const activePipeline = useMemo(() => {
+    if (!activePipelineId) return null;
+    return loadedPipelines.find(p => p.id === activePipelineId) || null;
+  }, [activePipelineId, loadedPipelines]);
+
+  // Get selected connection object (must be after activePipeline)
+  const selectedConnection = useMemo(() => {
+    if (!selectedConnectionId || !activePipeline) return null;
+    return activePipeline.connections.find(c => c.id === selectedConnectionId) || null;
+  }, [selectedConnectionId, activePipeline]);
+
+  useEffect(() => {
+    if (loadedPipelines.length === 0) {
+      if (activePipelineId) {
+        setActivePipelineId(null);
+      }
+      return;
+    }
+
+    if (!activePipelineId || !loadedPipelines.some(p => p.id === activePipelineId)) {
+      setActivePipelineId(loadedPipelines[0].id);
+    }
+  }, [activePipelineId, loadedPipelines]);
+
+  const refreshPipelineLibrary = useCallback(async () => {
+    setPipelineLoadError(null);
+    try {
+      const pipelines = await listAllPipelines();
+      setAvailablePipelines(pipelines);
+    } catch (error) {
+      setPipelineLoadError(error instanceof Error ? error.message : 'Failed to load pipelines');
+    }
+  }, []);
+
+  useEffect(() => {
+    if (showPipelineLibrary) {
+      refreshPipelineLibrary().catch(() => {
+        setPipelineLoadError('Failed to load pipelines');
+      });
+    }
+  }, [showPipelineLibrary, refreshPipelineLibrary]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadRegistryWidgets = async () => {
+      const widgets: SelectableWidget[] = [];
+      const manifests = new Map<string, WidgetManifest>();
+
+      for (const widgetId of REGISTRY_WIDGET_IDS) {
+        const manifest = await fetchWidgetManifest(widgetId);
+        if (!manifest) continue;
+
+        const definitionId = manifest.id || widgetId;
+        manifests.set(definitionId, manifest);
+
+        widgets.push({
+          id: `registry-${definitionId}`,
+          name: manifest.name || definitionId,
+          source: 'registry',
+          category: manifest.category || 'utility',
+          description: manifest.description,
+          inputs: buildSelectablePorts(manifest, 'input'),
+          outputs: buildSelectablePorts(manifest, 'output'),
+          definitionId,
+          kind: (manifest as any).kind,
+          thumbnail: (manifest as any).thumbnail,
+        });
+      }
+
+      widgets.sort((a, b) => a.name.localeCompare(b.name));
+
+      if (!cancelled) {
+        registryManifestsRef.current = manifests;
+        setRegistryWidgets(widgets);
+      }
+    };
+
+    loadRegistryWidgets().catch(() => {
+      if (!cancelled) {
+        setRegistryWidgets([]);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleAddPipelineToLab = useCallback(async (pipeline: Pipeline) => {
+    if (loadedPipelines.some(p => p.id === pipeline.id)) {
+      setActivePipelineId(pipeline.id);
+      return;
+    }
+
+    if (demoEnabled && demoPipeline?.id === pipeline.id) {
+      setPipelineLoadError('Demo pipeline is already active. Disable demo to edit it.');
+      return;
+    }
+
+    setPipelineLoadError(null);
+
+    try {
+      const existingWidgets = widgetsMap ? Array.from(widgetsMap.values()) : [];
+      const offset = getPipelineOffset(pipeline, existingWidgets);
+      const { enrichedPipeline, widgetInstances, manifestMap } = await buildPipelineFromSource(pipeline, {
+        source: 'library',
+        instancePrefix: `lab-${pipeline.id}`,
+        positionOffset: offset,
+      });
+
+      const newWidgetIds = new Set<string>();
+      widgetInstances.forEach(widget => {
+        if (!widgetsMap?.has(widget.id)) {
+          addWidget(widget);
+          newWidgetIds.add(widget.id);
+        }
+      });
+      pipelineWidgetIdsRef.current.set(enrichedPipeline.id, newWidgetIds);
+
+      setLoadedPipelines(prev => [...prev, enrichedPipeline]);
+      setActivePipelineId(enrichedPipeline.id);
+
+      const runtimeInstance = ensurePipelineRuntime();
+      widgetInstances.forEach(widget => runtimeInstance.registerWidget(widget.id, widget.widgetDefId));
+      manifestMap.forEach((manifest, defId) => runtimeInstance.registerManifest(defId, manifest));
+
+      const logEntry: LogEntry = {
+        id: generateTimelineEventId(),
+        timestamp: Date.now(),
+        severity: 'info',
+        category: 'system',
+        message: `Loaded pipeline: ${pipeline.name}`,
+      };
+      logsRef.current = [...logsRef.current, logEntry];
+      setLogs([...logsRef.current]);
+    } catch (error) {
+      setPipelineLoadError(error instanceof Error ? error.message : 'Failed to load pipeline');
+    }
+  }, [addWidget, buildPipelineFromSource, demoEnabled, demoPipeline, ensurePipelineRuntime, loadedPipelines, setActivePipelineId, setLoadedPipelines, setLogs, setPipelineLoadError, widgetsMap]);
+
+  const handleRemovePipelineFromLab = useCallback((pipelineId: string) => {
+    const widgetIds = pipelineWidgetIdsRef.current.get(pipelineId);
+    if (widgetIds) {
+      widgetIds.forEach(id => removeWidget(id));
+    }
+    pipelineWidgetIdsRef.current.delete(pipelineId);
+
+    setLoadedPipelines(prev => prev.filter(p => p.id !== pipelineId));
+    if (activePipelineId === pipelineId) {
+      const remaining = loadedPipelines.filter(p => p.id !== pipelineId);
+      setActivePipelineId(remaining[0]?.id ?? null);
+    }
+
+    const logEntry: LogEntry = {
+      id: generateTimelineEventId(),
+      timestamp: Date.now(),
+      severity: 'info',
+      category: 'system',
+      message: `Removed pipeline: ${pipelineId}`,
+    };
+    logsRef.current = [...logsRef.current, logEntry];
+    setLogs([...logsRef.current]);
+  }, [activePipelineId, loadedPipelines, removeWidget, setActivePipelineId, setLoadedPipelines, setLogs]);
+
+  const handleSetActivePipeline = useCallback((pipelineId: string) => {
+    setActivePipelineId(pipelineId);
+  }, []);
+
+  const createPipelineFromPreset = useCallback(async (preset: PipelinePreset): Promise<Pipeline> => {
+    const now = new Date().toISOString();
+
+    // Create nodes first
+    const nodes: PipelineNode[] = preset.widgetIds.map((widgetDefId, index) => ({
+      id: generateId('node'),
+      widgetInstanceId: widgetDefId,
+      type: 'widget',
+      position: { x: 120 + index * 280, y: 140 + (index % 2) * 200 },
+      label: widgetDefId.split('.').pop() || widgetDefId,
+    }));
+
+    // Fetch manifests for all widgets to generate auto-connections
+    const manifestMap = new Map<string, WidgetManifest>();
+    for (const widgetDefId of preset.widgetIds) {
+      const manifest = await fetchWidgetManifest(widgetDefId);
+      if (manifest) {
+        manifestMap.set(widgetDefId, manifest);
+      }
+    }
+
+    // Auto-generate connections between adjacent widgets based on port compatibility
+    const connections: PipelineConnection[] = [];
+    for (let i = 0; i < nodes.length - 1; i++) {
+      const sourceNode = nodes[i];
+      const targetNode = nodes[i + 1];
+      const sourceManifest = manifestMap.get(sourceNode.widgetInstanceId || '');
+      const targetManifest = manifestMap.get(targetNode.widgetInstanceId || '');
+
+      if (sourceManifest && targetManifest) {
+        // Find best compatible connection between source outputs and target inputs
+        const compatibilities = detectCompatiblePorts(sourceManifest, targetManifest);
+        // Get the highest-scored compatible connection
+        const bestConnection = compatibilities.find(c => c.score >= 0.3 && c.level !== 'incompatible');
+
+        if (bestConnection) {
+          connections.push({
+            id: generateId('conn'),
+            from: { nodeId: sourceNode.id, portName: bestConnection.output.name },
+            to: { nodeId: targetNode.id, portName: bestConnection.input.name },
+            enabled: true,
+          });
+
+          // Enrich nodes with port info
+          const sourcePorts = extractPorts(sourceManifest);
+          const targetPorts = extractPorts(targetManifest);
+          sourceNode.outputs = sourcePorts.outputs.map(p => ({
+            name: p.name,
+            direction: 'output' as const,
+            type: p.type,
+            description: p.description,
+          }));
+          sourceNode.inputs = sourcePorts.inputs.map(p => ({
+            name: p.name,
+            direction: 'input' as const,
+            type: p.type,
+            description: p.description,
+          }));
+          targetNode.outputs = targetPorts.outputs.map(p => ({
+            name: p.name,
+            direction: 'output' as const,
+            type: p.type,
+            description: p.description,
+          }));
+          targetNode.inputs = targetPorts.inputs.map(p => ({
+            name: p.name,
+            direction: 'input' as const,
+            type: p.type,
+            description: p.description,
+          }));
+        }
+      }
+    }
+
+    console.log('[WidgetLab] Created preset pipeline with', connections.length, 'auto-connections');
+
+    return {
+      id: `preset-${preset.id}-${Date.now().toString(36)}`,
+      canvasId: runtime.canvasId,
+      name: preset.name,
+      description: preset.description,
+      enabled: true,
+      createdAt: now,
+      updatedAt: now,
+      nodes,
+      connections,
+    };
+  }, [runtime.canvasId]);
+
+  const handleAddPresetToLab = useCallback(async (preset: PipelinePreset) => {
+    try {
+      const pipeline = await createPipelineFromPreset(preset);
+      const result = await savePipeline(pipeline);
+      if (!result.success) {
+        setPipelineLoadError('Failed to save pipeline preset.');
+        return;
+      }
+
+      setAvailablePipelines(prev => [pipeline, ...prev]);
+      await handleAddPipelineToLab(pipeline);
+    } catch (error) {
+      setPipelineLoadError(error instanceof Error ? error.message : 'Failed to add pipeline preset');
+    }
+  }, [createPipelineFromPreset, handleAddPipelineToLab, setAvailablePipelines, setPipelineLoadError]);
+
+  const handleAddWidgetToPipeline = useCallback((widget: SelectableWidget) => {
+    if (!activePipeline) {
+      setPipelineLoadError('Select an active pipeline first.');
+      return;
+    }
+
+    let widgetInstance: WidgetInstance | null = null;
+    let createdInstance = false;
+    let manifest: WidgetManifest | null = null;
+
+    if (widget.source === 'canvas') {
+      if (!widget.instanceId) {
+        setPipelineLoadError('Selected widget is missing an instance ID.');
+        return;
+      }
+
+      widgetInstance = widgetsMap?.get(widget.instanceId) || null;
+      if (!widgetInstance) {
+        setPipelineLoadError('Selected widget is no longer on the canvas.');
+        return;
+      }
+
+      const alreadyInPipeline = activePipeline.nodes.some(node => node.widgetInstanceId === widget.instanceId);
+      if (alreadyInPipeline) {
+        setPipelineLoadError('That widget is already part of the active pipeline.');
+        return;
+      }
+    } else if (widget.source === 'registry' || widget.source === 'template') {
+      if (!widget.definitionId) {
+        setPipelineLoadError('Widget definition is missing for this item.');
+        return;
+      }
+
+      manifest = registryManifestsRef.current.get(widget.definitionId) || null;
+      if (!manifest) {
+        setPipelineLoadError('Widget definition not found for this template.');
+        return;
+      }
+
+      const insertionIndex = activePipeline.nodes.length;
+      const position = getPipelineInsertionPosition(activePipeline, insertionIndex);
+      const size = manifest.size || {};
+      const newId = `pipeline-${widget.definitionId}-${Date.now().toString(36)}`;
+
+      widgetInstance = {
+        id: newId,
+        canvasId: runtime.canvasId,
+        widgetDefId: widget.definitionId,
+        version: manifest.version,
+        position,
+        sizePreset: 'md',
+        width: size.width || 260,
+        height: size.height || 180,
+        rotation: 0,
+        zIndex: (widgetsMap?.size || 0) + 1,
+        state: {},
+        name: manifest.name || widget.name,
+        metadata: {
+          source: 'pipeline-add',
+          pipelineId: activePipeline.id,
+          pipelineName: activePipeline.name,
+        },
+      };
+
+      addWidget(widgetInstance);
+      createdInstance = true;
+    } else {
+      setPipelineLoadError('Only canvas or library widgets can be added right now.');
+      return;
+    }
+
+    const inputs = widget.inputs.map(input => ({
+      name: input.name,
+      direction: 'input' as const,
+      type: input.type || 'any',
+      description: input.description,
+    }));
+    const outputs = widget.outputs.map(output => ({
+      name: output.name,
+      direction: 'output' as const,
+      type: output.type || 'any',
+      description: output.description,
+    }));
+
+    if (!widgetInstance) {
+      setPipelineLoadError('Unable to add widget instance to pipeline.');
+      return;
+    }
+
+    const newNode: PipelineNode = {
+      id: generateId('node'),
+      widgetInstanceId: widgetInstance.id,
+      type: 'widget',
+      position: { x: widgetInstance.position.x, y: widgetInstance.position.y },
+      label: widgetInstance.name || widget.name,
+      inputs,
+      outputs,
+    };
+
+    const updatedPipeline: Pipeline = {
+      ...activePipeline,
+      nodes: [...activePipeline.nodes, newNode],
+      updatedAt: new Date().toISOString(),
+    };
+
+    setLoadedPipelines(prev => prev.map(p => (p.id === updatedPipeline.id ? updatedPipeline : p)));
+    setAvailablePipelines(prev => prev.map(p => (p.id === updatedPipeline.id ? updatedPipeline : p)));
+    savePipeline(updatedPipeline).catch(() => {
+      setPipelineLoadError('Failed to save pipeline node.');
+    });
+
+    const logEntry: LogEntry = {
+      id: generateTimelineEventId(),
+      timestamp: Date.now(),
+      severity: 'info',
+      category: 'system',
+      message: `Added widget to ${updatedPipeline.name}: ${widget.name}`,
+    };
+    logsRef.current = [...logsRef.current, logEntry];
+    setLogs([...logsRef.current]);
+
+    if (createdInstance) {
+      const pipelineWidgets = pipelineWidgetIdsRef.current.get(activePipeline.id) ?? new Set<string>();
+      pipelineWidgets.add(widgetInstance.id);
+      pipelineWidgetIdsRef.current.set(activePipeline.id, pipelineWidgets);
+
+      const runtimeInstance = ensurePipelineRuntime();
+      runtimeInstance.registerWidget(widgetInstance.id, widgetInstance.widgetDefId);
+      if (manifest && widgetInstance.widgetDefId) {
+        runtimeInstance.registerManifest(widgetInstance.widgetDefId, manifest);
+      }
+    }
+
+    setShowPipelineWidgetSelector(false);
+  }, [activePipeline, addWidget, ensurePipelineRuntime, runtime.canvasId, setAvailablePipelines, setLoadedPipelines, setPipelineLoadError, setLogs, setShowPipelineWidgetSelector, widgetsMap]);
+
+  useEffect(() => {
+    if (activePipelines.length === 0) {
+      if (demoEnabled && demoStatus === 'loading') {
+        return;
+      }
+      if (pipelineRuntimeRef.current) {
+        pipelineRuntimeRef.current.destroy();
+        pipelineRuntimeRef.current = null;
+      }
+      return;
+    }
+
+    const runtimeInstance = ensurePipelineRuntime();
+    const runtimePipelines = activePipelines.map(pipeline => {
+      if (pipeline.canvasId === runtime.canvasId || pipeline.canvasId === 'default') {
+        return pipeline;
+      }
+      return { ...pipeline, canvasId: runtime.canvasId };
+    });
+    runtimeInstance.loadPipelines(runtimePipelines);
+  }, [activePipelines, demoEnabled, demoStatus, ensurePipelineRuntime, runtime.canvasId]);
+
+  useEffect(() => {
+    if (activePipelines.length === 0 || !widgetsMap) return;
+    const runtimeInstance = ensurePipelineRuntime();
+    runtimeInstance.updateLiveWidgets(
+      Array.from(widgetsMap.values()).map(widget => ({
+        id: widget.id,
+        widgetDefId: widget.widgetDefId,
+      }))
+    );
+  }, [activePipelines.length, ensurePipelineRuntime, widgetsMap]);
+
+  useEffect(() => {
+    if (activePipelines.length === 0) {
+      setPipelineActivity(new Map());
+      return;
+    }
+
+    const activeConnectionIds = new Set(
+      activePipelines.flatMap(pipeline => pipeline.connections.map(conn => conn.id))
+    );
+    setPipelineActivity(prev => {
+      if (prev.size === 0) return prev;
+      const next = new Map<string, number>();
+      prev.forEach((timestamp, connectionId) => {
+        if (activeConnectionIds.has(connectionId)) {
+          next.set(connectionId, timestamp);
+        }
+      });
+      return next;
+    });
+  }, [activePipelines]);
+
+  // =========================================================================
   // SESSION ACTIONS
   // =========================================================================
 
@@ -274,6 +1079,261 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
       return { ...prev, expandedNodeIds: expanded };
     }, `Toggle node expand`);
   }, [setSession]);
+
+  const findPipelineNodeForWidget = useCallback((pipeline: Pipeline, widgetId: string) => {
+    const widget = widgetsMap?.get(widgetId);
+    console.log('[Pipeline] findPipelineNodeForWidget:', { widgetId, widget: widget ? { id: widget.id, widgetDefId: widget.widgetDefId } : null });
+    if (!widget) return null;
+    const found = pipeline.nodes.find(node =>
+      node.widgetInstanceId === widget.id ||
+      node.widgetInstanceId === widget.widgetDefId ||
+      node.label === widget.widgetDefId
+    ) || null;
+    console.log('[Pipeline] findPipelineNodeForWidget result:', found ? { id: found.id, widgetInstanceId: found.widgetInstanceId } : null);
+    return found;
+  }, [widgetsMap]);
+
+  const parsePortRef = useCallback((portId: string) => {
+    if (portId.includes('-input-')) {
+      return { direction: 'input' as const, name: portId.split('-input-')[1] || '' };
+    }
+    if (portId.includes('-output-')) {
+      return { direction: 'output' as const, name: portId.split('-output-')[1] || '' };
+    }
+    if (portId === 'in') {
+      return { direction: 'input' as const, name: '' };
+    }
+    if (portId === 'out') {
+      return { direction: 'output' as const, name: '' };
+    }
+    return { direction: 'output' as const, name: portId };
+  }, []);
+
+  const resolvePortName = useCallback((node: PipelineNode, direction: 'input' | 'output', preferredName?: string) => {
+    if (preferredName) return preferredName;
+    const ports = direction === 'input' ? node.inputs : node.outputs;
+    if (ports && ports.length > 0) {
+      return ports[0].name;
+    }
+    return direction === 'input' ? 'input' : 'output';
+  }, []);
+
+  const handleCreatePipelineConnection = useCallback((from: { nodeId: string; portId: string }, to: { nodeId: string; portId: string }) => {
+    console.log('[Pipeline] handleCreatePipelineConnection called:', { from, to });
+
+    if (!activePipeline) {
+      console.log('[Pipeline] No active pipeline!');
+      setPipelineLoadError('Select an active pipeline before creating connections.');
+      return;
+    }
+    console.log('[Pipeline] Active pipeline:', activePipeline.id, activePipeline.name);
+    console.log('[Pipeline] Pipeline nodes:', activePipeline.nodes.map(n => ({ id: n.id, widgetInstanceId: n.widgetInstanceId, label: n.label })));
+
+    const fromPort = parsePortRef(from.portId);
+    const toPort = parsePortRef(to.portId);
+    console.log('[Pipeline] Parsed ports:', { fromPort, toPort });
+
+    let source = { widgetId: from.nodeId, port: fromPort };
+    let target = { widgetId: to.nodeId, port: toPort };
+
+    if (source.port.direction === 'input' && target.port.direction === 'output') {
+      [source, target] = [target, source];
+    }
+
+    if (source.port.direction === target.port.direction) {
+      console.log('[Pipeline] Same direction ports - invalid');
+      setPipelineLoadError('Connect an output port to an input port.');
+      return;
+    }
+
+    console.log('[Pipeline] Looking for pipeline nodes for widgets:', { sourceWidgetId: source.widgetId, targetWidgetId: target.widgetId });
+    const fromNode = findPipelineNodeForWidget(activePipeline, source.widgetId);
+    const toNode = findPipelineNodeForWidget(activePipeline, target.widgetId);
+    console.log('[Pipeline] Found pipeline nodes:', { fromNode: fromNode?.id, toNode: toNode?.id });
+
+    if (!fromNode || !toNode) {
+      console.log('[Pipeline] Widget(s) not found in pipeline!');
+      setPipelineLoadError('Selected widgets are not part of the active pipeline.');
+      return;
+    }
+
+    const fromPortName = resolvePortName(fromNode, 'output', source.port.name);
+    const toPortName = resolvePortName(toNode, 'input', target.port.name);
+
+    const exists = activePipeline.connections.some(conn =>
+      conn.from.nodeId === fromNode.id &&
+      conn.from.portName === fromPortName &&
+      conn.to.nodeId === toNode.id &&
+      conn.to.portName === toPortName
+    );
+    if (exists) return;
+
+    const newConnection = createConnection(fromNode.id, fromPortName, toNode.id, toPortName);
+    const updatedPipeline: Pipeline = {
+      ...activePipeline,
+      connections: [...activePipeline.connections, newConnection],
+      updatedAt: new Date().toISOString(),
+    };
+
+    setLoadedPipelines(prev => prev.map(p => (p.id === updatedPipeline.id ? updatedPipeline : p)));
+    setAvailablePipelines(prev => prev.map(p => (p.id === updatedPipeline.id ? updatedPipeline : p)));
+    savePipeline(updatedPipeline).catch(() => {
+      setPipelineLoadError('Failed to save pipeline connection.');
+    });
+
+    // Show success toast
+    toast.success(`Connection created: ${fromPortName} → ${toPortName}`, {
+      duration: 3000,
+    });
+
+    const logEntry: LogEntry = {
+      id: generateTimelineEventId(),
+      timestamp: Date.now(),
+      severity: 'info',
+      category: 'system',
+      message: `Added connection in ${updatedPipeline.name}: ${fromPortName} → ${toPortName}`,
+    };
+    logsRef.current = [...logsRef.current, logEntry];
+    setLogs([...logsRef.current]);
+  }, [activePipeline, findPipelineNodeForWidget, parsePortRef, resolvePortName, setAvailablePipelines, setLoadedPipelines, setPipelineLoadError, setLogs, toast]);
+
+  // Handle undoing the last deleted connection
+  const handleUndoDeleteConnection = useCallback(() => {
+    const lastDeleted = lastDeletedConnectionRef.current;
+    if (!lastDeleted) return;
+
+    // Find the pipeline
+    const pipeline = loadedPipelines.find(p => p.id === lastDeleted.pipelineId);
+    if (!pipeline) return;
+
+    // Restore the connection
+    const updatedPipeline: Pipeline = {
+      ...pipeline,
+      connections: [...pipeline.connections, lastDeleted.connection],
+      updatedAt: new Date().toISOString(),
+    };
+
+    setLoadedPipelines(prev => prev.map(p => p.id === updatedPipeline.id ? updatedPipeline : p));
+    setAvailablePipelines(prev => prev.map(p => p.id === updatedPipeline.id ? updatedPipeline : p));
+    savePipeline(updatedPipeline).catch(() => {
+      setPipelineLoadError('Failed to save pipeline after restoring connection.');
+    });
+
+    // Clear the last deleted reference
+    lastDeletedConnectionRef.current = null;
+
+    toast.success('Connection restored');
+  }, [loadedPipelines, setAvailablePipelines, setLoadedPipelines, setPipelineLoadError, toast]);
+
+  // Handle deleting a pipeline connection
+  const handleDeletePipelineConnection = useCallback((connectionId: string) => {
+    if (!activePipeline) return;
+
+    const connection = activePipeline.connections.find(c => c.id === connectionId);
+    if (!connection) return;
+
+    // Store for undo
+    lastDeletedConnectionRef.current = {
+      connection,
+      pipelineId: activePipeline.id,
+    };
+
+    const updatedPipeline: Pipeline = {
+      ...activePipeline,
+      connections: activePipeline.connections.filter(c => c.id !== connectionId),
+      updatedAt: new Date().toISOString(),
+    };
+
+    setLoadedPipelines(prev => prev.map(p => p.id === updatedPipeline.id ? updatedPipeline : p));
+    setAvailablePipelines(prev => prev.map(p => p.id === updatedPipeline.id ? updatedPipeline : p));
+    savePipeline(updatedPipeline).catch(() => {
+      setPipelineLoadError('Failed to save pipeline after deleting connection.');
+    });
+
+    // Clear selection
+    setSelectedConnectionId(null);
+
+    // Show toast with undo action
+    toast.info(`Connection deleted: ${connection.from.portName} → ${connection.to.portName}`, {
+      action: {
+        label: 'Undo',
+        onClick: handleUndoDeleteConnection,
+      },
+      duration: 6000,
+    });
+
+    const logEntry: LogEntry = {
+      id: generateTimelineEventId(),
+      timestamp: Date.now(),
+      severity: 'info',
+      category: 'system',
+      message: `Deleted connection in ${updatedPipeline.name}: ${connection.from.portName} → ${connection.to.portName}`,
+    };
+    logsRef.current = [...logsRef.current, logEntry];
+    setLogs([...logsRef.current]);
+  }, [activePipeline, setAvailablePipelines, setLoadedPipelines, setPipelineLoadError, setLogs, toast, handleUndoDeleteConnection]);
+
+  // Handle toggling a connection's enabled state
+  const handleToggleConnectionEnabled = useCallback((connectionId: string, enabled?: boolean) => {
+    if (!activePipeline) return;
+
+    const connection = activePipeline.connections.find(c => c.id === connectionId);
+    if (!connection) return;
+
+    const newEnabled = enabled ?? !connection.enabled;
+
+    const updatedPipeline: Pipeline = {
+      ...activePipeline,
+      connections: activePipeline.connections.map(c =>
+        c.id === connectionId ? { ...c, enabled: newEnabled } : c
+      ),
+      updatedAt: new Date().toISOString(),
+    };
+
+    setLoadedPipelines(prev => prev.map(p => p.id === updatedPipeline.id ? updatedPipeline : p));
+    setAvailablePipelines(prev => prev.map(p => p.id === updatedPipeline.id ? updatedPipeline : p));
+    savePipeline(updatedPipeline).catch(() => {
+      setPipelineLoadError('Failed to save pipeline after toggling connection.');
+    });
+
+    const logEntry: LogEntry = {
+      id: generateTimelineEventId(),
+      timestamp: Date.now(),
+      severity: 'info',
+      category: 'system',
+      message: `${newEnabled ? 'Enabled' : 'Disabled'} connection: ${connection.from.portName} → ${connection.to.portName}`,
+    };
+    logsRef.current = [...logsRef.current, logEntry];
+    setLogs([...logsRef.current]);
+  }, [activePipeline, setAvailablePipelines, setLoadedPipelines, setPipelineLoadError, setLogs]);
+
+  // Handle connection context menu
+  const handleConnectionContextMenu = useCallback((connectionId: string, position: { x: number; y: number }) => {
+    setConnectionContextMenu({ connectionId, position });
+  }, []);
+
+  // Close connection context menu
+  const closeConnectionContextMenu = useCallback(() => {
+    setConnectionContextMenu(null);
+  }, []);
+
+  const handlePipelineNodePositionChange = useCallback((widgetId: string, position: { x: number; y: number }) => {
+    if (!activePipeline) return;
+    const node = findPipelineNodeForWidget(activePipeline, widgetId);
+    if (!node) return;
+
+    const updatedPipeline: Pipeline = {
+      ...activePipeline,
+      nodes: activePipeline.nodes.map(n => (n.id === node.id ? { ...n, position } : n)),
+      updatedAt: new Date().toISOString(),
+    };
+
+    setLoadedPipelines(prev => prev.map(p => (p.id === updatedPipeline.id ? updatedPipeline : p)));
+    setAvailablePipelines(prev => prev.map(p => (p.id === updatedPipeline.id ? updatedPipeline : p)));
+    savePipeline(updatedPipeline).catch(() => {
+      setPipelineLoadError('Failed to save pipeline layout.');
+    });
+  }, [activePipeline, findPipelineNodeForWidget, setAvailablePipelines, setLoadedPipelines, setPipelineLoadError]);
 
   // =========================================================================
   // PLANNED NODE ACTIONS
@@ -680,6 +1740,35 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
     setShowAssistant(prev => !prev);
   }, []);
 
+  // Panel resize handlers
+  const handleResizeOutliner = useCallback((delta: number) => {
+    setPanelSizes(prev => ({
+      ...prev,
+      outliner: Math.max(200, Math.min(400, prev.outliner + delta)),
+    }));
+  }, []);
+
+  const handleResizeInspector = useCallback((delta: number) => {
+    setPanelSizes(prev => ({
+      ...prev,
+      inspector: Math.max(280, Math.min(480, prev.inspector - delta)),
+    }));
+  }, []);
+
+  const handleResizeConsole = useCallback((delta: number) => {
+    setPanelSizes(prev => ({
+      ...prev,
+      console: Math.max(100, Math.min(400, prev.console - delta)),
+    }));
+  }, []);
+
+  const handleResizeAssistant = useCallback((delta: number) => {
+    setPanelSizes(prev => ({
+      ...prev,
+      assistant: Math.max(300, Math.min(500, prev.assistant - delta)),
+    }));
+  }, []);
+
   // =========================================================================
   // HISTORY ACTIONS (UNDO/REDO)
   // =========================================================================
@@ -721,6 +1810,89 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
     canUndo,
     canRedo
   );
+
+  // Keyboard shortcuts for connection management
+  useConnectionKeyboardShortcuts({
+    selectedConnectionId,
+    onDeleteConnection: handleDeletePipelineConnection,
+    onToggleConnectionEnabled: (id) => handleToggleConnectionEnabled(id),
+    onDeselectConnection: () => setSelectedConnectionId(null),
+    enabled: session.view === 'hierarchy',
+  });
+
+  // Build widgetDefIdMap for validation (maps instance IDs to definition IDs)
+  const widgetDefIdMap = useMemo(() => {
+    const map = new Map<string, string>();
+    if (widgetsMap) {
+      widgetsMap.forEach((widget, instanceId) => {
+        const defId = widget.widgetDefId || instanceId;
+        map.set(instanceId, defId);
+      });
+    }
+    // Also add pipeline node mappings
+    if (activePipeline) {
+      activePipeline.nodes.forEach(node => {
+        if (node.widgetInstanceId) {
+          const defId = resolveDefinitionId(node);
+          map.set(node.widgetInstanceId, defId);
+        }
+      });
+    }
+    return map;
+  }, [widgetsMap, activePipeline]);
+
+  // Connection validation for the active pipeline
+  const { connectionValidation, validateNewConnection, pipelineValidation } = useConnectionValidation(
+    activePipeline,
+    widgetDefIdMap,
+    registryManifestsRef.current
+  );
+
+  // Build node-to-widgetDefId map and widget-to-pipelineNode map for suggestions
+  const { nodeToWidgetDefId, widgetIdToPipelineNodeId } = useMemo(() => {
+    const defIdMap = new Map<string, string>();
+    const widgetToNodeMap = new Map<string, string>();
+
+    if (activePipeline && widgetsMap) {
+      const resolveDefId = (node: { widgetInstanceId?: string; widgetDefId?: string }) => {
+        if (node.widgetDefId) return node.widgetDefId;
+        if (node.widgetInstanceId) {
+          const instance = widgetsMap.get(node.widgetInstanceId);
+          return instance?.widgetDefId || '';
+        }
+        return '';
+      };
+
+      activePipeline.nodes.forEach(node => {
+        const defId = resolveDefId(node);
+        if (defId) {
+          defIdMap.set(node.id, defId);
+        }
+        // Map widget instance ID to pipeline node ID
+        if (node.widgetInstanceId) {
+          widgetToNodeMap.set(node.widgetInstanceId, node.id);
+        }
+      });
+    }
+    return { nodeToWidgetDefId: defIdMap, widgetIdToPipelineNodeId: widgetToNodeMap };
+  }, [widgetsMap, activePipeline]);
+
+  // Connection suggestions for selected nodes
+  const { suggestions: connectionSuggestions, hasSuggestions } = useConnectionSuggestions(
+    activePipeline,
+    session.selectedNodeIds,
+    registryManifestsRef.current,
+    nodeToWidgetDefId,
+    widgetIdToPipelineNodeId
+  );
+
+  // Handle applying a connection suggestion
+  const handleApplyConnectionSuggestion = useCallback((suggestion: LabConnectionSuggestion) => {
+    handleCreatePipelineConnection(
+      { nodeId: suggestion.sourceNodeId, portId: suggestion.sourcePort.name },
+      { nodeId: suggestion.targetNodeId, portId: suggestion.targetPort.name }
+    );
+  }, [handleCreatePipelineConnection]);
 
   // Combined keyboard handler for history and clipboard
   const combinedKeyHandler = useCallback((e: KeyboardEvent) => {
@@ -827,6 +1999,86 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
   }, [clearHistory, pushSessionState]);
 
   // =========================================================================
+  // PIPELINE TEMPLATE ACTIONS
+  // =========================================================================
+
+  const handleSavePipeline = useCallback(() => {
+    setShowSavePipelineDialog(true);
+  }, []);
+
+  const handleLoadPipeline = useCallback(() => {
+    setShowPipelineTemplates(true);
+  }, []);
+
+  const handlePipelineSaved = useCallback((templateId: string) => {
+    setShowSavePipelineDialog(false);
+
+    // Log the save action
+    const template = pipelineTemplateService.getTemplateById(templateId);
+    const logEntry: LogEntry = {
+      id: generateTimelineEventId(),
+      timestamp: Date.now(),
+      severity: 'info',
+      category: 'system',
+      message: `Pipeline saved as template: ${template?.name || templateId}`,
+    };
+    logsRef.current = [...logsRef.current, logEntry];
+    setLogs([...logsRef.current]);
+  }, []);
+
+  const handleLoadPipelineTemplate = useCallback((templateId: string) => {
+    const result = pipelineTemplateService.loadTemplate(templateId);
+
+    if (result.success && result.data) {
+      const { nodes } = result.data;
+
+      // Add loaded nodes to session
+      setSession(prev => {
+        const newNodes = new Map(prev.plannedNodes.nodes);
+        nodes.forEach(node => {
+          newNodes.set(node.id, node);
+        });
+
+        return {
+          ...prev,
+          plannedNodes: {
+            ...prev.plannedNodes,
+            nodes: newNodes,
+            selectedPlannedId: nodes.length > 0 ? nodes[0].id : null,
+          },
+          selectedNodeIds: new Set(),
+        };
+      }, `Load pipeline template`);
+
+      // Log the load action
+      const template = pipelineTemplateService.getTemplateById(templateId);
+      const logEntry: LogEntry = {
+        id: generateTimelineEventId(),
+        timestamp: Date.now(),
+        severity: 'info',
+        category: 'system',
+        message: `Loaded pipeline template: ${template?.name || templateId} (${nodes.length} nodes)`,
+      };
+      logsRef.current = [...logsRef.current, logEntry];
+      setLogs([...logsRef.current]);
+
+      // Close the panel
+      setShowPipelineTemplates(false);
+    } else {
+      // Log the error
+      const logEntry: LogEntry = {
+        id: generateTimelineEventId(),
+        timestamp: Date.now(),
+        severity: 'error',
+        category: 'system',
+        message: `Failed to load pipeline template: ${result.error}`,
+      };
+      logsRef.current = [...logsRef.current, logEntry];
+      setLogs([...logsRef.current]);
+    }
+  }, [setSession]);
+
+  // =========================================================================
   // TEMPLATE LIBRARY ACTIONS
   // =========================================================================
 
@@ -890,6 +2142,67 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
       severity: 'info',
       category: 'system',
       message: `Added template: ${template.name}`,
+    };
+    logsRef.current = [...logsRef.current, logEntry];
+    setLogs([...logsRef.current]);
+  }, [session.plannedNodes.nodes, setSession]);
+
+  /**
+   * Handle selection of existing widget from WidgetSelector
+   * Creates a PlannedNode pre-filled with the widget's ports
+   */
+  const handleSelectExistingWidget = useCallback((widget: SelectableWidget) => {
+    // Create a new planned node from the selected widget
+    const existingPlanned = Array.from(session.plannedNodes.nodes.values())
+      .filter(p => !p.parentId);
+    const order = existingPlanned.length;
+
+    const newNode = createPlannedNode(null, widget.name, order);
+    newNode.description = widget.description || `Widget: ${widget.name}`;
+    newNode.status = 'described';
+    newNode.suggestedCategory = widget.category as any;
+
+    // Add inputs from the widget
+    newNode.plannedInputs = widget.inputs.map(input => ({
+      id: `input-${input.id}`,
+      name: input.name,
+      type: input.type,
+      description: input.description,
+      required: true,
+    }));
+
+    // Add outputs from the widget
+    newNode.plannedOutputs = widget.outputs.map(output => ({
+      id: `output-${output.id}`,
+      name: output.name,
+      type: output.type,
+      description: output.description,
+    }));
+
+    setSession(prev => {
+      const nodes = new Map(prev.plannedNodes.nodes);
+      nodes.set(newNode.id, newNode);
+      return {
+        ...prev,
+        plannedNodes: {
+          ...prev.plannedNodes,
+          nodes,
+          selectedPlannedId: newNode.id,
+        },
+        selectedNodeIds: new Set(),
+      };
+    }, `Add widget: ${widget.name}`);
+
+    // Close widget selector after selection
+    setShowWidgetSelector(false);
+
+    // Log the action
+    const logEntry: LogEntry = {
+      id: generateTimelineEventId(),
+      timestamp: Date.now(),
+      severity: 'info',
+      category: 'system',
+      message: `Added existing widget: ${widget.name} (${widget.source})`,
     };
     logsRef.current = [...logsRef.current, logEntry];
     setLogs([...logsRef.current]);
@@ -990,6 +2303,17 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
         onSwitchToCanvas={onSwitchToCanvas}
         onToggleAssistant={toggleAssistant}
         showAssistant={showAssistant}
+        onToggleDemo={handleToggleDemo}
+        demoEnabled={demoEnabled}
+        demoStatus={demoStatus}
+        demoLabel={demoPipeline?.name || DEMO_PIPELINE_NAME}
+        demoError={demoError}
+        onTogglePipelineLibrary={() => setShowPipelineLibrary(prev => !prev)}
+        showPipelineLibrary={showPipelineLibrary}
+        pipelineCount={loadedPipelines.length}
+        activePipelineName={activePipeline?.name || null}
+        onAddWidgetToPipeline={() => setShowPipelineWidgetSelector(true)}
+        canAddWidgetToPipeline={Boolean(activePipeline)}
         onGenerateAll={generateAllPlanned}
         readyToGenerateCount={readyToGenerateCount}
         canUndo={canUndo}
@@ -1000,7 +2324,12 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
         onImportSession={handleImportSession}
         onToggleTemplates={toggleTemplates}
         showTemplates={showTemplates}
+        onToggleWidgetSelector={() => setShowWidgetSelector(prev => !prev)}
+        showWidgetSelector={showWidgetSelector}
         onOpenSettings={toggleShortcuts}
+        onSavePipeline={handleSavePipeline}
+        onLoadPipeline={handleLoadPipeline}
+        plannedNodeCount={plannedCount}
       />
 
       {/* Main Content Area */}
@@ -1017,7 +2346,6 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
             width: panelSizes.outliner,
             minWidth: 200,
             maxWidth: 400,
-            borderRight: `1px solid ${theme.border}`,
             display: 'flex',
             flexDirection: 'column',
             background: theme.bg.secondary,
@@ -1038,6 +2366,12 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
           />
         </div>
 
+        {/* Resize Handle - Outliner / Center */}
+        <ResizeHandle
+          direction="horizontal"
+          onResize={handleResizeOutliner}
+        />
+
         {/* Center Panel - Node Graph or Preview */}
         <div
           style={{
@@ -1050,20 +2384,41 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
         >
           {/* View Content */}
           <div style={{ flex: 1, overflow: 'hidden', position: 'relative' }}>
-            {session.view === 'hierarchy' ? (
+            {session.view === 'hierarchy' && (
               <NodeGraphView
                 session={session}
                 widgetsMap={widgetsMap}
                 groupsMap={groupsMap}
                 transformStore={transformStore}
                 onSelectNode={(nodeId) => setSelectedNodes([nodeId])}
+                onSelectNodes={(nodeIds) => setSelectedNodes(nodeIds)}
+                selectedNodeIds={session.selectedNodeIds}
                 onToggleExpand={toggleNodeExpanded}
+                onNodePositionChange={handlePipelineNodePositionChange}
+                onCreateConnection={handleCreatePipelineConnection}
+                pipelines={activePipelines}
+                connectionActivity={pipelineActivity}
+                selectedConnectionId={selectedConnectionId}
+                onSelectConnection={setSelectedConnectionId}
+                onDeleteConnection={handleDeletePipelineConnection}
+                onToggleConnectionEnabled={(id) => handleToggleConnectionEnabled(id)}
+                onConnectionContextMenu={handleConnectionContextMenu}
+                connectionValidation={connectionValidation}
+                validateNewConnection={validateNewConnection}
+                connectionSuggestions={connectionSuggestions}
               />
-            ) : (
+            )}
+            {session.view === 'preview' && (
               <PreviewCanvas
                 session={session}
                 runtime={runtime}
                 widgetsMap={widgetsMap}
+                pipelines={activePipelines}
+                connectionActivity={pipelineActivity}
+                demoActive={demoEnabled && demoStatus === 'ready'}
+                demoStatus={demoStatus}
+                demoLabel={demoPipeline?.name || DEMO_PIPELINE_NAME}
+                onTriggerDemo={triggerDemoEvent}
                 onSelectWidget={(nodeId) => setSelectedNodes([nodeId])}
                 onSelectPlanned={selectPlannedNode}
                 onToggleDebug={toggleDebugMode}
@@ -1073,30 +2428,65 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
                 onClearTimeline={clearTimeline}
               />
             )}
+            {session.view === 'canvas' && (
+              <SimplifiedCanvasView
+                pipeline={activePipeline}
+                manifests={registryManifestsRef.current}
+                nodeToWidgetDefId={nodeToWidgetDefId}
+                selectedNodeIds={session.selectedNodeIds}
+                onSelectNode={(nodeId, additive) => {
+                  if (!nodeId) {
+                    setSelectedNodes([]);
+                  } else if (additive) {
+                    setSelectedNodes([...Array.from(session.selectedNodeIds), nodeId]);
+                  } else {
+                    setSelectedNodes([nodeId]);
+                  }
+                }}
+                onUpdateNodePosition={handlePipelineNodePositionChange}
+                debugMode={session.debugMode}
+              />
+            )}
           </div>
 
-          {/* Debug Console */}
+          {/* Debug Console with Resize Handle */}
           {panelSizes.console > 0 && (
-            <div
-              style={{
-                height: panelSizes.console,
-                borderTop: `1px solid ${theme.border}`,
-                background: theme.bg.secondary,
-              }}
-            >
-              <DebugConsole
-                session={session}
-                logs={logs}
-                onClear={clearLogs}
-                onStartRecording={startRecording}
-                onStopRecording={stopRecording}
-                onPlay={playTimeline}
-                onPause={pauseTimeline}
-                onSeek={seekTimeline}
+            <>
+              {/* Resize Handle - Center / Console */}
+              <ResizeHandle
+                direction="vertical"
+                onResize={handleResizeConsole}
               />
-            </div>
+              <div
+                style={{
+                  height: panelSizes.console,
+                  background: theme.bg.secondary,
+                }}
+              >
+                <DebugConsole
+                  session={session}
+                  logs={logs}
+                  onClear={clearLogs}
+                  onStartRecording={startRecording}
+                  onStopRecording={stopRecording}
+                  onPlay={playTimeline}
+                  onPause={pauseTimeline}
+                  onSeek={seekTimeline}
+                  pipeline={activePipeline}
+                  connectionValidation={connectionValidation}
+                  selectedConnectionId={selectedConnectionId}
+                  onSelectConnection={setSelectedConnectionId}
+                />
+              </div>
+            </>
           )}
         </div>
+
+        {/* Resize Handle - Center / Inspector */}
+        <ResizeHandle
+          direction="horizontal"
+          onResize={handleResizeInspector}
+        />
 
         {/* Right Panel - Inspector or Planned Node Editor */}
         <div
@@ -1104,7 +2494,6 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
             width: panelSizes.inspector,
             minWidth: 280,
             maxWidth: 480,
-            borderLeft: `1px solid ${theme.border}`,
             display: 'flex',
             flexDirection: 'column',
             background: theme.bg.secondary,
@@ -1119,27 +2508,155 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
               onRemove={() => removePlannedNode(selectedPlannedNode.id)}
               isGenerating={selectedPlannedNode.status === 'generating'}
             />
-          ) : (
-            <LabInspector
-              session={session}
-              widgetsMap={widgetsMap}
-              selectedIds={session.selectedNodeIds}
+          ) : selectedConnection && activePipeline ? (
+            <ConnectionPropertiesPanel
+              connection={selectedConnection}
+              pipeline={activePipeline}
+              manifests={registryManifestsRef.current}
+              nodeToWidgetDefId={nodeToWidgetDefId}
+              validation={connectionValidation.get(selectedConnection.id)}
+              onToggleEnabled={handleToggleConnectionEnabled}
+              onDelete={(id) => {
+                handleDeletePipelineConnection(id);
+                setSelectedConnectionId(null);
+              }}
+              onClose={() => setSelectedConnectionId(null)}
             />
+          ) : (
+            <>
+              {/* Connection Suggestions Panel */}
+              {hasSuggestions && session.selectedNodeIds.size > 0 && (
+                <div
+                  style={{
+                    background: theme.bg.secondary,
+                    borderBottom: `1px solid ${theme.border}`,
+                    maxHeight: 200,
+                    overflow: 'auto',
+                  }}
+                >
+                  <div
+                    style={{
+                      padding: '10px 12px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      borderBottom: `1px solid ${theme.border}`,
+                      background: 'rgba(59, 130, 246, 0.1)',
+                    }}
+                  >
+                    <span style={{ fontSize: 14 }}>🔗</span>
+                    <span style={{ fontSize: 12, fontWeight: 600, color: theme.text.primary }}>
+                      Connection Suggestions
+                    </span>
+                    <span
+                      style={{
+                        padding: '2px 8px',
+                        background: theme.accent,
+                        borderRadius: 10,
+                        fontSize: 10,
+                        fontWeight: 600,
+                        color: 'white',
+                      }}
+                    >
+                      {connectionSuggestions.length}
+                    </span>
+                  </div>
+                  <div style={{ padding: 4 }}>
+                    {connectionSuggestions.slice(0, 5).map(suggestion => (
+                      <button
+                        key={suggestion.id}
+                        onClick={() => handleApplyConnectionSuggestion(suggestion)}
+                        style={{
+                          width: '100%',
+                          padding: '8px 10px',
+                          background: 'transparent',
+                          border: 'none',
+                          borderRadius: 6,
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 8,
+                          textAlign: 'left',
+                          transition: 'background 0.1s',
+                        }}
+                        onMouseEnter={(e) => {
+                          e.currentTarget.style.background = theme.bg.tertiary;
+                        }}
+                        onMouseLeave={(e) => {
+                          e.currentTarget.style.background = 'transparent';
+                        }}
+                      >
+                        <span
+                          style={{
+                            fontSize: 11,
+                            color: suggestion.direction === 'outgoing' ? '#10B981' : '#3B82F6',
+                          }}
+                        >
+                          {suggestion.direction === 'outgoing' ? '→' : '←'}
+                        </span>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ fontSize: 11, color: theme.text.primary, fontWeight: 500 }}>
+                            {suggestion.sourcePort.name} → {suggestion.targetPort.name}
+                          </div>
+                          <div
+                            style={{
+                              fontSize: 10,
+                              color: theme.text.tertiary,
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {suggestion.direction === 'outgoing'
+                              ? `→ ${suggestion.targetNodeName}`
+                              : `← ${suggestion.sourceNodeName}`}
+                          </div>
+                        </div>
+                        <span
+                          style={{
+                            padding: '2px 6px',
+                            background: `${suggestion.compatibility > 0.7 ? '#10B981' : '#F59E0B'}20`,
+                            borderRadius: 4,
+                            fontSize: 9,
+                            fontWeight: 600,
+                            color: suggestion.compatibility > 0.7 ? '#10B981' : '#F59E0B',
+                          }}
+                        >
+                          {Math.round(suggestion.compatibility * 100)}%
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <LabInspector
+                session={session}
+                widgetsMap={widgetsMap}
+                selectedIds={session.selectedNodeIds}
+                manifests={registryManifestsRef.current}
+              />
+            </>
           )}
         </div>
 
         {/* AI Assistant Panel */}
         {showAssistant && (
-          <div
-            style={{
-              width: panelSizes.assistant,
-              minWidth: 300,
-              maxWidth: 400,
-              display: 'flex',
-              flexDirection: 'column',
-            }}
-          >
-            <AIAssistantPanel
+          <>
+            {/* Resize Handle - Inspector / Assistant */}
+            <ResizeHandle
+              direction="horizontal"
+              onResize={handleResizeAssistant}
+            />
+            <div
+              style={{
+                width: panelSizes.assistant,
+                minWidth: 300,
+                maxWidth: 500,
+                display: 'flex',
+                flexDirection: 'column',
+              }}
+            >
+              <AIAssistantPanel
               session={session}
               widgetsMap={widgetsMap}
               selectedWidgetId={selectedWidgetId}
@@ -1149,7 +2666,8 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
               onUpdatePlannedNode={updatePlannedNode}
               onGenerateAll={generateAllPlanned}
             />
-          </div>
+            </div>
+          </>
         )}
       </div>
 
@@ -1193,11 +2711,83 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
         </div>
       )}
 
+      {/* Widget Selector Modal */}
+      {showWidgetSelector && (
+        <WidgetSelector
+          onSelectWidget={handleSelectExistingWidget}
+          onClose={() => setShowWidgetSelector(false)}
+          title="Add Widget to Plan"
+          subtitle="Adds as a planned node"
+        />
+      )}
+
+      {/* Pipeline Widget Selector Modal */}
+      {showPipelineWidgetSelector && (
+        <WidgetSelector
+          onSelectWidget={handleAddWidgetToPipeline}
+          onClose={() => setShowPipelineWidgetSelector(false)}
+          title="Add Widget to Pipeline"
+          subtitle={activePipeline ? `Active: ${activePipeline.name}` : 'Select an active pipeline first'}
+          allowedSources={['canvas', 'registry', 'template']}
+          registryWidgets={registryWidgets}
+          requireTemplateDefinition
+        />
+      )}
+
       {/* Keyboard Shortcuts Panel */}
       <KeyboardShortcutsPanel
         isOpen={showShortcuts}
         onClose={() => setShowShortcuts(false)}
       />
+
+      {/* Save Pipeline Dialog */}
+      {showSavePipelineDialog && (
+        <SavePipelineDialog
+          session={session}
+          onClose={() => setShowSavePipelineDialog(false)}
+          onSaved={handlePipelineSaved}
+        />
+      )}
+
+      {/* Pipeline Templates Panel */}
+      {showPipelineTemplates && (
+        <PipelineTemplatesPanel
+          onClose={() => setShowPipelineTemplates(false)}
+          onLoadTemplate={handleLoadPipelineTemplate}
+        />
+      )}
+
+      {/* Pipeline Library Panel */}
+      {showPipelineLibrary && (
+        <PipelineLibraryPanel
+          pipelines={availablePipelines}
+          loadedPipelineIds={loadedPipelineIds}
+          activePipelineId={activePipelineId}
+          onAddPipeline={handleAddPipelineToLab}
+          onRemovePipeline={handleRemovePipelineFromLab}
+          onSetActivePipeline={handleSetActivePipeline}
+          pipelinePresets={PIPELINE_PRESETS}
+          onAddPreset={handleAddPresetToLab}
+          onRefresh={refreshPipelineLibrary}
+          onClose={() => setShowPipelineLibrary(false)}
+          loadError={pipelineLoadError}
+        />
+      )}
+
+      {/* Connection Context Menu */}
+      {connectionContextMenu && activePipeline && (() => {
+        const connection = activePipeline.connections.find(c => c.id === connectionContextMenu.connectionId);
+        return connection ? (
+          <ConnectionContextMenu
+            connection={connection}
+            pipeline={activePipeline}
+            position={connectionContextMenu.position}
+            onClose={closeConnectionContextMenu}
+            onDelete={handleDeletePipelineConnection}
+            onToggleEnabled={handleToggleConnectionEnabled}
+          />
+        ) : null;
+      })()}
 
       {/* Bottom Status Bar */}
       <div

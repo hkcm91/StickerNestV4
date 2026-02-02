@@ -4,14 +4,18 @@
  * Reusable selector hooks for accessing canvas store state.
  */
 
+import { useMemo } from 'react';
 import { useCanvasStore } from './store';
 
 // ==================
 // Widget Selectors
 // ==================
 
-/** Select widgets as array - with defensive check for hydration */
-export const useWidgets = () => useCanvasStore(state => state?.getWidgets?.() ?? []);
+/** Select widgets as array - derived from Map to avoid unstable snapshots */
+export const useWidgets = () => {
+  const widgets = useCanvasStore(state => state?.widgets);
+  return useMemo(() => (widgets ? Array.from(widgets.values()) : []), [widgets]);
+};
 
 /** Select a single widget - with defensive check for hydration */
 export const useWidget = (id: string) => useCanvasStore(state => state?.widgets?.get(id));
@@ -23,8 +27,11 @@ export const useWidget = (id: string) => useCanvasStore(state => state?.widgets?
 /** Select current selection - with defensive check for hydration */
 export const useSelection = () => useCanvasStore(state => state?.selection ?? { selectedIds: new Set(), primaryId: null, mode: 'single', isSelecting: false, selectionBox: null });
 
-/** Select selected widget IDs - with defensive check for hydration */
-export const useSelectedIds = () => useCanvasStore(state => state?.selection?.selectedIds ? Array.from(state.selection.selectedIds) : []);
+/** Select selected widget IDs - derived from Set to avoid unstable snapshots */
+export const useSelectedIds = () => {
+  const selectedIds = useCanvasStore(state => state?.selection?.selectedIds);
+  return useMemo(() => (selectedIds ? Array.from(selectedIds) : []), [selectedIds]);
+};
 
 /** Get selected widgets count - with defensive check for hydration */
 export const useSelectionCount = () => useCanvasStore(state => state?.selection?.selectedIds?.size ?? 0);

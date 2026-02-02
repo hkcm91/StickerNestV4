@@ -1,0 +1,57 @@
+
+    it('should debounce redundant resize messages but ensure style integrity', async () => {
+      const widgetInstance = createMockWidgetInstance();
+      const manifest = createMockManifest();
+
+      const host = new WidgetSandboxHost(
+        widgetInstance,
+        manifest,
+        eventBus,
+        '/assets',
+        false
+      );
+
+      await host.mount(containerElement);
+      const iframe = host.getIframe()!;
+      const mockContentWindow = setupMockContentWindow(iframe);
+
+      // Initial resize (should send message if dimensions changed, but widget initialized with 320x240)
+      // We set new dims to ensure message is sent
+      host.sendResize(500, 400); 
+      
+      // Verify message sent
+      expect(mockContentWindow.postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'RESIZE',
+          payload: expect.objectContaining({ width: 500, height: 400 }),
+        }),
+        '*'
+      );
+
+      // Clear the mock to verify subsequent calls
+      mockContentWindow.postMessage.mockClear();
+
+      // Redundant resize (same dims)
+      host.sendResize(500, 400);
+
+      // Should NOT send message
+      expect(mockContentWindow.postMessage).not.toHaveBeenCalled();
+
+      // But should ensure style is correct
+      expect(iframe.style.width).toBe('500px');
+      expect(iframe.style.height).toBe('400px');
+      
+      // Simulate style manipulation (e.g. external reset)
+      iframe.style.width = '0px';
+      
+      // Another redundant resize
+      host.sendResize(500, 400);
+      
+      // Still no message
+      expect(mockContentWindow.postMessage).not.toHaveBeenCalled();
+      
+      // But style should be corrected
+      expect(iframe.style.width).toBe('500px');
+
+      await host.unmount();
+    });

@@ -11,6 +11,7 @@ import type {
   ProviderConfig 
 } from './AIProvider';
 import { AIProviderError } from './AIProvider';
+import { getRuntimeApiKey } from './runtimeApiKey';
 
 export class GoogleProvider implements AIProvider {
   readonly id = 'google';
@@ -32,6 +33,10 @@ export class GoogleProvider implements AIProvider {
     this.abortController = new AbortController();
 
     const mergedOptions = { ...this.defaultOptions, ...options };
+    const runtimeKey = this.apiKey || getRuntimeApiKey('google') || '';
+    if (!this.apiKey && runtimeKey) {
+      this.apiKey = runtimeKey;
+    }
 
     // Build content parts
     const contents = [];
@@ -68,6 +73,7 @@ export class GoogleProvider implements AIProvider {
             topP: mergedOptions.topP,
             stopSequences: mergedOptions.stopSequences,
           },
+          apiKey: runtimeKey || undefined,
         }),
         signal: this.abortController.signal,
       });
@@ -159,6 +165,10 @@ export class GoogleProvider implements AIProvider {
   }
 
   async isAvailable(): Promise<boolean> {
+    if (this.apiKey || getRuntimeApiKey('google')) {
+      return true;
+    }
+
     try {
       const response = await fetch('/api/google/status');
       return response.ok;

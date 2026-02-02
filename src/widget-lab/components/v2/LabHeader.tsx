@@ -29,8 +29,28 @@ export interface LabHeaderProps {
   // Template Library
   onToggleTemplates?: () => void;
   showTemplates?: boolean;
+  // Widget Selector
+  onToggleWidgetSelector?: () => void;
+  showWidgetSelector?: boolean;
   // Settings
   onOpenSettings?: () => void;
+  // Pipeline Templates
+  onSavePipeline?: () => void;
+  onLoadPipeline?: () => void;
+  plannedNodeCount?: number;
+  // Pipeline Library
+  onTogglePipelineLibrary?: () => void;
+  showPipelineLibrary?: boolean;
+  pipelineCount?: number;
+  activePipelineName?: string | null;
+  onAddWidgetToPipeline?: () => void;
+  canAddWidgetToPipeline?: boolean;
+  // Demo Pipeline
+  onToggleDemo?: () => void;
+  demoEnabled?: boolean;
+  demoStatus?: 'idle' | 'loading' | 'ready' | 'error';
+  demoLabel?: string;
+  demoError?: string | null;
 }
 
 export const LabHeader: React.FC<LabHeaderProps> = ({
@@ -50,8 +70,28 @@ export const LabHeader: React.FC<LabHeaderProps> = ({
   onImportSession,
   onToggleTemplates,
   showTemplates = false,
+  onToggleWidgetSelector,
+  showWidgetSelector = false,
   onOpenSettings,
+  onSavePipeline,
+  onLoadPipeline,
+  plannedNodeCount = 0,
+  onTogglePipelineLibrary,
+  showPipelineLibrary = false,
+  pipelineCount = 0,
+  activePipelineName,
+  onAddWidgetToPipeline,
+  canAddWidgetToPipeline = false,
+  onToggleDemo,
+  demoEnabled = false,
+  demoStatus = 'idle',
+  demoLabel,
+  demoError,
 }) => {
+  const demoIsActive = demoEnabled && demoStatus === 'ready';
+  const demoIsLoading = demoStatus === 'loading';
+  const demoHasError = demoStatus === 'error';
+
   return (
     <div
       style={{
@@ -124,6 +164,12 @@ export const LabHeader: React.FC<LabHeaderProps> = ({
           active={session.view === 'preview'}
           onClick={() => onViewChange('preview')}
         />
+        <ViewToggleButton
+          icon="layout"
+          label="Canvas"
+          active={session.view === 'canvas'}
+          onClick={() => onViewChange('canvas')}
+        />
       </div>
 
       {/* Right - Actions */}
@@ -178,7 +224,7 @@ export const LabHeader: React.FC<LabHeaderProps> = ({
         {/* Separator */}
         <div style={{ width: 1, height: 20, background: theme.border }} />
 
-        {/* Export/Import Buttons */}
+        {/* Export/Import Session Buttons */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
           <button
             onClick={onImportSession}
@@ -221,6 +267,100 @@ export const LabHeader: React.FC<LabHeaderProps> = ({
           </button>
         </div>
 
+        {/* Pipeline Template Buttons */}
+        {(onSavePipeline || onLoadPipeline) && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+            {onSavePipeline && (
+              <button
+                onClick={onSavePipeline}
+                disabled={plannedNodeCount === 0}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  padding: '6px 12px',
+                  background: plannedNodeCount > 0
+                    ? 'linear-gradient(135deg, rgba(16, 185, 129, 0.15) 0%, rgba(5, 150, 105, 0.15) 100%)'
+                    : 'transparent',
+                  border: `1px solid ${plannedNodeCount > 0 ? '#10B981' : theme.border}`,
+                  borderRadius: onLoadPipeline ? '6px 0 0 6px' : 6,
+                  color: plannedNodeCount > 0 ? '#10B981' : theme.text.tertiary,
+                  fontSize: 12,
+                  fontWeight: 500,
+                  cursor: plannedNodeCount > 0 ? 'pointer' : 'not-allowed',
+                  opacity: plannedNodeCount > 0 ? 1 : 0.6,
+                  transition: 'all 0.15s',
+                }}
+                title={plannedNodeCount > 0 ? `Save ${plannedNodeCount} node(s) as pipeline template` : 'Add planned nodes to save'}
+              >
+                <SNIcon name="save" size="sm" />
+                Save
+              </button>
+            )}
+            {onLoadPipeline && (
+              <button
+                onClick={onLoadPipeline}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  padding: '6px 12px',
+                  background: 'transparent',
+                  border: `1px solid ${theme.border}`,
+                  borderLeft: onSavePipeline ? 'none' : undefined,
+                  borderRadius: onSavePipeline ? '0 6px 6px 0' : 6,
+                  color: theme.text.secondary,
+                  fontSize: 12,
+                  fontWeight: 500,
+                  cursor: 'pointer',
+                  transition: 'all 0.15s',
+                }}
+                title="Load saved pipeline template"
+              >
+                <SNIcon name="layers" size="sm" />
+                Load
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Demo Pipeline Toggle */}
+        {onToggleDemo && (
+          <button
+            onClick={onToggleDemo}
+            disabled={demoIsLoading}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '6px 12px',
+              background: demoHasError
+                ? 'rgba(239, 68, 68, 0.12)'
+                : demoIsActive
+                  ? 'rgba(34, 197, 94, 0.12)'
+                  : 'transparent',
+              border: `1px solid ${demoHasError ? theme.error : demoIsActive ? theme.success : theme.border}`,
+              borderRadius: 6,
+              color: demoHasError ? theme.error : demoIsActive ? theme.success : theme.text.secondary,
+              fontSize: 12,
+              fontWeight: 500,
+              cursor: demoIsLoading ? 'not-allowed' : 'pointer',
+              opacity: demoIsLoading ? 0.7 : 1,
+              transition: 'all 0.15s',
+            }}
+            title={
+              demoHasError
+                ? `Demo pipeline error${demoError ? `: ${demoError}` : ''}`
+                : demoLabel
+                  ? `Demo pipeline: ${demoLabel}`
+                  : 'Demo pipeline'
+            }
+          >
+            <SNIcon name="activity" size="sm" />
+            {demoIsLoading ? 'Demo Loading' : demoIsActive ? 'Demo On' : 'Demo Off'}
+          </button>
+        )}
+
         {/* Template Library Button */}
         {onToggleTemplates && (
           <button
@@ -244,6 +384,96 @@ export const LabHeader: React.FC<LabHeaderProps> = ({
           >
             <SNIcon name="grid" size="sm" />
             Templates
+          </button>
+        )}
+
+        {/* Pipeline Library Button */}
+        {onTogglePipelineLibrary && (
+          <button
+            onClick={onTogglePipelineLibrary}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '6px 12px',
+              background: showPipelineLibrary
+                ? 'linear-gradient(135deg, rgba(20, 184, 166, 0.2) 0%, rgba(13, 148, 136, 0.2) 100%)'
+                : 'transparent',
+              border: `1px solid ${showPipelineLibrary ? '#14B8A6' : theme.border}`,
+              borderRadius: 6,
+              color: showPipelineLibrary ? '#14B8A6' : theme.text.secondary,
+              fontSize: 12,
+              fontWeight: 500,
+              cursor: 'pointer',
+              transition: 'all 0.15s',
+            }}
+            title={activePipelineName ? `Active pipeline: ${activePipelineName}` : 'Browse existing pipelines'}
+          >
+            <SNIcon name="link" size="sm" />
+            Pipelines
+            {pipelineCount > 0 && (
+              <span style={{
+                marginLeft: 4,
+                fontSize: 10,
+                padding: '1px 6px',
+                background: theme.bg.tertiary,
+                borderRadius: 999,
+                color: theme.text.secondary,
+              }}>
+                {pipelineCount}
+              </span>
+            )}
+          </button>
+        )}
+
+        {/* Add Widget to Pipeline */}
+        {onAddWidgetToPipeline && canAddWidgetToPipeline && (
+          <button
+            onClick={onAddWidgetToPipeline}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '6px 12px',
+              background: 'rgba(20, 184, 166, 0.12)',
+              border: `1px solid #14B8A6`,
+              borderRadius: 6,
+              color: '#14B8A6',
+              fontSize: 12,
+              fontWeight: 500,
+              cursor: 'pointer',
+              transition: 'all 0.15s',
+            }}
+            title={activePipelineName ? `Add widget to ${activePipelineName}` : 'Add widget to active pipeline'}
+          >
+            <SNIcon name="plusCircle" size="sm" />
+            Add to Pipeline
+          </button>
+        )}
+
+        {/* Widget Selector Button */}
+        {onToggleWidgetSelector && (
+          <button
+            onClick={onToggleWidgetSelector}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '6px 12px',
+              background: showWidgetSelector
+                ? 'linear-gradient(135deg, rgba(16, 185, 129, 0.15) 0%, rgba(5, 150, 105, 0.15) 100%)'
+                : 'transparent',
+              border: `1px solid ${showWidgetSelector ? '#10B981' : theme.border}`,
+              borderRadius: 6,
+              color: showWidgetSelector ? '#10B981' : theme.text.secondary,
+              fontSize: 12,
+              fontWeight: 500,
+              cursor: 'pointer',
+              transition: 'all 0.15s',
+            }}
+          >
+            <SNIcon name="plusCircle" size="sm" />
+            Add Widget
           </button>
         )}
 

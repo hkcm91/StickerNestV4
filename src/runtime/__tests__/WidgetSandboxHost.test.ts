@@ -8,7 +8,7 @@
  * 3. Lifecycle Management
  * 4. State Management
  *
- * @vitest-environment jsdom
+ * @vitest-environment happy-dom
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
@@ -68,13 +68,16 @@ vi.mock('../SandboxContentGenerator', () => ({
 }));
 
 // Mock SandboxApiHandlers
-vi.mock('../SandboxApiHandlers', () => ({
-  handleSocialApiRequest: vi.fn().mockResolvedValue({ success: true }),
-  handleDocumentApiRequest: vi.fn().mockResolvedValue({ success: true }),
-  StorageCapability: vi.fn().mockImplementation(() => ({
-    handle: vi.fn().mockReturnValue({ success: true }),
-  })),
-}));
+// Mock SandboxApiHandlers
+vi.mock('../SandboxApiHandlers', () => {
+  return {
+    handleSocialApiRequest: vi.fn().mockResolvedValue({ success: true }),
+    handleDocumentApiRequest: vi.fn().mockResolvedValue({ success: true }),
+    StorageCapability: class {
+      handle = vi.fn().mockReturnValue({ success: true });
+    },
+  };
+});
 
 // ============================================================================
 // TEST FIXTURES
@@ -193,9 +196,9 @@ describe('WidgetSandboxHost', () => {
     document.body.appendChild(containerElement);
 
     // Spy on console methods
-    consoleLogSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-    consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    consoleLogSpy = vi.spyOn(console, 'log').mockImplementation(() => { });
+    consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => { });
+    consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => { });
   });
 
   afterEach(() => {
@@ -1687,6 +1690,63 @@ describe('WidgetSandboxHost', () => {
       // Reset rotation
       host.updateRotation(0);
       expect(containerElement.style.transform).toBe('');
+
+      await host.unmount();
+    });
+
+    it('should debounce redundant resize messages but ensure style integrity', async () => {
+      const widgetInstance = createMockWidgetInstance();
+      const manifest = createMockManifest();
+
+      const host = new WidgetSandboxHost(
+        widgetInstance,
+        manifest,
+        eventBus,
+        '/assets',
+        false
+      );
+
+      await host.mount(containerElement);
+      const iframe = host.getIframe()!;
+      const mockContentWindow = setupMockContentWindow(iframe);
+
+      // Initial resize (should send message if dims changed)
+      host.sendResize(500, 400);
+
+      // Verify message sent (mock logic in test file might need explicit checking if postMessage was called)
+      // Note: createMockWidgetInstance has default 320x240, so 500x400 IS a change.
+      expect(mockContentWindow.postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'RESIZE',
+          payload: expect.objectContaining({ width: 500, height: 400 }),
+        }),
+        '*'
+      );
+
+      // Clear the mock
+      mockContentWindow.postMessage.mockClear();
+
+      // Redundant resize (same dims)
+      host.sendResize(500, 400);
+
+      // Should NOT send message
+      expect(mockContentWindow.postMessage).not.toHaveBeenCalled();
+
+      // But should ensure style is correct
+      expect(iframe.style.width).toBe('500px');
+      expect(iframe.style.height).toBe('400px');
+
+      // Simulate style manipulation (e.g. external reset)
+      iframe.style.width = '0px';
+
+      // Another redundant resize
+      host.sendResize(500, 400);
+
+      // Still no message
+      expect(mockContentWindow.postMessage).not.toHaveBeenCalled();
+
+      // But style should be corrected
+      expect(iframe.style.width).toBe('500px');
 
       await host.unmount();
     });

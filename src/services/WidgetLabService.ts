@@ -31,6 +31,7 @@ import {
   inferCategoryFromPrompt,
   generateTagSuggestions,
 } from './WidgetLabService.prompts';
+import { getRuntimeApiKey } from '../ai/providers/runtimeApiKey';
 
 // =============================================================================
 // SERVICE TYPES
@@ -97,16 +98,56 @@ export class WidgetLabService {
       // Update draft to generating status
       draft = this.updateDraftStatus(draftId, 'generating');
 
-      // TODO: Integrate with actual AI generation service
-      // For now, create a placeholder draft
-      await this.delay(1000);
+      // Call the real widget generator API
+      const apiRequest = {
+        description: request.prompt,
+        mode: 'new' as const,
+        quality: 'standard' as const,
+        style: (request.styleHint as 'minimal' | 'polished' | 'glass' | 'neon' | 'retro' | 'elaborate') || 'polished',
+      };
+
+      const apiKeys = {
+        anthropic: getRuntimeApiKey('anthropic') || undefined,
+        replicate: getRuntimeApiKey('replicate') || undefined,
+      };
+
+      const response = await fetch('/api/widget-generator', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          requests: [apiRequest],
+          apiKeys,
+        }),
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({ error: 'Generation failed' }));
+        throw new Error(errorData.error || `API error: ${response.status}`);
+      }
+
+      const result = await response.json();
+
+      if (result.errors && result.errors.length > 0) {
+        throw new Error(result.errors[0]);
+      }
+
+      if (!result.widgets || result.widgets.length === 0) {
+        throw new Error('No widget generated');
+      }
+
+      const generated = result.widgets[0];
 
       draft = {
         ...draft,
         status: 'validating',
-        interpretation: `Creating a widget based on: "${request.prompt.slice(0, 50)}..."`,
-        manifest: this.createPlaceholderManifest(request.prompt, categoryHint, tagHints),
-        html: this.createPlaceholderHtml(request.prompt),
+        interpretation: generated.explanation || `Creating a widget based on: "${request.prompt.slice(0, 50)}..."`,
+        manifest: {
+          ...generated.manifest,
+          // Ensure category and tags are set
+          category: generated.manifest?.category || categoryHint || 'display',
+          tags: generated.manifest?.tags || tagHints || ['generated'],
+        },
+        html: generated.html,
         updatedAt: Date.now(),
       };
 

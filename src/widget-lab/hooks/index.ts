@@ -41,3 +41,34 @@ export type {
   UseClipboardReturn,
   ClipboardKeyboardOptions,
 } from './useClipboard';
+
+// System Status
+export { useSystemStatus } from './useSystemStatus';
+export type {
+  SystemStatusState,
+  UseSystemStatusOptions,
+} from './useSystemStatus';
+
+// Connection Management
+export { useConnectionManagement } from './useConnectionManagement';
+export type {
+  ConnectionContextMenuState,
+  UseConnectionManagementOptions,
+  UseConnectionManagementReturn,
+} from './useConnectionManagement';
+
+// Demo Pipeline
+export { useDemoPipeline } from './useDemoPipeline';
+export type {
+  PipelineBuildOptions,
+  PipelineBuildResult,
+  UseDemoPipelineOptions,
+  UseDemoPipelineReturn,
+} from './useDemoPipeline';
+
+// Pipeline Library
+export { usePipelineLibrary } from './usePipelineLibrary';
+export type {
+  UsePipelineLibraryOptions,
+  UsePipelineLibraryReturn,
+} from './usePipelineLibrary';

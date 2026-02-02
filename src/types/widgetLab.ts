@@ -262,6 +262,8 @@ export interface GenerateWidgetRequest {
   outputType: 'inline' | 'component';
   /** Template to base on (optional) */
   templateId?: string;
+  /** Visual style hint for generation */
+  styleHint?: 'minimal' | 'polished' | 'glass' | 'neon' | 'retro' | 'elaborate';
 }
 
 /**

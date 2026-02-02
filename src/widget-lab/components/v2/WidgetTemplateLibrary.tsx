@@ -21,6 +21,8 @@ export interface WidgetTemplate {
   category: TemplateCategory;
   icon: string;
   tags: string[];
+  /** Optional widget definition ID to instantiate on canvas */
+  definitionId?: string;
   suggestedInputs?: string[];
   suggestedOutputs?: string[];
   complexity: 'simple' | 'moderate' | 'complex';
@@ -35,7 +37,11 @@ export type TemplateCategory =
   | 'logic'
   | 'integration'
   | 'ai'
-  | 'utility';
+  | 'utility'
+  | 'vector'
+  | 'social'
+  | 'analytics'
+  | 'media';
 
 export interface WidgetTemplateLibraryProps {
   onSelectTemplate: (template: WidgetTemplate) => void;
@@ -46,7 +52,7 @@ export interface WidgetTemplateLibraryProps {
 // TEMPLATE DATA
 // =============================================================================
 
-const WIDGET_TEMPLATES: WidgetTemplate[] = [
+export const WIDGET_TEMPLATES: WidgetTemplate[] = [
   // Data Templates
   {
     id: 'data-list',
@@ -55,6 +61,7 @@ const WIDGET_TEMPLATES: WidgetTemplate[] = [
     category: 'data',
     icon: 'list',
     tags: ['list', 'items', 'scroll', 'select'],
+    definitionId: 'notes-database-widget',
     suggestedInputs: ['items[]'],
     suggestedOutputs: ['selectedItem', 'selectedIndex'],
     complexity: 'simple',
@@ -66,6 +73,7 @@ const WIDGET_TEMPLATES: WidgetTemplate[] = [
     category: 'data',
     icon: 'table',
     tags: ['table', 'grid', 'sort', 'filter'],
+    definitionId: 'notes-database-widget',
     suggestedInputs: ['rows[]', 'columns[]'],
     suggestedOutputs: ['selectedRow', 'sortConfig'],
     complexity: 'moderate',
@@ -77,6 +85,7 @@ const WIDGET_TEMPLATES: WidgetTemplate[] = [
     category: 'data',
     icon: 'barChart2',
     tags: ['chart', 'graph', 'visualization', 'analytics'],
+    definitionId: 'transport-monitor',
     suggestedInputs: ['data[]', 'chartType'],
     suggestedOutputs: ['hoveredPoint'],
     complexity: 'moderate',
@@ -90,6 +99,7 @@ const WIDGET_TEMPLATES: WidgetTemplate[] = [
     category: 'ui',
     icon: 'square',
     tags: ['card', 'content', 'image', 'actions'],
+    definitionId: 'polaroid-widget',
     suggestedInputs: ['title', 'image', 'content'],
     suggestedOutputs: ['onClick'],
     complexity: 'simple',
@@ -101,6 +111,7 @@ const WIDGET_TEMPLATES: WidgetTemplate[] = [
     category: 'ui',
     icon: 'maximize2',
     tags: ['modal', 'dialog', 'popup', 'overlay'],
+    definitionId: 'prompt-options-widget',
     suggestedInputs: ['title', 'content', 'isOpen'],
     suggestedOutputs: ['onClose', 'onConfirm'],
     complexity: 'moderate',
@@ -112,6 +123,7 @@ const WIDGET_TEMPLATES: WidgetTemplate[] = [
     category: 'ui',
     icon: 'layers',
     tags: ['tabs', 'navigation', 'organize'],
+    definitionId: 'folder-widget',
     suggestedInputs: ['tabs[]'],
     suggestedOutputs: ['activeTab'],
     complexity: 'moderate',
@@ -125,6 +137,7 @@ const WIDGET_TEMPLATES: WidgetTemplate[] = [
     category: 'input',
     icon: 'edit3',
     tags: ['form', 'input', 'validation', 'fields'],
+    definitionId: 'word-processor-widget',
     suggestedInputs: ['fields[]', 'initialValues'],
     suggestedOutputs: ['values', 'isValid', 'onSubmit'],
     complexity: 'complex',
@@ -136,6 +149,7 @@ const WIDGET_TEMPLATES: WidgetTemplate[] = [
     category: 'input',
     icon: 'search',
     tags: ['search', 'filter', 'autocomplete'],
+    definitionId: 'text-tool',
     suggestedInputs: ['placeholder', 'suggestions[]'],
     suggestedOutputs: ['query', 'onSearch'],
     complexity: 'simple',
@@ -147,6 +161,7 @@ const WIDGET_TEMPLATES: WidgetTemplate[] = [
     category: 'input',
     icon: 'sliders',
     tags: ['slider', 'range', 'number', 'adjust'],
+    definitionId: 'gradient-maker',
     suggestedInputs: ['min', 'max', 'step', 'value'],
     suggestedOutputs: ['value', 'onChange'],
     complexity: 'simple',
@@ -160,6 +175,7 @@ const WIDGET_TEMPLATES: WidgetTemplate[] = [
     category: 'display',
     icon: 'user',
     tags: ['avatar', 'profile', 'user', 'image'],
+    definitionId: 'identity-debugger',
     suggestedInputs: ['imageUrl', 'name', 'status'],
     suggestedOutputs: ['onClick'],
     complexity: 'simple',
@@ -171,6 +187,7 @@ const WIDGET_TEMPLATES: WidgetTemplate[] = [
     category: 'display',
     icon: 'grid',
     tags: ['gallery', 'images', 'grid', 'lightbox'],
+    definitionId: 'gallery-widget',
     suggestedInputs: ['images[]'],
     suggestedOutputs: ['selectedImage'],
     complexity: 'moderate',
@@ -182,6 +199,7 @@ const WIDGET_TEMPLATES: WidgetTemplate[] = [
     category: 'display',
     icon: 'clock',
     tags: ['timeline', 'history', 'events', 'chronological'],
+    definitionId: 'preview-player-widget',
     suggestedInputs: ['events[]'],
     suggestedOutputs: ['selectedEvent'],
     complexity: 'moderate',
@@ -304,6 +322,157 @@ const WIDGET_TEMPLATES: WidgetTemplate[] = [
     suggestedOutputs: ['onDismiss'],
     complexity: 'simple',
   },
+
+  // Vector Templates
+  {
+    id: 'vector-color-picker',
+    name: 'Color Picker',
+    description: 'Advanced color selection with palettes and eyedropper',
+    category: 'vector',
+    icon: 'droplet',
+    tags: ['color', 'picker', 'palette', 'eyedropper', 'hsl', 'rgb'],
+    suggestedInputs: ['initialColor', 'palette[]', 'format'],
+    suggestedOutputs: ['color', 'onChange'],
+    complexity: 'moderate',
+  },
+  {
+    id: 'vector-shape-spawner',
+    name: 'Shape Spawner',
+    description: 'Generate and spawn vector shapes on canvas',
+    category: 'vector',
+    icon: 'hexagon',
+    tags: ['shape', 'spawn', 'vector', 'circle', 'rectangle', 'polygon'],
+    suggestedInputs: ['shapeType', 'size', 'position', 'style'],
+    suggestedOutputs: ['shapeId', 'onSpawn'],
+    complexity: 'moderate',
+  },
+  {
+    id: 'vector-transform-panel',
+    name: 'Transform Panel',
+    description: 'Control position, rotation, and scale of elements',
+    category: 'vector',
+    icon: 'move',
+    tags: ['transform', 'position', 'rotation', 'scale', 'move'],
+    suggestedInputs: ['target', 'constraints'],
+    suggestedOutputs: ['transform', 'onChange'],
+    complexity: 'simple',
+  },
+  {
+    id: 'vector-layer-manager',
+    name: 'Layer Manager',
+    description: 'Manage canvas layers with ordering and visibility',
+    category: 'vector',
+    icon: 'layers',
+    tags: ['layers', 'order', 'visibility', 'lock', 'organize'],
+    suggestedInputs: ['layers[]'],
+    suggestedOutputs: ['selectedLayer', 'layerOrder', 'onReorder'],
+    complexity: 'complex',
+  },
+
+  // Social Templates
+  {
+    id: 'social-presence',
+    name: 'Presence Indicator',
+    description: 'Show online/offline status of users',
+    category: 'social',
+    icon: 'circle',
+    tags: ['presence', 'online', 'offline', 'status', 'user'],
+    suggestedInputs: ['userId', 'showLastSeen'],
+    suggestedOutputs: ['status', 'lastSeen'],
+    complexity: 'simple',
+  },
+  {
+    id: 'social-reactions',
+    name: 'Reaction Buttons',
+    description: 'Emoji reactions with counts and animations',
+    category: 'social',
+    icon: 'heart',
+    tags: ['reactions', 'emoji', 'like', 'love', 'feedback'],
+    suggestedInputs: ['reactions[]', 'allowedEmojis', 'userId'],
+    suggestedOutputs: ['reactionCounts', 'onReact'],
+    complexity: 'moderate',
+  },
+  {
+    id: 'social-comments',
+    name: 'Comment Thread',
+    description: 'Nested comment thread with replies',
+    category: 'social',
+    icon: 'messageSquare',
+    tags: ['comments', 'thread', 'reply', 'discussion', 'chat'],
+    suggestedInputs: ['comments[]', 'userId', 'maxDepth'],
+    suggestedOutputs: ['newComment', 'onReply', 'onDelete'],
+    complexity: 'complex',
+  },
+
+  // Analytics Templates
+  {
+    id: 'analytics-counter',
+    name: 'Live Counter',
+    description: 'Animated counter with formatting options',
+    category: 'analytics',
+    icon: 'hash',
+    tags: ['counter', 'number', 'live', 'animate', 'count'],
+    suggestedInputs: ['value', 'prefix', 'suffix', 'format'],
+    suggestedOutputs: ['displayValue'],
+    complexity: 'simple',
+  },
+  {
+    id: 'analytics-sparkline',
+    name: 'Sparkline Chart',
+    description: 'Compact inline chart for trend visualization',
+    category: 'analytics',
+    icon: 'trendingUp',
+    tags: ['sparkline', 'chart', 'trend', 'mini', 'inline'],
+    suggestedInputs: ['data[]', 'color', 'height'],
+    suggestedOutputs: ['hoveredValue'],
+    complexity: 'simple',
+  },
+  {
+    id: 'analytics-gauge',
+    name: 'Gauge Meter',
+    description: 'Circular gauge for displaying metrics',
+    category: 'analytics',
+    icon: 'activity',
+    tags: ['gauge', 'meter', 'progress', 'circular', 'metric'],
+    suggestedInputs: ['value', 'min', 'max', 'thresholds[]'],
+    suggestedOutputs: ['percentage', 'status'],
+    complexity: 'moderate',
+  },
+
+  // Media Templates
+  {
+    id: 'media-audio',
+    name: 'Audio Player',
+    description: 'Audio playback with waveform visualization',
+    category: 'media',
+    icon: 'volume2',
+    tags: ['audio', 'music', 'player', 'waveform', 'sound'],
+    suggestedInputs: ['src', 'autoplay', 'showWaveform'],
+    suggestedOutputs: ['currentTime', 'duration', 'isPlaying'],
+    complexity: 'moderate',
+  },
+  {
+    id: 'media-video',
+    name: 'Video Embed',
+    description: 'Video player with controls and subtitles',
+    category: 'media',
+    icon: 'video',
+    tags: ['video', 'player', 'embed', 'youtube', 'vimeo'],
+    suggestedInputs: ['src', 'poster', 'subtitles', 'autoplay'],
+    suggestedOutputs: ['currentTime', 'duration', 'isPlaying'],
+    complexity: 'moderate',
+  },
+  {
+    id: 'media-camera',
+    name: 'Camera Capture',
+    description: 'Webcam feed with snapshot capability',
+    category: 'media',
+    icon: 'camera',
+    tags: ['camera', 'webcam', 'capture', 'snapshot', 'stream'],
+    suggestedInputs: ['facingMode', 'resolution'],
+    suggestedOutputs: ['snapshot', 'stream', 'onCapture'],
+    complexity: 'complex',
+  },
 ];
 
 const CATEGORY_INFO: Record<TemplateCategory, { label: string; icon: string; color: string }> = {
@@ -315,6 +484,10 @@ const CATEGORY_INFO: Record<TemplateCategory, { label: string; icon: string; col
   integration: { label: 'Integration', icon: 'cloud', color: '#06B6D4' },
   ai: { label: 'AI', icon: 'sparkles', color: '#A855F7' },
   utility: { label: 'Utility', icon: 'tool', color: '#6B7280' },
+  vector: { label: 'Vector', icon: 'penTool', color: '#F97316' },
+  social: { label: 'Social', icon: 'users', color: '#14B8A6' },
+  analytics: { label: 'Analytics', icon: 'barChart2', color: '#8B5CF6' },
+  media: { label: 'Media', icon: 'video', color: '#EF4444' },
 };
 
 // =============================================================================
@@ -537,7 +710,7 @@ export const WidgetTemplateLibrary: React.FC<WidgetTemplateLibraryProps> = ({
               color: theme.text.tertiary,
             }}
           >
-            <SNIcon name="inbox" size="lg" style={{ marginBottom: 12 }} />
+            <SNIcon name="box" size="lg" style={{ marginBottom: 12 }} />
             <span style={{ fontSize: 13 }}>No templates found</span>
           </div>
         )}
@@ -595,6 +768,13 @@ interface TemplateCardProps {
   onSelect: () => void;
 }
 
+// Complexity colors for indicator dots
+const COMPLEXITY_COLORS: Record<WidgetTemplate['complexity'], string> = {
+  simple: '#10B981',    // Green
+  moderate: '#F59E0B',  // Amber
+  complex: '#EF4444',   // Red
+};
+
 const TemplateCard: React.FC<TemplateCardProps> = ({
   template,
   isHovered,
@@ -603,6 +783,9 @@ const TemplateCard: React.FC<TemplateCardProps> = ({
   onSelect,
 }) => {
   const categoryColor = CATEGORY_INFO[template.category].color;
+  const complexityColor = COMPLEXITY_COLORS[template.complexity];
+  const inputCount = template.suggestedInputs?.length || 0;
+  const outputCount = template.suggestedOutputs?.length || 0;
 
   return (
     <div
@@ -616,23 +799,38 @@ const TemplateCard: React.FC<TemplateCardProps> = ({
         borderRadius: 8,
         cursor: 'pointer',
         transition: 'all 0.15s',
+        transform: isHovered ? 'translateY(-2px)' : 'none',
+        boxShadow: isHovered ? `0 4px 12px ${categoryColor}20` : 'none',
       }}
     >
-      {/* Icon */}
-      <div
-        style={{
-          width: 32,
-          height: 32,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          background: `${categoryColor}20`,
-          borderRadius: 6,
-          marginBottom: 8,
-          color: categoryColor,
-        }}
-      >
-        <SNIcon name={template.icon as any} size="sm" />
+      {/* Header: Icon + Complexity */}
+      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 8 }}>
+        {/* Icon */}
+        <div
+          style={{
+            width: 32,
+            height: 32,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            background: `${categoryColor}20`,
+            borderRadius: 6,
+            color: categoryColor,
+          }}
+        >
+          <SNIcon name={template.icon as any} size="sm" />
+        </div>
+
+        {/* Complexity Dot */}
+        <div
+          style={{
+            width: 8,
+            height: 8,
+            borderRadius: '50%',
+            background: complexityColor,
+          }}
+          title={`Complexity: ${template.complexity}`}
+        />
       </div>
 
       {/* Name */}
@@ -653,27 +851,64 @@ const TemplateCard: React.FC<TemplateCardProps> = ({
           fontSize: 10,
           color: theme.text.tertiary,
           lineHeight: 1.4,
+          marginBottom: 8,
         }}
       >
         {template.description}
       </div>
 
-      {/* Complexity Badge */}
-      <div
-        style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: 4,
-          marginTop: 8,
-          padding: '2px 6px',
-          background: theme.bg.tertiary,
-          borderRadius: 3,
-          fontSize: 9,
-          color: theme.text.tertiary,
-          textTransform: 'uppercase',
-        }}
-      >
-        {template.complexity}
+      {/* Footer: Port counts */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        {/* Inputs */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 3,
+            fontSize: 9,
+            color: theme.text.tertiary,
+          }}
+          title={`${inputCount} input(s)`}
+        >
+          <SNIcon name="download" size="xs" style={{ opacity: 0.7 }} />
+          <span>{inputCount}</span>
+        </div>
+
+        {/* Outputs */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 3,
+            fontSize: 9,
+            color: theme.text.tertiary,
+          }}
+          title={`${outputCount} output(s)`}
+        >
+          <SNIcon name="upload" size="xs" style={{ opacity: 0.7 }} />
+          <span>{outputCount}</span>
+        </div>
+
+        {/* Spacer */}
+        <div style={{ flex: 1 }} />
+
+        {/* Complexity Badge (smaller, right-aligned) */}
+        <div
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 4,
+            padding: '2px 5px',
+            background: `${complexityColor}15`,
+            borderRadius: 3,
+            fontSize: 8,
+            color: complexityColor,
+            fontWeight: 500,
+            textTransform: 'uppercase',
+          }}
+        >
+          {template.complexity}
+        </div>
       </div>
     </div>
   );

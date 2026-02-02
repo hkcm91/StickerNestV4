@@ -11,6 +11,7 @@ import type {
   ProviderConfig 
 } from './AIProvider';
 import { AIProviderError } from './AIProvider';
+import { getRuntimeApiKey } from './runtimeApiKey';
 
 export class OpenAIProvider implements AIProvider {
   readonly id = 'openai';
@@ -34,6 +35,10 @@ export class OpenAIProvider implements AIProvider {
     this.abortController = new AbortController();
 
     const mergedOptions = { ...this.defaultOptions, ...options };
+    const runtimeKey = this.apiKey || getRuntimeApiKey('openai') || '';
+    if (!this.apiKey && runtimeKey) {
+      this.apiKey = runtimeKey;
+    }
     
     // Build messages array
     const messages: Array<{ role: string; content: string }> = [];
@@ -59,6 +64,7 @@ export class OpenAIProvider implements AIProvider {
           frequency_penalty: mergedOptions.frequencyPenalty,
           presence_penalty: mergedOptions.presencePenalty,
           stop: mergedOptions.stopSequences,
+          apiKey: runtimeKey || undefined,
         }),
         signal: this.abortController.signal,
       });
@@ -167,7 +173,11 @@ export class OpenAIProvider implements AIProvider {
   }
 
   async isAvailable(): Promise<boolean> {
-    // Check if API key is configured
+    if (this.apiKey || getRuntimeApiKey('openai')) {
+      return true;
+    }
+
+    // Check if API key is configured on server
     try {
       const response = await fetch('/api/openai/status');
       return response.ok;

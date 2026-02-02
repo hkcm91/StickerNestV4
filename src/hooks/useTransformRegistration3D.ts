@@ -159,8 +159,18 @@ export function useTransformRegistration3D(
     scale: configTransform.scale ?? { x: 1, y: 1, z: 1 },
   };
 
-  // Store access
-  const store = useTransformStore();
+  // Store access - use individual selectors to avoid re-renders on unrelated state changes
+  const isRegistered = useTransformStore(state => state.isRegistered);
+  const register = useTransformStore(state => state.register);
+  const unregister = useTransformStore(state => state.unregister);
+  const getWorldTransform = useTransformStore(state => state.getWorldTransform);
+  const getLocalTransform = useTransformStore(state => state.getLocalTransform);
+  const getChildren = useTransformStore(state => state.getChildren);
+  const getAncestors = useTransformStore(state => state.getAncestors);
+  const getDescendants = useTransformStore(state => state.getDescendants);
+  const setLocalTransformStore = useTransformStore(state => state.setLocalTransform);
+  const setWorldTransformStore = useTransformStore(state => state.setWorldTransform);
+  const setParentStore = useTransformStore(state => state.setParent);
 
   // Track previous values
   const prevParentIdRef = useRef<string | null | undefined>(undefined);
@@ -169,36 +179,36 @@ export function useTransformRegistration3D(
   // Local state for reactive updates
   const [worldTransform, setWorldTransformState] = useState<Transform3D>(initialLocalTransform);
   const [localTransformState, setLocalTransformState] = useState<Transform3D>(initialLocalTransform);
-  const [children, setChildren] = useState<string[]>([]);
-  const [isRegistered, setIsRegistered] = useState(false);
+  const [childrenState, setChildrenState] = useState<string[]>([]);
+  const [isRegisteredState, setIsRegisteredState] = useState(false);
 
   // Register/update on mount and when parentId changes
   useEffect(() => {
     const currentParentId = parentId ?? null;
 
-    if (!store.isRegistered(widgetId)) {
+    if (!isRegistered(widgetId)) {
       // First time registration with 3D transform
-      store.register(widgetId, currentParentId, initialLocalTransform);
-      setIsRegistered(true);
+      register(widgetId, currentParentId, initialLocalTransform);
+      setIsRegisteredState(true);
     } else if (prevParentIdRef.current !== undefined && prevParentIdRef.current !== currentParentId) {
       // Parent changed - re-parent in hierarchy
-      store.setParent(widgetId, currentParentId);
+      setParentStore(widgetId, currentParentId);
     }
 
     prevParentIdRef.current = currentParentId;
 
     // Get transforms after registration (may be 2D, convert to 3D)
-    const world = store.getWorldTransform(widgetId);
-    const local = store.getLocalTransform(widgetId);
+    const world = getWorldTransform(widgetId);
+    const local = getLocalTransform(widgetId);
 
     setWorldTransformState(ensureTransform3D(world));
     setLocalTransformState(ensureTransform3D(local));
-    setChildren(store.getChildren(widgetId));
-  }, [widgetId, parentId, store]);
+    setChildrenState(getChildren(widgetId));
+  }, [widgetId, parentId, isRegistered, register, setParentStore, getWorldTransform, getLocalTransform, getChildren]);
 
   // Update local transform when config changes
   useEffect(() => {
-    if (!store.isRegistered(widgetId)) return;
+    if (!isRegistered(widgetId)) return;
 
     const hasChanged =
       prevLocalTransformRef.current?.position.x !== initialLocalTransform.position.x ||
@@ -212,13 +222,14 @@ export function useTransformRegistration3D(
       prevLocalTransformRef.current?.scale.z !== initialLocalTransform.scale.z;
 
     if (hasChanged) {
-      store.setLocalTransform(widgetId, initialLocalTransform);
+      setLocalTransformStore(widgetId, initialLocalTransform);
     }
 
     prevLocalTransformRef.current = { ...initialLocalTransform };
   }, [
     widgetId,
-    store,
+    isRegistered,
+    setLocalTransformStore,
     initialLocalTransform.position.x,
     initialLocalTransform.position.y,
     initialLocalTransform.position.z,
@@ -236,118 +247,118 @@ export function useTransformRegistration3D(
       `widget:${widgetId}:transform`,
       (data: { worldTransform: Transform }) => {
         setWorldTransformState(ensureTransform3D(data.worldTransform));
-        const local = store.getLocalTransform(widgetId);
+        const local = getLocalTransform(widgetId);
         setLocalTransformState(ensureTransform3D(local));
       }
     );
 
     return unsubscribe;
-  }, [widgetId, store]);
+  }, [widgetId, getLocalTransform]);
 
   // Subscribe to hierarchy changes
   useEffect(() => {
     const unsubscribe = eventBus.onSimple('hierarchy:changed', () => {
-      setChildren(store.getChildren(widgetId));
+      setChildrenState(getChildren(widgetId));
     });
 
     return unsubscribe;
-  }, [widgetId, store]);
+  }, [widgetId, getChildren]);
 
   // Unregister on unmount
   useEffect(() => {
     return () => {
-      if (autoUnregister && store.isRegistered(widgetId)) {
-        store.unregister(widgetId, false);
+      if (autoUnregister && isRegistered(widgetId)) {
+        unregister(widgetId, false);
       }
     };
-  }, [widgetId, store, autoUnregister]);
+  }, [widgetId, isRegistered, unregister, autoUnregister]);
 
   // === Transform Setters ===
 
   const setWorldPosition = useCallback(
     (x: number, y: number, z: number) => {
-      const current = ensureTransform3D(store.getWorldTransform(widgetId));
-      store.setWorldTransform(widgetId, {
+      const current = ensureTransform3D(getWorldTransform(widgetId));
+      setWorldTransformStore(widgetId, {
         ...current,
         position: { x, y, z },
       });
     },
-    [store, widgetId]
+    [getWorldTransform, setWorldTransformStore, widgetId]
   );
 
   const setLocalPosition = useCallback(
     (x: number, y: number, z: number) => {
-      store.setLocalTransform(widgetId, { position: { x, y, z } });
+      setLocalTransformStore(widgetId, { position: { x, y, z } });
     },
-    [store, widgetId]
+    [setLocalTransformStore, widgetId]
   );
 
   const setWorldRotation = useCallback(
     (x: number, y: number, z: number) => {
-      const current = ensureTransform3D(store.getWorldTransform(widgetId));
-      store.setWorldTransform(widgetId, {
+      const current = ensureTransform3D(getWorldTransform(widgetId));
+      setWorldTransformStore(widgetId, {
         ...current,
         rotation: { x, y, z },
       });
     },
-    [store, widgetId]
+    [getWorldTransform, setWorldTransformStore, widgetId]
   );
 
   const setLocalRotation = useCallback(
     (x: number, y: number, z: number) => {
-      store.setLocalTransform(widgetId, { rotation: { x, y, z } });
+      setLocalTransformStore(widgetId, { rotation: { x, y, z } });
     },
-    [store, widgetId]
+    [setLocalTransformStore, widgetId]
   );
 
   const setWorldScale = useCallback(
     (x: number, y: number, z: number) => {
-      const current = ensureTransform3D(store.getWorldTransform(widgetId));
-      store.setWorldTransform(widgetId, {
+      const current = ensureTransform3D(getWorldTransform(widgetId));
+      setWorldTransformStore(widgetId, {
         ...current,
         scale: { x, y, z },
       });
     },
-    [store, widgetId]
+    [getWorldTransform, setWorldTransformStore, widgetId]
   );
 
   const setLocalScale = useCallback(
     (x: number, y: number, z: number) => {
-      store.setLocalTransform(widgetId, { scale: { x, y, z } });
+      setLocalTransformStore(widgetId, { scale: { x, y, z } });
     },
-    [store, widgetId]
+    [setLocalTransformStore, widgetId]
   );
 
   const setWorldTransform = useCallback(
     (transform: Transform3D) => {
-      store.setWorldTransform(widgetId, transform);
+      setWorldTransformStore(widgetId, transform);
     },
-    [store, widgetId]
+    [setWorldTransformStore, widgetId]
   );
 
   const setLocalTransform = useCallback(
     (transform: Partial<Transform3D>) => {
-      store.setLocalTransform(widgetId, transform);
+      setLocalTransformStore(widgetId, transform);
     },
-    [store, widgetId]
+    [setLocalTransformStore, widgetId]
   );
 
   const setParent = useCallback(
     (newParentId: string | null) => {
-      store.setParent(widgetId, newParentId);
+      setParentStore(widgetId, newParentId);
     },
-    [store, widgetId]
+    [setParentStore, widgetId]
   );
 
-  const getDescendants = useCallback(
-    () => store.getDescendants(widgetId),
-    [store, widgetId]
+  const getDescendantsFn = useCallback(
+    () => getDescendants(widgetId),
+    [getDescendants, widgetId]
   );
 
   // Compute depth
   const depth = useMemo(
-    () => store.getAncestors(widgetId).length,
-    [store, widgetId]
+    () => getAncestors(widgetId).length,
+    [getAncestors, widgetId]
   );
 
   // Convert to Three.js-friendly arrays (position in meters, rotation in radians)
@@ -388,9 +399,9 @@ export function useTransformRegistration3D(
     setWorldTransform,
     setLocalTransform,
     setParent,
-    children,
-    getDescendants,
-    isRegistered,
+    children: childrenState,
+    getDescendants: getDescendantsFn,
+    isRegistered: isRegisteredState,
     depth,
     position3D,
     rotation3D,

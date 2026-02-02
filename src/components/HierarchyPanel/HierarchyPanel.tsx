@@ -510,8 +510,9 @@ export const HierarchyPanel: React.FC<HierarchyPanelProps> = ({
   const sendToBack = useCanvasStore(state => state.sendToBack);
   const updateWidget = useCanvasStore(state => state.updateWidget);
 
-  const transformStore = useTransformStore();
-  const setParent = transformStore.setParent;
+  // Use selectors to avoid re-renders on every store state change
+  const setParent = useTransformStore(state => state.setParent);
+  const getChildren = useTransformStore(state => state.getChildren);
 
   // Use external or internal selection
   const selectedIds = externalSelectedIds ?? internalSelectedIds ?? new Set<string>();
@@ -526,7 +527,7 @@ export const HierarchyPanel: React.FC<HierarchyPanelProps> = ({
 
     const buildWidgetNode = (widget: WidgetInstance, depth: number): HierarchyNode => {
       processedIds.add(widget.id);
-      const childIds = transformStore.getChildren(widget.id);
+      const childIds = getChildren(widget.id);
       const children: HierarchyNode[] = [];
 
       childIds.forEach(childId => {
@@ -596,7 +597,7 @@ export const HierarchyPanel: React.FC<HierarchyPanelProps> = ({
     roots.sort((a, b) => b.zIndex - a.zIndex);
 
     return roots;
-  }, [widgetsMap, groupsMap, transformStore]);
+  }, [widgetsMap, groupsMap, getChildren]);
 
   // Filter nodes by search
   const filteredTree = useMemo(() => {
@@ -708,7 +709,7 @@ export const HierarchyPanel: React.FC<HierarchyPanelProps> = ({
 
     // Check if target is descendant of dragged
     const isDescendant = (parentId: string, childId: string): boolean => {
-      const children = transformStore.getChildren(parentId);
+      const children = getChildren(parentId);
       for (const id of children) {
         if (id === childId) return true;
         if (isDescendant(id, childId)) return true;
@@ -733,7 +734,7 @@ export const HierarchyPanel: React.FC<HierarchyPanelProps> = ({
     else position = 'inside';
 
     setDragState(prev => ({ ...prev, dropTargetId: nodeId, dropPosition: position }));
-  }, [dragState.draggedId, transformStore]);
+  }, [dragState.draggedId, getChildren]);
 
   const handleDragLeave = useCallback(() => {
     setDragState(prev => ({ ...prev, dropTargetId: null, dropPosition: null }));

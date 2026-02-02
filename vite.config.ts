@@ -59,24 +59,25 @@ function apiMiddleware(): Plugin {
                     return next();
                 }
 
-                if (!openaiKey) {
-                    res.statusCode = 401;
-                    res.setHeader('Content-Type', 'application/json');
-                    res.end(JSON.stringify({ error: 'OpenAI API key not configured. Add VITE_OPENAI_API_KEY to .env' }));
-                    return;
-                }
-
                 let body = '';
                 req.on('data', (chunk: any) => { body += chunk; });
                 req.on('end', async () => {
                     try {
                         const requestBody = JSON.parse(body);
+                        const apiKey = openaiKey || requestBody.apiKey;
+
+                        if (!apiKey) {
+                            res.statusCode = 401;
+                            res.setHeader('Content-Type', 'application/json');
+                            res.end(JSON.stringify({ error: 'OpenAI API key not configured. Add VITE_OPENAI_API_KEY to .env or pass apiKey in request.' }));
+                            return;
+                        }
                         console.log('[OpenAI Proxy] Model:', requestBody.model);
 
                         const response = await fetch('https://api.openai.com/v1/chat/completions', {
                             method: 'POST',
                             headers: {
-                                'Authorization': `Bearer ${openaiKey}`,
+                                'Authorization': `Bearer ${apiKey}`,
                                 'Content-Type': 'application/json',
                             },
                             body: JSON.stringify(requestBody)
@@ -120,24 +121,25 @@ function apiMiddleware(): Plugin {
                     return next();
                 }
 
-                if (!anthropicKey) {
-                    res.statusCode = 401;
-                    res.setHeader('Content-Type', 'application/json');
-                    res.end(JSON.stringify({ error: 'Anthropic API key not configured. Add VITE_ANTHROPIC_API_KEY to .env' }));
-                    return;
-                }
-
                 let body = '';
                 req.on('data', (chunk: any) => { body += chunk; });
                 req.on('end', async () => {
                     try {
                         const requestBody = JSON.parse(body);
+                        const apiKey = anthropicKey || requestBody.apiKey;
+
+                        if (!apiKey) {
+                            res.statusCode = 401;
+                            res.setHeader('Content-Type', 'application/json');
+                            res.end(JSON.stringify({ error: 'Anthropic API key not configured. Add VITE_ANTHROPIC_API_KEY to .env or pass apiKey in request.' }));
+                            return;
+                        }
                         console.log('[Anthropic Proxy] Model:', requestBody.model);
 
                         const response = await fetch('https://api.anthropic.com/v1/messages', {
                             method: 'POST',
                             headers: {
-                                'x-api-key': anthropicKey!,
+                                'x-api-key': apiKey!,
                                 'Content-Type': 'application/json',
                                 'anthropic-version': '2023-06-01',
                             },
@@ -182,22 +184,23 @@ function apiMiddleware(): Plugin {
                     return next();
                 }
 
-                if (!googleKey) {
-                    res.statusCode = 401;
-                    res.setHeader('Content-Type', 'application/json');
-                    res.end(JSON.stringify({ error: 'Google API key not configured. Add VITE_GOOGLE_API_KEY to .env' }));
-                    return;
-                }
-
                 let body = '';
                 req.on('data', (chunk: any) => { body += chunk; });
                 req.on('end', async () => {
                     try {
                         const requestBody = JSON.parse(body);
                         const model = requestBody.model || 'gemini-1.5-flash';
+                        const apiKey = googleKey || requestBody.apiKey;
+
+                        if (!apiKey) {
+                            res.statusCode = 401;
+                            res.setHeader('Content-Type', 'application/json');
+                            res.end(JSON.stringify({ error: 'Google API key not configured. Add VITE_GOOGLE_API_KEY to .env or pass apiKey in request.' }));
+                            return;
+                        }
                         console.log('[Google Proxy] Model:', model);
 
-                        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${googleKey}`;
+                        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
 
                         const response = await fetch(apiUrl, {
                             method: 'POST',
@@ -241,21 +244,21 @@ function apiMiddleware(): Plugin {
                     return next();
                 }
 
-                const apiKey = replicateKey;
-                console.log('[API Proxy] Request received, API key present:', !!apiKey);
-
-                if (!apiKey) {
-                    res.statusCode = 500;
-                    res.setHeader('Content-Type', 'application/json');
-                    res.end(JSON.stringify({ error: 'Replicate API token not configured in .env' }));
-                    return;
-                }
-
                 let body = '';
                 req.on('data', (chunk: any) => { body += chunk; });
                 req.on('end', async () => {
                     try {
-                        const { prompt, model, max_tokens, temperature, system_prompt } = JSON.parse(body);
+                        const { prompt, model, max_tokens, temperature, system_prompt, apiKey: requestKey } = JSON.parse(body);
+                        const apiKey = replicateKey || requestKey;
+
+                        console.log('[API Proxy] Request received, API key present:', !!apiKey);
+
+                        if (!apiKey) {
+                            res.statusCode = 500;
+                            res.setHeader('Content-Type', 'application/json');
+                            res.end(JSON.stringify({ error: 'Replicate API token not configured in .env or request body' }));
+                            return;
+                        }
 
                         // Use Replicate's model-based API endpoint
                         const modelToUse = model || 'meta/meta-llama-3-70b-instruct';

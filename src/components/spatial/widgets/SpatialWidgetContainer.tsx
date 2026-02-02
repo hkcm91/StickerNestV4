@@ -110,7 +110,9 @@ export function SpatialWidgetContainer({
   forceRender = false,
 }: SpatialWidgetContainerProps) {
   const spatialMode = useActiveSpatialMode();
-  const transformStore = useTransformStore();
+  // Use selectors to avoid re-renders on every store state change
+  const getAncestors = useTransformStore(state => state.getAncestors);
+  const getChildrenFromStore = useTransformStore(state => state.getChildren);
 
   // Filter to visible widgets only, excluding native 3D widgets
   // Native 3D widgets are rendered by Native3DWidgetManager directly in Three.js
@@ -129,13 +131,13 @@ export function SpatialWidgetContainer({
     const offsets = new Map<string, number>();
     visibleWidgets.forEach((w) => {
       // Get depth from transform store (falls back to 0 if not registered yet)
-      const ancestors = transformStore.getAncestors(w.id);
+      const ancestors = getAncestors(w.id);
       const depth = ancestors.length;
       // Each depth level adds 0.02 meters forward (closer to user)
       offsets.set(w.id, depth * 0.02);
     });
     return offsets;
-  }, [visibleWidgets, transformStore]);
+  }, [visibleWidgets, getAncestors, getChildrenFromStore]);
 
   // Handle widget click
   const handleWidgetClick = useCallback(
@@ -189,8 +191,8 @@ export function SpatialWidgetContainer({
       visibleWidgets.forEach((w, i) => {
         const pos3D = toSpatialPosition(w.position, DEFAULT_WIDGET_Z);
         const size3D = toSpatialSize({ width: w.width, height: w.height });
-        const ancestors = transformStore.getAncestors(w.id);
-        const children = transformStore.getChildren(w.id);
+        const ancestors = getAncestors(w.id);
+        const children = getChildrenFromStore(w.id);
         console.log(`[Widget ${i}] "${w.name || w.widgetDefId}":`, {
           id: w.id,
           '2D pos': w.position,
@@ -204,7 +206,7 @@ export function SpatialWidgetContainer({
         });
       });
     }
-  }, [spatialMode, forceRender, widgets.length, visibleWidgets, debug, transformStore, widgetZOffsets]);
+  }, [spatialMode, forceRender, widgets.length, visibleWidgets, debug, getAncestors, getChildrenFromStore, widgetZOffsets]);
 
   // Only render in VR/AR modes (or when forceRender is true)
   if (spatialMode === 'desktop' && !forceRender) {

@@ -166,9 +166,10 @@ export const SceneHierarchyPanel: React.FC<SceneHierarchyPanelProps> = ({
     clearSelection: clearGameObjectSelection,
   } = useGameObjectStore();
 
-  // Transform hierarchy
-  const transformStore = useTransformStore();
-  const transformVersion = transformStore.version;
+  // Transform hierarchy - use selectors to avoid re-renders on every store state change
+  const transformVersion = useTransformStore(state => state.version);
+  const getAncestors = useTransformStore(state => state.getAncestors);
+  const getChildrenFromStore = useTransformStore(state => state.getChildren);
 
   // === BUILD HIERARCHY ===
 
@@ -192,12 +193,12 @@ export const SceneHierarchyPanel: React.FC<SceneHierarchyPanelProps> = ({
 
     // Helper to get depth from TransformService
     const getDepth = (id: string): number => {
-      return transformStore.getAncestors(id).length;
+      return getAncestors(id).length;
     };
 
     // Helper to get children
     const getChildren = (id: string): string[] => {
-      return transformStore.getChildren(id);
+      return getChildrenFromStore(id);
     };
 
     // Helper function to build widget item
@@ -341,7 +342,7 @@ export const SceneHierarchyPanel: React.FC<SceneHierarchyPanelProps> = ({
     items.sort((a, b) => b.zIndex - a.zIndex);
 
     return items;
-  }, [widgetCount, entityCount, gameObjectIds.length, transformVersion, transformStore]);
+  }, [widgetCount, entityCount, gameObjectIds.length, transformVersion, getAncestors, getChildrenFromStore]);
 
   const allItems = useMemo(() => buildHierarchy(), [buildHierarchy]);
 

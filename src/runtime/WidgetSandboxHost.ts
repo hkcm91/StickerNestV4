@@ -48,6 +48,12 @@ import {
 } from './SandboxTypes';
 
 import { generateIframeContent, resolveAssetUrl } from './SandboxContentGenerator';
+import {
+  handleCanvasHierarchyRequest as handleCanvasHierarchyRequestExtracted,
+  emitCanvasAppearanceEvent as emitCanvasAppearanceEventExtracted,
+  isCanvasHierarchyAction,
+  type CanvasHierarchyHandlerContext,
+} from './sandbox';
 
 // Re-export types for backwards compatibility
 export type {
@@ -149,6 +155,8 @@ export class WidgetSandboxHost {
       console.warn(`[WidgetSandbox] ⚠️ Attempted to mount destroyed widget:`, this.manifest.name);
       return;
     }
+
+    console.log(`[WidgetSandbox] Mounting ${this.manifest.name} (${this.widgetInstance.id})`);
 
     if (this.iframe) {
       console.warn(`[WidgetSandbox] ⚠️ Widget already mounted:`, this.manifest.name);
@@ -1077,7 +1085,7 @@ export class WidgetSandboxHost {
       const validPermissions: WidgetPermission[] = [];
       for (const perm of manifestPermissions) {
         if (['social:read', 'social:write', 'document:read', 'document:write',
-             'storage:read', 'storage:write'].includes(perm)) {
+          'storage:read', 'storage:write'].includes(perm)) {
           validPermissions.push(perm as WidgetPermission);
         }
       }
@@ -1173,7 +1181,7 @@ export class WidgetSandboxHost {
   private handleCanvasAppearanceRequest(action: string, data: any): any {
     // === V5 Canvas Hierarchy Operations ===
     // These are handled directly without going through the canvas protocol handler
-    if (action.startsWith('canvas:hierarchy:') || action.startsWith('canvas:navigate:')) {
+    if (isCanvasHierarchyAction(action)) {
       return this.handleCanvasHierarchyRequest(action, data);
     }
 
@@ -1214,206 +1222,31 @@ export class WidgetSandboxHost {
 
   /**
    * Handle V5 canvas hierarchy operations
-   * Provides widgets with access to canvas parent/child relationships and navigation
+   * Delegates to extracted handler module
    */
   private handleCanvasHierarchyRequest(action: string, data: any): any {
-    console.log(`[WidgetSandbox] 🏠 Canvas hierarchy request from ${this.manifest.name}:`, { action, data });
-
-    switch (action) {
-      // === Read Operations ===
-      case 'canvas:hierarchy:getParent':
-        return {
-          parentCanvasId: this.canvasContext.parentCanvasId ?? null,
-          canvasId: this.canvasContext.canvasId,
-        };
-
-      case 'canvas:hierarchy:getPath':
-        return {
-          path: this.canvasContext.canvasPath ?? [],
-          currentCanvasId: this.canvasContext.canvasId,
-        };
-
-      case 'canvas:hierarchy:getCurrent':
-        return {
-          canvasId: this.canvasContext.canvasId,
-          canvasName: this.canvasContext.canvasName,
-          parentCanvasId: this.canvasContext.parentCanvasId ?? null,
-          width: this.canvasContext.width,
-          height: this.canvasContext.height,
-          zoom: this.canvasContext.zoom,
-          pan: this.canvasContext.pan ?? { x: 0, y: 0 },
-          theme: this.canvasContext.theme,
-          background: this.canvasContext.background,
-        };
-
-      case 'canvas:hierarchy:isNested':
-        return {
-          isNested: !!this.canvasContext.parentCanvasId,
-          depth: (this.canvasContext.canvasPath ?? []).length,
-        };
-
-      // === Navigation Operations ===
-      case 'canvas:navigate:enter':
-        // Request navigation into a child canvas
-        if (!data?.canvasId) {
-          throw new Error('canvas:navigate:enter requires canvasId');
-        }
-        this.emitCanvasNavigationEvent('canvas:enter', {
-          targetCanvasId: data.canvasId,
-          transition: data.transition ?? 'zoom',
-          sourceWidgetId: this.widgetInstance.id,
-        });
-        return { success: true, navigating: true };
-
-      case 'canvas:navigate:exit':
-        // Request navigation back to parent canvas
-        this.emitCanvasNavigationEvent('canvas:exit', {
-          levels: data?.levels ?? 1,
-          sourceWidgetId: this.widgetInstance.id,
-        });
-        return { success: true, navigating: true };
-
-      case 'canvas:navigate:goto':
-        // Request navigation to specific canvas
-        if (!data?.canvasId) {
-          throw new Error('canvas:navigate:goto requires canvasId');
-        }
-        this.emitCanvasNavigationEvent('canvas:goto', {
-          targetCanvasId: data.canvasId,
-          sourceWidgetId: this.widgetInstance.id,
-        });
-        return { success: true, navigating: true };
-
-      // === State Modification (V5 implicit ports) ===
-      case 'canvas:hierarchy:setBackground':
-        // Widget modifying parent canvas background via implicit port
-        this.emitCanvasStateChange('background', data);
-        return { success: true };
-
-      case 'canvas:hierarchy:setTheme':
-        // Widget modifying parent canvas theme via implicit port
-        this.emitCanvasStateChange('theme', data);
-        return { success: true };
-
-      case 'canvas:hierarchy:setZoom':
-        // Widget modifying parent canvas zoom via implicit port
-        this.emitCanvasStateChange('zoom', data);
-        return { success: true };
-
-      case 'canvas:hierarchy:setPan':
-        // Widget modifying parent canvas pan via implicit port
-        this.emitCanvasStateChange('pan', data);
-        return { success: true };
-
-      default:
-        throw new Error(`Unknown canvas hierarchy action: ${action}`);
-    }
+    return handleCanvasHierarchyRequestExtracted(action, data, this.getCanvasHierarchyContext());
   }
 
   /**
-   * Emit canvas navigation event for V5 canvas-as-node navigation
+   * Get context for canvas hierarchy handler
    */
-  private emitCanvasNavigationEvent(type: string, payload: Record<string, unknown>): void {
-    if (!this.eventBus) return;
-
-    this.eventBus.emit({
-      type,
-      scope: 'canvas',
-      payload: {
-        ...payload,
-        sourceWidgetId: this.widgetInstance.id,
-        sourceWidgetName: this.manifest.name,
-        timestamp: Date.now(),
-      },
-    });
-  }
-
-  /**
-   * Emit canvas state change event for V5 implicit port connections
-   */
-  private emitCanvasStateChange(property: string, data: any): void {
-    if (!this.eventBus) return;
-
-    this.eventBus.emit({
-      type: `canvas:implicit-port:${property}`,
-      scope: 'canvas',
-      payload: {
-        property,
-        value: data.value ?? data,
-        canvasId: this.canvasContext.canvasId,
-        sourceWidgetId: this.widgetInstance.id,
-        sourceWidgetName: this.manifest.name,
-        timestamp: Date.now(),
-      },
-    });
+  private getCanvasHierarchyContext(): CanvasHierarchyHandlerContext {
+    return {
+      widgetInstanceId: this.widgetInstance.id,
+      widgetName: this.manifest.name,
+      canvasContext: this.canvasContext,
+      eventBus: this.eventBus,
+      isDestroyed: () => this.isDestroyed,
+    };
   }
 
   /**
    * Emit canvas appearance change events to EventBus
-   * This allows other widgets and components to react to appearance changes
+   * Delegates to extracted handler module
    */
   private emitCanvasAppearanceEvent(action: string, requestData: any, responseData: any): void {
-    if (!this.eventBus) return;
-
-    // Map action to EventBus event type
-    const eventTypeMap: Record<string, string> = {
-      'canvas:background:color': 'canvas:set-background-color',
-      'canvas:background:image': 'canvas:set-background-image',
-      'canvas:background:gradient': 'canvas:set-background',
-      'canvas:background': 'canvas:set-background',
-      'canvas:glass': 'canvas:appearance-changed',
-      'canvas:glass:toggle': 'canvas:appearance-changed',
-      'canvas:glass:blur': 'canvas:appearance-changed',
-      'canvas:border': 'canvas:appearance-changed',
-      'canvas:border:toggle': 'canvas:appearance-changed',
-      'canvas:border:radius': 'canvas:set-border-radius',
-      'canvas:grid': 'canvas:set-grid',
-      'canvas:grid:toggle': 'canvas:set-grid',
-      'canvas:grid:snap': 'canvas:set-grid',
-      'canvas:grid:type': 'canvas:set-grid',
-      'canvas:mask': 'canvas:appearance-changed',
-      'canvas:mask:toggle': 'canvas:appearance-changed',
-      'canvas:colors': 'canvas:appearance-changed',
-      'canvas:colors:accent': 'canvas:appearance-changed',
-      'canvas:set': 'canvas:appearance-changed',
-      'canvas:reset': 'canvas:appearance-changed',
-    };
-
-    const eventType = eventTypeMap[action] || 'canvas:appearance-changed';
-
-    // Build appropriate payload based on the action
-    let payload: Record<string, unknown> = {
-      action,
-      sourceWidgetId: this.widgetInstance.id,
-      sourceWidgetName: this.manifest.name,
-    };
-
-    // Add specific payload data based on action type
-    if (action === 'canvas:background:color' && requestData?.color) {
-      payload.color = requestData.color;
-    } else if (action === 'canvas:background:image') {
-      payload.url = requestData?.url;
-      payload.opacity = requestData?.opacity;
-      payload.blur = requestData?.blur;
-    } else if (action === 'canvas:border:radius' && requestData?.radius !== undefined) {
-      payload.radius = requestData.radius;
-    } else if (responseData !== undefined) {
-      payload.data = responseData;
-    }
-
-    // Include the request data for generic events
-    if (requestData) {
-      payload = { ...payload, ...requestData };
-    }
-
-    console.log(`[WidgetSandbox] 📤 Emitting canvas appearance event:`, eventType, payload);
-
-    this.eventBus.emit({
-      type: eventType,
-      scope: 'canvas',
-      sourceWidgetId: this.widgetInstance.id,
-      payload,
-    });
+    emitCanvasAppearanceEventExtracted(this.getCanvasHierarchyContext(), action, requestData, responseData);
   }
 
   /**
@@ -1610,6 +1443,23 @@ export class WidgetSandboxHost {
   sendResize(width: number, height: number): void {
     // RACE CONDITION GUARD: Don't send resize to destroyed widgets
     if (this.isDestroyed) return;
+
+    console.log(`[WidgetSandbox] sendResize ${this.manifest.name}: ${width}x${height}`, {
+      hasIframe: !!this.iframe,
+      isConnected: this.iframe?.isConnected
+    });
+
+    if (this.isDestroyed) return;
+
+    // Check if dimensions actually changed to avoid spamming
+    if (this.widgetInstance.width === width && this.widgetInstance.height === height) {
+      // Still ensure iframe style is correct (just in case)
+      if (this.iframe) {
+        if (this.iframe.style.width !== `${width}px`) this.iframe.style.width = `${width}px`;
+        if (this.iframe.style.height !== `${height}px`) this.iframe.style.height = `${height}px`;
+      }
+      return;
+    }
 
     const previousWidth = this.widgetInstance.width;
     const previousHeight = this.widgetInstance.height;

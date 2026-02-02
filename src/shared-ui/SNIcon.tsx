@@ -179,6 +179,7 @@ export const iconMap = {
   // Status
   loading: LucideIcons.Loader2,
   spinner: LucideIcons.LoaderCircle,
+  activity: LucideIcons.Activity,
   star: LucideIcons.Star,
   starOutline: LucideIcons.Star, // Same icon, styled differently in use
   heart: LucideIcons.Heart,

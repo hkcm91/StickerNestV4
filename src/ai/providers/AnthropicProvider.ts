@@ -11,6 +11,7 @@ import type {
   ProviderConfig 
 } from './AIProvider';
 import { AIProviderError } from './AIProvider';
+import { getRuntimeApiKey } from './runtimeApiKey';
 
 export class AnthropicProvider implements AIProvider {
   readonly id = 'anthropic';
@@ -34,6 +35,10 @@ export class AnthropicProvider implements AIProvider {
     this.abortController = new AbortController();
 
     const mergedOptions = { ...this.defaultOptions, ...options };
+    const runtimeKey = this.apiKey || getRuntimeApiKey('anthropic') || '';
+    if (!this.apiKey && runtimeKey) {
+      this.apiKey = runtimeKey;
+    }
 
     try {
       // Call through our proxy to avoid CORS
@@ -52,6 +57,7 @@ export class AnthropicProvider implements AIProvider {
           temperature: mergedOptions.temperature || 0.7,
           top_p: mergedOptions.topP,
           stop_sequences: mergedOptions.stopSequences,
+          apiKey: runtimeKey || undefined,
         }),
         signal: this.abortController.signal,
       });
@@ -151,6 +157,10 @@ export class AnthropicProvider implements AIProvider {
   }
 
   async isAvailable(): Promise<boolean> {
+    if (this.apiKey || getRuntimeApiKey('anthropic')) {
+      return true;
+    }
+
     try {
       const response = await fetch('/api/anthropic/status');
       return response.ok;

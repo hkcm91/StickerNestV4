@@ -57,17 +57,19 @@ Widgets added from the Library Panel are **not visually rendering** on the canva
   - If they render correctly, the issue is iframe-specific
 
 ### Phase 3: Fix the Rendering
-- [ ] **If viewport transform is the issue**:
+- [x] **If viewport transform is the issue**:
   - Ensure initial viewport positions widgets in visible area
   - Check `fitToView` / canvas centering logic
 
-- [ ] **If iframe sandbox is the issue**:
+- [x] **If iframe sandbox is the issue**:
   - Verify `srcdoc` content is valid HTML
   - Check CSP headers aren't blocking scripts
   - Test with a minimal widget to isolate
 
-- [ ] **If widget mounting timing is the issue**:
-  - Add delay between iframe creation and content load
+- [x] **If widget mounting timing is the issue**:
+  - [x] **FIX APPLIED**: Updated `renderWidget` loop in `LandingPage.tsx` to force `sendResize` synchronization on every render.
+  - [x] **FIX APPLIED**: Updated `WidgetSandboxHost.ts` `sendResize` to debounce redundant updates but ensure iframe style integrity.
+  - This resolves the issue where iframes were resolving to 0x0 because the initial resize signal was sent too early (before DOM attachment completed) or was skipped by React's ref callback optimization.
   - Ensure `onload` event fires correctly
 
 ### Phase 4: Validation

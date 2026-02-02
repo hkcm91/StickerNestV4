@@ -11,7 +11,7 @@
  * @version 1.0.0
  */
 
-import type { LabSession, DraftWidget, PipelinePlan, ValidationResult } from './widgetLab';
+import type { LabSession, DraftWidget, PipelinePlan, ValidationResult, LabAction } from './widgetLab';
 import type { WidgetInstance } from './domain';
 import type { Event } from './runtime';
 import type { WidgetStateSchema, StateFieldDefinition } from './widgetState';
@@ -46,7 +46,7 @@ export interface WidgetLabSession extends LabSession {
   plannedNodes: PlannedNodesState;
 }
 
-export type LabViewMode = 'hierarchy' | 'preview' | 'split';
+export type LabViewMode = 'hierarchy' | 'preview' | 'split' | 'canvas';
 
 // =============================================================================
 // NODE GRAPH SYSTEM
@@ -925,6 +925,39 @@ export type ExtendedLabAction =
   | { type: 'TOGGLE_CONSOLE' }
   | { type: 'SET_LOG_FILTER'; filter: Partial<LogFilters> }
   | { type: 'CLEAR_LOGS' };
+
+// =============================================================================
+// WIDGET SELECTOR TYPES
+// =============================================================================
+
+/**
+ * A widget that can be selected and added to a pipeline.
+ * Can be an existing widget from the canvas or a template.
+ */
+export interface SelectableWidget {
+  /** Unique identifier for selection */
+  id: string;
+  /** Display name */
+  name: string;
+  /** Where this widget comes from */
+  source: 'canvas' | 'template' | 'registry';
+  /** Widget category */
+  category: string;
+  /** Optional description */
+  description?: string;
+  /** Input ports with types */
+  inputs: Array<{ id: string; name: string; type: string; description?: string }>;
+  /** Output ports with types */
+  outputs: Array<{ id: string; name: string; type: string; description?: string }>;
+  /** For canvas widgets, the actual instance ID */
+  instanceId?: string;
+  /** For templates/registry, the definition ID */
+  definitionId?: string;
+  /** Optional thumbnail/preview image */
+  thumbnail?: string;
+  /** Widget kind (2d, 3d, etc.) */
+  kind?: string;
+}
 
 // =============================================================================
 // FACTORY FUNCTIONS

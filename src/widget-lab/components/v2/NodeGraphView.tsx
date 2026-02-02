@@ -10,16 +10,41 @@
  */
 
 import React, { useState, useRef, useCallback, useMemo, useEffect } from 'react';
-import { SNIcon } from '../../../shared-ui/SNIcon';
 import { theme } from '../../theme';
-import type { WidgetLabSession, LabGraphNode, LabGraphConnection, PlannedNode, PlannedNodeStatus } from '../../../types/widgetLabExtended';
-import type { WidgetInstance, WidgetGroup } from '../../../types/domain';
+import type { WidgetLabSession, PlannedNode } from '../../../types/widgetLabExtended';
+import type { WidgetInstance, WidgetGroup, Pipeline, PipelineNode } from '../../../types/domain';
 
-// =============================================================================
-// CONSTANTS
-// =============================================================================
-
-const GRID_SIZE = 20; // Grid size in pixels for snap-to-grid functionality
+// Import extracted types and components
+import {
+  GRID_SIZE,
+  type GraphNode,
+  type GraphSection,
+  type GraphConnection,
+  type SelectionBox,
+  type DragState,
+  type HoveredPort,
+  type ConnectionValidationResult,
+} from './nodeGraph/types';
+import {
+  GraphNodeComponent,
+  PlannedGraphNodeComponent,
+} from './nodeGraph/GraphNode';
+import {
+  ControlButton,
+  SnapToGridToggle,
+  SelectionBadge,
+  MiniMap,
+} from './nodeGraph/CanvasControls';
+import {
+  ConnectionRenderer,
+  ConnectionSuggestionsRenderer,
+  ConnectionDragPreview,
+  type ConnectionSuggestion,
+} from './nodeGraph/ConnectionRenderer';
+import {
+  nodeIntersectsSelectionBox,
+  getSelectionBoxScreenCoords,
+} from '../../utils/graphGeometry';
 
 // =============================================================================
 // TYPES
@@ -44,73 +69,34 @@ export interface NodeGraphViewProps {
   onGeneratePlannedNode?: (nodeId: string) => void;
   onNodePositionChange?: (nodeId: string, position: { x: number; y: number }) => void;
   onCreateConnection?: (from: { nodeId: string; portId: string }, to: { nodeId: string; portId: string }) => void;
-}
-
-interface GraphNode {
-  id: string;
-  type: 'canvas' | 'widget' | 'section' | 'planned';
-  label: string;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  expanded: boolean;
-  parentId?: string;
-  data?: any;
-  sections?: GraphSection[];
-  // Planned node specific
-  plannedStatus?: PlannedNodeStatus;
-  plannedDescription?: string;
-  plannedCategory?: string;
-}
-
-interface GraphSection {
-  id: string;
-  label: string;
-  icon: string;
-  items: GraphSectionItem[];
-  expanded: boolean;
-}
-
-interface GraphSectionItem {
-  id: string;
-  label: string;
-  value?: string;
-  status?: 'valid' | 'warning' | 'error';
-  connected?: boolean;
-}
-
-interface GraphConnection {
-  id: string;
-  from: { nodeId: string; portId: string };
-  to: { nodeId: string; portId: string };
-  type: 'binding' | 'event' | 'output' | 'planned';
-  active?: boolean;
-  isPlanned?: boolean;
-}
-
-/** Selection box rectangle in graph coordinates */
-interface SelectionBox {
-  startX: number;
-  startY: number;
-  endX: number;
-  endY: number;
+  pipelines?: Pipeline[];
+  connectionActivity?: Map<string, number>;
+  /** Currently selected connection ID */
+  selectedConnectionId?: string | null;
+  /** Called when a connection is selected */
+  onSelectConnection?: (connectionId: string | null) => void;
+  /** Called when a connection is deleted */
+  onDeleteConnection?: (connectionId: string) => void;
+  /** Called when a connection's enabled state is toggled */
+  onToggleConnectionEnabled?: (connectionId: string, enabled: boolean) => void;
+  /** Called when connection context menu is requested */
+  onConnectionContextMenu?: (connectionId: string, position: { x: number; y: number }) => void;
+  /** Validation errors for connections (connectionId -> error message) */
+  connectionValidation?: Map<string, ConnectionValidationResult>;
+  /** Validate a proposed new connection during drag */
+  validateNewConnection?: (
+    fromNodeId: string,
+    fromPortName: string,
+    toNodeId: string,
+    toPortName: string
+  ) => ConnectionValidationResult;
+  /** Connection suggestions for selected nodes */
+  connectionSuggestions?: ConnectionSuggestion[];
 }
 
 // =============================================================================
 // COMPONENT
 // =============================================================================
-
-// Dragging state - extended to support 'selection' for box/marquee selection
-interface DragState {
-  type: 'pan' | 'node' | 'connection' | 'selection';
-  nodeId?: string;
-  startPosition?: { x: number; y: number };
-  currentPosition?: { x: number; y: number };
-  fromPort?: { nodeId: string; portId: string; x: number; y: number };
-  /** Screen coordinates for selection box start */
-  selectionStart?: { x: number; y: number };
-}
 
 export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
   session,
@@ -126,6 +112,16 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
   onGeneratePlannedNode,
   onNodePositionChange,
   onCreateConnection,
+  pipelines = [],
+  connectionActivity,
+  selectedConnectionId,
+  onSelectConnection,
+  onDeleteConnection,
+  onToggleConnectionEnabled,
+  onConnectionContextMenu,
+  connectionValidation,
+  validateNewConnection,
+  connectionSuggestions,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(session.nodeGraph.zoom);
@@ -140,7 +136,13 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
   );
 
   // Hover state for connection creation
-  const [hoveredPort, setHoveredPort] = useState<{ nodeId: string; portId: string; type: 'input' | 'output' } | null>(null);
+  const [hoveredPort, setHoveredPort] = useState<HoveredPort | null>(null);
+
+  // Hover state for connections (for highlighting)
+  const [hoveredConnectionId, setHoveredConnectionId] = useState<string | null>(null);
+
+  // Drag validation state (for connection preview)
+  const [dragValidation, setDragValidation] = useState<ConnectionValidationResult | null>(null);
 
   // Multi-selection state - use controlled if provided, otherwise internal state
   const [internalSelectedNodeIds, setInternalSelectedNodeIds] = useState<Set<string>>(
@@ -163,6 +165,29 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
       y: Math.round(position.y / GRID_SIZE) * GRID_SIZE,
     };
   }, [snapToGridEnabled]);
+
+  // Validate proposed connection when hovering over a port during drag
+  useEffect(() => {
+    if (!validateNewConnection || !dragState?.fromPort || !hoveredPort) {
+      setDragValidation(null);
+      return;
+    }
+
+    // Only validate if dragging to a different node
+    if (hoveredPort.nodeId === dragState.fromPort.nodeId) {
+      setDragValidation({ valid: false, message: 'Cannot connect to same node' });
+      return;
+    }
+
+    // Validate the proposed connection
+    const result = validateNewConnection(
+      dragState.fromPort.nodeId,
+      dragState.fromPort.portId,
+      hoveredPort.nodeId,
+      hoveredPort.portId
+    );
+    setDragValidation(result);
+  }, [dragState?.fromPort, hoveredPort, validateNewConnection]);
 
   // Convert screen coordinates to graph coordinates
   const screenToGraphCoords = useCallback((screenX: number, screenY: number) => {
@@ -188,27 +213,31 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
     }
   }, [controlledSelectedNodeIds, onSelectNodes, onSelectNode]);
 
-  // Check if a node intersects with the selection box
-  const nodeIntersectsSelectionBox = useCallback((node: GraphNode, box: SelectionBox): boolean => {
-    // Normalize box coordinates (handle dragging in any direction)
-    const boxLeft = Math.min(box.startX, box.endX);
-    const boxRight = Math.max(box.startX, box.endX);
-    const boxTop = Math.min(box.startY, box.endY);
-    const boxBottom = Math.max(box.startY, box.endY);
-
-    const nodeRight = node.x + node.width;
-    const nodeBottom = node.y + node.height;
-
-    // Check for intersection
-    return !(node.x > boxRight || nodeRight < boxLeft || node.y > boxBottom || nodeBottom < boxTop);
-  }, []);
-
   // Build graph nodes from widgets
   const { nodes, connections } = useMemo(() => {
     const nodes: GraphNode[] = [];
     const connections: GraphConnection[] = [];
 
     if (!widgetsMap) return { nodes, connections };
+
+    const pipelineNodeToWidgetId = new Map<string, string>();
+    const pipelineConnectionState = new Map<string, { inputs: Set<string>; outputs: Set<string> }>();
+    const pipelineNodesById = new Map<string, PipelineNode>();
+
+    if (pipelines.length > 0) {
+      pipelines.forEach(pipeline => {
+        pipeline.nodes.forEach(node => {
+          pipelineNodesById.set(node.id, node);
+          if (!pipelineConnectionState.has(node.id)) {
+            pipelineConnectionState.set(node.id, { inputs: new Set(), outputs: new Set() });
+          }
+        });
+        pipeline.connections.forEach(conn => {
+          pipelineConnectionState.get(conn.from.nodeId)?.outputs.add(conn.from.portName);
+          pipelineConnectionState.get(conn.to.nodeId)?.inputs.add(conn.to.portName);
+        });
+      });
+    }
 
     // Helper to get custom position or default
     const getNodePosition = (id: string, defaultX: number, defaultY: number) => {
@@ -234,59 +263,130 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
     let yOffset = 120;
     const widgets = Array.from(widgetsMap.values());
 
+    console.log('[NodeGraph] Building graph. Widgets:', widgets.length, 'Pipelines:', pipelines.length);
+    console.log('[NodeGraph] Pipeline nodes available:', Array.from(pipelineNodesById.entries()).map(([id, n]) => ({ id, widgetInstanceId: n.widgetInstanceId, label: n.label })));
+
+    // Log pipeline connections for debugging
+    if (pipelines.length > 0) {
+      pipelines.forEach(pipeline => {
+        console.log('[NodeGraph] Pipeline connections:', pipeline.id, pipeline.connections.map(c => ({
+          id: c.id,
+          from: c.from.nodeId + ':' + c.from.portName,
+          to: c.to.nodeId + ':' + c.to.portName,
+        })));
+      });
+    }
+
     widgets.filter(w => !w.parentId).forEach((widget, index) => {
       const isExpanded = session.expandedNodeIds.has(widget.id);
 
+      const pipelineNode = pipelines.length > 0
+        ? Array.from(pipelineNodesById.values()).find(node =>
+          node.widgetInstanceId === widget.id ||
+          node.widgetInstanceId === widget.widgetDefId ||
+          node.label === widget.widgetDefId
+        )
+        : undefined;
+
+      console.log('[NodeGraph] Widget mapping:', {
+        widgetId: widget.id,
+        widgetDefId: widget.widgetDefId,
+        foundPipelineNode: pipelineNode ? { id: pipelineNode.id, widgetInstanceId: pipelineNode.widgetInstanceId } : null,
+        matchReason: pipelineNode
+          ? (pipelineNode.widgetInstanceId === widget.id ? 'widgetInstanceId===widget.id' :
+             pipelineNode.widgetInstanceId === widget.widgetDefId ? 'widgetInstanceId===widgetDefId' :
+             pipelineNode.label === widget.widgetDefId ? 'label===widgetDefId' : 'unknown')
+          : 'no match'
+      });
+
+      if (pipelineNode) {
+        pipelineNodeToWidgetId.set(pipelineNode.id, widget.id);
+        console.log('[NodeGraph] Mapped:', pipelineNode.id, '->', widget.id);
+      }
+
+      const pipelineState = pipelineNode ? pipelineConnectionState.get(pipelineNode.id) : null;
+      const pipelineInputs = pipelineNode?.inputs || [];
+      const pipelineOutputs = pipelineNode?.outputs || [];
+
       // Create sections for the widget
-      const sections: GraphSection[] = [
-        {
-          id: `${widget.id}-state`,
-          label: 'State',
-          icon: 'database',
-          expanded: isExpanded,
-          items: [
-            {
-              id: 'calendar-date',
-              label: 'Calendar Date',
-              value: 'April 24',
-              status: 'warning',
-            },
-            {
-              id: 'reminder-box',
-              label: 'Reminder Box',
-              value: 'Meeting with Vet',
-            },
-          ],
-        },
-        {
-          id: `${widget.id}-bindings`,
-          label: 'Bindings',
-          icon: 'link',
-          expanded: isExpanded,
-          items: [
-            {
-              id: 'display-date',
-              label: 'Display Date',
-              value: 'Calendar Date',
-              connected: true,
-            },
-          ],
-        },
-        {
-          id: `${widget.id}-events`,
-          label: 'Events',
-          icon: 'zap',
-          expanded: isExpanded,
-          items: [
-            {
-              id: 'reminder-alert',
-              label: 'Reminder Alert',
-              value: 'On Alert',
-              connected: true,
-            },
-          ],
-        },
-      ];
+      const sections: GraphSection[] = pipelineNode && (pipelineInputs.length > 0 || pipelineOutputs.length > 0)
+        ? [
+          {
+            id: `${widget.id}-inputs`,
+            label: 'Inputs',
+            icon: 'link',
+            expanded: isExpanded,
+            items: pipelineInputs.map(input => ({
+              id: `${widget.id}-input-${input.name}`,
+              label: input.name,
+              value: input.type,
+              status: pipelineState?.inputs.has(input.name) ? 'valid' : 'warning',
+              connected: pipelineState?.inputs.has(input.name),
+            })),
+          },
+          {
+            id: `${widget.id}-outputs`,
+            label: 'Outputs',
+            icon: 'share2',
+            expanded: isExpanded,
+            items: pipelineOutputs.map(output => ({
+              id: `${widget.id}-output-${output.name}`,
+              label: output.name,
+              value: output.type,
+              status: pipelineState?.outputs.has(output.name) ? 'valid' : 'warning',
+              connected: pipelineState?.outputs.has(output.name),
+            })),
+          },
+        ]
+        : [
+          {
+            id: `${widget.id}-state`,
+            label: 'State',
+            icon: 'database',
+            expanded: isExpanded,
+            items: [
+              {
+                id: 'calendar-date',
+                label: 'Calendar Date',
+                value: 'April 24',
+                status: 'warning',
+              },
+              {
+                id: 'reminder-box',
+                label: 'Reminder Box',
+                value: 'Meeting with Vet',
+              },
+            ],
+          },
+          {
+            id: `${widget.id}-bindings`,
+            label: 'Bindings',
+            icon: 'link',
+            expanded: isExpanded,
+            items: [
+              {
+                id: 'display-date',
+                label: 'Display Date',
+                value: 'Calendar Date',
+                connected: true,
+              },
+            ],
+          },
+          {
+            id: `${widget.id}-events`,
+            label: 'Events',
+            icon: 'zap',
+            expanded: isExpanded,
+            items: [
+              {
+                id: 'reminder-alert',
+                label: 'Reminder Alert',
+                value: 'On Alert',
+                connected: true,
+              },
+            ],
+          },
+        ];
 
       const nodeHeight = isExpanded ? 280 : 60;
       const widgetPos = getNodePosition(widget.id, 400, yOffset);
@@ -410,8 +510,49 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
       }
     });
 
+    // Log final pipelineNodeToWidgetId mapping
+    console.log('[NodeGraph] Final pipelineNodeToWidgetId mapping:', Array.from(pipelineNodeToWidgetId.entries()));
+
+    if (pipelines.length > 0) {
+      const now = Date.now();
+      const activeWindow = 1500;
+
+      pipelines.forEach(pipeline => {
+        console.log('[NodeGraph] Processing pipeline connections for:', pipeline.id, '- count:', pipeline.connections.length);
+        pipeline.connections.forEach(conn => {
+          const fromWidgetId = pipelineNodeToWidgetId.get(conn.from.nodeId);
+          const toWidgetId = pipelineNodeToWidgetId.get(conn.to.nodeId);
+
+          console.log('[NodeGraph] Connection lookup:', {
+            connId: conn.id,
+            fromNodeId: conn.from.nodeId,
+            toNodeId: conn.to.nodeId,
+            fromWidgetId,
+            toWidgetId,
+            willRender: !!(fromWidgetId && toWidgetId)
+          });
+
+          if (!fromWidgetId || !toWidgetId) return;
+
+          const activityTime = connectionActivity?.get(conn.id) || 0;
+          const isActive = activityTime > 0 && now - activityTime < activeWindow;
+
+          connections.push({
+            id: `pipeline-${pipeline.id}-${conn.id}`,
+            from: { nodeId: fromWidgetId, portId: conn.from.portName },
+            to: { nodeId: toWidgetId, portId: conn.to.portName },
+            type: 'pipeline',
+            active: isActive,
+          });
+          console.log('[NodeGraph] Added pipeline connection:', `${fromWidgetId}:${conn.from.portName} -> ${toWidgetId}:${conn.to.portName}`);
+        });
+      });
+    }
+
+    console.log('[NodeGraph] Final connections count:', connections.length, '- pipeline connections:', connections.filter(c => c.type === 'pipeline').length);
+
     return { nodes, connections };
-  }, [widgetsMap, session.expandedNodeIds, session.name, session.plannedNodes, nodePositions]);
+  }, [widgetsMap, session.expandedNodeIds, session.name, session.plannedNodes, nodePositions, pipelines, connectionActivity]);
 
   // Node drag handlers
   const handleNodeDragStart = useCallback((nodeId: string, e: React.MouseEvent) => {
@@ -576,12 +717,18 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
       }
     } else if (dragState?.type === 'connection' && dragState.fromPort && hoveredPort) {
       // Create connection if hovering over compatible port
+      console.log('[NodeGraph] Connection drag end:', { fromPort: dragState.fromPort, hoveredPort });
       if (onCreateConnection && hoveredPort.nodeId !== dragState.fromPort.nodeId) {
+        console.log('[NodeGraph] Calling onCreateConnection');
         onCreateConnection(
           { nodeId: dragState.fromPort.nodeId, portId: dragState.fromPort.portId },
           { nodeId: hoveredPort.nodeId, portId: hoveredPort.portId }
         );
+      } else {
+        console.log('[NodeGraph] NOT calling onCreateConnection:', { hasCallback: !!onCreateConnection, sameNode: hoveredPort.nodeId === dragState.fromPort.nodeId });
       }
+    } else if (dragState?.type === 'connection') {
+      console.log('[NodeGraph] Connection drag ended but no hoveredPort:', { fromPort: dragState.fromPort, hoveredPort });
     }
 
     setDragState(null);
@@ -605,26 +752,16 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
     // Only clear if clicking directly on canvas (not on a node)
     if (e.target === e.currentTarget && !e.shiftKey) {
       updateSelection(new Set());
+      // Also deselect any selected connection
+      onSelectConnection?.(null);
     }
-  }, [updateSelection]);
+  }, [updateSelection, onSelectConnection]);
 
   // Calculate selection box in screen coordinates for rendering
-  const selectionBoxScreenCoords = useMemo(() => {
-    if (!selectionBox) return null;
-
-    // Convert graph coordinates back to screen coordinates for rendering
-    const startX = selectionBox.startX * zoom + pan.x;
-    const startY = selectionBox.startY * zoom + pan.y;
-    const endX = selectionBox.endX * zoom + pan.x;
-    const endY = selectionBox.endY * zoom + pan.y;
-
-    return {
-      left: Math.min(startX, endX),
-      top: Math.min(startY, endY),
-      width: Math.abs(endX - startX),
-      height: Math.abs(endY - startY),
-    };
-  }, [selectionBox, zoom, pan]);
+  const selectionBoxScreenCoords = useMemo(
+    () => getSelectionBoxScreenCoords(selectionBox, zoom, pan),
+    [selectionBox, zoom, pan]
+  );
 
   return (
     <div
@@ -766,27 +903,116 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
             const controlX1 = startX + 50;
             const controlX2 = endX - 50;
 
+            const pathD = `M ${startX} ${startY} C ${controlX1} ${startY}, ${controlX2} ${endY}, ${endX} ${endY}`;
+
             const isPlannedConnection = conn.isPlanned || conn.type === 'planned';
-            const strokeColor = isPlannedConnection
-              ? 'rgba(251, 191, 36, 0.5)' // Amber for planned
-              : 'rgba(139, 92, 246, 0.4)'; // Purple for regular
+            const isPipelineConnection = conn.type === 'pipeline';
+            const isSelected = selectedConnectionId === conn.id;
+            const isHovered = hoveredConnectionId === conn.id;
+            const validation = connectionValidation?.get(conn.id);
+            const hasError = validation && !validation.valid;
+
+            // Determine stroke color based on state
+            let strokeColor: string;
+            if (hasError) {
+              strokeColor = '#EF4444'; // Red for errors
+            } else if (isSelected) {
+              strokeColor = '#10B981'; // Green for selected
+            } else if (isHovered) {
+              strokeColor = theme.accentPurple; // Purple for hover
+            } else if (isPlannedConnection) {
+              strokeColor = 'rgba(251, 191, 36, 0.5)'; // Amber for planned
+            } else if (isPipelineConnection) {
+              strokeColor = 'rgba(59, 130, 246, 0.55)'; // Blue for pipeline
+            } else {
+              strokeColor = 'rgba(139, 92, 246, 0.4)'; // Purple for regular
+            }
+
+            const strokeWidth = isSelected || isHovered ? 3 : 2;
 
             return (
               <g key={conn.id}>
+                {/* Selection/hover glow effect */}
+                {(isSelected || isHovered || hasError) && (
+                  <path
+                    d={pathD}
+                    fill="none"
+                    stroke={strokeColor}
+                    strokeWidth={8}
+                    strokeOpacity={0.3}
+                    strokeLinecap="round"
+                    style={{ pointerEvents: 'none' }}
+                  />
+                )}
+
+                {/* Invisible wider path for easier clicking */}
                 <path
-                  d={`M ${startX} ${startY} C ${controlX1} ${startY}, ${controlX2} ${endY}, ${endX} ${endY}`}
+                  d={pathD}
+                  fill="none"
+                  stroke="transparent"
+                  strokeWidth={16}
+                  style={{ cursor: 'pointer', pointerEvents: 'stroke' }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onSelectConnection?.(isSelected ? null : conn.id);
+                  }}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    onSelectConnection?.(conn.id);
+                    onConnectionContextMenu?.(conn.id, { x: e.clientX, y: e.clientY });
+                  }}
+                  onMouseEnter={() => setHoveredConnectionId(conn.id)}
+                  onMouseLeave={() => setHoveredConnectionId(null)}
+                />
+
+                {/* Visible connection line */}
+                <path
+                  d={pathD}
                   fill="none"
                   stroke={strokeColor}
-                  strokeWidth={2}
+                  strokeWidth={strokeWidth}
                   strokeDasharray={isPlannedConnection ? '6 4' : (conn.active ? undefined : '4 4')}
+                  strokeLinecap="round"
+                  style={{
+                    pointerEvents: 'none',
+                    transition: 'stroke 0.15s, stroke-width 0.15s',
+                  }}
                 />
+
+                {/* Error indicator */}
+                {hasError && (
+                  <g>
+                    <circle
+                      cx={(startX + endX) / 2}
+                      cy={(startY + endY) / 2}
+                      r={10}
+                      fill="#EF4444"
+                      style={{ cursor: 'help' }}
+                    >
+                      <title>{validation.message || 'Validation error'}</title>
+                    </circle>
+                    <text
+                      x={(startX + endX) / 2}
+                      y={(startY + endY) / 2 + 4}
+                      textAnchor="middle"
+                      fontSize="12"
+                      fontWeight="bold"
+                      fill="white"
+                      style={{ pointerEvents: 'none' }}
+                    >
+                      !
+                    </text>
+                  </g>
+                )}
+
                 {/* Animated dot for active connections */}
                 {session.nodeGraph.animateConnections && conn.active && !isPlannedConnection && (
                   <circle r={3} fill={theme.accentPurple}>
                     <animateMotion
                       dur="2s"
                       repeatCount="indefinite"
-                      path={`M ${startX} ${startY} C ${controlX1} ${startY}, ${controlX2} ${endY}, ${endX} ${endY}`}
+                      path={pathD}
                     />
                   </circle>
                 )}
@@ -796,7 +1022,7 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
                     <animateMotion
                       dur="3s"
                       repeatCount="indefinite"
-                      path={`M ${startX} ${startY} C ${controlX1} ${startY}, ${controlX2} ${endY}, ${endX} ${endY}`}
+                      path={pathD}
                     />
                     <animate
                       attributeName="opacity"
@@ -810,6 +1036,65 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
             );
           })}
 
+          {/* Connection suggestion preview lines */}
+          {connectionSuggestions && connectionSuggestions.length > 0 && (
+            connectionSuggestions.slice(0, 8).map(suggestion => {
+              const fromNode = nodes.find(n => n.id === suggestion.sourceNodeId);
+              const toNode = nodes.find(n => n.id === suggestion.targetNodeId);
+              if (!fromNode || !toNode) return null;
+
+              const startX = fromNode.x + fromNode.width;
+              const startY = fromNode.y + fromNode.height / 2;
+              const endX = toNode.x;
+              const endY = toNode.y + 30;
+
+              const controlX1 = startX + 50;
+              const controlX2 = endX - 50;
+
+              const pathD = `M ${startX} ${startY} C ${controlX1} ${startY}, ${controlX2} ${endY}, ${endX} ${endY}`;
+
+              // Color based on compatibility score
+              const compatColor = suggestion.compatibility > 0.7 ? '#10B981' :
+                                  suggestion.compatibility > 0.4 ? '#F59E0B' : '#6B7280';
+
+              return (
+                <g key={`suggestion-${suggestion.id}`} style={{ opacity: 0.6 }}>
+                  {/* Dotted preview line */}
+                  <path
+                    d={pathD}
+                    fill="none"
+                    stroke={compatColor}
+                    strokeWidth={2}
+                    strokeDasharray="4 6"
+                    strokeLinecap="round"
+                    style={{ pointerEvents: 'none' }}
+                  />
+                  {/* Small indicator at midpoint */}
+                  <circle
+                    cx={(startX + endX) / 2}
+                    cy={(startY + endY) / 2}
+                    r={6}
+                    fill={theme.bg.secondary}
+                    stroke={compatColor}
+                    strokeWidth={1.5}
+                    style={{ pointerEvents: 'none' }}
+                  />
+                  <text
+                    x={(startX + endX) / 2}
+                    y={(startY + endY) / 2 + 3}
+                    textAnchor="middle"
+                    fontSize="8"
+                    fontWeight="bold"
+                    fill={compatColor}
+                    style={{ pointerEvents: 'none' }}
+                  >
+                    +
+                  </text>
+                </g>
+              );
+            })
+          )}
+
           {/* Connection drag preview */}
           {dragState?.type === 'connection' && dragState.fromPort && dragState.currentPosition && (
             (() => {
@@ -821,14 +1106,59 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
               const controlX1 = startX + 50;
               const controlX2 = endX - 50;
 
+              // Determine color based on validation state
+              let strokeColor = 'rgba(139, 92, 246, 0.8)'; // Default purple
+              if (hoveredPort && dragValidation) {
+                if (!dragValidation.valid) {
+                  strokeColor = '#EF4444'; // Red for invalid
+                } else if (dragValidation.message) {
+                  strokeColor = '#F59E0B'; // Amber for warnings
+                } else {
+                  strokeColor = '#10B981'; // Green for valid
+                }
+              }
+
               return (
-                <path
-                  d={`M ${startX} ${startY} C ${controlX1} ${startY}, ${controlX2} ${endY}, ${endX} ${endY}`}
-                  fill="none"
-                  stroke="rgba(139, 92, 246, 0.8)"
-                  strokeWidth={2}
-                  strokeDasharray="6 4"
-                />
+                <g>
+                  <path
+                    d={`M ${startX} ${startY} C ${controlX1} ${startY}, ${controlX2} ${endY}, ${endX} ${endY}`}
+                    fill="none"
+                    stroke={strokeColor}
+                    strokeWidth={2}
+                    strokeDasharray="6 4"
+                  />
+                  {/* Validation indicator at endpoint */}
+                  {hoveredPort && dragValidation && (
+                    <>
+                      <circle
+                        cx={endX}
+                        cy={endY}
+                        r={8}
+                        fill={theme.bg.secondary}
+                        stroke={strokeColor}
+                        strokeWidth={2}
+                      />
+                      {dragValidation.valid ? (
+                        <path
+                          d={`M ${endX - 3} ${endY} L ${endX - 1} ${endY + 2} L ${endX + 3} ${endY - 2}`}
+                          fill="none"
+                          stroke={strokeColor}
+                          strokeWidth={2}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      ) : (
+                        <path
+                          d={`M ${endX - 2} ${endY - 2} L ${endX + 2} ${endY + 2} M ${endX + 2} ${endY - 2} L ${endX - 2} ${endY + 2}`}
+                          fill="none"
+                          stroke={strokeColor}
+                          strokeWidth={2}
+                          strokeLinecap="round"
+                        />
+                      )}
+                    </>
+                  )}
+                </g>
               );
             })()
           )}
@@ -867,6 +1197,29 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
             />
           )
         ))}
+
+        {/* Drag validation tooltip */}
+        {dragState?.type === 'connection' && hoveredPort && dragValidation?.message && dragState.currentPosition && (
+          <div
+            style={{
+              position: 'fixed',
+              left: dragState.currentPosition.x + 16,
+              top: dragState.currentPosition.y + 16,
+              padding: '6px 10px',
+              background: dragValidation.valid ? theme.bg.secondary : '#1F1315',
+              border: `1px solid ${dragValidation.valid ? '#F59E0B' : '#EF4444'}`,
+              borderRadius: 6,
+              fontSize: 11,
+              color: dragValidation.valid ? '#F59E0B' : '#EF4444',
+              whiteSpace: 'nowrap',
+              pointerEvents: 'none',
+              zIndex: 10000,
+              boxShadow: '0 4px 12px rgba(0, 0, 0, 0.3)',
+            }}
+          >
+            {dragValidation.message}
+          </div>
+        )}
       </div>
 
       {/* Controls */}
@@ -949,768 +1302,5 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
     </div>
   );
 };
-
-// =============================================================================
-// SUB-COMPONENTS
-// =============================================================================
-
-interface GraphNodeComponentProps {
-  node: GraphNode;
-  isSelected: boolean;
-  onSelect: (e: React.MouseEvent) => void;
-  onToggleExpand: () => void;
-  onAddPlannedChild?: (parentId: string | null) => void;
-  onDragStart?: (e: React.MouseEvent) => void;
-  isDragging?: boolean;
-  onPortDragStart?: (portId: string, portType: 'input' | 'output', e: React.MouseEvent) => void;
-  onPortHover?: (portId: string, portType: 'input' | 'output') => void;
-  onPortLeave?: () => void;
-  isPortHovered?: boolean;
-}
-
-const GraphNodeComponent: React.FC<GraphNodeComponentProps> = ({
-  node,
-  isSelected,
-  onSelect,
-  onToggleExpand,
-  onAddPlannedChild,
-  onDragStart,
-  isDragging,
-  onPortDragStart,
-  onPortHover,
-  onPortLeave,
-  isPortHovered,
-}) => {
-  const getNodeStyle = (): React.CSSProperties => {
-    const baseStyle: React.CSSProperties = {
-      position: 'absolute',
-      left: node.x,
-      top: node.y,
-      width: node.width,
-      background: theme.bg.secondary,
-      border: `2px solid ${isSelected ? theme.accentPurple : theme.border}`,
-      borderRadius: 12,
-      boxShadow: isSelected
-        ? `0 0 0 3px ${theme.accentPurple}40, 0 4px 16px rgba(0, 0, 0, 0.3)`
-        : isDragging
-          ? `0 0 0 2px ${theme.accentPurple}60, 0 8px 24px rgba(0, 0, 0, 0.4)`
-          : '0 4px 16px rgba(0, 0, 0, 0.2)',
-      overflow: 'hidden',
-      cursor: isDragging ? 'grabbing' : 'grab',
-      transition: isDragging ? 'none' : 'box-shadow 0.15s, border-color 0.15s',
-      zIndex: isDragging ? 1000 : isSelected ? 2 : 1,
-      userSelect: 'none',
-    };
-
-    if (node.type === 'canvas') {
-      return {
-        ...baseStyle,
-        background: 'linear-gradient(135deg, #1e3a5f 0%, #2d4a6f 100%)',
-      };
-    }
-
-    return baseStyle;
-  };
-
-  return (
-    <div
-      style={getNodeStyle()}
-      onClick={onSelect}
-    >
-      {/* Header - Drag Handle */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 8,
-          padding: '10px 12px',
-          background: node.type === 'canvas'
-            ? 'rgba(255, 255, 255, 0.1)'
-            : theme.bg.tertiary,
-          borderBottom: node.sections ? `1px solid ${theme.border}` : undefined,
-          cursor: isDragging ? 'grabbing' : 'grab',
-        }}
-        onMouseDown={(e) => {
-          e.stopPropagation();
-          onDragStart?.(e);
-        }}
-      >
-        {/* Icon */}
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          width: 24,
-          height: 24,
-          borderRadius: 6,
-          background: node.type === 'canvas'
-            ? 'rgba(255, 255, 255, 0.15)'
-            : theme.accentPurpleMuted,
-        }}>
-          <SNIcon
-            name={node.type === 'canvas' ? 'layout' : 'widget'}
-            size="sm"
-          />
-        </div>
-
-        {/* Label */}
-        <span style={{
-          flex: 1,
-          fontSize: 13,
-          fontWeight: 500,
-          color: theme.text.primary,
-          overflow: 'hidden',
-          textOverflow: 'ellipsis',
-          whiteSpace: 'nowrap',
-        }}>
-          {node.label}
-        </span>
-
-        {/* Selection indicator for multi-select */}
-        {isSelected && (
-          <div style={{
-            width: 8,
-            height: 8,
-            borderRadius: '50%',
-            background: theme.accentPurple,
-            flexShrink: 0,
-          }} />
-        )}
-
-        {/* Expand Toggle */}
-        {node.sections && (
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onToggleExpand();
-            }}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              width: 20,
-              height: 20,
-              padding: 0,
-              background: 'transparent',
-              border: 'none',
-              color: theme.text.tertiary,
-              cursor: 'pointer',
-              transform: node.expanded ? 'rotate(180deg)' : 'none',
-              transition: 'transform 0.15s',
-            }}
-          >
-            <SNIcon name="chevronDown" size="xs" />
-          </button>
-        )}
-      </div>
-
-      {/* UI Layer indicator */}
-      {node.type === 'widget' && (
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 6,
-          padding: '6px 12px',
-          borderBottom: `1px solid ${theme.border}`,
-          fontSize: 11,
-          color: theme.text.tertiary,
-        }}>
-          <SNIcon name="layout" size="xs" />
-          UI Layer
-        </div>
-      )}
-
-      {/* Sections */}
-      {node.expanded && node.sections?.map(section => (
-        <div key={section.id}>
-          {/* Section Header */}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              padding: '8px 12px',
-              background: 'rgba(139, 92, 246, 0.08)',
-              borderBottom: `1px solid ${theme.border}`,
-            }}
-          >
-            <SNIcon name={section.icon as any} size="sm" />
-            <span style={{
-              flex: 1,
-              fontSize: 12,
-              fontWeight: 500,
-              color: theme.text.primary,
-            }}>
-              {section.label}
-            </span>
-          </div>
-
-          {/* Section Items */}
-          {section.items.map(item => (
-            <div
-              key={item.id}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-                padding: '6px 12px 6px 24px',
-                borderBottom: `1px solid ${theme.border}`,
-              }}
-            >
-              <SNIcon
-                name={item.connected ? 'arrowRight' : 'arrowRight'}
-                size="xs"
-                style={{ color: theme.text.tertiary }}
-              />
-              <span style={{
-                fontSize: 11,
-                color: theme.text.secondary,
-              }}>
-                {item.label}
-              </span>
-              {item.status === 'warning' && (
-                <SNIcon name="alertTriangle" size="xs" style={{ color: theme.warning }} />
-              )}
-              {item.value && (
-                <span style={{
-                  marginLeft: 'auto',
-                  fontSize: 11,
-                  color: item.status === 'warning' ? theme.warning : theme.text.tertiary,
-                }}>
-                  {item.value}
-                </span>
-              )}
-              {item.connected && (
-                <span
-                  style={{
-                    width: 8,
-                    height: 8,
-                    borderRadius: '50%',
-                    background: theme.warning,
-                    marginLeft: item.value ? 8 : 'auto',
-                  }}
-                />
-              )}
-            </div>
-          ))}
-        </div>
-      ))}
-
-      {/* Connection Ports */}
-      {node.type !== 'canvas' && (
-        <>
-          {/* Input Port */}
-          <div
-            style={{
-              position: 'absolute',
-              left: -8,
-              top: 16,
-              width: 16,
-              height: 16,
-              borderRadius: '50%',
-              background: theme.bg.secondary,
-              border: `2px solid ${theme.accentPurple}`,
-              cursor: 'crosshair',
-              transition: 'transform 0.1s, background 0.1s',
-            }}
-            onMouseEnter={() => onPortHover?.('in', 'input')}
-            onMouseLeave={() => onPortLeave?.()}
-            onMouseDown={(e) => {
-              e.stopPropagation();
-              onPortDragStart?.('in', 'input', e);
-            }}
-            title="Input port - drag to connect"
-          />
-          {/* Output Port */}
-          <div
-            style={{
-              position: 'absolute',
-              right: -8,
-              top: 16,
-              width: 16,
-              height: 16,
-              borderRadius: '50%',
-              background: theme.bg.secondary,
-              border: `2px solid ${theme.accentPurple}`,
-              cursor: 'crosshair',
-              transition: 'transform 0.1s, background 0.1s',
-            }}
-            onMouseEnter={() => onPortHover?.('out', 'output')}
-            onMouseLeave={() => onPortLeave?.()}
-            onMouseDown={(e) => {
-              e.stopPropagation();
-              onPortDragStart?.('out', 'output', e);
-            }}
-            title="Output port - drag to connect"
-          />
-        </>
-      )}
-
-      {/* Canvas Output Port */}
-      {node.type === 'canvas' && (
-        <div
-          style={{
-            position: 'absolute',
-            right: -8,
-            top: '50%',
-            transform: 'translateY(-50%)',
-            width: 16,
-            height: 16,
-            borderRadius: '50%',
-            background: theme.bg.secondary,
-            border: `2px solid ${theme.accentPurple}`,
-            cursor: 'crosshair',
-          }}
-          onMouseEnter={() => onPortHover?.('out', 'output')}
-          onMouseLeave={() => onPortLeave?.()}
-          onMouseDown={(e) => {
-            e.stopPropagation();
-            onPortDragStart?.('out', 'output', e);
-          }}
-          title="Output port - drag to connect"
-        />
-      )}
-    </div>
-  );
-};
-
-// =============================================================================
-// PLANNED NODE COMPONENT
-// =============================================================================
-
-interface PlannedGraphNodeComponentProps {
-  node: GraphNode;
-  isSelected: boolean;
-  onSelect: () => void;
-  onGenerate?: () => void;
-  onDragStart?: (e: React.MouseEvent) => void;
-  isDragging?: boolean;
-  onPortDragStart?: (portId: string, portType: 'input' | 'output', e: React.MouseEvent) => void;
-  onPortHover?: (portId: string, portType: 'input' | 'output') => void;
-  onPortLeave?: () => void;
-  isPortHovered?: boolean;
-}
-
-const PlannedGraphNodeComponent: React.FC<PlannedGraphNodeComponentProps> = ({
-  node,
-  isSelected,
-  onSelect,
-  onGenerate,
-  onDragStart,
-  isDragging,
-  onPortDragStart,
-  onPortHover,
-  onPortLeave,
-  isPortHovered,
-}) => {
-  const getStatusColor = (status?: PlannedNodeStatus) => {
-    switch (status) {
-      case 'empty': return theme.text.tertiary;
-      case 'described': return theme.warning;
-      case 'generating': return theme.accentPurple;
-      case 'generated': return theme.success;
-      case 'confirmed': return '#10B981';
-      case 'error': return theme.error;
-      default: return theme.text.tertiary;
-    }
-  };
-
-  const getStatusLabel = (status?: PlannedNodeStatus) => {
-    switch (status) {
-      case 'empty': return 'Empty';
-      case 'described': return 'Ready';
-      case 'generating': return 'Generating...';
-      case 'generated': return 'Generated';
-      case 'confirmed': return 'Confirmed';
-      case 'error': return 'Error';
-      default: return 'Unknown';
-    }
-  };
-
-  const statusColor = getStatusColor(node.plannedStatus);
-  const canGenerate = node.plannedStatus === 'described';
-
-  return (
-    <div
-      style={{
-        position: 'absolute',
-        left: node.x,
-        top: node.y,
-        width: node.width,
-        minHeight: node.height,
-        background: 'linear-gradient(135deg, rgba(251, 191, 36, 0.08) 0%, rgba(251, 191, 36, 0.04) 100%)',
-        border: `2px dashed ${isSelected ? theme.warning : 'rgba(251, 191, 36, 0.4)'}`,
-        borderRadius: 12,
-        boxShadow: isSelected
-          ? `0 0 0 2px rgba(251, 191, 36, 0.3), 0 4px 16px rgba(0, 0, 0, 0.3)`
-          : isDragging
-            ? `0 0 0 2px rgba(251, 191, 36, 0.5), 0 8px 24px rgba(0, 0, 0, 0.4)`
-            : '0 4px 16px rgba(0, 0, 0, 0.2)',
-        overflow: 'hidden',
-        cursor: isDragging ? 'grabbing' : 'grab',
-        transition: isDragging ? 'none' : 'box-shadow 0.15s, border-color 0.15s',
-        zIndex: isDragging ? 1000 : 1,
-        userSelect: 'none',
-      }}
-      onClick={(e) => {
-        e.stopPropagation();
-        onSelect();
-      }}
-    >
-      {/* Header - Drag Handle */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 8,
-          padding: '10px 12px',
-          background: 'rgba(251, 191, 36, 0.1)',
-          borderBottom: '1px dashed rgba(251, 191, 36, 0.2)',
-          cursor: isDragging ? 'grabbing' : 'grab',
-        }}
-        onMouseDown={(e) => {
-          e.stopPropagation();
-          onDragStart?.(e);
-        }}
-      >
-        {/* Icon */}
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          width: 24,
-          height: 24,
-          borderRadius: 6,
-          background: 'rgba(251, 191, 36, 0.2)',
-        }}>
-          <SNIcon
-            name="plus"
-            size="sm"
-            style={{ color: theme.warning }}
-          />
-        </div>
-
-        {/* Label */}
-        <span style={{
-          flex: 1,
-          fontSize: 13,
-          fontWeight: 500,
-          color: theme.warning,
-          overflow: 'hidden',
-          textOverflow: 'ellipsis',
-          whiteSpace: 'nowrap',
-        }}>
-          {node.label}
-        </span>
-
-        {/* Status Badge */}
-        <span style={{
-          padding: '2px 8px',
-          borderRadius: 10,
-          background: `${statusColor}20`,
-          fontSize: 10,
-          fontWeight: 500,
-          color: statusColor,
-          textTransform: 'uppercase',
-        }}>
-          {getStatusLabel(node.plannedStatus)}
-        </span>
-      </div>
-
-      {/* Content */}
-      <div style={{ padding: '8px 12px' }}>
-        {/* Category */}
-        {node.plannedCategory && (
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 6,
-            marginBottom: 6,
-            fontSize: 11,
-            color: theme.text.tertiary,
-          }}>
-            <SNIcon name="folder" size="xs" />
-            {node.plannedCategory}
-          </div>
-        )}
-
-        {/* Description preview */}
-        {node.plannedDescription ? (
-          <p style={{
-            margin: 0,
-            fontSize: 11,
-            color: theme.text.secondary,
-            lineHeight: 1.4,
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            display: '-webkit-box',
-            WebkitLineClamp: 2,
-            WebkitBoxOrient: 'vertical',
-          }}>
-            {node.plannedDescription}
-          </p>
-        ) : (
-          <p style={{
-            margin: 0,
-            fontSize: 11,
-            color: theme.text.tertiary,
-            fontStyle: 'italic',
-          }}>
-            No description yet...
-          </p>
-        )}
-
-        {/* Generate Button */}
-        {canGenerate && onGenerate && (
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onGenerate();
-            }}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 6,
-              width: '100%',
-              marginTop: 8,
-              padding: '6px 12px',
-              background: 'linear-gradient(135deg, #F59E0B 0%, #D97706 100%)',
-              border: 'none',
-              borderRadius: 6,
-              fontSize: 11,
-              fontWeight: 500,
-              color: '#fff',
-              cursor: 'pointer',
-              transition: 'opacity 0.15s',
-            }}
-            onMouseEnter={(e) => { e.currentTarget.style.opacity = '0.9'; }}
-            onMouseLeave={(e) => { e.currentTarget.style.opacity = '1'; }}
-          >
-            <SNIcon name="sparkles" size="xs" />
-            Generate Widget
-          </button>
-        )}
-
-        {/* Generating indicator */}
-        {node.plannedStatus === 'generating' && (
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 8,
-            marginTop: 8,
-            padding: '6px 12px',
-            background: 'rgba(139, 92, 246, 0.15)',
-            borderRadius: 6,
-            fontSize: 11,
-            color: theme.accentPurple,
-          }}>
-            <div style={{
-              width: 12,
-              height: 12,
-              border: `2px solid ${theme.accentPurple}`,
-              borderTopColor: 'transparent',
-              borderRadius: '50%',
-              animation: 'spin 1s linear infinite',
-            }} />
-            Generating...
-          </div>
-        )}
-      </div>
-
-      {/* Input Port */}
-      <div
-        style={{
-          position: 'absolute',
-          left: -8,
-          top: 16,
-          width: 16,
-          height: 16,
-          borderRadius: '50%',
-          background: theme.bg.secondary,
-          border: `2px dashed ${theme.warning}`,
-          cursor: 'crosshair',
-        }}
-        onMouseEnter={() => onPortHover?.('in', 'input')}
-        onMouseLeave={() => onPortLeave?.()}
-        onMouseDown={(e) => {
-          e.stopPropagation();
-          onPortDragStart?.('in', 'input', e);
-        }}
-        title="Input port - drag to connect"
-      />
-
-      {/* Output Port */}
-      <div
-        style={{
-          position: 'absolute',
-          right: -8,
-          top: 16,
-          width: 16,
-          height: 16,
-          borderRadius: '50%',
-          background: theme.bg.secondary,
-          border: `2px dashed ${theme.warning}`,
-          cursor: 'crosshair',
-        }}
-        onMouseEnter={() => onPortHover?.('out', 'output')}
-        onMouseLeave={() => onPortLeave?.()}
-        onMouseDown={(e) => {
-          e.stopPropagation();
-          onPortDragStart?.('out', 'output', e);
-        }}
-        title="Output port - drag to connect"
-      />
-    </div>
-  );
-};
-
-// =============================================================================
-// SNAP TO GRID TOGGLE
-// =============================================================================
-
-interface SnapToGridToggleProps {
-  enabled: boolean;
-  showGrid: boolean;
-  onToggleSnap: () => void;
-  onToggleGrid: () => void;
-}
-
-const SnapToGridToggle: React.FC<SnapToGridToggleProps> = ({
-  enabled,
-  showGrid,
-  onToggleSnap,
-  onToggleGrid,
-}) => {
-  const [isExpanded, setIsExpanded] = useState(false);
-
-  return (
-    <div
-      style={{
-        position: 'relative',
-        display: 'flex',
-        alignItems: 'center',
-      }}
-      onMouseEnter={() => setIsExpanded(true)}
-      onMouseLeave={() => setIsExpanded(false)}
-    >
-      {/* Main toggle button */}
-      <button
-        onClick={onToggleSnap}
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: 6,
-          height: 32,
-          padding: '0 12px',
-          background: enabled ? theme.accentPurpleMuted : theme.bg.secondary,
-          border: `1px solid ${enabled ? theme.accentPurple : theme.border}`,
-          borderRadius: isExpanded ? '6px 0 0 6px' : 6,
-          color: enabled ? theme.accentPurple : theme.text.secondary,
-          cursor: 'pointer',
-          transition: 'all 0.15s',
-          fontSize: 12,
-          fontWeight: 500,
-        }}
-        onMouseEnter={(e) => {
-          if (!enabled) {
-            e.currentTarget.style.background = theme.bg.tertiary;
-            e.currentTarget.style.color = theme.text.primary;
-          }
-        }}
-        onMouseLeave={(e) => {
-          if (!enabled) {
-            e.currentTarget.style.background = theme.bg.secondary;
-            e.currentTarget.style.color = theme.text.secondary;
-          }
-        }}
-        title={enabled ? 'Disable snap to grid' : 'Enable snap to grid'}
-      >
-        <SNIcon name="grid" size="sm" />
-        <span>Snap</span>
-      </button>
-
-      {/* Expanded options */}
-      {isExpanded && (
-        <button
-          onClick={onToggleGrid}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 6,
-            height: 32,
-            padding: '0 12px',
-            background: showGrid ? theme.accentPurpleMuted : theme.bg.secondary,
-            border: `1px solid ${showGrid ? theme.accentPurple : theme.border}`,
-            borderLeft: 'none',
-            borderRadius: '0 6px 6px 0',
-            color: showGrid ? theme.accentPurple : theme.text.secondary,
-            cursor: 'pointer',
-            transition: 'all 0.15s',
-            fontSize: 12,
-            fontWeight: 500,
-          }}
-          onMouseEnter={(e) => {
-            if (!showGrid) {
-              e.currentTarget.style.background = theme.bg.tertiary;
-              e.currentTarget.style.color = theme.text.primary;
-            }
-          }}
-          onMouseLeave={(e) => {
-            if (!showGrid) {
-              e.currentTarget.style.background = theme.bg.secondary;
-              e.currentTarget.style.color = theme.text.secondary;
-            }
-          }}
-          title={showGrid ? 'Hide grid overlay' : 'Show grid overlay'}
-        >
-          <SNIcon name="eye" size="sm" />
-        </button>
-      )}
-    </div>
-  );
-};
-
-// =============================================================================
-// CONTROL BUTTON
-// =============================================================================
-
-interface ControlButtonProps {
-  icon: string;
-  onClick: () => void;
-}
-
-const ControlButton: React.FC<ControlButtonProps> = ({ icon, onClick }) => (
-  <button
-    onClick={onClick}
-    style={{
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      width: 32,
-      height: 32,
-      padding: 0,
-      background: theme.bg.secondary,
-      border: `1px solid ${theme.border}`,
-      borderRadius: 6,
-      color: theme.text.secondary,
-      cursor: 'pointer',
-      transition: 'all 0.15s',
-    }}
-    onMouseEnter={(e) => {
-      e.currentTarget.style.background = theme.bg.tertiary;
-      e.currentTarget.style.color = theme.text.primary;
-    }}
-    onMouseLeave={(e) => {
-      e.currentTarget.style.background = theme.bg.secondary;
-      e.currentTarget.style.color = theme.text.secondary;
-    }}
-  >
-    <SNIcon name={icon as any} size="sm" />
-  </button>
-);
 
 export default NodeGraphView;

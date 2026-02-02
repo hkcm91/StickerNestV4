@@ -333,9 +333,10 @@ export const HierarchyTreeView: React.FC<HierarchyTreeViewProps> = ({
 
   // Get widget data from stores
   const widgetCount = useCanvasStore(state => state?.widgets?.size ?? 0);
-  const transformStore = useTransformStore();
-  const transformVersion = transformStore.version;
-  const setParent = transformStore.setParent;
+  // Use selectors to avoid re-renders on every store state change
+  const transformVersion = useTransformStore(state => state.version);
+  const setParent = useTransformStore(state => state.setParent);
+  const getChildrenFromStore = useTransformStore(state => state.getChildren);
 
   // Build hierarchy tree
   const hierarchyTree = useMemo((): HierarchyNode[] => {
@@ -347,7 +348,7 @@ export const HierarchyTreeView: React.FC<HierarchyTreeViewProps> = ({
     const processedIds = new Set<string>();
 
     const getChildren = (widgetId: string): string[] => {
-      return transformStore.getChildren(widgetId);
+      return getChildrenFromStore(widgetId);
     };
 
     const buildNode = (widget: WidgetInstance, depth: number): HierarchyNode => {
@@ -387,7 +388,7 @@ export const HierarchyTreeView: React.FC<HierarchyTreeViewProps> = ({
     roots.sort((a, b) => a.name.localeCompare(b.name));
 
     return roots;
-  }, [widgetCount, transformVersion, transformStore]);
+  }, [widgetCount, transformVersion, getChildrenFromStore]);
 
   // Flatten tree to check ancestry
   const flatNodeMap = useMemo(() => {
@@ -407,7 +408,7 @@ export const HierarchyTreeView: React.FC<HierarchyTreeViewProps> = ({
     if (draggedId === targetId) return false;
 
     // Check if target is a descendant of dragged
-    const getChildren = (id: string) => transformStore.getChildren(id);
+    const getChildren = (id: string) => getChildrenFromStore(id);
     if (isAncestor(draggedId, targetId, getChildren)) return false;
 
     return true;

@@ -9,12 +9,12 @@
  * - 3D Preview mode
  */
 
-import React, { useState, useRef, useCallback, useEffect, Suspense, lazy } from 'react';
+import React, { useState, useRef, useCallback, useEffect, useMemo, Suspense, lazy } from 'react';
 import { SNIcon } from '../../../shared-ui/SNIcon';
 import { theme } from '../../theme';
 import { RuntimeContext } from '../../../runtime/RuntimeContext';
 import type { WidgetLabSession } from '../../../types/widgetLabExtended';
-import type { WidgetInstance } from '../../../types/domain';
+import type { WidgetInstance, Pipeline, PipelineNode } from '../../../types/domain';
 
 // Lazy load 3D preview to avoid loading Three.js if not needed
 const Preview3D = lazy(() => import('./Preview3D'));
@@ -29,6 +29,12 @@ export interface PreviewCanvasProps {
   session: WidgetLabSession;
   runtime: RuntimeContext;
   widgetsMap: Map<string, WidgetInstance> | null;
+  pipelines?: Pipeline[];
+  connectionActivity?: Map<string, number>;
+  demoActive?: boolean;
+  demoStatus?: 'idle' | 'loading' | 'ready' | 'error';
+  demoLabel?: string;
+  onTriggerDemo?: () => void;
   onSelectWidget?: (widgetId: string) => void;
   onSelectPlanned?: (nodeId: string) => void;
   // Timeline and debug controls
@@ -47,6 +53,12 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
   session,
   runtime,
   widgetsMap,
+  pipelines = [],
+  connectionActivity,
+  demoActive = false,
+  demoStatus = 'idle',
+  demoLabel,
+  onTriggerDemo,
   onSelectWidget,
   onSelectPlanned,
   onToggleDebug,
@@ -71,6 +83,52 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
   const errorCount = consoleMessages.filter(m => m.type === 'error').length;
   const warningCount = consoleMessages.filter(m => m.type === 'warn').length;
 
+  const pipelineConnections = useMemo(() => {
+    if (!pipelines.length || !widgetsMap) return [];
+
+    const widgetList = Array.from(widgetsMap.values());
+    const widgetById = new Map(widgetList.map(widget => [widget.id, widget]));
+    const widgetByDef = new Map(widgetList.map(widget => [widget.widgetDefId, widget]));
+
+    const resolveWidget = (node: PipelineNode | undefined) => {
+      if (!node?.widgetInstanceId) return null;
+      return (
+        widgetById.get(node.widgetInstanceId) ||
+        widgetByDef.get(node.widgetInstanceId) ||
+        (node.label ? widgetByDef.get(node.label) : null)
+      );
+    };
+
+    const now = Date.now();
+    const activeWindow = 1500;
+
+    return pipelines.flatMap(pipeline =>
+      pipeline.connections.map(conn => {
+        const fromNode = pipeline.nodes.find(node => node.id === conn.from.nodeId);
+        const toNode = pipeline.nodes.find(node => node.id === conn.to.nodeId);
+        const fromWidget = resolveWidget(fromNode);
+        const toWidget = resolveWidget(toNode);
+        if (!fromWidget || !toWidget) return null;
+
+        const activityTime = connectionActivity?.get(conn.id) || 0;
+        const isActive = activityTime > 0 && now - activityTime < activeWindow;
+
+        return {
+          id: `${pipeline.id}-${conn.id}`,
+          from: {
+            x: fromWidget.position.x + fromWidget.width / 2,
+            y: fromWidget.position.y + fromWidget.height / 2,
+          },
+          to: {
+            x: toWidget.position.x + toWidget.width / 2,
+            y: toWidget.position.y + toWidget.height / 2,
+          },
+          active: isActive,
+        };
+      }).filter(Boolean) as Array<{ id: string; from: { x: number; y: number }; to: { x: number; y: number }; active: boolean }>
+    );
+  }, [pipelines, widgetsMap, connectionActivity]);
+
   const toggleRunning = useCallback(() => {
     setIsRunning(prev => !prev);
   }, []);
@@ -78,6 +136,12 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
   const togglePreviewMode = useCallback(() => {
     setPreviewMode(prev => prev === '2d' ? '3d' : '2d');
   }, []);
+
+  useEffect(() => {
+    if (!demoActive || !onTriggerDemo || !isRunning) return;
+    const interval = setInterval(() => onTriggerDemo(), 1200);
+    return () => clearInterval(interval);
+  }, [demoActive, isRunning, onTriggerDemo]);
 
   // Render 3D mode
   if (previewMode === '3d') {
@@ -211,8 +275,8 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
           />
         ))}
 
-        {/* Connection Lines (Debug Mode) */}
-        {session.debugMode && session.preview.overlays.connections && widgets.length >= 2 && (
+        {/* Connection Lines */}
+        {(session.preview.overlays.connections && (session.debugMode || demoActive) && (pipelineConnections.length > 0 || widgets.length >= 2)) && (
           <svg
             style={{
               position: 'absolute',
@@ -222,25 +286,35 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
               pointerEvents: 'none',
             }}
           >
-            {/* Render connections between widgets if any exist */}
-            {widgets.slice(0, -1).map((widget, i) => {
-              const nextWidget = widgets[i + 1];
-              if (!nextWidget) return null;
-              return (
+            {pipelineConnections.length > 0 ? (
+              pipelineConnections.map(conn => (
                 <ConnectionLine
-                  key={`connection-${widget.id}-${nextWidget.id}`}
-                  from={{
-                    x: widget.position.x + widget.width / 2,
-                    y: widget.position.y + widget.height / 2,
-                  }}
-                  to={{
-                    x: nextWidget.position.x + nextWidget.width / 2,
-                    y: nextWidget.position.y + nextWidget.height / 2,
-                  }}
-                  active={isRunning}
+                  key={conn.id}
+                  from={conn.from}
+                  to={conn.to}
+                  active={conn.active}
                 />
-              );
-            })}
+              ))
+            ) : (
+              widgets.slice(0, -1).map((widget, i) => {
+                const nextWidget = widgets[i + 1];
+                if (!nextWidget) return null;
+                return (
+                  <ConnectionLine
+                    key={`connection-${widget.id}-${nextWidget.id}`}
+                    from={{
+                      x: widget.position.x + widget.width / 2,
+                      y: widget.position.y + widget.height / 2,
+                    }}
+                    to={{
+                      x: nextWidget.position.x + nextWidget.width / 2,
+                      y: nextWidget.position.y + nextWidget.height / 2,
+                    }}
+                    active={isRunning}
+                  />
+                );
+              })
+            )}
           </svg>
         )}
       </div>
@@ -297,6 +371,60 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
             </>
           )}
         </button>
+        {demoStatus !== 'idle' && (
+          <div
+            style={{
+              padding: '6px 10px',
+              background: demoStatus === 'error'
+                ? 'rgba(239, 68, 68, 0.12)'
+                : demoStatus === 'loading'
+                  ? 'rgba(245, 158, 11, 0.12)'
+                  : 'rgba(34, 197, 94, 0.12)',
+              border: `1px solid ${
+                demoStatus === 'error'
+                  ? theme.error
+                  : demoStatus === 'loading'
+                    ? theme.warning
+                    : theme.success
+              }`,
+              borderRadius: 6,
+              color: demoStatus === 'error'
+                ? theme.error
+                : demoStatus === 'loading'
+                  ? theme.warning
+                  : theme.success,
+              fontSize: 11,
+              fontWeight: 500,
+            }}
+          >
+            {demoStatus === 'loading'
+              ? 'Demo Loading'
+              : demoStatus === 'error'
+                ? 'Demo Error'
+                : `Demo: ${demoLabel || 'Pipeline'}`}
+          </div>
+        )}
+        {demoActive && onTriggerDemo && (
+          <button
+            onClick={onTriggerDemo}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '6px 12px',
+              background: 'rgba(59, 130, 246, 0.15)',
+              border: `1px solid rgba(59, 130, 246, 0.6)`,
+              borderRadius: 6,
+              color: '#3b82f6',
+              fontSize: 12,
+              fontWeight: 500,
+              cursor: 'pointer',
+            }}
+          >
+            <SNIcon name="zap" size="xs" />
+            Trigger
+          </button>
+        )}
       </div>
 
       {/* 2D/3D Toggle */}

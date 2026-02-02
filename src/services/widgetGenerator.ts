@@ -5,6 +5,7 @@
 
 import { Pipeline, PipelineNode } from '../types/domain';
 import { getEventRegistry, VECTOR_EVENTS, TIMER_EVENTS, UI_EVENTS } from '../runtime/EventRegistry';
+import { getRuntimeApiKey } from '../ai/providers/runtimeApiKey';
 
 /** Widget generation mode */
 export type GenerationMode = 'new' | 'variation' | 'layer';
@@ -375,6 +376,8 @@ function parseGeneratedWidget(response: string, requestId: string): GeneratedWid
  * Call the AI service to generate a widget
  */
 async function callAI(prompt: string): Promise<string> {
+    const apiKey = getRuntimeApiKey('replicate') || undefined;
+
     // Use the Replicate API proxy
     const response = await fetch('/api/replicate', {
         method: 'POST',
@@ -385,6 +388,7 @@ async function callAI(prompt: string): Promise<string> {
             prompt,
             max_tokens: 4000,
             temperature: 0.7,
+            apiKey,
         }),
     });
 

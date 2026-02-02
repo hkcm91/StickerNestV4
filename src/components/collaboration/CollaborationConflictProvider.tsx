@@ -61,7 +61,7 @@ export const CollaborationConflictProvider: React.FC<CollaborationConflictProvid
   onConflict,
   onResolve,
 }) => {
-  const canvasStore = useCanvasStore();
+  const updateWidget = useCanvasStore(state => state.updateWidget);
 
   const handleConflict = useCallback(
     (conflict: CollaborationConflict) => {
@@ -131,7 +131,7 @@ export const CollaborationConflictProvider: React.FC<CollaborationConflictProvid
         } else if (resolution === 'remote_wins') {
           // Apply remote changes locally
           if (conflict.type.includes('widget')) {
-            canvasStore.updateWidget(conflict.targetId, conflict.remoteChange);
+            updateWidget(conflict.targetId, conflict.remoteChange);
           }
           // Canvas updates would need extended store access
         }
@@ -139,7 +139,7 @@ export const CollaborationConflictProvider: React.FC<CollaborationConflictProvid
 
       resolveConflict(conflictId, resolution);
     },
-    [conflicts, resolveConflict, canvasStore]
+    [conflicts, resolveConflict, updateWidget]
   );
 
   // Track operation wrapper

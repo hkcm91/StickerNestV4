@@ -81,8 +81,8 @@ export function TransformGizmo2D({
     handleType: null,
   });
 
-  // Transform store for hierarchy updates
-  const transformStore = useTransformStore();
+  // Note: TransformStore not currently used here - add selectors if needed later
+  // const transformStore = useTransformStore();
 
   // Track shift key state
   useEffect(() => {
