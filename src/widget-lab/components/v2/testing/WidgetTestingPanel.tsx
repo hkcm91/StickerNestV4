@@ -40,12 +40,14 @@ import {
   getPerformanceProfilerService,
 } from '../../../services';
 import type { PerformanceMetrics } from '../../../services/PerformanceProfilerService';
+import { PermissionAuditPanel } from '../permissions/PermissionAuditPanel';
+import { AITrustSettings } from '../permissions/AITrustSettings';
 
 // =============================================================================
 // TYPES
 // =============================================================================
 
-type TestingTab = 'lifecycle' | 'events' | 'data' | 'hierarchy' | 'accessibility' | 'compliance' | 'theme' | 'performance' | 'report' | 'publish';
+type TestingTab = 'lifecycle' | 'events' | 'data' | 'hierarchy' | 'accessibility' | 'compliance' | 'theme' | 'performance' | 'permissions' | 'report' | 'publish';
 
 interface WidgetTestingPanelProps {
   widget: WidgetInstance | null;
@@ -85,6 +87,7 @@ export const WidgetTestingPanel: React.FC<WidgetTestingPanelProps> = ({
     { id: 'compliance', label: 'Compliance', icon: 'shield' },
     { id: 'theme', label: 'Theme', icon: 'palette' },
     { id: 'performance', label: 'Perf', icon: 'gauge' },
+    { id: 'permissions', label: 'Permissions', icon: 'shield' },
     { id: 'report', label: 'Report', icon: 'fileText' },
     { id: 'publish', label: 'Publish', icon: 'package' },
   ];
@@ -353,6 +356,9 @@ export const WidgetTestingPanel: React.FC<WidgetTestingPanelProps> = ({
             widget={widget}
             manifest={manifest}
           />
+        )}
+        {activeTab === 'permissions' && (
+          <PermissionsTab />
         )}
         {activeTab === 'report' && (
           <ReportTab
@@ -1304,6 +1310,70 @@ function formatBytes(bytes: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
+
+const PermissionsTab: React.FC = () => {
+  const [activeSubTab, setActiveSubTab] = React.useState<'audit' | 'settings'>('audit');
+
+  return (
+    <div style={styles.tabContent}>
+      <div style={styles.tabHeader}>
+        <h3 style={styles.tabTitle}>AI Permissions</h3>
+        <p style={styles.tabDescription}>
+          Manage AI widget permissions, view audit history, and configure trust settings
+        </p>
+      </div>
+
+      {/* Sub-tabs */}
+      <div style={{
+        display: 'flex',
+        gap: 8,
+        marginBottom: 16,
+      }}>
+        <button
+          onClick={() => setActiveSubTab('audit')}
+          style={{
+            padding: '8px 16px',
+            background: activeSubTab === 'audit' ? theme.accentPurple : theme.bg.secondary,
+            border: 'none',
+            borderRadius: 6,
+            color: activeSubTab === 'audit' ? 'white' : theme.text.primary,
+            fontSize: 12,
+            fontWeight: 500,
+            cursor: 'pointer',
+          }}
+        >
+          Audit & History
+        </button>
+        <button
+          onClick={() => setActiveSubTab('settings')}
+          style={{
+            padding: '8px 16px',
+            background: activeSubTab === 'settings' ? theme.accentPurple : theme.bg.secondary,
+            border: 'none',
+            borderRadius: 6,
+            color: activeSubTab === 'settings' ? 'white' : theme.text.primary,
+            fontSize: 12,
+            fontWeight: 500,
+            cursor: 'pointer',
+          }}
+        >
+          Trust Settings
+        </button>
+      </div>
+
+      {/* Content */}
+      <div style={{
+        flex: 1,
+        minHeight: 400,
+        borderRadius: 8,
+        overflow: 'hidden',
+      }}>
+        {activeSubTab === 'audit' && <PermissionAuditPanel />}
+        {activeSubTab === 'settings' && <AITrustSettings />}
+      </div>
+    </div>
+  );
+};
 
 // =============================================================================
 // STYLES
