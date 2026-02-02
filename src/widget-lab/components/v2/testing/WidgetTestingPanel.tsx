@@ -37,13 +37,15 @@ import {
   getHierarchyTestService,
   getAccessibilityTestService,
   getPackagingService,
+  getPerformanceProfilerService,
 } from '../../../services';
+import type { PerformanceMetrics } from '../../../services/PerformanceProfilerService';
 
 // =============================================================================
 // TYPES
 // =============================================================================
 
-type TestingTab = 'lifecycle' | 'events' | 'data' | 'hierarchy' | 'accessibility' | 'compliance' | 'theme' | 'report' | 'publish';
+type TestingTab = 'lifecycle' | 'events' | 'data' | 'hierarchy' | 'accessibility' | 'compliance' | 'theme' | 'performance' | 'report' | 'publish';
 
 interface WidgetTestingPanelProps {
   widget: WidgetInstance | null;
@@ -82,6 +84,7 @@ export const WidgetTestingPanel: React.FC<WidgetTestingPanelProps> = ({
     { id: 'accessibility', label: 'A11y', icon: 'eye' },
     { id: 'compliance', label: 'Compliance', icon: 'shield' },
     { id: 'theme', label: 'Theme', icon: 'palette' },
+    { id: 'performance', label: 'Perf', icon: 'gauge' },
     { id: 'report', label: 'Report', icon: 'fileText' },
     { id: 'publish', label: 'Publish', icon: 'package' },
   ];
@@ -343,6 +346,12 @@ export const WidgetTestingPanel: React.FC<WidgetTestingPanelProps> = ({
             result={themeAuditResult}
             isRunning={isRunning}
             onRun={runThemeAudit}
+          />
+        )}
+        {activeTab === 'performance' && (
+          <PerformanceTab
+            widget={widget}
+            manifest={manifest}
           />
         )}
         {activeTab === 'report' && (
@@ -834,6 +843,215 @@ const ThemeAuditTab: React.FC<ThemeAuditTabProps> = ({ result, isRunning, onRun 
     )}
   </div>
 );
+
+interface PerformanceTabProps {
+  widget: WidgetInstance;
+  manifest: WidgetManifest | null;
+}
+
+const PerformanceTab: React.FC<PerformanceTabProps> = ({ widget, manifest }) => {
+  const [isAnalyzing, setIsAnalyzing] = React.useState(false);
+  const [metrics, setMetrics] = React.useState<PerformanceMetrics | null>(null);
+
+  const runAnalysis = React.useCallback(async () => {
+    setIsAnalyzing(true);
+    try {
+      const result = await getPerformanceProfilerService().analyzePerformance(widget, manifest);
+      setMetrics(result);
+    } finally {
+      setIsAnalyzing(false);
+    }
+  }, [widget, manifest]);
+
+  const getGradeColor = (grade: string) => {
+    switch (grade) {
+      case 'A': return theme.success;
+      case 'B': return '#84cc16';
+      case 'C': return theme.warning;
+      case 'D': return '#f97316';
+      case 'F': return theme.error;
+      default: return theme.text.tertiary;
+    }
+  };
+
+  const getSeverityColor = (severity: string) => {
+    switch (severity) {
+      case 'critical': return theme.error;
+      case 'warning': return theme.warning;
+      case 'suggestion': return theme.info;
+      default: return theme.text.tertiary;
+    }
+  };
+
+  return (
+    <div style={styles.tabContent}>
+      <div style={styles.tabHeader}>
+        <h3 style={styles.tabTitle}>Performance Profiling</h3>
+        <p style={styles.tabDescription}>
+          Analyze render time, memory usage, and bundle size
+        </p>
+      </div>
+
+      <button
+        onClick={runAnalysis}
+        disabled={isAnalyzing}
+        style={styles.runButton}
+      >
+        {isAnalyzing ? 'Analyzing...' : 'Run Performance Analysis'}
+      </button>
+
+      {metrics && (
+        <div style={styles.results}>
+          {/* Performance Score */}
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 16,
+            padding: 16,
+            background: theme.bg.secondary,
+            borderRadius: 8,
+            marginBottom: 16,
+          }}>
+            <div style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: 64,
+              height: 64,
+              borderRadius: '50%',
+              background: `${getGradeColor(metrics.score.grade)}20`,
+              border: `3px solid ${getGradeColor(metrics.score.grade)}`,
+            }}>
+              <span style={{
+                fontSize: 28,
+                fontWeight: 700,
+                color: getGradeColor(metrics.score.grade),
+              }}>
+                {metrics.score.grade}
+              </span>
+            </div>
+            <div>
+              <div style={{ fontSize: 14, fontWeight: 600 }}>
+                Performance Score: {metrics.score.overall}/100
+              </div>
+              <div style={{ fontSize: 12, color: theme.text.tertiary, marginTop: 4 }}>
+                Render: {metrics.score.render} | Memory: {metrics.score.memory} | Bundle: {metrics.score.bundle}
+              </div>
+            </div>
+          </div>
+
+          {/* Metrics Grid */}
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(3, 1fr)',
+            gap: 12,
+            marginBottom: 16,
+          }}>
+            <div style={{
+              padding: 12,
+              background: theme.bg.secondary,
+              borderRadius: 6,
+              textAlign: 'center',
+            }}>
+              <div style={{ fontSize: 20, fontWeight: 600 }}>
+                {metrics.renderTime.averageRender.toFixed(1)}ms
+              </div>
+              <div style={{ fontSize: 11, color: theme.text.tertiary }}>Avg Render</div>
+            </div>
+            <div style={{
+              padding: 12,
+              background: theme.bg.secondary,
+              borderRadius: 6,
+              textAlign: 'center',
+            }}>
+              <div style={{ fontSize: 20, fontWeight: 600 }}>
+                {formatPerfBytes(metrics.memory.estimatedHeapSize)}
+              </div>
+              <div style={{ fontSize: 11, color: theme.text.tertiary }}>Memory</div>
+            </div>
+            <div style={{
+              padding: 12,
+              background: theme.bg.secondary,
+              borderRadius: 6,
+              textAlign: 'center',
+            }}>
+              <div style={{ fontSize: 20, fontWeight: 600 }}>
+                {formatPerfBytes(metrics.bundle.totalSize)}
+              </div>
+              <div style={{ fontSize: 11, color: theme.text.tertiary }}>Bundle Size</div>
+            </div>
+          </div>
+
+          {/* Detailed Metrics */}
+          <div style={styles.sectionHeader}>
+            <span>Detailed Metrics</span>
+          </div>
+          <div style={styles.resultList}>
+            <div style={styles.resultItem}>
+              <span style={styles.resultLabel}>Initial Render</span>
+              <span style={styles.resultValue}>{metrics.renderTime.initialRender.toFixed(1)}ms</span>
+            </div>
+            <div style={styles.resultItem}>
+              <span style={styles.resultLabel}>Max Render</span>
+              <span style={styles.resultValue}>{metrics.renderTime.maxRender.toFixed(1)}ms</span>
+            </div>
+            <div style={styles.resultItem}>
+              <span style={styles.resultLabel}>DOM Nodes</span>
+              <span style={styles.resultValue}>{metrics.memory.domNodes}</span>
+            </div>
+            <div style={styles.resultItem}>
+              <span style={styles.resultLabel}>Event Listeners</span>
+              <span style={styles.resultValue}>{metrics.memory.eventListeners}</span>
+            </div>
+            <div style={styles.resultItem}>
+              <span style={styles.resultLabel}>Lines of Code</span>
+              <span style={styles.resultValue}>{metrics.bundle.complexity.linesOfCode}</span>
+            </div>
+            <div style={styles.resultItem}>
+              <span style={styles.resultLabel}>Cyclomatic Complexity</span>
+              <span style={styles.resultValue}>{metrics.bundle.complexity.cyclomaticComplexity}</span>
+            </div>
+          </div>
+
+          {/* Recommendations */}
+          {metrics.recommendations.length > 0 && (
+            <>
+              <div style={styles.sectionHeader}>
+                <span>Recommendations</span>
+              </div>
+              <div style={styles.resultList}>
+                {metrics.recommendations.map((rec, i) => (
+                  <div key={i} style={{
+                    ...styles.complianceItem,
+                    borderLeft: `3px solid ${getSeverityColor(rec.severity)}`,
+                  }}>
+                    <div style={styles.complianceContent}>
+                      <span style={{
+                        fontSize: 12,
+                        fontWeight: 600,
+                        color: getSeverityColor(rec.severity),
+                      }}>
+                        {rec.title}
+                      </span>
+                      <span style={styles.complianceMessage}>{rec.description}</span>
+                      <span style={styles.complianceSuggestion}>{rec.suggestion}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
+function formatPerfBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
 
 interface ReportTabProps {
   report: WidgetTestReport | null;

@@ -36,3 +36,9 @@ export { PrefabTestService, getPrefabTestService } from './PrefabTestService';
 
 // Packaging
 export { PackagingService, getPackagingService } from './PackagingService';
+
+// Performance Profiling
+export { PerformanceProfilerService, getPerformanceProfilerService } from './PerformanceProfilerService';
+
+// Widget Diffing
+export { WidgetDiffService, getWidgetDiffService } from './WidgetDiffService';
