@@ -8,14 +8,23 @@
  * - Suggestions based on current context
  * - Direct generation triggers
  * - Pipeline planning assistance
+ * - Pipeline explanation and diagnosis (AI-powered)
+ * - Blueprint suggestions for pipeline improvements
  */
 
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { SNIcon } from '../../../shared-ui/SNIcon';
 import { theme } from '../../theme';
 import type { WidgetLabSession, PlannedNode, PlannedNodeCategory } from '../../../types/widgetLabExtended';
-import type { WidgetInstance } from '../../../types/domain';
+import type { WidgetInstance, Pipeline } from '../../../types/domain';
+import type { WidgetManifest } from '../../../types/manifest';
 import { getWidgetLabService } from '../../../services/WidgetLabService';
+import {
+  getPipelineExplainerService,
+  type PipelineExplanation,
+  type PipelineIssueExplanation,
+  type PipelineSuggestion,
+} from '../../../ai/PipelineExplainerService';
 
 // =============================================================================
 // TYPES
@@ -30,6 +39,14 @@ export interface AIAssistantPanelProps {
   onGeneratePlannedNode: (nodeId: string) => void;
   onUpdatePlannedNode: (nodeId: string, updates: Partial<PlannedNode>) => void;
   onGenerateAll: () => void;
+  /** Current pipeline for explanation features */
+  pipeline?: Pipeline | null;
+  /** Widget manifests for pipeline analysis */
+  manifests?: Map<string, WidgetManifest>;
+  /** Callback to apply a blueprint suggestion */
+  onApplyBlueprint?: (suggestion: PipelineSuggestion) => void;
+  /** Callback when AI suggests adding a widget */
+  onSuggestWidget?: (prompt: string, ports?: { inputs?: any[]; outputs?: any[] }) => void;
 }
 
 interface ChatMessage {
@@ -39,6 +56,14 @@ interface ChatMessage {
   timestamp: number;
   context?: HierarchyContext;
   actions?: SuggestedAction[];
+  /** Pipeline explanation data */
+  pipelineExplanation?: PipelineExplanation;
+  /** Pipeline issues with fixes */
+  pipelineIssues?: PipelineIssueExplanation[];
+  /** Pipeline improvement suggestions */
+  pipelineSuggestions?: PipelineSuggestion[];
+  /** Message type for special rendering */
+  messageType?: 'text' | 'pipeline-explanation' | 'pipeline-diagnosis' | 'pipeline-suggestions';
 }
 
 interface HierarchyContext {
@@ -47,6 +72,14 @@ interface HierarchyContext {
   plannedCount: number;
   readyToGenerate: number;
   canvasWidgetCount: number;
+  /** Pipeline context for explanation features */
+  pipeline?: {
+    id: string;
+    name: string;
+    nodeCount: number;
+    connectionCount: number;
+    hasIssues: boolean;
+  };
 }
 
 interface SuggestedAction {
@@ -70,19 +103,27 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
   onGeneratePlannedNode,
   onUpdatePlannedNode,
   onGenerateAll,
+  pipeline,
+  manifests,
+  onApplyBlueprint,
+  onSuggestWidget,
 }) => {
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 'welcome',
       role: 'assistant',
-      content: "Hi! I'm your Widget Lab assistant. I can help you plan and generate widgets based on your hierarchy. What would you like to create?",
+      content: "Hi! I'm your Widget Lab assistant. I can help you plan widgets, explain pipelines, and diagnose connection issues. What would you like to do?",
       timestamp: Date.now(),
     },
   ]);
   const [input, setInput] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
+  const [activeTab, setActiveTab] = useState<'chat' | 'pipeline'>('chat');
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  // Pipeline explainer service
+  const explainerService = getPipelineExplainerService();
 
   // Build current context
   const context = useCallback((): HierarchyContext => {
@@ -110,14 +151,195 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
       };
     }
 
+    // Build pipeline context if available
+    let pipelineContext: HierarchyContext['pipeline'];
+    if (pipeline) {
+      const ctx = manifests
+        ? explainerService.serializePipelineContext(pipeline, manifests)
+        : null;
+      pipelineContext = {
+        id: pipeline.id,
+        name: pipeline.name,
+        nodeCount: pipeline.nodes.length,
+        connectionCount: pipeline.connections.length,
+        hasIssues: ctx ? ctx.issues.length > 0 : false,
+      };
+    }
+
     return {
       selectedWidget,
       selectedPlanned,
       plannedCount: plannedNodes.length,
       readyToGenerate: readyNodes.length,
       canvasWidgetCount: widgetsMap?.size || 0,
+      pipeline: pipelineContext,
     };
-  }, [session.plannedNodes.nodes, selectedWidgetId, selectedPlannedNode, widgetsMap]);
+  }, [session.plannedNodes.nodes, selectedWidgetId, selectedPlannedNode, widgetsMap, pipeline, manifests, explainerService]);
+
+  // =============================================================================
+  // PIPELINE EXPLANATION HANDLERS
+  // =============================================================================
+
+  const handleExplainPipeline = useCallback(async () => {
+    if (!pipeline || !manifests) {
+      setMessages(prev => [...prev, {
+        id: `assistant-${Date.now()}`,
+        role: 'assistant',
+        content: 'No pipeline is currently loaded. Create some widgets and connections first, then I can explain how they work together.',
+        timestamp: Date.now(),
+      }]);
+      return;
+    }
+
+    setIsProcessing(true);
+    setMessages(prev => [...prev, {
+      id: `user-${Date.now()}`,
+      role: 'user',
+      content: 'Explain what this pipeline does',
+      timestamp: Date.now(),
+    }]);
+
+    try {
+      const explanation = await explainerService.explainPipeline({
+        pipeline,
+        manifests,
+        includeFixes: true,
+        includeSuggestions: true,
+      });
+
+      const assistantMsg: ChatMessage = {
+        id: `assistant-${Date.now()}`,
+        role: 'assistant',
+        content: explanation.summary,
+        timestamp: Date.now(),
+        messageType: 'pipeline-explanation',
+        pipelineExplanation: explanation,
+        pipelineSuggestions: explanation.suggestions,
+      };
+
+      setMessages(prev => [...prev, assistantMsg]);
+    } catch (error) {
+      console.error('[AIAssistantPanel] Pipeline explanation failed:', error);
+      setMessages(prev => [...prev, {
+        id: `assistant-${Date.now()}`,
+        role: 'assistant',
+        content: 'I encountered an error while analyzing the pipeline. Please try again.',
+        timestamp: Date.now(),
+      }]);
+    } finally {
+      setIsProcessing(false);
+    }
+  }, [pipeline, manifests, explainerService]);
+
+  const handleDiagnosePipeline = useCallback(async (errorMessage?: string) => {
+    if (!pipeline || !manifests) {
+      setMessages(prev => [...prev, {
+        id: `assistant-${Date.now()}`,
+        role: 'assistant',
+        content: 'No pipeline to diagnose. Load or create a pipeline first.',
+        timestamp: Date.now(),
+      }]);
+      return;
+    }
+
+    setIsProcessing(true);
+    setMessages(prev => [...prev, {
+      id: `user-${Date.now()}`,
+      role: 'user',
+      content: errorMessage ? `Why isn't this working? Error: ${errorMessage}` : 'What\'s wrong with this pipeline?',
+      timestamp: Date.now(),
+    }]);
+
+    try {
+      const issues = await explainerService.diagnosePipeline({
+        pipeline,
+        manifests,
+        errorMessage,
+      });
+
+      if (issues.length === 0) {
+        setMessages(prev => [...prev, {
+          id: `assistant-${Date.now()}`,
+          role: 'assistant',
+          content: 'I didn\'t find any issues with your pipeline. All connections look valid and the widgets are properly configured. If something still isn\'t working, try describing the specific behavior you\'re seeing.',
+          timestamp: Date.now(),
+        }]);
+      } else {
+        const assistantMsg: ChatMessage = {
+          id: `assistant-${Date.now()}`,
+          role: 'assistant',
+          content: `I found ${issues.length} issue${issues.length > 1 ? 's' : ''} that might be causing problems:`,
+          timestamp: Date.now(),
+          messageType: 'pipeline-diagnosis',
+          pipelineIssues: issues,
+        };
+        setMessages(prev => [...prev, assistantMsg]);
+      }
+    } catch (error) {
+      console.error('[AIAssistantPanel] Pipeline diagnosis failed:', error);
+      setMessages(prev => [...prev, {
+        id: `assistant-${Date.now()}`,
+        role: 'assistant',
+        content: 'I encountered an error while diagnosing the pipeline. Please try again.',
+        timestamp: Date.now(),
+      }]);
+    } finally {
+      setIsProcessing(false);
+    }
+  }, [pipeline, manifests, explainerService]);
+
+  const handleSuggestImprovements = useCallback(async (userGoal?: string) => {
+    if (!pipeline || !manifests) {
+      setMessages(prev => [...prev, {
+        id: `assistant-${Date.now()}`,
+        role: 'assistant',
+        content: 'No pipeline to improve. Create some widgets first.',
+        timestamp: Date.now(),
+      }]);
+      return;
+    }
+
+    setIsProcessing(true);
+    setMessages(prev => [...prev, {
+      id: `user-${Date.now()}`,
+      role: 'user',
+      content: userGoal || 'How can I improve this pipeline?',
+      timestamp: Date.now(),
+    }]);
+
+    try {
+      const suggestions = await explainerService.suggestImprovements(pipeline, manifests, userGoal);
+
+      if (suggestions.length === 0) {
+        setMessages(prev => [...prev, {
+          id: `assistant-${Date.now()}`,
+          role: 'assistant',
+          content: 'Your pipeline looks good! I don\'t have any specific improvements to suggest right now. If you have a specific goal in mind, let me know and I can provide more targeted suggestions.',
+          timestamp: Date.now(),
+        }]);
+      } else {
+        const assistantMsg: ChatMessage = {
+          id: `assistant-${Date.now()}`,
+          role: 'assistant',
+          content: `Here are ${suggestions.length} suggestion${suggestions.length > 1 ? 's' : ''} to enhance your pipeline:`,
+          timestamp: Date.now(),
+          messageType: 'pipeline-suggestions',
+          pipelineSuggestions: suggestions,
+        };
+        setMessages(prev => [...prev, assistantMsg]);
+      }
+    } catch (error) {
+      console.error('[AIAssistantPanel] Suggestion generation failed:', error);
+      setMessages(prev => [...prev, {
+        id: `assistant-${Date.now()}`,
+        role: 'assistant',
+        content: 'I encountered an error while generating suggestions. Please try again.',
+        timestamp: Date.now(),
+      }]);
+    } finally {
+      setIsProcessing(false);
+    }
+  }, [pipeline, manifests, explainerService]);
 
   // Scroll to bottom on new messages
   useEffect(() => {
@@ -128,6 +350,32 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
   const getSuggestedActions = useCallback((): SuggestedAction[] => {
     const ctx = context();
     const actions: SuggestedAction[] = [];
+
+    // Pipeline actions (prioritized when pipeline exists)
+    if (ctx.pipeline && ctx.pipeline.nodeCount > 0) {
+      actions.push({
+        id: 'explain-pipeline',
+        label: 'Explain Pipeline',
+        icon: 'messageCircle',
+        action: handleExplainPipeline,
+      });
+
+      if (ctx.pipeline.hasIssues) {
+        actions.push({
+          id: 'diagnose-pipeline',
+          label: 'Diagnose Issues',
+          icon: 'alertTriangle',
+          action: () => handleDiagnosePipeline(),
+        });
+      }
+
+      actions.push({
+        id: 'suggest-improvements',
+        label: 'Suggest Improvements',
+        icon: 'lightbulb',
+        action: () => handleSuggestImprovements(),
+      });
+    }
 
     // If widget selected, suggest adding child
     if (ctx.selectedWidget) {
@@ -168,7 +416,7 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
     });
 
     return actions;
-  }, [context, onAddPlannedChild, onGeneratePlannedNode, onGenerateAll]);
+  }, [context, onAddPlannedChild, onGeneratePlannedNode, onGenerateAll, handleExplainPipeline, handleDiagnosePipeline, handleSuggestImprovements]);
 
   // Process user message
   const processMessage = useCallback(async (userMessage: string) => {
@@ -185,7 +433,7 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
     setIsProcessing(true);
 
     // Simulate AI processing
-    await new Promise(resolve => setTimeout(resolve, 800));
+    await new Promise(resolve => setTimeout(resolve, 300));
 
     // Generate response based on context and message
     const response = generateResponse(userMessage, ctx, {
@@ -195,6 +443,24 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
       onGenerateAll,
       selectedPlannedNode,
     });
+
+    // Handle pipeline-specific intents
+    if (response.pipelineIntent) {
+      // Don't add intermediate message, just trigger the appropriate handler
+      setIsProcessing(false);
+      switch (response.pipelineIntent) {
+        case 'explain':
+          await handleExplainPipeline();
+          break;
+        case 'diagnose':
+          await handleDiagnosePipeline(userMessage);
+          break;
+        case 'suggest':
+          await handleSuggestImprovements(userMessage);
+          break;
+      }
+      return;
+    }
 
     const assistantMsg: ChatMessage = {
       id: `assistant-${Date.now()}`,
@@ -206,7 +472,7 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
 
     setMessages(prev => [...prev, assistantMsg]);
     setIsProcessing(false);
-  }, [context, onAddPlannedChild, onGeneratePlannedNode, onUpdatePlannedNode, onGenerateAll, selectedPlannedNode]);
+  }, [context, onAddPlannedChild, onGeneratePlannedNode, onUpdatePlannedNode, onGenerateAll, selectedPlannedNode, handleExplainPipeline, handleDiagnosePipeline, handleSuggestImprovements]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -288,6 +554,7 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
             key={msg.id}
             message={msg}
             onActionClick={(action) => action.action()}
+            onApplyBlueprint={onApplyBlueprint}
           />
         ))}
         {isProcessing && (
@@ -432,7 +699,8 @@ interface ContextBannerProps {
 }
 
 const ContextBanner: React.FC<ContextBannerProps> = ({ context }) => {
-  if (!context.selectedWidget && !context.selectedPlanned && context.plannedCount === 0) {
+  const hasPipeline = context.pipeline && context.pipeline.nodeCount > 0;
+  if (!context.selectedWidget && !context.selectedPlanned && context.plannedCount === 0 && !hasPipeline) {
     return null;
   }
 
@@ -447,6 +715,32 @@ const ContextBanner: React.FC<ContextBannerProps> = ({ context }) => {
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+        {/* Pipeline context */}
+        {hasPipeline && (
+          <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+            <SNIcon name="gitBranch" size="xs" style={{ color: theme.accent }} />
+            <strong>{context.pipeline!.name}</strong>
+            <span style={{
+              padding: '1px 6px',
+              borderRadius: 8,
+              background: theme.bg.tertiary,
+              fontSize: 10,
+            }}>
+              {context.pipeline!.nodeCount} nodes, {context.pipeline!.connectionCount} connections
+            </span>
+            {context.pipeline!.hasIssues && (
+              <span style={{
+                padding: '1px 6px',
+                borderRadius: 8,
+                background: 'rgba(239, 68, 68, 0.2)',
+                color: theme.error,
+                fontSize: 10,
+              }}>
+                has issues
+              </span>
+            )}
+          </span>
+        )}
         {context.selectedWidget && (
           <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
             <SNIcon name="widget" size="xs" style={{ color: theme.accentPurple }} />
@@ -483,9 +777,10 @@ const ContextBanner: React.FC<ContextBannerProps> = ({ context }) => {
 interface MessageBubbleProps {
   message: ChatMessage;
   onActionClick: (action: SuggestedAction) => void;
+  onApplyBlueprint?: (suggestion: PipelineSuggestion) => void;
 }
 
-const MessageBubble: React.FC<MessageBubbleProps> = ({ message, onActionClick }) => {
+const MessageBubble: React.FC<MessageBubbleProps> = ({ message, onActionClick, onApplyBlueprint }) => {
   const isUser = message.role === 'user';
 
   return (
@@ -514,6 +809,24 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, onActionClick })
       >
         {message.content}
       </div>
+
+      {/* Pipeline Explanation Rendering */}
+      {message.pipelineExplanation && (
+        <PipelineExplanationCard explanation={message.pipelineExplanation} />
+      )}
+
+      {/* Pipeline Issues Rendering */}
+      {message.pipelineIssues && message.pipelineIssues.length > 0 && (
+        <PipelineIssuesCard issues={message.pipelineIssues} />
+      )}
+
+      {/* Pipeline Suggestions Rendering */}
+      {message.pipelineSuggestions && message.pipelineSuggestions.length > 0 && (
+        <PipelineSuggestionsCard
+          suggestions={message.pipelineSuggestions}
+          onApplyBlueprint={onApplyBlueprint}
+        />
+      )}
 
       {/* Actions */}
       {message.actions && message.actions.length > 0 && (
@@ -557,6 +870,298 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, onActionClick })
 };
 
 // =============================================================================
+// PIPELINE DISPLAY CARDS
+// =============================================================================
+
+interface PipelineExplanationCardProps {
+  explanation: PipelineExplanation;
+}
+
+const PipelineExplanationCard: React.FC<PipelineExplanationCardProps> = ({ explanation }) => {
+  const [expanded, setExpanded] = useState(false);
+
+  return (
+    <div
+      style={{
+        maxWidth: '90%',
+        marginTop: 8,
+        padding: 12,
+        background: theme.bg.tertiary,
+        border: `1px solid ${theme.border}`,
+        borderRadius: 8,
+        fontSize: 12,
+      }}
+    >
+      {/* Flow Description */}
+      <div style={{ marginBottom: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+          <SNIcon name="gitBranch" size="xs" style={{ color: theme.accent }} />
+          <strong style={{ color: theme.text.primary }}>Data Flow</strong>
+        </div>
+        <ul style={{ color: theme.text.secondary, margin: 0, paddingLeft: 16, lineHeight: 1.5 }}>
+          {explanation.dataFlow.map((step, idx) => (
+            <li key={idx} style={{ marginBottom: 4 }}>{step}</li>
+          ))}
+        </ul>
+      </div>
+
+      {/* Widget Explanations (collapsible) */}
+      <button
+        onClick={() => setExpanded(!expanded)}
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 4,
+          padding: '4px 8px',
+          background: 'transparent',
+          border: `1px solid ${theme.border}`,
+          borderRadius: 4,
+          fontSize: 11,
+          color: theme.text.secondary,
+          cursor: 'pointer',
+          marginBottom: expanded ? 8 : 0,
+        }}
+      >
+        <SNIcon name={expanded ? 'chevronDown' : 'chevronRight'} size="xs" />
+        {explanation.widgetExplanations.length} widgets in pipeline
+      </button>
+
+      {expanded && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {explanation.widgetExplanations.map((widget, idx) => (
+            <div
+              key={widget.nodeId}
+              style={{
+                padding: 8,
+                background: theme.bg.secondary,
+                borderRadius: 6,
+                borderLeft: `3px solid ${theme.accentPurple}`,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                <span style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  width: 16,
+                  height: 16,
+                  borderRadius: '50%',
+                  background: theme.accentPurple,
+                  color: '#fff',
+                  fontSize: 10,
+                  fontWeight: 600,
+                }}>
+                  {idx + 1}
+                </span>
+                <strong style={{ color: theme.text.primary, fontSize: 11 }}>
+                  {widget.widgetName}
+                </strong>
+              </div>
+              <p style={{ margin: 0, color: theme.text.secondary, fontSize: 11, lineHeight: 1.4 }}>
+                {widget.role}
+              </p>
+              {widget.connectionSummary && (
+                <p style={{ margin: '4px 0 0 0', color: theme.text.tertiary, fontSize: 10 }}>
+                  {widget.connectionSummary}
+                </p>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
+interface PipelineIssuesCardProps {
+  issues: PipelineIssueExplanation[];
+}
+
+const PipelineIssuesCard: React.FC<PipelineIssuesCardProps> = ({ issues }) => {
+  return (
+    <div
+      style={{
+        maxWidth: '90%',
+        marginTop: 8,
+        padding: 12,
+        background: 'rgba(239, 68, 68, 0.08)',
+        border: `1px solid rgba(239, 68, 68, 0.3)`,
+        borderRadius: 8,
+        fontSize: 12,
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10 }}>
+        <SNIcon name="alertTriangle" size="xs" style={{ color: theme.error }} />
+        <strong style={{ color: theme.error }}>Issues Found</strong>
+      </div>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        {issues.map((issueExplanation, idx) => (
+          <div
+            key={idx}
+            style={{
+              padding: 10,
+              background: theme.bg.secondary,
+              borderRadius: 6,
+              borderLeft: `3px solid ${
+                issueExplanation.issue.type === 'error' ? theme.error :
+                issueExplanation.issue.type === 'warning' ? theme.warning : theme.text.tertiary
+              }`,
+            }}
+          >
+            <div style={{ marginBottom: 6 }}>
+              <span style={{
+                padding: '2px 6px',
+                borderRadius: 4,
+                background: issueExplanation.issue.type === 'error' ? 'rgba(239, 68, 68, 0.2)' :
+                           issueExplanation.issue.type === 'warning' ? 'rgba(245, 158, 11, 0.2)' : theme.bg.tertiary,
+                color: issueExplanation.issue.type === 'error' ? theme.error :
+                       issueExplanation.issue.type === 'warning' ? theme.warning : theme.text.secondary,
+                fontSize: 10,
+                fontWeight: 500,
+                textTransform: 'uppercase',
+              }}>
+                {issueExplanation.issue.type}
+              </span>
+            </div>
+            <p style={{ margin: '0 0 8px 0', color: theme.text.primary, fontWeight: 500 }}>
+              {issueExplanation.issue.message}
+            </p>
+            <p style={{ margin: '0 0 8px 0', color: theme.text.secondary, fontSize: 11 }}>
+              {issueExplanation.explanation}
+            </p>
+            <div style={{
+              padding: 8,
+              background: 'rgba(34, 197, 94, 0.1)',
+              borderRadius: 4,
+              borderLeft: `2px solid ${theme.success}`,
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginBottom: 4 }}>
+                <SNIcon name="check" size="xs" style={{ color: theme.success }} />
+                <strong style={{ fontSize: 10, color: theme.success }}>HOW TO FIX ({issueExplanation.fix.type})</strong>
+              </div>
+              <p style={{ margin: 0, color: theme.text.secondary, fontSize: 11 }}>
+                {issueExplanation.fix.description}
+              </p>
+              {issueExplanation.fix.details && (
+                <pre style={{
+                  margin: '4px 0 0 0',
+                  padding: 6,
+                  background: theme.bg.tertiary,
+                  borderRadius: 4,
+                  fontSize: 10,
+                  color: theme.text.tertiary,
+                  whiteSpace: 'pre-wrap',
+                  overflow: 'auto',
+                }}>
+                  {issueExplanation.fix.details}
+                </pre>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+interface PipelineSuggestionsCardProps {
+  suggestions: PipelineSuggestion[];
+  onApplyBlueprint?: (suggestion: PipelineSuggestion) => void;
+}
+
+const PipelineSuggestionsCard: React.FC<PipelineSuggestionsCardProps> = ({ suggestions, onApplyBlueprint }) => {
+  return (
+    <div
+      style={{
+        maxWidth: '90%',
+        marginTop: 8,
+        padding: 12,
+        background: 'rgba(34, 197, 94, 0.08)',
+        border: `1px solid rgba(34, 197, 94, 0.3)`,
+        borderRadius: 8,
+        fontSize: 12,
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10 }}>
+        <SNIcon name="lightbulb" size="xs" style={{ color: theme.success }} />
+        <strong style={{ color: theme.success }}>Suggestions</strong>
+      </div>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        {suggestions.map((suggestion, idx) => (
+          <div
+            key={suggestion.id || idx}
+            style={{
+              padding: 10,
+              background: theme.bg.secondary,
+              borderRadius: 6,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <span style={{
+                  padding: '2px 6px',
+                  borderRadius: 4,
+                  background: suggestion.type === 'add-widget' ? 'rgba(139, 92, 246, 0.2)' :
+                             suggestion.type === 'add-connection' ? 'rgba(59, 130, 246, 0.2)' :
+                             suggestion.type === 'modify-widget' ? 'rgba(245, 158, 11, 0.2)' : theme.bg.tertiary,
+                  color: suggestion.type === 'add-widget' ? theme.accentPurple :
+                         suggestion.type === 'add-connection' ? theme.accent :
+                         suggestion.type === 'modify-widget' ? theme.warning : theme.text.secondary,
+                  fontSize: 10,
+                  fontWeight: 500,
+                }}>
+                  {suggestion.type.replace(/-/g, ' ').toUpperCase()}
+                </span>
+                <span style={{
+                  padding: '2px 6px',
+                  borderRadius: 4,
+                  background: suggestion.priority === 'high' ? 'rgba(239, 68, 68, 0.2)' :
+                             suggestion.priority === 'medium' ? 'rgba(245, 158, 11, 0.2)' : theme.bg.tertiary,
+                  color: suggestion.priority === 'high' ? theme.error :
+                         suggestion.priority === 'medium' ? theme.warning : theme.text.tertiary,
+                  fontSize: 9,
+                }}>
+                  {suggestion.priority}
+                </span>
+              </div>
+              {onApplyBlueprint && suggestion.blueprint && (
+                <button
+                  onClick={() => onApplyBlueprint(suggestion)}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    padding: '4px 8px',
+                    background: 'linear-gradient(135deg, #8B5CF6 0%, #6366F1 100%)',
+                    border: 'none',
+                    borderRadius: 4,
+                    fontSize: 10,
+                    color: '#fff',
+                    cursor: 'pointer',
+                    fontWeight: 500,
+                  }}
+                >
+                  <SNIcon name="plus" size="xs" />
+                  Apply
+                </button>
+              )}
+            </div>
+            <p style={{ margin: '0 0 6px 0', color: theme.text.primary, fontWeight: 500 }}>
+              {suggestion.title}
+            </p>
+            <p style={{ margin: 0, color: theme.text.secondary, fontSize: 11 }}>
+              {suggestion.description}
+            </p>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+// =============================================================================
 // RESPONSE GENERATION
 // =============================================================================
 
@@ -568,15 +1173,76 @@ interface ResponseGeneratorContext {
   selectedPlannedNode: PlannedNode | null;
 }
 
+interface PipelineHandlers {
+  onExplainPipeline?: () => void;
+  onDiagnosePipeline?: (errorMsg?: string) => void;
+  onSuggestImprovements?: (goal?: string) => void;
+}
+
 function generateResponse(
   userMessage: string,
   ctx: HierarchyContext,
-  handlers: ResponseGeneratorContext
-): { content: string; actions?: SuggestedAction[] } {
+  handlers: ResponseGeneratorContext,
+  pipelineHandlers?: PipelineHandlers
+): { content: string; actions?: SuggestedAction[]; pipelineIntent?: string } {
   const lowerMessage = userMessage.toLowerCase();
   const actions: SuggestedAction[] = [];
 
-  // Intent detection
+  // Pipeline-related intents
+  const isPipelineExplainIntent =
+    lowerMessage.includes('explain') && (lowerMessage.includes('pipeline') || lowerMessage.includes('flow')) ||
+    lowerMessage.includes('what does') && (lowerMessage.includes('pipeline') || lowerMessage.includes('do')) ||
+    lowerMessage.includes('how does') && lowerMessage.includes('work') ||
+    lowerMessage.includes('what is happening');
+
+  const isPipelineDiagnoseIntent =
+    lowerMessage.includes('not working') ||
+    lowerMessage.includes("doesn't work") ||
+    lowerMessage.includes("why isn't") ||
+    lowerMessage.includes('broken') ||
+    lowerMessage.includes('fix') && (lowerMessage.includes('pipeline') || lowerMessage.includes('connection')) ||
+    lowerMessage.includes('wrong') && (lowerMessage.includes('pipeline') || lowerMessage.includes('connection')) ||
+    lowerMessage.includes('error') ||
+    lowerMessage.includes('issue') ||
+    lowerMessage.includes('problem') ||
+    lowerMessage.includes('diagnose');
+
+  const isPipelineImproveIntent =
+    lowerMessage.includes('improve') ||
+    lowerMessage.includes('suggest') ||
+    lowerMessage.includes('add') && lowerMessage.includes('widget') ||
+    lowerMessage.includes('enhance') ||
+    lowerMessage.includes('better') ||
+    lowerMessage.includes('optimize') && lowerMessage.includes('pipeline');
+
+  // Handle pipeline intents when pipeline exists
+  if (ctx.pipeline && ctx.pipeline.nodeCount > 0) {
+    if (isPipelineExplainIntent) {
+      return {
+        content: "I'll analyze your pipeline and explain what each widget does and how data flows between them.",
+        pipelineIntent: 'explain',
+      };
+    }
+
+    if (isPipelineDiagnoseIntent) {
+      // Extract potential error message from user input
+      const errorMatch = userMessage.match(/error[:\s]+(.+)/i) ||
+                        userMessage.match(/says[:\s]+["']?(.+?)["']?$/i);
+      return {
+        content: "I'll diagnose your pipeline and identify any issues with connections or widget configurations.",
+        pipelineIntent: 'diagnose',
+      };
+    }
+
+    if (isPipelineImproveIntent) {
+      return {
+        content: "I'll analyze your pipeline and suggest improvements or new widgets you could add.",
+        pipelineIntent: 'suggest',
+      };
+    }
+  }
+
+  // Intent detection for widget creation
   if (lowerMessage.includes('inventory') || lowerMessage.includes('items') || lowerMessage.includes('storage')) {
     const parentName = ctx.selectedWidget?.name || 'the selected widget';
     const content = ctx.selectedWidget
@@ -630,15 +1296,25 @@ function generateResponse(
   }
 
   if (lowerMessage.includes('help') || lowerMessage.includes('what can')) {
+    const pipelineHelp = ctx.pipeline && ctx.pipeline.nodeCount > 0
+      ? `
+
+**Pipeline Features:**
+• **Explain Pipeline** - Understand what your pipeline does and how data flows
+• **Diagnose Issues** - Find and fix connection or configuration problems
+• **Suggest Improvements** - Get AI recommendations for enhancing your pipeline`
+      : '';
+
     return {
       content: `I can help you with:
 
+**Widget Planning:**
 • **Plan widgets** - Describe what you want and I'll create planned placeholders
 • **Generate widgets** - Turn planned widgets into real ones using AI
 • **Build hierarchies** - Add child widgets to existing ones
-• **Batch generate** - Generate multiple planned widgets at once
+• **Batch generate** - Generate multiple planned widgets at once${pipelineHelp}
 
-Try selecting a widget and asking me to add a child, or describe a widget you'd like to create!`,
+Try asking me to explain your pipeline, diagnose issues, or describe a widget to create!`,
     };
   }
 
