@@ -36,13 +36,14 @@ import {
   getTestReportService,
   getHierarchyTestService,
   getAccessibilityTestService,
+  getPackagingService,
 } from '../../../services';
 
 // =============================================================================
 // TYPES
 // =============================================================================
 
-type TestingTab = 'lifecycle' | 'events' | 'data' | 'hierarchy' | 'accessibility' | 'compliance' | 'theme' | 'report';
+type TestingTab = 'lifecycle' | 'events' | 'data' | 'hierarchy' | 'accessibility' | 'compliance' | 'theme' | 'report' | 'publish';
 
 interface WidgetTestingPanelProps {
   widget: WidgetInstance | null;
@@ -82,6 +83,7 @@ export const WidgetTestingPanel: React.FC<WidgetTestingPanelProps> = ({
     { id: 'compliance', label: 'Compliance', icon: 'shield' },
     { id: 'theme', label: 'Theme', icon: 'palette' },
     { id: 'report', label: 'Report', icon: 'fileText' },
+    { id: 'publish', label: 'Publish', icon: 'package' },
   ];
 
   // ===========================================================================
@@ -350,6 +352,12 @@ export const WidgetTestingPanel: React.FC<WidgetTestingPanelProps> = ({
             isRunning={isRunning}
             onGenerate={generateFullReport}
             onExport={exportReport}
+          />
+        )}
+        {activeTab === 'publish' && (
+          <PublishTab
+            widget={widget}
+            manifest={manifest}
           />
         )}
       </div>
@@ -926,6 +934,158 @@ const ReportTab: React.FC<ReportTabProps> = ({ report, readinessReport, isRunnin
     )}
   </div>
 );
+
+interface PublishTabProps {
+  widget: WidgetInstance;
+  manifest: WidgetManifest | null;
+}
+
+const PublishTab: React.FC<PublishTabProps> = ({ widget, manifest }) => {
+  const [isAnalyzing, setIsAnalyzing] = React.useState(false);
+  const [packageResult, setPackageResult] = React.useState<{
+    valid: boolean;
+    errors: string[];
+    warnings: string[];
+    assets: Array<{ name: string; type: string; size: number }>;
+    totalSize: string;
+  } | null>(null);
+
+  const analyzePackage = React.useCallback(async () => {
+    setIsAnalyzing(true);
+    try {
+      const packagingService = getPackagingService();
+      const assets = packagingService.analyzeAssets(widget, manifest);
+      const validation = packagingService.validatePackage(widget, manifest, assets);
+      const sizeBreakdown = packagingService.getSizeBreakdown(assets);
+
+      setPackageResult({
+        valid: validation.valid,
+        errors: validation.errors.map(e => e.message),
+        warnings: validation.warnings.map(w => w.message),
+        assets: assets.filter(a => a.included).map(a => ({
+          name: a.name,
+          type: a.type,
+          size: a.size,
+        })),
+        totalSize: sizeBreakdown.formatted.total,
+      });
+    } finally {
+      setIsAnalyzing(false);
+    }
+  }, [widget, manifest]);
+
+  const handleExportPackage = React.useCallback(async () => {
+    const packagingService = getPackagingService();
+    const result = await packagingService.createPackage(widget, manifest);
+
+    if (result.success && result.bundle) {
+      const blob = await packagingService.exportAsZip(result.bundle);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${manifest?.name || 'widget'}-${manifest?.version || '1.0.0'}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+  }, [widget, manifest]);
+
+  return (
+    <div style={styles.tabContent}>
+      <div style={styles.tabHeader}>
+        <h3 style={styles.tabTitle}>Package & Publish</h3>
+        <p style={styles.tabDescription}>
+          Prepare your widget for distribution to Widgitte marketplace
+        </p>
+      </div>
+
+      <button
+        onClick={analyzePackage}
+        disabled={isAnalyzing}
+        style={styles.runButton}
+      >
+        {isAnalyzing ? 'Analyzing...' : 'Analyze Package'}
+      </button>
+
+      {packageResult && (
+        <div style={styles.results}>
+          <div style={styles.statusBadge(packageResult.valid ? 'pass' : 'fail')}>
+            <SNIcon name={packageResult.valid ? 'check' : 'x'} size="xs" />
+            <span>{packageResult.valid ? 'READY TO PACKAGE' : 'NOT READY'}</span>
+          </div>
+
+          <div style={styles.statsRow}>
+            <div style={styles.stat}>
+              <span style={styles.statValue}>{packageResult.assets.length}</span>
+              <span style={styles.statLabel}>Assets</span>
+            </div>
+            <div style={styles.stat}>
+              <span style={styles.statValue}>{packageResult.totalSize}</span>
+              <span style={styles.statLabel}>Size</span>
+            </div>
+          </div>
+
+          {packageResult.errors.length > 0 && (
+            <div style={styles.errorList}>
+              {packageResult.errors.map((error, i) => (
+                <div key={i} style={styles.errorItem}>{error}</div>
+              ))}
+            </div>
+          )}
+
+          {packageResult.warnings.length > 0 && (
+            <>
+              <div style={styles.sectionHeader}>
+                <span>Warnings</span>
+              </div>
+              <div style={styles.recommendationList}>
+                {packageResult.warnings.map((warning, i) => (
+                  <div key={i} style={styles.recommendationItem}>
+                    <SNIcon name="alertTriangle" size="xs" />
+                    <span>{warning}</span>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+
+          {packageResult.assets.length > 0 && (
+            <>
+              <div style={styles.sectionHeader}>
+                <span>Package Contents</span>
+              </div>
+              <div style={styles.resultList}>
+                {packageResult.assets.map((asset, i) => (
+                  <div key={i} style={styles.resultItem}>
+                    <div style={styles.resultIcon('pass')}>
+                      <SNIcon name="file" size="xs" />
+                    </div>
+                    <span style={styles.resultLabel}>{asset.name}</span>
+                    <span style={styles.resultValue}>{formatBytes(asset.size)}</span>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+
+          {packageResult.valid && (
+            <div style={{ marginTop: 16 }}>
+              <button onClick={handleExportPackage} style={styles.runButton}>
+                <SNIcon name="download" size="xs" />
+                Export Package
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
 
 // =============================================================================
 // STYLES

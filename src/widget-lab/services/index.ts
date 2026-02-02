@@ -33,3 +33,6 @@ export { VersioningService, getVersioningService } from './VersioningService';
 
 // Prefab Testing
 export { PrefabTestService, getPrefabTestService } from './PrefabTestService';
+
+// Packaging
+export { PackagingService, getPackagingService } from './PackagingService';
