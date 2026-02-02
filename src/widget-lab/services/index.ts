@@ -24,3 +24,12 @@ export { ThemeAuditService, getThemeAuditService } from './ThemeAuditService';
 
 // Test Report Generation
 export { TestReportService, getTestReportService } from './TestReportService';
+
+// Accessibility Testing
+export { AccessibilityTestService, getAccessibilityTestService } from './AccessibilityTestService';
+
+// Versioning
+export { VersioningService, getVersioningService } from './VersioningService';
+
+// Prefab Testing
+export { PrefabTestService, getPrefabTestService } from './PrefabTestService';

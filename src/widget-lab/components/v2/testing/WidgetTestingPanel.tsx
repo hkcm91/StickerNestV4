@@ -23,6 +23,8 @@ import type {
   ThemeAuditResult,
   WidgetTestReport,
   PublishReadinessReport,
+  HierarchyTestResult,
+  AccessibilityTestResult,
 } from '../../../types/testing.types';
 
 import {
@@ -32,13 +34,15 @@ import {
   getProtocolComplianceService,
   getThemeAuditService,
   getTestReportService,
+  getHierarchyTestService,
+  getAccessibilityTestService,
 } from '../../../services';
 
 // =============================================================================
 // TYPES
 // =============================================================================
 
-type TestingTab = 'lifecycle' | 'events' | 'data' | 'compliance' | 'theme' | 'report';
+type TestingTab = 'lifecycle' | 'events' | 'data' | 'hierarchy' | 'accessibility' | 'compliance' | 'theme' | 'report';
 
 interface WidgetTestingPanelProps {
   widget: WidgetInstance | null;
@@ -62,6 +66,8 @@ export const WidgetTestingPanel: React.FC<WidgetTestingPanelProps> = ({
   const [lifecycleResult, setLifecycleResult] = useState<LifecycleTestResult | null>(null);
   const [eventResults, setEventResults] = useState<EventSimulationResult[]>([]);
   const [dataBindingResults, setDataBindingResults] = useState<DataBindingTestResult[]>([]);
+  const [hierarchyResult, setHierarchyResult] = useState<HierarchyTestResult | null>(null);
+  const [accessibilityResult, setAccessibilityResult] = useState<AccessibilityTestResult | null>(null);
   const [complianceResult, setComplianceResult] = useState<ProtocolComplianceResult | null>(null);
   const [themeAuditResult, setThemeAuditResult] = useState<ThemeAuditResult | null>(null);
   const [fullReport, setFullReport] = useState<WidgetTestReport | null>(null);
@@ -71,6 +77,8 @@ export const WidgetTestingPanel: React.FC<WidgetTestingPanelProps> = ({
     { id: 'lifecycle', label: 'Lifecycle', icon: 'activity' },
     { id: 'events', label: 'Events', icon: 'zap' },
     { id: 'data', label: 'Data', icon: 'database' },
+    { id: 'hierarchy', label: 'Hierarchy', icon: 'gitBranch' },
+    { id: 'accessibility', label: 'A11y', icon: 'eye' },
     { id: 'compliance', label: 'Compliance', icon: 'shield' },
     { id: 'theme', label: 'Theme', icon: 'palette' },
     { id: 'report', label: 'Report', icon: 'fileText' },
@@ -134,6 +142,29 @@ export const WidgetTestingPanel: React.FC<WidgetTestingPanelProps> = ({
       const code = widget.metadata?.generatedContent?.html;
       const result = await getThemeAuditService().auditWidget(widget, code);
       setThemeAuditResult(result);
+    } finally {
+      setIsRunning(false);
+    }
+  }, [widget]);
+
+  const runHierarchyTests = useCallback(async () => {
+    if (!widget) return;
+    setIsRunning(true);
+    try {
+      const result = await getHierarchyTestService().runAllTests(widget, manifest);
+      setHierarchyResult(result);
+    } finally {
+      setIsRunning(false);
+    }
+  }, [widget, manifest]);
+
+  const runAccessibilityTests = useCallback(async () => {
+    if (!widget) return;
+    setIsRunning(true);
+    try {
+      const html = widget.metadata?.generatedContent?.html || '';
+      const result = await getAccessibilityTestService().runAllTests(widget, 'AA', html);
+      setAccessibilityResult(result);
     } finally {
       setIsRunning(false);
     }
@@ -282,6 +313,20 @@ export const WidgetTestingPanel: React.FC<WidgetTestingPanelProps> = ({
             results={dataBindingResults}
             isRunning={isRunning}
             onRun={runDataBindingTests}
+          />
+        )}
+        {activeTab === 'hierarchy' && (
+          <HierarchyTab
+            result={hierarchyResult}
+            isRunning={isRunning}
+            onRun={runHierarchyTests}
+          />
+        )}
+        {activeTab === 'accessibility' && (
+          <AccessibilityTab
+            result={accessibilityResult}
+            isRunning={isRunning}
+            onRun={runAccessibilityTests}
           />
         )}
         {activeTab === 'compliance' && (
@@ -468,6 +513,187 @@ const DataBindingTab: React.FC<DataBindingTabProps> = ({ results, isRunning, onR
             </div>
           ))}
         </div>
+      </div>
+    )}
+  </div>
+);
+
+interface HierarchyTabProps {
+  result: HierarchyTestResult | null;
+  isRunning: boolean;
+  onRun: () => void;
+}
+
+const HierarchyTab: React.FC<HierarchyTabProps> = ({ result, isRunning, onRun }) => (
+  <div style={styles.tabContent}>
+    <div style={styles.tabHeader}>
+      <h3 style={styles.tabTitle}>Hierarchy Testing</h3>
+      <p style={styles.tabDescription}>
+        Test parent-child relationships, transform inheritance, and event bubbling
+      </p>
+    </div>
+
+    <button
+      onClick={onRun}
+      disabled={isRunning}
+      style={styles.runButton}
+    >
+      {isRunning ? 'Running...' : 'Run Hierarchy Tests'}
+    </button>
+
+    {result && (
+      <div style={styles.results}>
+        <div style={styles.statusBadge(result.status)}>
+          <SNIcon name={result.status === 'pass' ? 'check' : result.status === 'fail' ? 'x' : 'alertTriangle'} size="xs" />
+          <span>{result.status.toUpperCase()}</span>
+        </div>
+
+        <div style={styles.statsRow}>
+          <div style={styles.stat}>
+            <span style={styles.statValue}>{result.tests.length}</span>
+            <span style={styles.statLabel}>Tests</span>
+          </div>
+          <div style={styles.stat}>
+            <span style={{ ...styles.statValue, color: theme.success }}>{result.tests.filter(t => t.passed).length}</span>
+            <span style={styles.statLabel}>Passed</span>
+          </div>
+          <div style={styles.stat}>
+            <span style={{ ...styles.statValue, color: theme.error }}>{result.tests.filter(t => !t.passed).length}</span>
+            <span style={styles.statLabel}>Failed</span>
+          </div>
+        </div>
+
+        <div style={styles.resultList}>
+          {result.tests.map((test, i) => (
+            <div key={i} style={styles.resultItem}>
+              <div style={styles.resultIcon(test.passed ? 'pass' : 'fail')}>
+                <SNIcon name={test.passed ? 'check' : 'x'} size="xs" />
+              </div>
+              <div style={{ flex: 1 }}>
+                <span style={styles.resultLabel}>{test.name}</span>
+                {!test.passed && test.message && (
+                  <div style={{ fontSize: 11, color: theme.text.tertiary, marginTop: 2 }}>{test.message}</div>
+                )}
+              </div>
+              <span style={styles.resultValue}>{test.category}</span>
+            </div>
+          ))}
+        </div>
+
+        {result.issues.length > 0 && (
+          <div style={styles.errorList}>
+            {result.issues.map((issue, i) => (
+              <div key={i} style={styles.errorItem}>{issue}</div>
+            ))}
+          </div>
+        )}
+      </div>
+    )}
+  </div>
+);
+
+interface AccessibilityTabProps {
+  result: AccessibilityTestResult | null;
+  isRunning: boolean;
+  onRun: () => void;
+}
+
+const AccessibilityTab: React.FC<AccessibilityTabProps> = ({ result, isRunning, onRun }) => (
+  <div style={styles.tabContent}>
+    <div style={styles.tabHeader}>
+      <h3 style={styles.tabTitle}>Accessibility Testing</h3>
+      <p style={styles.tabDescription}>
+        WCAG 2.1 compliance checks (Level AA)
+      </p>
+    </div>
+
+    <button
+      onClick={onRun}
+      disabled={isRunning}
+      style={styles.runButton}
+    >
+      {isRunning ? 'Running...' : 'Run Accessibility Tests'}
+    </button>
+
+    {result && (
+      <div style={styles.results}>
+        <div style={styles.statusBadge(result.status)}>
+          <SNIcon name={result.status === 'pass' ? 'check' : result.status === 'fail' ? 'x' : 'alertTriangle'} size="xs" />
+          <span>{result.status.toUpperCase()}</span>
+        </div>
+
+        <div style={styles.statsRow}>
+          <div style={styles.stat}>
+            <span style={styles.statValue}>{result.issues.length}</span>
+            <span style={styles.statLabel}>Issues</span>
+          </div>
+          <div style={styles.stat}>
+            <span style={{ ...styles.statValue, color: theme.success }}>{result.passedCriteria.length}</span>
+            <span style={styles.statLabel}>Passed</span>
+          </div>
+          <div style={styles.stat}>
+            <span style={{ ...styles.statValue, color: theme.error }}>{result.failedCriteria.length}</span>
+            <span style={styles.statLabel}>Failed</span>
+          </div>
+        </div>
+
+        {result.passedCriteria.length > 0 && (
+          <>
+            <div style={styles.sectionHeader}>
+              <span>Passed Criteria</span>
+            </div>
+            <div style={styles.resultList}>
+              {result.passedCriteria.slice(0, 5).map((criteria, i) => (
+                <div key={i} style={styles.resultItem}>
+                  <div style={styles.resultIcon('pass')}>
+                    <SNIcon name="check" size="xs" />
+                  </div>
+                  <span style={styles.resultLabel}>{criteria}</span>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+
+        {result.issues.length > 0 && (
+          <>
+            <div style={styles.sectionHeader}>
+              <span>Issues Found</span>
+            </div>
+            <div style={styles.resultList}>
+              {result.issues.map((issue, i) => (
+                <div key={i} style={styles.complianceItem}>
+                  <div style={styles.resultIcon(issue.severity === 'critical' || issue.severity === 'serious' ? 'fail' : 'warning')}>
+                    <SNIcon name={issue.severity === 'critical' || issue.severity === 'serious' ? 'x' : 'alertTriangle'} size="xs" />
+                  </div>
+                  <div style={styles.complianceContent}>
+                    <span style={styles.complianceId}>{issue.criterion}</span>
+                    <span style={styles.complianceMessage}>{issue.message}</span>
+                    {issue.suggestion && (
+                      <span style={styles.complianceSuggestion}>{issue.suggestion}</span>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+
+        {result.recommendations.length > 0 && (
+          <>
+            <div style={styles.sectionHeader}>
+              <span>Recommendations</span>
+            </div>
+            <div style={styles.recommendationList}>
+              {result.recommendations.map((rec, i) => (
+                <div key={i} style={styles.recommendationItem}>
+                  <SNIcon name="info" size="xs" />
+                  <span>{rec}</span>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
       </div>
     )}
   </div>
