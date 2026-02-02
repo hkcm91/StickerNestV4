@@ -1,34 +1,54 @@
 /**
  * StickerNest v2 - Comments Store (Zustand)
- * Manages comments for canvases, activities, widgets, and profiles
+ * ==========================================
+ *
+ * Manages comments for canvases, activities, widgets, and profiles.
+ * Uses CommentsService for API/Supabase communication.
+ *
+ * ## Architecture Notes
+ *
+ * Comments are indexed by target key (targetType:targetId) for efficient lookups.
+ * The store supports:
+ * - Threaded/nested comments (parent-child relationships)
+ * - Optimistic updates for like toggling
+ * - Pagination and loading states per target
+ *
+ * ## Usage
+ *
+ * ```tsx
+ * // In components
+ * const { loadComments, addComment, comments } = useCommentsStore();
+ *
+ * // Load comments for a canvas
+ * await loadComments('canvas', 'canvas-123');
+ *
+ * // Get comments for a target
+ * const canvasComments = useComments('canvas', 'canvas-123');
+ *
+ * // Add a new comment
+ * const newComment = await addComment('canvas', 'canvas-123', {
+ *   content: 'Great work!',
+ * });
+ * ```
+ *
+ * @see CommentsService - Backend API for comments
+ * @see CommentsPanel - UI component for displaying comments
  */
 
 import { create } from 'zustand';
 import { devtools } from 'zustand/middleware';
-import { supabaseClient, isLocalDevMode } from '../services/supabaseClient';
+import {
+  CommentsService,
+  Comment,
+  CommentTargetType,
+  GetCommentsOptions,
+} from '../services/social/CommentsService';
 
 // ============================================
 // Types
 // ============================================
 
-export type CommentTargetType = 'canvas' | 'activity' | 'widget' | 'profile';
-
-export interface Comment {
-  id: string;
-  targetType: CommentTargetType;
-  targetId: string;
-  authorId: string;
-  authorUsername: string;
-  authorDisplayName?: string | null;
-  authorAvatarUrl?: string | null;
-  content: string;
-  parentId?: string | null;
-  createdAt: string;
-  updatedAt?: string;
-  likeCount: number;
-  isLikedByCurrentUser?: boolean;
-  replies?: Comment[];
-}
+export type { Comment, CommentTargetType } from '../services/social/CommentsService';
 
 export interface CommentInput {
   content: string;
@@ -44,6 +64,11 @@ interface CommentsState {
   commentsByTarget: Map<string, Comment[]>;
   /** Currently loading targets */
   loadingTargets: Set<string>;
+  /** Pagination state by target */
+  paginationByTarget: Map<
+    string,
+    { page: number; pageSize: number; total: number; hasMore: boolean }
+  >;
   /** Submitting state */
   isSubmitting: boolean;
   /** Error message */
@@ -52,7 +77,13 @@ interface CommentsState {
 
 interface CommentsActions {
   /** Load comments for a target */
-  loadComments: (targetType: CommentTargetType, targetId: string) => Promise<void>;
+  loadComments: (
+    targetType: CommentTargetType,
+    targetId: string,
+    options?: GetCommentsOptions
+  ) => Promise<void>;
+  /** Load more comments (pagination) */
+  loadMoreComments: (targetType: CommentTargetType, targetId: string) => Promise<void>;
   /** Add a comment */
   addComment: (
     targetType: CommentTargetType,
@@ -78,59 +109,27 @@ interface CommentsActions {
     targetId: string,
     commentId: string
   ) => Promise<void>;
+  /** Load replies for a comment */
+  loadReplies: (
+    targetType: CommentTargetType,
+    targetId: string,
+    commentId: string
+  ) => Promise<void>;
   /** Get comments for a target */
   getComments: (targetType: CommentTargetType, targetId: string) => Comment[];
   /** Get comment count for a target */
   getCommentCount: (targetType: CommentTargetType, targetId: string) => number;
+  /** Check if target is loading */
+  isLoading: (targetType: CommentTargetType, targetId: string) => boolean;
+  /** Check if there are more comments to load */
+  hasMore: (targetType: CommentTargetType, targetId: string) => boolean;
   /** Clear comments for a target */
   clearComments: (targetType: CommentTargetType, targetId: string) => void;
   /** Clear all */
   clearAll: () => void;
+  /** Set error */
+  setError: (error: string | null) => void;
 }
-
-// ============================================
-// Mock Data
-// ============================================
-
-const MOCK_COMMENTS: Comment[] = [
-  {
-    id: 'comment-1',
-    targetType: 'canvas',
-    targetId: 'canvas-1',
-    authorId: 'user-alice',
-    authorUsername: 'alice_designs',
-    authorDisplayName: 'Alice Chen',
-    content: 'This is amazing! I love the color palette.',
-    createdAt: new Date(Date.now() - 3600000).toISOString(),
-    likeCount: 5,
-    isLikedByCurrentUser: true,
-    replies: [
-      {
-        id: 'comment-1-1',
-        targetType: 'canvas',
-        targetId: 'canvas-1',
-        authorId: 'user-bob',
-        authorUsername: 'bob_creates',
-        authorDisplayName: 'Bob Martinez',
-        content: 'Totally agree!',
-        parentId: 'comment-1',
-        createdAt: new Date(Date.now() - 1800000).toISOString(),
-        likeCount: 2,
-      },
-    ],
-  },
-  {
-    id: 'comment-2',
-    targetType: 'canvas',
-    targetId: 'canvas-1',
-    authorId: 'user-charlie',
-    authorUsername: 'charlie_art',
-    authorDisplayName: 'Charlie Wilson',
-    content: 'Great work!',
-    createdAt: new Date(Date.now() - 86400000).toISOString(),
-    likeCount: 3,
-  },
-];
 
 // ============================================
 // Helpers
@@ -139,6 +138,59 @@ const MOCK_COMMENTS: Comment[] = [
 const getTargetKey = (targetType: CommentTargetType, targetId: string): string =>
   `${targetType}:${targetId}`;
 
+/**
+ * Recursively update a comment in a list (including nested replies)
+ */
+const updateCommentInList = (
+  list: Comment[],
+  commentId: string,
+  updater: (comment: Comment) => Comment
+): Comment[] =>
+  list.map((c) => {
+    if (c.id === commentId) {
+      return updater(c);
+    }
+    if (c.replies) {
+      return { ...c, replies: updateCommentInList(c.replies, commentId, updater) };
+    }
+    return c;
+  });
+
+/**
+ * Recursively remove a comment from a list (including nested replies)
+ */
+const removeCommentFromList = (list: Comment[], commentId: string): Comment[] =>
+  list
+    .filter((c) => c.id !== commentId)
+    .map((c) => (c.replies ? { ...c, replies: removeCommentFromList(c.replies, commentId) } : c));
+
+/**
+ * Find a comment in a nested list
+ */
+const findCommentInList = (list: Comment[], commentId: string): Comment | undefined => {
+  for (const c of list) {
+    if (c.id === commentId) return c;
+    if (c.replies) {
+      const found = findCommentInList(c.replies, commentId);
+      if (found) return found;
+    }
+  }
+  return undefined;
+};
+
+/**
+ * Count all comments including nested replies
+ */
+const countCommentsWithReplies = (list: Comment[]): number => {
+  let count = list.length;
+  for (const c of list) {
+    if (c.replies) {
+      count += countCommentsWithReplies(c.replies);
+    }
+  }
+  return count;
+};
+
 // ============================================
 // Initial State
 // ============================================
@@ -146,6 +198,7 @@ const getTargetKey = (targetType: CommentTargetType, targetId: string): string =
 const initialState: CommentsState = {
   commentsByTarget: new Map(),
   loadingTargets: new Set(),
+  paginationByTarget: new Map(),
   isSubmitting: false,
   error: null,
 };
@@ -163,10 +216,11 @@ export const useCommentsStore = create<CommentsState & CommentsActions>()(
       // Load Comments
       // ==================
 
-      loadComments: async (targetType, targetId) => {
+      loadComments: async (targetType, targetId, options = {}) => {
         const key = getTargetKey(targetType, targetId);
         const { loadingTargets } = get();
 
+        // Prevent duplicate loads
         if (loadingTargets.has(key)) return;
 
         const newLoading = new Set(loadingTargets);
@@ -174,91 +228,33 @@ export const useCommentsStore = create<CommentsState & CommentsActions>()(
         set({ loadingTargets: newLoading, error: null }, false, 'loadComments:start');
 
         try {
-          let comments: Comment[] = [];
+          const result = await CommentsService.getComments(targetType, targetId, {
+            page: options.page || 1,
+            pageSize: options.pageSize || 20,
+            includeReplies: options.includeReplies ?? true,
+          });
 
-          if (isLocalDevMode || !supabaseClient) {
-            // Use mock data in dev mode
-            await new Promise((r) => setTimeout(r, 300));
-            comments = MOCK_COMMENTS.filter(
-              (c) => c.targetType === targetType && c.targetId === targetId
-            );
-          } else {
-            // Fetch from database
-            const { data, error } = await supabaseClient
-              .from('comments')
-              .select(`
-                id,
-                content,
-                parent_id,
-                created_at,
-                updated_at,
-                author:profiles!author_id (
-                  id,
-                  username,
-                  display_name,
-                  avatar_url
-                ),
-                comment_likes (
-                  user_id
-                )
-              `)
-              .eq('target_type', targetType)
-              .eq('target_id', targetId)
-              .is('parent_id', null)
-              .order('created_at', { ascending: false });
-
-            if (error) {
-              throw new Error(error.message);
-            }
-
-            // Get current user ID
-            const { data: { user } } = await supabaseClient.auth.getUser();
-            const currentUserId = user?.id;
-
-            // Transform data
-            comments = (data || []).map((row: {
-              id: string;
-              content: string;
-              parent_id: string | null;
-              created_at: string;
-              updated_at: string | null;
-              author: {
-                id: string;
-                username: string;
-                display_name: string | null;
-                avatar_url: string | null;
-              };
-              comment_likes: { user_id: string }[];
-            }) => ({
-              id: row.id,
-              targetType,
-              targetId,
-              authorId: row.author.id,
-              authorUsername: row.author.username,
-              authorDisplayName: row.author.display_name,
-              authorAvatarUrl: row.author.avatar_url,
-              content: row.content,
-              parentId: row.parent_id,
-              createdAt: row.created_at,
-              updatedAt: row.updated_at || undefined,
-              likeCount: row.comment_likes.length,
-              isLikedByCurrentUser: currentUserId
-                ? row.comment_likes.some((l: { user_id: string }) => l.user_id === currentUserId)
-                : false,
-            }));
-
-            // TODO: Load replies separately if needed
-          }
-
-          const { commentsByTarget, loadingTargets: currentLoading } = get();
+          const { commentsByTarget, loadingTargets: currentLoading, paginationByTarget } = get();
           const newComments = new Map(commentsByTarget);
-          newComments.set(key, comments);
+          const newPagination = new Map(paginationByTarget);
+
+          newComments.set(key, result.comments);
+          newPagination.set(key, {
+            page: result.page,
+            pageSize: result.pageSize,
+            total: result.total,
+            hasMore: result.hasMore,
+          });
 
           const finishedLoading = new Set(currentLoading);
           finishedLoading.delete(key);
 
           set(
-            { commentsByTarget: newComments, loadingTargets: finishedLoading },
+            {
+              commentsByTarget: newComments,
+              paginationByTarget: newPagination,
+              loadingTargets: finishedLoading,
+            },
             false,
             'loadComments:success'
           );
@@ -280,6 +276,78 @@ export const useCommentsStore = create<CommentsState & CommentsActions>()(
       },
 
       // ==================
+      // Load More Comments
+      // ==================
+
+      loadMoreComments: async (targetType, targetId) => {
+        const key = getTargetKey(targetType, targetId);
+        const { paginationByTarget, loadingTargets } = get();
+        const pagination = paginationByTarget.get(key);
+
+        // Don't load if already loading or no more data
+        if (!pagination || loadingTargets.has(key) || !pagination.hasMore) {
+          return;
+        }
+
+        const newLoading = new Set(loadingTargets);
+        newLoading.add(key);
+        set({ loadingTargets: newLoading }, false, 'loadMoreComments:start');
+
+        try {
+          const result = await CommentsService.getComments(targetType, targetId, {
+            page: pagination.page + 1,
+            pageSize: pagination.pageSize,
+            includeReplies: true,
+          });
+
+          const {
+            commentsByTarget,
+            loadingTargets: currentLoading,
+            paginationByTarget: currentPagination,
+          } = get();
+          const newComments = new Map(commentsByTarget);
+          const newPagination = new Map(currentPagination);
+
+          // Append new comments
+          const existingComments = newComments.get(key) || [];
+          newComments.set(key, [...existingComments, ...result.comments]);
+          newPagination.set(key, {
+            page: result.page,
+            pageSize: result.pageSize,
+            total: result.total,
+            hasMore: result.hasMore,
+          });
+
+          const finishedLoading = new Set(currentLoading);
+          finishedLoading.delete(key);
+
+          set(
+            {
+              commentsByTarget: newComments,
+              paginationByTarget: newPagination,
+              loadingTargets: finishedLoading,
+            },
+            false,
+            'loadMoreComments:success'
+          );
+        } catch (error) {
+          console.error('Failed to load more comments:', error);
+          const { loadingTargets: currentLoading } = get();
+          const finishedLoading = new Set(currentLoading);
+          finishedLoading.delete(key);
+
+          set(
+            {
+              loadingTargets: finishedLoading,
+              error: error instanceof Error ? error.message : 'Failed to load more comments',
+            },
+            false,
+            'loadMoreComments:error'
+          );
+        }
+      },
+
+      // ==================
       // Add Comment
       // ==================
 
@@ -287,92 +355,49 @@ export const useCommentsStore = create<CommentsState & CommentsActions>()(
         set({ isSubmitting: true, error: null }, false, 'addComment:start');
 
         try {
-          let newComment: Comment;
+          const result = await CommentsService.createComment(
+            targetType,
+            targetId,
+            input.content,
+            input.parentId || undefined
+          );
 
-          if (isLocalDevMode || !supabaseClient) {
-            await new Promise((r) => setTimeout(r, 200));
-            newComment = {
-              id: `comment-${Date.now()}`,
-              targetType,
-              targetId,
-              authorId: 'local-user',
-              authorUsername: 'you',
-              authorDisplayName: 'You',
-              content: input.content,
-              parentId: input.parentId,
-              createdAt: new Date().toISOString(),
-              likeCount: 0,
-            };
-          } else {
-            const { data: { user } } = await supabaseClient.auth.getUser();
-            if (!user) throw new Error('Not authenticated');
-
-            const { data, error } = await supabaseClient
-              .from('comments')
-              .insert({
-                target_type: targetType,
-                target_id: targetId,
-                author_id: user.id,
-                content: input.content,
-                parent_id: input.parentId || null,
-              })
-              .select(`
-                id,
-                content,
-                parent_id,
-                created_at,
-                author:profiles!author_id (
-                  id,
-                  username,
-                  display_name,
-                  avatar_url
-                )
-              `)
-              .single();
-
-            if (error) throw new Error(error.message);
-
-            newComment = {
-              id: data.id,
-              targetType,
-              targetId,
-              authorId: data.author.id,
-              authorUsername: data.author.username,
-              authorDisplayName: data.author.display_name,
-              authorAvatarUrl: data.author.avatar_url,
-              content: data.content,
-              parentId: data.parent_id,
-              createdAt: data.created_at,
-              likeCount: 0,
-            };
+          if (!result.success || !result.comment) {
+            throw new Error(result.error || 'Failed to create comment');
           }
 
           // Update store
           const key = getTargetKey(targetType, targetId);
-          const { commentsByTarget } = get();
+          const { commentsByTarget, paginationByTarget } = get();
           const newComments = new Map(commentsByTarget);
+          const newPagination = new Map(paginationByTarget);
           const existingComments = newComments.get(key) || [];
 
           if (input.parentId) {
             // Add as reply
-            const updatedComments = existingComments.map((c) =>
-              c.id === input.parentId
-                ? { ...c, replies: [...(c.replies || []), newComment] }
-                : c
-            );
+            const updatedComments = updateCommentInList(existingComments, input.parentId, (c) => ({
+              ...c,
+              replies: [...(c.replies || []), result.comment!],
+            }));
             newComments.set(key, updatedComments);
           } else {
-            // Add as top-level
-            newComments.set(key, [newComment, ...existingComments]);
+            // Add as top-level comment
+            newComments.set(key, [result.comment, ...existingComments]);
+
+            // Update pagination total
+            const pagination = newPagination.get(key);
+            if (pagination) {
+              newPagination.set(key, { ...pagination, total: pagination.total + 1 });
+            }
           }
 
           set(
-            { commentsByTarget: newComments, isSubmitting: false },
+            { commentsByTarget: newComments, paginationByTarget: newPagination, isSubmitting: false },
             false,
             'addComment:success'
           );
 
-          return newComment;
+          return result.comment;
         } catch (error) {
           console.error('Failed to add comment:', error);
           set(
@@ -395,41 +420,26 @@ export const useCommentsStore = create<CommentsState & CommentsActions>()(
         set({ isSubmitting: true, error: null }, false, 'editComment:start');
 
         try {
-          if (isLocalDevMode || !supabaseClient) {
-            await new Promise((r) => setTimeout(r, 200));
-          } else {
-            const { error } = await supabaseClient
-              .from('comments')
-              .update({ content, updated_at: new Date().toISOString() })
-              .eq('id', commentId);
+          const result = await CommentsService.updateComment(commentId, content);
 
-            if (error) throw new Error(error.message);
+          if (!result.success) {
+            throw new Error(result.error || 'Failed to update comment');
           }
 
           // Update store
           const key = getTargetKey(targetType, targetId);
           const { commentsByTarget } = get();
           const newComments = new Map(commentsByTarget);
-
-          const updateInList = (list: Comment[]): Comment[] =>
-            list.map((c) => {
-              if (c.id === commentId) {
-                return { ...c, content, updatedAt: new Date().toISOString() };
-              }
-              if (c.replies) {
-                return { ...c, replies: updateInList(c.replies) };
-              }
-              return c;
-            });
-
           const existingComments = newComments.get(key) || [];
-          newComments.set(key, updateInList(existingComments));
 
-          set(
-            { commentsByTarget: newComments, isSubmitting: false },
-            false,
-            'editComment:success'
-          );
+          const updatedComments = updateCommentInList(existingComments, commentId, (c) => ({
+            ...c,
+            content,
+            updatedAt: new Date().toISOString(),
+          }));
+          newComments.set(key, updatedComments);
+
+          set({ commentsByTarget: newComments, isSubmitting: false }, false, 'editComment:success');
 
           return true;
         } catch (error) {
@@ -452,31 +462,33 @@ export const useCommentsStore = create<CommentsState & CommentsActions>()(
 
       deleteComment: async (targetType, targetId, commentId) => {
         try {
-          if (isLocalDevMode || !supabaseClient) {
-            await new Promise((r) => setTimeout(r, 200));
-          } else {
-            const { error } = await supabaseClient
-              .from('comments')
-              .delete()
-              .eq('id', commentId);
+          const result = await CommentsService.deleteComment(commentId);
 
-            if (error) throw new Error(error.message);
+          if (!result.success) {
+            throw new Error(result.error || 'Failed to delete comment');
           }
 
           // Update store
           const key = getTargetKey(targetType, targetId);
-          const { commentsByTarget } = get();
+          const { commentsByTarget, paginationByTarget } = get();
           const newComments = new Map(commentsByTarget);
-
-          const removeFromList = (list: Comment[]): Comment[] =>
-            list
-              .filter((c) => c.id !== commentId)
-              .map((c) => (c.replies ? { ...c, replies: removeFromList(c.replies) } : c));
-
+          const newPagination = new Map(paginationByTarget);
           const existingComments = newComments.get(key) || [];
-          newComments.set(key, removeFromList(existingComments));
 
-          set({ commentsByTarget: newComments }, false, 'deleteComment:success');
+          const updatedComments = removeCommentFromList(existingComments, commentId);
+          newComments.set(key, updatedComments);
+
+          // Update pagination total
+          const pagination = newPagination.get(key);
+          if (pagination) {
+            newPagination.set(key, { ...pagination, total: Math.max(0, pagination.total - 1) });
+          }
+
+          set(
+            { commentsByTarget: newComments, paginationByTarget: newPagination },
+            false,
+            'deleteComment:success'
+          );
 
           return true;
         } catch (error) {
@@ -500,67 +512,90 @@ export const useCommentsStore = create<CommentsState & CommentsActions>()(
         const comments = commentsByTarget.get(key) || [];
 
         // Find the comment and check current like status
-        let isCurrentlyLiked = false;
-        const findComment = (list: Comment[]): Comment | undefined => {
-          for (const c of list) {
-            if (c.id === commentId) return c;
-            if (c.replies) {
-              const found = findComment(c.replies);
-              if (found) return found;
-            }
-          }
-          return undefined;
-        };
-        const comment = findComment(comments);
-        if (comment) {
-          isCurrentlyLiked = comment.isLikedByCurrentUser || false;
-        }
+        const comment = findCommentInList(comments, commentId);
+        if (!comment) return;
+
+        const wasLiked = comment.isLikedByCurrentUser || false;
 
         // Optimistic update
-        const updateLike = (list: Comment[]): Comment[] =>
-          list.map((c) => {
-            if (c.id === commentId) {
-              return {
-                ...c,
-                isLikedByCurrentUser: !c.isLikedByCurrentUser,
-                likeCount: c.isLikedByCurrentUser
-                  ? Math.max(0, c.likeCount - 1)
-                  : c.likeCount + 1,
-              };
-            }
-            if (c.replies) {
-              return { ...c, replies: updateLike(c.replies) };
-            }
-            return c;
-          });
+        const optimisticComments = updateCommentInList(comments, commentId, (c) => ({
+          ...c,
+          isLikedByCurrentUser: !c.isLikedByCurrentUser,
+          likeCount: c.isLikedByCurrentUser ? Math.max(0, c.likeCount - 1) : c.likeCount + 1,
+        }));
 
         const newComments = new Map(commentsByTarget);
-        newComments.set(key, updateLike(comments));
+        newComments.set(key, optimisticComments);
         set({ commentsByTarget: newComments }, false, 'toggleLike:optimistic');
 
         try {
-          if (!isLocalDevMode && supabaseClient) {
-            const { data: { user } } = await supabaseClient.auth.getUser();
-            if (!user) throw new Error('Not authenticated');
+          const result = await CommentsService.likeComment(commentId);
 
-            if (isCurrentlyLiked) {
-              await supabaseClient
-                .from('comment_likes')
-                .delete()
-                .eq('comment_id', commentId)
-                .eq('user_id', user.id);
-            } else {
-              await supabaseClient
-                .from('comment_likes')
-                .insert({ comment_id: commentId, user_id: user.id });
-            }
+          if (!result.success) {
+            throw new Error(result.error || 'Failed to toggle like');
           }
+
+          // Update with actual values from server
+          const { commentsByTarget: currentComments } = get();
+          const latestComments = currentComments.get(key) || [];
+          const serverUpdatedComments = updateCommentInList(latestComments, commentId, (c) => ({
+            ...c,
+            isLikedByCurrentUser: result.liked,
+            likeCount: result.likeCount,
+          }));
+
+          const finalComments = new Map(currentComments);
+          finalComments.set(key, serverUpdatedComments);
+          set({ commentsByTarget: finalComments }, false, 'toggleLike:success');
         } catch (error) {
           console.error('Failed to toggle like:', error);
+
           // Revert optimistic update
-          const revertedComments = new Map(get().commentsByTarget);
-          revertedComments.set(key, comments);
-          set({ commentsByTarget: revertedComments }, false, 'toggleLike:revert');
+          const { commentsByTarget: currentComments } = get();
+          const revertedComments = updateCommentInList(currentComments.get(key) || [], commentId, (c) => ({
+            ...c,
+            isLikedByCurrentUser: wasLiked,
+            likeCount: wasLiked ? c.likeCount + 1 : Math.max(0, c.likeCount - 1),
+          }));
+
+          const finalComments = new Map(currentComments);
+          finalComments.set(key, revertedComments);
+          set({ commentsByTarget: finalComments }, false, 'toggleLike:revert');
+        }
+      },
+
+      // ==================
+      // Load Replies
+      // ==================
+
+      loadReplies: async (targetType, targetId, commentId) => {
+        try {
+          const result = await CommentsService.getReplies(commentId);
+
+          if (result.replies.length === 0) return;
+
+          // Update store
+          const key = getTargetKey(targetType, targetId);
+          const { commentsByTarget } = get();
+          const newComments = new Map(commentsByTarget);
+          const existingComments = newComments.get(key) || [];
+
+          // Add targetType and targetId to replies
+          const repliesWithTarget = result.replies.map((r) => ({
+            ...r,
+            targetType,
+            targetId,
+          }));
+
+          const updatedComments = updateCommentInList(existingComments, commentId, (c) => ({
+            ...c,
+            replies: repliesWithTarget,
+          }));
+          newComments.set(key, updatedComments);
+
+          set({ commentsByTarget: newComments }, false, 'loadReplies:success');
+        } catch (error) {
+          console.error('Failed to load replies:', error);
         }
       },
 
@@ -576,18 +611,17 @@ export const useCommentsStore = create<CommentsState & CommentsActions>()(
       getCommentCount: (targetType, targetId) => {
         const key = getTargetKey(targetType, targetId);
         const comments = get().commentsByTarget.get(key) || [];
+        return countCommentsWithReplies(comments);
+      },
 
-        const countWithReplies = (list: Comment[]): number => {
-          let count = list.length;
-          for (const c of list) {
-            if (c.replies) {
-              count += countWithReplies(c.replies);
-            }
-          }
-          return count;
-        };
+      isLoading: (targetType, targetId) => {
+        const key = getTargetKey(targetType, targetId);
+        return get().loadingTargets.has(key);
+      },
 
-        return countWithReplies(comments);
+      hasMore: (targetType, targetId) => {
+        const key = getTargetKey(targetType, targetId);
+        return get().paginationByTarget.get(key)?.hasMore ?? false;
       },
 
       // ==================
@@ -596,14 +630,24 @@ export const useCommentsStore = create<CommentsState & CommentsActions>()(
 
       clearComments: (targetType, targetId) => {
         const key = getTargetKey(targetType, targetId);
-        const { commentsByTarget } = get();
+        const { commentsByTarget, paginationByTarget } = get();
         const newComments = new Map(commentsByTarget);
+        const newPagination = new Map(paginationByTarget);
         newComments.delete(key);
-        set({ commentsByTarget: newComments }, false, 'clearComments');
+        newPagination.delete(key);
+        set(
+          { commentsByTarget: newComments, paginationByTarget: newPagination },
+          false,
+          'clearComments'
+        );
       },
 
       clearAll: () => {
         set(initialState, false, 'clearAll');
+      },
+
+      setError: (error) => {
+        set({ error }, false, 'setError');
       },
     }),
     {
@@ -617,16 +661,25 @@ export const useCommentsStore = create<CommentsState & CommentsActions>()(
 // Selector Hooks
 // ============================================
 
+const getTargetKeyForHook = (targetType: CommentTargetType, targetId: string): string =>
+  `${targetType}:${targetId}`;
+
 export const useComments = (targetType: CommentTargetType, targetId: string) =>
-  useCommentsStore((s) => s.commentsByTarget.get(getTargetKey(targetType, targetId)) || []);
+  useCommentsStore((s) => s.commentsByTarget.get(getTargetKeyForHook(targetType, targetId)) || []);
 
 export const useCommentsLoading = (targetType: CommentTargetType, targetId: string) =>
-  useCommentsStore((s) => s.loadingTargets.has(getTargetKey(targetType, targetId)));
+  useCommentsStore((s) => s.loadingTargets.has(getTargetKeyForHook(targetType, targetId)));
+
+export const useCommentsHasMore = (targetType: CommentTargetType, targetId: string) =>
+  useCommentsStore(
+    (s) => s.paginationByTarget.get(getTargetKeyForHook(targetType, targetId))?.hasMore ?? false
+  );
 
 export const useCommentCount = (targetType: CommentTargetType, targetId: string) =>
   useCommentsStore((s) => s.getCommentCount(targetType, targetId));
 
-export const useCommentsSubmitting = () =>
-  useCommentsStore((s) => s.isSubmitting);
+export const useCommentsSubmitting = () => useCommentsStore((s) => s.isSubmitting);
+
+export const useCommentsError = () => useCommentsStore((s) => s.error);
 
 export default useCommentsStore;

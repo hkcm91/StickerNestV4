@@ -97,7 +97,17 @@
  */
 
 import { supabaseClient, isLocalDevMode } from '../supabaseClient';
-import type { RealtimeChannel, RealtimePostgresChangesPayload } from '@supabase/supabase-js';
+import {
+  chatApi,
+  type ChatRoom as ApiChatRoom,
+  type ChatMessage as ApiChatMessage,
+} from '../api';
+
+// Types for Supabase realtime (using any to avoid version-specific type issues)
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type RealtimeChannel = any;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type RealtimePostgresChangesPayload<T> = any;
 
 // ==================
 // Types
@@ -163,6 +173,9 @@ const messageChannels: Map<string, RealtimeChannel> = new Map();
 
 /** Active typing channels by canvas ID */
 const typingChannels: Map<string, RealtimeChannel> = new Map();
+
+/** Active room subscriptions by room ID (for backend API chat) */
+const roomChannels: Map<string, RealtimeChannel> = new Map();
 
 /** Debounced typing state to avoid spamming */
 const lastTypingBroadcast: Map<string, number> = new Map();
@@ -424,12 +437,12 @@ export const ChatService = {
           table: 'chat_messages',
           filter: `canvas_id=eq.${canvasId}`,
         },
-        (payload) => {
+        (payload: RealtimePostgresChangesPayload<{ [key: string]: unknown }>) => {
           console.log('[ChatService] Realtime event:', payload.eventType);
           callback(payload);
         }
       )
-      .subscribe((status) => {
+      .subscribe((status: string) => {
         console.log(`[ChatService] Messages subscription (${canvasId}):`, status);
       });
 
@@ -476,10 +489,10 @@ export const ChatService = {
 
     const channel = supabaseClient
       .channel(channelName)
-      .on('broadcast', { event: 'typing' }, ({ payload }) => {
-        callback(payload as TypingIndicator);
+      .on('broadcast', { event: 'typing' }, (event: { payload: unknown }) => {
+        callback(event.payload as TypingIndicator);
       })
-      .subscribe((status) => {
+      .subscribe((status: string) => {
         console.log(`[ChatService] Typing subscription (${canvasId}):`, status);
       });
 
@@ -583,18 +596,19 @@ export const ChatService = {
    * Call this when the app/component unmounts to clean up all channels.
    */
   cleanup(): void {
-    if (!supabaseClient) return;
+    const client = supabaseClient;
+    if (!client) return;
 
     // Clean up message channels
     messageChannels.forEach((channel, canvasId) => {
-      supabaseClient.removeChannel(channel);
+      client.removeChannel(channel);
       console.log(`[ChatService] Cleaned up message channel (${canvasId})`);
     });
     messageChannels.clear();
 
     // Clean up typing channels
     typingChannels.forEach((channel, canvasId) => {
-      supabaseClient.removeChannel(channel);
+      client.removeChannel(channel);
       console.log(`[ChatService] Cleaned up typing channel (${canvasId})`);
     });
     typingChannels.clear();
@@ -602,6 +616,462 @@ export const ChatService = {
     // Clear typing debounce state
     lastTypingBroadcast.clear();
   },
+
+  // ==================
+  // Room-Based Chat (Backend API)
+  // ==================
+
+  /**
+   * Get all chat rooms for the current user
+   *
+   * @returns Array of chat rooms
+   *
+   * @example
+   * const rooms = await ChatService.getRooms();
+   */
+  async getRooms(): Promise<ChatRoom[]> {
+    const result = await chatApi.getRooms();
+    if (!result.success || !result.data) {
+      console.error('[ChatService] Failed to get rooms:', result.error);
+      return [];
+    }
+    return result.data.map(transformChatRoom);
+  },
+
+  /**
+   * Create a new chat room
+   *
+   * @param type - Room type (direct or group)
+   * @param memberIds - Array of user IDs to add to the room
+   * @param name - Optional room name (for group chats)
+   * @returns The created room or null on failure
+   *
+   * @example
+   * const room = await ChatService.createRoom('direct', ['user-123']);
+   */
+  async createRoom(
+    type: 'direct' | 'group',
+    memberIds: string[],
+    name?: string
+  ): Promise<ChatRoom | null> {
+    const result = await chatApi.createRoom({ type, memberIds, name });
+    if (!result.success || !result.data) {
+      console.error('[ChatService] Failed to create room:', result.error);
+      return null;
+    }
+    return transformChatRoom(result.data);
+  },
+
+  /**
+   * Get messages for a room
+   *
+   * @param roomId - Room ID
+   * @param page - Page number (default 1)
+   * @param pageSize - Page size (default 50)
+   * @param before - Optional cursor for pagination
+   * @returns Paginated messages
+   *
+   * @example
+   * const { messages, hasMore } = await ChatService.getRoomMessages('room-123');
+   */
+  async getRoomMessages(
+    roomId: string,
+    page = 1,
+    pageSize = 50,
+    before?: string
+  ): Promise<{ messages: ChatRoomMessage[]; hasMore: boolean; total: number }> {
+    const result = await chatApi.getMessages(roomId, page, pageSize, before);
+    if (!result.success || !result.data) {
+      console.error('[ChatService] Failed to get room messages:', result.error);
+      return { messages: [], hasMore: false, total: 0 };
+    }
+    return {
+      messages: result.data.items.map(transformChatMessage),
+      hasMore: result.data.items.length >= pageSize,
+      total: result.data.total,
+    };
+  },
+
+  /**
+   * Send a message to a room
+   *
+   * @param roomId - Room ID
+   * @param content - Message content
+   * @param options - Optional message options
+   * @returns The sent message or null on failure
+   *
+   * @example
+   * const message = await ChatService.sendRoomMessage('room-123', 'Hello!');
+   */
+  async sendRoomMessage(
+    roomId: string,
+    content: string,
+    options?: {
+      contentType?: 'text' | 'image' | 'file' | 'canvas_link' | 'widget_link';
+      replyToId?: string;
+      attachments?: Array<{
+        type: 'image' | 'file';
+        url: string;
+        name: string;
+        size?: number;
+      }>;
+    }
+  ): Promise<ChatRoomMessage | null> {
+    const result = await chatApi.sendMessage(roomId, {
+      content,
+      contentType: options?.contentType,
+      replyToId: options?.replyToId,
+      attachments: options?.attachments,
+    });
+    if (!result.success || !result.data) {
+      console.error('[ChatService] Failed to send room message:', result.error);
+      return null;
+    }
+    return transformChatMessage(result.data);
+  },
+
+  /**
+   * Edit a room message
+   *
+   * @param roomId - Room ID
+   * @param messageId - Message ID
+   * @param content - New content
+   * @returns Success status
+   *
+   * @example
+   * const success = await ChatService.editRoomMessage('room-123', 'msg-456', 'Updated!');
+   */
+  async editRoomMessage(
+    roomId: string,
+    messageId: string,
+    content: string
+  ): Promise<boolean> {
+    const result = await chatApi.editMessage(roomId, messageId, content);
+    if (!result.success) {
+      console.error('[ChatService] Failed to edit room message:', result.error);
+      return false;
+    }
+    return true;
+  },
+
+  /**
+   * Delete a room message
+   *
+   * @param roomId - Room ID
+   * @param messageId - Message ID
+   * @returns Success status
+   *
+   * @example
+   * const success = await ChatService.deleteRoomMessage('room-123', 'msg-456');
+   */
+  async deleteRoomMessage(roomId: string, messageId: string): Promise<boolean> {
+    const result = await chatApi.deleteMessage(roomId, messageId);
+    if (!result.success) {
+      console.error('[ChatService] Failed to delete room message:', result.error);
+      return false;
+    }
+    return true;
+  },
+
+  /**
+   * Add reaction to a room message
+   *
+   * @param roomId - Room ID
+   * @param messageId - Message ID
+   * @param emoji - Reaction emoji
+   * @returns Success status
+   *
+   * @example
+   * await ChatService.addRoomReaction('room-123', 'msg-456', '👍');
+   */
+  async addRoomReaction(
+    roomId: string,
+    messageId: string,
+    emoji: string
+  ): Promise<boolean> {
+    const result = await chatApi.addReaction(roomId, messageId, emoji);
+    if (!result.success) {
+      console.error('[ChatService] Failed to add reaction:', result.error);
+      return false;
+    }
+    return true;
+  },
+
+  /**
+   * Remove reaction from a room message
+   *
+   * @param roomId - Room ID
+   * @param messageId - Message ID
+   * @param emoji - Reaction emoji
+   * @returns Success status
+   *
+   * @example
+   * await ChatService.removeRoomReaction('room-123', 'msg-456', '👍');
+   */
+  async removeRoomReaction(
+    roomId: string,
+    messageId: string,
+    emoji: string
+  ): Promise<boolean> {
+    const result = await chatApi.removeReaction(roomId, messageId, emoji);
+    if (!result.success) {
+      console.error('[ChatService] Failed to remove reaction:', result.error);
+      return false;
+    }
+    return true;
+  },
+
+  /**
+   * Subscribe to real-time updates for a room
+   *
+   * Uses Supabase Broadcast for real-time message delivery and typing indicators.
+   *
+   * @param roomId - Room ID to subscribe to
+   * @param callbacks - Callback functions for different events
+   * @returns Unsubscribe function
+   *
+   * @example
+   * const unsubscribe = ChatService.subscribeToRoom('room-123', {
+   *   onMessage: (msg) => console.log('New message:', msg),
+   *   onTyping: (userId, isTyping) => console.log('Typing:', userId, isTyping),
+   * });
+   */
+  subscribeToRoom(
+    roomId: string,
+    callbacks: {
+      onMessage?: (message: ChatRoomMessage) => void;
+      onMessageUpdate?: (messageId: string, updates: Partial<ChatRoomMessage>) => void;
+      onMessageDelete?: (messageId: string) => void;
+      onTyping?: (userId: string, isTyping: boolean) => void;
+    }
+  ): () => void {
+    if (!supabaseClient) {
+      console.log('[ChatService] No Supabase client - skipping room subscription');
+      return () => {};
+    }
+
+    const channelName = `room:${roomId}:${Date.now()}`;
+
+    const channel = supabaseClient
+      .channel(channelName)
+      .on('broadcast', { event: 'message' }, (event: { payload: unknown }) => {
+        if (callbacks.onMessage) {
+          callbacks.onMessage(event.payload as ChatRoomMessage);
+        }
+      })
+      .on('broadcast', { event: 'message_update' }, (event: { payload: unknown }) => {
+        if (callbacks.onMessageUpdate) {
+          const { messageId, ...updates } = event.payload as { messageId: string } & Partial<ChatRoomMessage>;
+          callbacks.onMessageUpdate(messageId, updates);
+        }
+      })
+      .on('broadcast', { event: 'message_delete' }, (event: { payload: unknown }) => {
+        if (callbacks.onMessageDelete) {
+          callbacks.onMessageDelete((event.payload as { messageId: string }).messageId);
+        }
+      })
+      .on('broadcast', { event: 'typing' }, (event: { payload: unknown }) => {
+        if (callbacks.onTyping) {
+          const { userId, isTyping } = event.payload as { userId: string; isTyping: boolean };
+          callbacks.onTyping(userId, isTyping);
+        }
+      })
+      .subscribe((status: string) => {
+        console.log(`[ChatService] Room subscription (${roomId}):`, status);
+      });
+
+    // Store for cleanup
+    roomChannels.set(roomId, channel);
+
+    return () => {
+      if (roomChannels.has(roomId) && supabaseClient) {
+        const ch = roomChannels.get(roomId)!;
+        supabaseClient.removeChannel(ch);
+        roomChannels.delete(roomId);
+        console.log(`[ChatService] Unsubscribed from room (${roomId})`);
+      }
+    };
+  },
+
+  /**
+   * Broadcast typing indicator for a room
+   *
+   * @param roomId - Room ID
+   * @param userId - User ID
+   * @param isTyping - Whether user is typing
+   */
+  broadcastRoomTyping(roomId: string, userId: string, isTyping: boolean): void {
+    if (!supabaseClient) return;
+
+    // Debounce typing broadcasts
+    const now = Date.now();
+    const key = `room:${roomId}:${userId}`;
+    const lastBroadcast = lastTypingBroadcast.get(key) || 0;
+
+    if (isTyping && now - lastBroadcast < TYPING_DEBOUNCE_MS) {
+      return; // Skip - too soon since last broadcast
+    }
+
+    lastTypingBroadcast.set(key, now);
+
+    // Get or create room channel
+    let channel = roomChannels.get(roomId);
+
+    if (!channel) {
+      const channelName = `room:${roomId}`;
+      channel = supabaseClient.channel(channelName);
+      channel.subscribe();
+      roomChannels.set(roomId, channel);
+    }
+
+    channel.send({
+      type: 'broadcast',
+      event: 'typing',
+      payload: { userId, isTyping },
+    });
+  },
+
+  /**
+   * Clean up room subscriptions
+   */
+  cleanupRoomSubscriptions(): void {
+    const client = supabaseClient;
+    if (!client) return;
+
+    roomChannels.forEach((channel, roomId) => {
+      client.removeChannel(channel);
+      console.log(`[ChatService] Cleaned up room channel (${roomId})`);
+    });
+    roomChannels.clear();
+  },
 };
+
+// ==================
+// Room Chat Types
+// ==================
+
+/**
+ * Chat room from the backend API
+ */
+export interface ChatRoom {
+  id: string;
+  type: 'direct' | 'group' | 'canvas';
+  name?: string;
+  avatarUrl?: string;
+  members: Array<{
+    id: string;
+    username: string;
+    displayName?: string;
+    avatarUrl?: string;
+    role: 'owner' | 'admin' | 'member';
+    isOnline?: boolean;
+  }>;
+  lastMessage?: {
+    content: string;
+    createdAt: string;
+  };
+  unreadCount: number;
+  isMuted: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/**
+ * Chat room message from the backend API
+ */
+export interface ChatRoomMessage {
+  id: string;
+  roomId: string;
+  senderId: string;
+  content: string;
+  contentType: 'text' | 'image' | 'file' | 'canvas_link' | 'widget_link';
+  attachments?: Array<{
+    type: 'image' | 'file';
+    url: string;
+    name: string;
+    size?: number;
+  }>;
+  reactions: Array<{
+    emoji: string;
+    userIds: string[];
+    count: number;
+  }>;
+  replyToId?: string;
+  createdAt: string;
+  updatedAt: string;
+  isEdited: boolean;
+  sender?: {
+    id: string;
+    username: string;
+    displayName?: string;
+    avatarUrl?: string;
+  };
+}
+
+// ==================
+// Transform Functions
+// ==================
+
+function transformChatRoom(apiRoom: ApiChatRoom & {
+  avatarUrl?: string;
+  unreadCount?: number;
+  isMuted?: boolean;
+  lastMessage?: { content: string; createdAt: string };
+}): ChatRoom {
+  return {
+    id: apiRoom.id,
+    type: apiRoom.type as 'direct' | 'group' | 'canvas',
+    name: apiRoom.name,
+    avatarUrl: apiRoom.avatarUrl,
+    members: (apiRoom.members || []).map((m) => ({
+      id: m.userId,
+      username: m.username,
+      avatarUrl: m.avatarUrl,
+      role: m.role,
+      isOnline: m.isOnline,
+    })),
+    lastMessage: apiRoom.lastMessage,
+    unreadCount: apiRoom.unreadCount || 0,
+    isMuted: apiRoom.isMuted || false,
+    createdAt: apiRoom.createdAt,
+    updatedAt: apiRoom.updatedAt || apiRoom.createdAt,
+  };
+}
+
+function transformChatMessage(apiMessage: ApiChatMessage): ChatRoomMessage {
+  const reactions = Object.entries(apiMessage.reactions || {}).map(
+    ([emoji, userIds]) => ({
+      emoji,
+      userIds,
+      count: userIds.length,
+    })
+  );
+
+  return {
+    id: apiMessage.id,
+    roomId: apiMessage.roomId,
+    senderId: apiMessage.senderId,
+    content: apiMessage.content,
+    contentType: apiMessage.contentType,
+    attachments: apiMessage.attachments?.map((a) => ({
+      type: a.type,
+      url: a.url,
+      name: a.name,
+      size: a.size,
+    })),
+    reactions,
+    replyToId: apiMessage.replyToId,
+    createdAt: apiMessage.createdAt,
+    updatedAt: apiMessage.updatedAt || apiMessage.createdAt,
+    isEdited: apiMessage.isEdited,
+    sender: apiMessage.sender
+      ? {
+          id: apiMessage.sender.id,
+          username: apiMessage.sender.username,
+          avatarUrl: apiMessage.sender.avatarUrl,
+        }
+      : undefined,
+  };
+}
 
 export default ChatService;

@@ -8,6 +8,7 @@ import { SNIcon } from '../../shared-ui/SNIcon';
 import { SNButton } from '../../shared-ui/SNButton';
 import { SNIconButton } from '../../shared-ui/SNIconButton';
 import { isLocalDevMode } from '../../services/supabaseClient';
+import { useFollowRequestStore } from '../../state/useFollowRequestStore';
 
 // ============================================
 // Types
@@ -99,38 +100,53 @@ export const FollowRequestPanel: React.FC<FollowRequestPanelProps> = ({
   onViewProfile,
 }) => {
   const [activeTab, setActiveTab] = useState<'incoming' | 'outgoing'>(initialTab);
-  const [incomingRequests, setIncomingRequests] = useState<FollowRequest[]>([]);
-  const [outgoingRequests, setOutgoingRequests] = useState<FollowRequest[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [processingIds, setProcessingIds] = useState<Set<string>>(new Set());
+
+  // Get state and actions from the store
+  const {
+    incomingRequests: storeIncomingRequests,
+    outgoingRequests: storeOutgoingRequests,
+    isLoading: storeIsLoading,
+    processingIds,
+    loadRequests,
+    accept,
+    decline,
+    cancel,
+  } = useFollowRequestStore();
+
+  // Use mock data in local dev mode, otherwise use store data
+  const [localIncoming, setLocalIncoming] = useState<FollowRequest[]>([]);
+  const [localOutgoing, setLocalOutgoing] = useState<FollowRequest[]>([]);
+  const [localLoading, setLocalLoading] = useState(true);
+  const [localProcessingIds, setLocalProcessingIds] = useState<Set<string>>(new Set());
+
+  // Determine which data to use
+  const incomingRequests = isLocalDevMode ? localIncoming : storeIncomingRequests;
+  const outgoingRequests = isLocalDevMode ? localOutgoing : storeOutgoingRequests;
+  const isLoading = isLocalDevMode ? localLoading : storeIsLoading;
+
+  // Helper to check if a request is being processed
+  const isProcessingRequest = (requestId: string) =>
+    isLocalDevMode ? localProcessingIds.has(requestId) : processingIds.has(requestId);
 
   // Load requests
   useEffect(() => {
     if (!isOpen) return;
 
-    const loadRequests = async () => {
-      setIsLoading(true);
-
-      try {
-        if (isLocalDevMode) {
-          await new Promise((r) => setTimeout(r, 300));
-          setIncomingRequests(MOCK_INCOMING_REQUESTS);
-          setOutgoingRequests(MOCK_OUTGOING_REQUESTS);
-        } else {
-          // TODO: Call follow requests API
-          await new Promise((r) => setTimeout(r, 300));
-          setIncomingRequests([]);
-          setOutgoingRequests([]);
-        }
-      } catch (error) {
-        console.error('Failed to load follow requests:', error);
-      } finally {
-        setIsLoading(false);
+    const loadData = async () => {
+      if (isLocalDevMode) {
+        setLocalLoading(true);
+        await new Promise((r) => setTimeout(r, 300));
+        setLocalIncoming(MOCK_INCOMING_REQUESTS);
+        setLocalOutgoing(MOCK_OUTGOING_REQUESTS);
+        setLocalLoading(false);
+      } else {
+        // Call the store's loadRequests action
+        await loadRequests();
       }
     };
 
-    loadRequests();
-  }, [isOpen]);
+    loadData();
+  }, [isOpen, loadRequests]);
 
   // Handle keyboard (Escape to close)
   useEffect(() => {
@@ -159,75 +175,102 @@ export const FollowRequestPanel: React.FC<FollowRequestPanelProps> = ({
 
   // Handle accept request
   const handleAccept = useCallback(async (request: FollowRequest) => {
-    setProcessingIds((prev) => new Set(prev).add(request.id));
+    if (isLocalDevMode) {
+      setLocalProcessingIds((prev) => new Set(prev).add(request.id));
+    }
 
     try {
       if (isLocalDevMode) {
         await new Promise((r) => setTimeout(r, 300));
+        setLocalIncoming((prev) => prev.filter((r) => r.id !== request.id));
       } else {
-        // TODO: Call accept API
+        // Call the store's accept action
+        const success = await accept(request.id);
+        if (!success) {
+          console.error('Failed to accept request');
+          return;
+        }
       }
 
-      setIncomingRequests((prev) => prev.filter((r) => r.id !== request.id));
       onAccept?.(request.userId);
     } catch (error) {
       console.error('Failed to accept request:', error);
     } finally {
-      setProcessingIds((prev) => {
-        const next = new Set(prev);
-        next.delete(request.id);
-        return next;
-      });
+      if (isLocalDevMode) {
+        setLocalProcessingIds((prev) => {
+          const next = new Set(prev);
+          next.delete(request.id);
+          return next;
+        });
+      }
     }
-  }, [onAccept]);
+  }, [onAccept, accept]);
 
   // Handle decline request
   const handleDecline = useCallback(async (request: FollowRequest) => {
-    setProcessingIds((prev) => new Set(prev).add(request.id));
+    if (isLocalDevMode) {
+      setLocalProcessingIds((prev) => new Set(prev).add(request.id));
+    }
 
     try {
       if (isLocalDevMode) {
         await new Promise((r) => setTimeout(r, 300));
+        setLocalIncoming((prev) => prev.filter((r) => r.id !== request.id));
       } else {
-        // TODO: Call decline API
+        // Call the store's decline action
+        const success = await decline(request.id);
+        if (!success) {
+          console.error('Failed to decline request');
+          return;
+        }
       }
 
-      setIncomingRequests((prev) => prev.filter((r) => r.id !== request.id));
       onDecline?.(request.userId);
     } catch (error) {
       console.error('Failed to decline request:', error);
     } finally {
-      setProcessingIds((prev) => {
-        const next = new Set(prev);
-        next.delete(request.id);
-        return next;
-      });
+      if (isLocalDevMode) {
+        setLocalProcessingIds((prev) => {
+          const next = new Set(prev);
+          next.delete(request.id);
+          return next;
+        });
+      }
     }
-  }, [onDecline]);
+  }, [onDecline, decline]);
 
   // Handle cancel outgoing request
   const handleCancel = useCallback(async (request: FollowRequest) => {
-    setProcessingIds((prev) => new Set(prev).add(request.id));
+    if (isLocalDevMode) {
+      setLocalProcessingIds((prev) => new Set(prev).add(request.id));
+    }
 
     try {
       if (isLocalDevMode) {
         await new Promise((r) => setTimeout(r, 300));
+        setLocalOutgoing((prev) => prev.filter((r) => r.id !== request.id));
       } else {
-        // TODO: Call cancel API
+        // Call the store's cancel action
+        const success = await cancel(request.id);
+        if (!success) {
+          console.error('Failed to cancel request');
+          return;
+        }
       }
 
-      setOutgoingRequests((prev) => prev.filter((r) => r.id !== request.id));
       onCancel?.(request.userId);
     } catch (error) {
       console.error('Failed to cancel request:', error);
     } finally {
-      setProcessingIds((prev) => {
-        const next = new Set(prev);
-        next.delete(request.id);
-        return next;
-      });
+      if (isLocalDevMode) {
+        setLocalProcessingIds((prev) => {
+          const next = new Set(prev);
+          next.delete(request.id);
+          return next;
+        });
+      }
     }
-  }, [onCancel]);
+  }, [onCancel, cancel]);
 
   if (!isOpen) return null;
 
@@ -325,7 +368,7 @@ export const FollowRequestPanel: React.FC<FollowRequestPanelProps> = ({
           {!isLoading && currentRequests.length > 0 && (
             <div style={styles.requestList}>
               {currentRequests.map((request) => {
-                const isProcessing = processingIds.has(request.id);
+                const isProcessing = isProcessingRequest(request.id);
 
                 return (
                   <div key={request.id} style={styles.requestItem}>

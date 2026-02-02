@@ -3,11 +3,11 @@
  * User privacy controls and preferences
  */
 
-import React, { useState, useEffect, useCallback, CSSProperties } from 'react';
+import React, { useState, useEffect, useCallback, CSSProperties, useRef } from 'react';
 import { SNIcon } from '../../shared-ui/SNIcon';
 import { SNButton } from '../../shared-ui/SNButton';
 import { SNIconButton } from '../../shared-ui/SNIconButton';
-import { isLocalDevMode } from '../../services/supabaseClient';
+import { PrivacySettingsService } from '../../services/social/PrivacySettingsService';
 
 // ============================================
 // Types
@@ -99,16 +99,50 @@ export const PrivacySettingsPanel: React.FC<PrivacySettingsPanelProps> = ({
     ...initialSettings,
   });
   const [isSaving, setIsSaving] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
   const [hasChanges, setHasChanges] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [expandedSection, setExpandedSection] = useState<string | null>('discoverability');
 
-  // Track changes
+  // Track initial loaded settings for change detection
+  const loadedSettingsRef = useRef<PrivacySettings | null>(null);
+
+  // Load settings from API when panel opens
   useEffect(() => {
-    const initial = { ...DEFAULT_SETTINGS, ...initialSettings };
-    const changed = JSON.stringify(settings) !== JSON.stringify(initial);
+    if (!isOpen) return;
+
+    const loadSettings = async () => {
+      setIsLoading(true);
+      setError(null);
+
+      try {
+        const fetchedSettings = await PrivacySettingsService.getSettings();
+        setSettings(fetchedSettings);
+        loadedSettingsRef.current = fetchedSettings;
+        setHasChanges(false);
+        setSaveSuccess(false);
+      } catch (err) {
+        console.error('[PrivacySettingsPanel] Failed to load settings:', err);
+        setError('Failed to load privacy settings. Please try again.');
+        // Fall back to defaults on error
+        const defaults = { ...DEFAULT_SETTINGS, ...initialSettings };
+        setSettings(defaults);
+        loadedSettingsRef.current = defaults;
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    loadSettings();
+  }, [isOpen, initialSettings]);
+
+  // Track changes against loaded settings
+  useEffect(() => {
+    if (!loadedSettingsRef.current) return;
+    const changed = JSON.stringify(settings) !== JSON.stringify(loadedSettingsRef.current);
     setHasChanges(changed);
-  }, [settings, initialSettings]);
+  }, [settings]);
 
   // Handle keyboard (Escape to close)
   useEffect(() => {
@@ -129,26 +163,32 @@ export const PrivacySettingsPanel: React.FC<PrivacySettingsPanelProps> = ({
   ) => {
     setSettings((prev) => ({ ...prev, [key]: value }));
     setSaveSuccess(false);
+    setError(null); // Clear error when user makes changes
   };
 
   // Handle save
   const handleSave = useCallback(async () => {
     setIsSaving(true);
+    setError(null);
 
     try {
-      if (isLocalDevMode) {
-        // Simulate save delay
-        await new Promise((r) => setTimeout(r, 500));
-      } else {
-        // TODO: Call privacy settings API
-        await new Promise((r) => setTimeout(r, 500));
-      }
+      // Save settings via the PrivacySettingsService
+      const savedSettings = await PrivacySettingsService.updateSettings(settings);
 
-      onSave?.(settings);
+      // Update the reference for change detection
+      loadedSettingsRef.current = savedSettings;
+
+      // Notify parent component
+      onSave?.(savedSettings);
+
       setSaveSuccess(true);
       setHasChanges(false);
-    } catch (error) {
-      console.error('Failed to save privacy settings:', error);
+
+      // Auto-hide success message after 3 seconds
+      setTimeout(() => setSaveSuccess(false), 3000);
+    } catch (err) {
+      console.error('[PrivacySettingsPanel] Failed to save privacy settings:', err);
+      setError('Failed to save privacy settings. Please try again.');
     } finally {
       setIsSaving(false);
     }
@@ -165,6 +205,13 @@ export const PrivacySettingsPanel: React.FC<PrivacySettingsPanelProps> = ({
     <>
       {/* Overlay */}
       <div style={styles.overlay} onClick={onClose} aria-hidden="true" />
+
+      {/* Spinner Animation Keyframes */}
+      <style>{`
+        @keyframes spin {
+          to { transform: rotate(360deg); }
+        }
+      `}</style>
 
       {/* Panel */}
       <div
@@ -198,8 +245,31 @@ export const PrivacySettingsPanel: React.FC<PrivacySettingsPanelProps> = ({
           </div>
         )}
 
+        {/* Error Banner */}
+        {error && (
+          <div style={styles.errorBanner}>
+            <SNIcon name="alertCircle" size={14} color="#ef4444" />
+            <span>{error}</span>
+            <button
+              style={styles.errorDismiss}
+              onClick={() => setError(null)}
+              aria-label="Dismiss error"
+            >
+              <SNIcon name="x" size={12} color="#ef4444" />
+            </button>
+          </div>
+        )}
+
         {/* Content */}
         <div style={styles.content}>
+          {/* Loading State */}
+          {isLoading ? (
+            <div style={styles.loadingContainer}>
+              <div style={styles.spinner} />
+              <span style={styles.loadingText}>Loading privacy settings...</span>
+            </div>
+          ) : (
+            <>
           {/* Discoverability Section */}
           <div style={styles.section}>
             <button
@@ -328,17 +398,19 @@ export const PrivacySettingsPanel: React.FC<PrivacySettingsPanelProps> = ({
               </div>
             )}
           </div>
+          </>
+          )}
         </div>
 
         {/* Footer */}
         <div style={styles.footer}>
-          <SNButton variant="ghost" onClick={onClose} disabled={isSaving}>
+          <SNButton variant="ghost" onClick={onClose} disabled={isSaving || isLoading}>
             Cancel
           </SNButton>
           <SNButton
             variant="primary"
             onClick={handleSave}
-            disabled={isSaving || !hasChanges}
+            disabled={isSaving || isLoading || !hasChanges}
           >
             {isSaving ? 'Saving...' : 'Save Changes'}
           </SNButton>
@@ -500,6 +572,46 @@ const styles: Record<string, CSSProperties> = {
     background: 'rgba(34, 197, 94, 0.1)',
     color: '#22c55e',
     fontSize: 13,
+  },
+  errorBanner: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 8,
+    padding: '10px 24px',
+    background: 'rgba(239, 68, 68, 0.1)',
+    color: '#ef4444',
+    fontSize: 13,
+  },
+  errorDismiss: {
+    marginLeft: 'auto',
+    background: 'none',
+    border: 'none',
+    cursor: 'pointer',
+    padding: 4,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 4,
+  },
+  loadingContainer: {
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: '48px 24px',
+    gap: 16,
+  },
+  spinner: {
+    width: 32,
+    height: 32,
+    border: '3px solid rgba(139, 92, 246, 0.2)',
+    borderTopColor: '#8b5cf6',
+    borderRadius: '50%',
+    animation: 'spin 0.8s linear infinite',
+  },
+  loadingText: {
+    color: '#94a3b8',
+    fontSize: 14,
   },
   content: {
     flex: 1,

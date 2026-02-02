@@ -97,28 +97,21 @@ export const FeedService = {
 
   /**
    * Get feed of activities for a specific canvas
-   * Note: This requires a backend endpoint that doesn't exist yet.
-   * Falls back to global feed filtered client-side.
+   * Returns activities related to the canvas including comments, likes, forks, and collaborator joins.
    */
   async getCanvasFeed(canvasId: string, limit = 20, offset = 0): Promise<Activity[]> {
-    // TODO: Add dedicated canvas feed endpoint to backend
-    // For now, fetch global and filter client-side (not ideal for pagination)
     const page = Math.floor(offset / limit) + 1;
-    const result = await feedApi.getFeed('global', {
+    const result = await feedApi.getFeed('canvas', {
+      canvasId,
       page,
-      pageSize: limit * 3, // Fetch more to account for filtering
+      pageSize: limit,
     });
 
     if (!result.success || !result.data) {
       return [];
     }
 
-    // Filter to canvas-related activities
-    const filtered = result.data.items
-      .filter(item => item.objectType === 'canvas' && item.objectId === canvasId)
-      .slice(0, limit);
-
-    return filtered.map(transformActivity);
+    return result.data.items.map(transformActivity);
   },
 
   /**

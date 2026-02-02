@@ -1,34 +1,29 @@
 /**
  * StickerNest v2 - Comments Panel
  * Display and manage comments on canvases, activities, widgets
+ *
+ * This component uses the useCommentsStore for state management
+ * and CommentsService for API communication.
  */
 
 import React, { useState, useEffect, useCallback, useRef, CSSProperties } from 'react';
 import { SNIcon } from '../../shared-ui/SNIcon';
 import { SNButton } from '../../shared-ui/SNButton';
 import { SNIconButton } from '../../shared-ui/SNIconButton';
-import { isLocalDevMode } from '../../services/supabaseClient';
+import {
+  useCommentsStore,
+  useComments,
+  useCommentsLoading,
+  useCommentsSubmitting,
+  Comment,
+  CommentTargetType,
+} from '../../state/useCommentsStore';
 
 // ============================================
 // Types
 // ============================================
 
-export interface Comment {
-  id: string;
-  authorId: string;
-  authorUsername: string;
-  authorDisplayName?: string | null;
-  authorAvatarUrl?: string | null;
-  content: string;
-  createdAt: string;
-  updatedAt?: string;
-  parentId?: string | null;
-  likeCount: number;
-  isLikedByCurrentUser?: boolean;
-  replies?: Comment[];
-}
-
-export type CommentTargetType = 'canvas' | 'activity' | 'widget' | 'profile';
+export type { Comment, CommentTargetType } from '../../state/useCommentsStore';
 
 interface CommentsPanelProps {
   /** Whether panel is open */
@@ -48,53 +43,6 @@ interface CommentsPanelProps {
 }
 
 // ============================================
-// Mock Data
-// ============================================
-
-const MOCK_COMMENTS: Comment[] = [
-  {
-    id: 'comment-1',
-    authorId: 'user-alice',
-    authorUsername: 'alice_designs',
-    authorDisplayName: 'Alice Chen',
-    content: 'This is amazing! I love the color palette you used here.',
-    createdAt: new Date(Date.now() - 3600000).toISOString(),
-    likeCount: 5,
-    isLikedByCurrentUser: true,
-    replies: [
-      {
-        id: 'comment-1-1',
-        authorId: 'user-bob',
-        authorUsername: 'bob_creates',
-        authorDisplayName: 'Bob Martinez',
-        content: 'Totally agree! The gradients are perfect.',
-        createdAt: new Date(Date.now() - 1800000).toISOString(),
-        parentId: 'comment-1',
-        likeCount: 2,
-      },
-    ],
-  },
-  {
-    id: 'comment-2',
-    authorId: 'user-charlie',
-    authorUsername: 'charlie_art',
-    authorDisplayName: 'Charlie Wilson',
-    content: 'How did you achieve this effect? Would love to learn!',
-    createdAt: new Date(Date.now() - 86400000).toISOString(),
-    likeCount: 3,
-  },
-  {
-    id: 'comment-3',
-    authorId: 'user-designer',
-    authorUsername: 'pro_designer',
-    authorDisplayName: 'Pro Designer',
-    content: 'Great work as always! Keep it up.',
-    createdAt: new Date(Date.now() - 172800000).toISOString(),
-    likeCount: 8,
-  },
-];
-
-// ============================================
 // Component
 // ============================================
 
@@ -107,43 +55,35 @@ export const CommentsPanel: React.FC<CommentsPanelProps> = ({
   currentUserId,
   onViewProfile,
 }) => {
-  const [comments, setComments] = useState<Comment[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  // Store hooks
+  const comments = useComments(targetType, targetId);
+  const isLoadingComments = useCommentsLoading(targetType, targetId);
+  const isSubmitting = useCommentsSubmitting();
+
+  // Store actions
+  const {
+    loadComments,
+    addComment,
+    editComment,
+    deleteComment,
+    toggleLike,
+  } = useCommentsStore();
+
+  // Local state
   const [inputValue, setInputValue] = useState('');
   const [replyingTo, setReplyingTo] = useState<Comment | null>(null);
   const [editingComment, setEditingComment] = useState<Comment | null>(null);
   const [editValue, setEditValue] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [expandedReplies, setExpandedReplies] = useState<Set<string>>(new Set());
 
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const editInputRef = useRef<HTMLTextAreaElement>(null);
 
-  // Load comments
+  // Load comments when panel opens
   useEffect(() => {
     if (!isOpen) return;
-
-    const loadComments = async () => {
-      setIsLoading(true);
-
-      try {
-        if (isLocalDevMode) {
-          await new Promise((r) => setTimeout(r, 300));
-          setComments(MOCK_COMMENTS);
-        } else {
-          // TODO: Call comments API
-          await new Promise((r) => setTimeout(r, 300));
-          setComments([]);
-        }
-      } catch (error) {
-        console.error('Failed to load comments:', error);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    loadComments();
-  }, [isOpen, targetType, targetId]);
+    loadComments(targetType, targetId);
+  }, [isOpen, targetType, targetId, loadComments]);
 
   // Handle keyboard (Escape to close)
   useEffect(() => {
@@ -197,123 +137,65 @@ export const CommentsPanel: React.FC<CommentsPanelProps> = ({
   const handleSubmit = useCallback(async () => {
     if (!inputValue.trim() || isSubmitting) return;
 
-    setIsSubmitting(true);
-
     try {
-      const newComment: Comment = {
-        id: `comment-${Date.now()}`,
-        authorId: currentUserId || 'local-user',
-        authorUsername: 'you',
-        authorDisplayName: 'You',
+      await addComment(targetType, targetId, {
         content: inputValue.trim(),
-        createdAt: new Date().toISOString(),
         parentId: replyingTo?.id,
-        likeCount: 0,
-      };
+      });
 
-      if (isLocalDevMode) {
-        await new Promise((r) => setTimeout(r, 200));
-      }
-
+      // Auto-expand replies if adding a reply
       if (replyingTo) {
-        // Add as reply
-        setComments((prev) =>
-          prev.map((c) =>
-            c.id === replyingTo.id
-              ? { ...c, replies: [...(c.replies || []), newComment] }
-              : c
-          )
-        );
         setExpandedReplies((prev) => new Set(prev).add(replyingTo.id));
-      } else {
-        // Add as top-level comment
-        setComments((prev) => [newComment, ...prev]);
       }
 
       setInputValue('');
       setReplyingTo(null);
     } catch (error) {
       console.error('Failed to submit comment:', error);
-    } finally {
-      setIsSubmitting(false);
     }
-  }, [inputValue, replyingTo, currentUserId, isSubmitting]);
+  }, [inputValue, replyingTo, isSubmitting, addComment, targetType, targetId]);
 
   // Edit comment
   const handleEdit = useCallback(async () => {
     if (!editValue.trim() || !editingComment || isSubmitting) return;
 
-    setIsSubmitting(true);
-
     try {
-      if (isLocalDevMode) {
-        await new Promise((r) => setTimeout(r, 200));
+      const success = await editComment(targetType, targetId, editingComment.id, editValue.trim());
+
+      if (success) {
+        setEditingComment(null);
+        setEditValue('');
       }
-
-      const updateComments = (list: Comment[]): Comment[] =>
-        list.map((c) => {
-          if (c.id === editingComment.id) {
-            return { ...c, content: editValue.trim(), updatedAt: new Date().toISOString() };
-          }
-          if (c.replies) {
-            return { ...c, replies: updateComments(c.replies) };
-          }
-          return c;
-        });
-
-      setComments(updateComments);
-      setEditingComment(null);
-      setEditValue('');
     } catch (error) {
       console.error('Failed to edit comment:', error);
-    } finally {
-      setIsSubmitting(false);
     }
-  }, [editValue, editingComment, isSubmitting]);
+  }, [editValue, editingComment, isSubmitting, editComment, targetType, targetId]);
 
   // Delete comment
-  const handleDelete = useCallback(async (comment: Comment) => {
-    if (!confirm('Are you sure you want to delete this comment?')) return;
+  const handleDelete = useCallback(
+    async (comment: Comment) => {
+      if (!confirm('Are you sure you want to delete this comment?')) return;
 
-    try {
-      if (isLocalDevMode) {
-        await new Promise((r) => setTimeout(r, 200));
+      try {
+        await deleteComment(targetType, targetId, comment.id);
+      } catch (error) {
+        console.error('Failed to delete comment:', error);
       }
-
-      const removeComment = (list: Comment[]): Comment[] =>
-        list
-          .filter((c) => c.id !== comment.id)
-          .map((c) => (c.replies ? { ...c, replies: removeComment(c.replies) } : c));
-
-      setComments(removeComment);
-    } catch (error) {
-      console.error('Failed to delete comment:', error);
-    }
-  }, []);
+    },
+    [deleteComment, targetType, targetId]
+  );
 
   // Toggle like
-  const handleLike = useCallback(async (comment: Comment) => {
-    try {
-      const updateLike = (list: Comment[]): Comment[] =>
-        list.map((c) => {
-          if (c.id === comment.id) {
-            return {
-              ...c,
-              isLikedByCurrentUser: !c.isLikedByCurrentUser,
-              likeCount: c.isLikedByCurrentUser ? c.likeCount - 1 : c.likeCount + 1,
-            };
-          }
-          if (c.replies) {
-            return { ...c, replies: updateLike(c.replies) };
-          }
-          return c;
-        });
-
-      setComments(updateLike);
-    } catch (error) {
-      console.error('Failed to like comment:', error);
-    }
-  }, []);
+  const handleLike = useCallback(
+    async (comment: Comment) => {
+      try {
+        await toggleLike(targetType, targetId, comment.id);
+      } catch (error) {
+        console.error('Failed to like comment:', error);
+      }
+    },
+    [toggleLike, targetType, targetId]
+  );
 
   // Toggle replies visibility
   const toggleReplies = (commentId: string) => {
@@ -529,7 +411,7 @@ export const CommentsPanel: React.FC<CommentsPanelProps> = ({
         {/* Content */}
         <div style={styles.content}>
           {/* Loading State */}
-          {isLoading && (
+          {isLoadingComments && (
             <div style={styles.loadingState}>
               <div style={styles.spinner} />
               <span>Loading comments...</span>
@@ -537,7 +419,7 @@ export const CommentsPanel: React.FC<CommentsPanelProps> = ({
           )}
 
           {/* Empty State */}
-          {!isLoading && comments.length === 0 && (
+          {!isLoadingComments && comments.length === 0 && (
             <div style={styles.emptyState}>
               <SNIcon name="messageSquare" size={48} color="#64748b" />
               <span style={styles.emptyTitle}>No comments yet</span>
@@ -548,7 +430,7 @@ export const CommentsPanel: React.FC<CommentsPanelProps> = ({
           )}
 
           {/* Comments List */}
-          {!isLoading && comments.length > 0 && (
+          {!isLoadingComments && comments.length > 0 && (
             <div style={styles.commentsList}>
               {comments.map((comment) => renderComment(comment))}
             </div>

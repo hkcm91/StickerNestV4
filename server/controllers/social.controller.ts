@@ -1300,3 +1300,91 @@ export async function getUserActivity(req: Request, res: Response): Promise<void
     res.status(500).json({ success: false, error: 'Failed to get user activity' });
   }
 }
+
+/**
+ * Get canvas activity feed
+ * Returns activities related to a specific canvas (comments, likes, forks, collaborator joins, etc.)
+ */
+export async function getCanvasFeed(req: Request, res: Response): Promise<void> {
+  try {
+    const { canvasId } = req.params;
+    const { page, pageSize, type } = req.query as unknown as {
+      page: number;
+      pageSize: number;
+      type?: string;
+    };
+
+    const currentUser = (req as Request & { user?: AuthUser }).user;
+
+    // Get the canvas to check visibility permissions
+    const canvas = await db.canvas.findUnique({
+      where: { id: canvasId },
+      select: {
+        id: true,
+        userId: true,
+        visibility: true,
+      },
+    });
+
+    if (!canvas) {
+      res.status(404).json({ success: false, error: 'Canvas not found' });
+      return;
+    }
+
+    // Check canvas visibility permissions
+    const isOwner = currentUser?.userId === canvas.userId;
+
+    // Private canvases: only owner can view the feed
+    if (canvas.visibility === 'private' && !isOwner) {
+      res.status(403).json({ success: false, error: 'Canvas is private' });
+      return;
+    }
+
+    // Build query for canvas-related activities
+    const where = {
+      targetType: 'canvas' as const,
+      targetId: canvasId,
+      // For non-owners, only show public activities
+      ...(isOwner ? {} : { visibility: 'public' as const }),
+      ...(type ? { type: type as never } : {}),
+    };
+
+    const [activities, total] = await Promise.all([
+      db.activity.findMany({
+        where,
+        include: {
+          actor: {
+            select: {
+              id: true,
+              username: true,
+              profile: {
+                select: {
+                  displayName: true,
+                  avatarUrl: true,
+                },
+              },
+            },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      db.activity.count({ where }),
+    ]);
+
+    res.json({
+      success: true,
+      data: activities,
+      pagination: {
+        page,
+        pageSize,
+        total,
+        totalPages: Math.ceil(total / pageSize),
+      },
+    });
+  } catch (error) {
+    logger.error({ error }, 'Failed to get canvas feed');
+    res.status(500).json({ success: false, error: 'Failed to get canvas feed' });
+  }
+}

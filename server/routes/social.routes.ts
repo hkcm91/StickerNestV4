@@ -18,6 +18,7 @@ import { createLimiter } from '../middleware/rateLimit.middleware.js';
 import {
   updateProfileSchema,
   userIdParamSchema,
+  canvasIdParamSchema,
   paginationQuerySchema,
   notificationIdParamSchema,
   notificationQuerySchema,
@@ -383,6 +384,19 @@ router.get(
   validateParams(userIdParamSchema),
   validateQuery(feedQuerySchema),
   socialController.getUserActivity
+);
+
+/**
+ * @route GET /api/social/feed/canvas/:canvasId
+ * @desc Get canvas activity feed (comments, likes, forks, collaborator joins)
+ * @access Public (respects canvas visibility settings)
+ */
+router.get(
+  '/feed/canvas/:canvasId',
+  optionalAuth,
+  validateParams(canvasIdParamSchema),
+  validateQuery(feedQuerySchema),
+  socialController.getCanvasFeed
 );
 
 export default router;

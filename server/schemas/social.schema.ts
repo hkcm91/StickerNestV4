@@ -26,6 +26,10 @@ export const userIdParamSchema = z.object({
   userId: z.string().min(1),
 });
 
+export const canvasIdParamSchema = z.object({
+  canvasId: z.string().min(1),
+});
+
 // ============================================
 // Follow System Schemas
 // ============================================
