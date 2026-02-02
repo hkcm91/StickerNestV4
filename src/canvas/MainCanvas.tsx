@@ -48,7 +48,10 @@ import {
   useMainCanvasNavigation,
   useMainCanvasDragResize,
   useCanvasKeyboardShortcuts,
+  useCanvasPresence,
 } from './hooks';
+import { ConnectedRemoteCursors } from '../components/canvas/RemoteCursors';
+import { useAuth } from '../contexts/AuthContext';
 import { CanvasBackground } from './components/CanvasBackground';
 import { CanvasResizeHandles } from './components/CanvasResizeHandles';
 import { MarqueeSelection } from './components/MarqueeSelection';
@@ -111,6 +114,9 @@ export const MainCanvas = memo(forwardRef<MainCanvasRef, MainCanvasProps>(functi
 ) {
   // Refs
   const containerRef = useRef<HTMLDivElement>(null);
+
+  // Auth context for presence
+  const { user, isAuthenticated } = useAuth();
 
   // Local state
   const [internalMode, setInternalMode] = useState<CanvasMode>(initialMode);
@@ -457,6 +463,27 @@ export const MainCanvas = memo(forwardRef<MainCanvasRef, MainCanvasProps>(functi
   const deselectEntities = useCanvasEntityStore((s) => s.deselectAll);
   const selectEntities = useCanvasEntityStore((s) => s.selectEntities);
 
+  // Presence tracking for collaborative editing
+  const {
+    remoteCursors,
+    remoteSelections,
+    updateCursor: updatePresenceCursor,
+    updateSelection: updatePresenceSelection,
+    collaboratorCount,
+  } = useCanvasPresence({
+    canvasId: canvasId || '',
+    enabled: isAuthenticated && !!canvasId,
+    containerRef,
+    viewport: gestures.viewport,
+  });
+
+  // Update presence selection when selection changes
+  useEffect(() => {
+    if (isAuthenticated && canvasId) {
+      updatePresenceSelection(Array.from(selectedIds));
+    }
+  }, [selectedIds, isAuthenticated, canvasId, updatePresenceSelection]);
+
   // Auto-fit and center canvas when viewport mode changes (desktop mode switching)
   // Track the previous viewport mode to detect changes
   const prevViewportModeRef = useRef(viewportMode);
@@ -653,9 +680,17 @@ export const MainCanvas = memo(forwardRef<MainCanvasRef, MainCanvasProps>(functi
       }}
       onClick={handleCanvasClick}
       onPointerDown={handleCanvasPointerDown}
-      onPointerMove={handleCanvasPointerMove}
+      onPointerMove={(e) => {
+        handleCanvasPointerMove(e);
+        // Update presence cursor position
+        if (isAuthenticated && canvasId) {
+          updatePresenceCursor(e.clientX, e.clientY);
+        }
+      }}
       onPointerUp={handleCanvasPointerUp}
-      onPointerLeave={handleCanvasPointerUp}
+      onPointerLeave={(e) => {
+        handleCanvasPointerUp(e);
+      }}
       onPointerCancel={handleCanvasPointerUp}
       onDoubleClick={dragResizeHook.handleCanvasDoubleClick}
       onContextMenu={(e) => {
@@ -769,6 +804,16 @@ export const MainCanvas = memo(forwardRef<MainCanvasRef, MainCanvasProps>(functi
           snapToGrid={properties.snapToGrid}
           gridSize={properties.gridSize}
         />
+
+        {/* Remote Cursors for collaborative editing */}
+        {canvasId && remoteCursors.length > 0 && (
+          <ConnectedRemoteCursors
+            canvasId={canvasId}
+            zoom={viewport.zoom}
+            showLabels={true}
+            showSelections={true}
+          />
+        )}
       </div>
 
       {/* Marquee Selection Box */}

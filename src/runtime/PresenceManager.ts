@@ -19,6 +19,7 @@
 import { EventBus } from './EventBus';
 import { TransportManager } from './TransportManager';
 import { IdentityManager, getIdentity, getTabId } from './IdentityManager';
+import { PresenceTabSync, type CursorUpdate, type SelectionUpdate } from './PresenceTabSync';
 import type { TabInfo, RemoteUserPresence } from './transports';
 
 /**
@@ -174,6 +175,14 @@ class PresenceManagerClass {
     // Unsubscribers
     private unsubscribers: Array<() => void> = [];
 
+    // Multi-tab sync
+    private isLeaderTab: boolean = false;
+    private tabSyncInitialized: boolean = false;
+
+    // Online users tracking
+    private onlineUsers: Set<string> = new Set();
+    private onlineUsersHandlers: Set<(users: string[]) => void> = new Set();
+
     /**
      * Initialize the presence manager
      */
@@ -201,8 +210,122 @@ class PresenceManagerClass {
         // Start cleanup interval
         this.startCleanup();
 
+        // Initialize multi-tab sync
+        await this.initializeTabSync();
+
+        // Handle page unload
+        this.setupUnloadHandler();
+
         this.initialized = true;
         console.log('[PresenceManager] Initialized');
+    }
+
+    /**
+     * Initialize multi-tab synchronization
+     */
+    private async initializeTabSync(): Promise<void> {
+        if (this.tabSyncInitialized) return;
+
+        try {
+            await PresenceTabSync.initialize();
+
+            // Subscribe to leader changes
+            const unsubLeader = PresenceTabSync.onLeaderChange((isLeader) => {
+                this.isLeaderTab = isLeader;
+                console.log('[PresenceManager] Leader status changed:', isLeader);
+
+                // Leader tab manages WebSocket connection
+                if (isLeader) {
+                    this.ensureWebSocketConnection();
+                }
+            });
+            this.unsubscribers.push(unsubLeader);
+
+            // Subscribe to cursor updates from other tabs
+            const unsubCursor = PresenceTabSync.onCursorUpdate((update: CursorUpdate) => {
+                this.handleTabCursorUpdate(update);
+            });
+            this.unsubscribers.push(unsubCursor);
+
+            // Subscribe to selection updates from other tabs
+            const unsubSelection = PresenceTabSync.onSelectionUpdate((update: SelectionUpdate) => {
+                this.handleTabSelectionUpdate(update);
+            });
+            this.unsubscribers.push(unsubSelection);
+
+            // Subscribe to online users updates
+            const unsubOnlineUsers = PresenceTabSync.onOnlineUsersUpdate(({ userIds }) => {
+                this.onlineUsers = new Set(userIds);
+                this.notifyOnlineUsersChange();
+            });
+            this.unsubscribers.push(unsubOnlineUsers);
+
+            this.tabSyncInitialized = true;
+            console.log('[PresenceManager] Tab sync initialized');
+        } catch (error) {
+            console.error('[PresenceManager] Tab sync initialization failed:', error);
+        }
+    }
+
+    /**
+     * Handle cursor update from another tab
+     */
+    private handleTabCursorUpdate(update: CursorUpdate): void {
+        const entry = this.presenceMap.get(update.userId);
+        if (entry) {
+            const cursor: CursorPosition = {
+                x: update.position.x,
+                y: update.position.y,
+                timestamp: Date.now(),
+                prevX: entry.cursor?.x,
+                prevY: entry.cursor?.y,
+                prevTimestamp: entry.cursor?.timestamp,
+            };
+            entry.cursor = cursor;
+            entry.lastSeen = Date.now();
+            this.cursorMoveHandlers.forEach(h => h(update.userId, cursor));
+        }
+    }
+
+    /**
+     * Handle selection update from another tab
+     */
+    private handleTabSelectionUpdate(update: SelectionUpdate): void {
+        const entry = this.presenceMap.get(update.userId);
+        if (entry) {
+            entry.selection = {
+                selectedWidgetIds: update.widgetIds,
+                selectionBounds: update.bounds,
+            };
+            entry.lastSeen = Date.now();
+            this.notifyPresenceChange();
+        }
+    }
+
+    /**
+     * Ensure WebSocket connection is established (leader tab only)
+     */
+    private ensureWebSocketConnection(): void {
+        // TransportManager handles actual connection
+        // This is a hook for leader-only WebSocket management
+        console.log('[PresenceManager] Ensuring WebSocket connection (leader)');
+    }
+
+    /**
+     * Setup page unload handler
+     */
+    private setupUnloadHandler(): void {
+        if (typeof window === 'undefined') return;
+
+        window.addEventListener('beforeunload', () => {
+            // Clear local presence
+            this.hideCursor();
+            this.updateSelection([], undefined);
+        });
+
+        window.addEventListener('pagehide', () => {
+            this.hideCursor();
+        });
     }
 
     /**
@@ -499,6 +622,18 @@ class PresenceManagerClass {
 
         // Also update via WebSocket for remote users
         TransportManager.updatePresence({ x: cursor.x, y: cursor.y });
+
+        // Sync cursor position to other tabs
+        const identity = getIdentity();
+        if (this.localPresence.canvasId && identity.userId) {
+            PresenceTabSync.broadcastCursorUpdate({
+                userId: identity.userId,
+                canvasId: this.localPresence.canvasId,
+                position: { x: cursor.x, y: cursor.y },
+                displayName: 'Anonymous', // Display name is managed at component level
+                color: generateColor(identity.userId),
+            });
+        }
     }
 
     /**
@@ -528,6 +663,17 @@ class PresenceManagerClass {
                 selection: this.localPresence.selection
             }
         });
+
+        // Sync selection to other tabs
+        const identity = getIdentity();
+        if (this.localPresence.canvasId && identity.userId) {
+            PresenceTabSync.broadcastSelectionUpdate({
+                userId: identity.userId,
+                canvasId: this.localPresence.canvasId,
+                widgetIds: this.localPresence.selection.selectedWidgetIds,
+                bounds: this.localPresence.selection.selectionBounds,
+            });
+        }
     }
 
     /**
@@ -615,6 +761,52 @@ class PresenceManagerClass {
     onCursorMove(handler: (id: string, cursor: CursorPosition) => void): () => void {
         this.cursorMoveHandlers.add(handler);
         return () => this.cursorMoveHandlers.delete(handler);
+    }
+
+    /**
+     * Register handler for online users changes
+     */
+    onOnlineUsersChange(handler: (users: string[]) => void): () => void {
+        this.onlineUsersHandlers.add(handler);
+        // Immediately call with current state
+        handler(Array.from(this.onlineUsers));
+        return () => this.onlineUsersHandlers.delete(handler);
+    }
+
+    /**
+     * Notify online users change handlers
+     */
+    private notifyOnlineUsersChange(): void {
+        const users = Array.from(this.onlineUsers);
+        this.onlineUsersHandlers.forEach(h => h(users));
+    }
+
+    /**
+     * Get list of online user IDs
+     */
+    getOnlineUsers(): string[] {
+        return Array.from(this.onlineUsers);
+    }
+
+    /**
+     * Check if a specific user is online
+     */
+    isUserOnline(userId: string): boolean {
+        return this.onlineUsers.has(userId);
+    }
+
+    /**
+     * Check if this tab is the leader (manages WebSocket)
+     */
+    isLeader(): boolean {
+        return this.isLeaderTab;
+    }
+
+    /**
+     * Get number of connected tabs for this user
+     */
+    getTabCount(): number {
+        return PresenceTabSync.getTabCount();
     }
 
     /**

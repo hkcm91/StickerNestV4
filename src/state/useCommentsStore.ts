@@ -43,6 +43,56 @@ import {
   CommentTargetType,
   GetCommentsOptions,
 } from '../services/social/CommentsService';
+import { useBlockStore } from './useBlockStore';
+
+// ============================================
+// Block Filtering Helper
+// ============================================
+
+/**
+ * Filter comments to remove those from blocked users
+ * Also filters nested replies
+ *
+ * @param comments - Array of comments to filter
+ * @param blockedIds - Set of blocked user IDs
+ * @param blockedByIds - Set of user IDs who blocked the current user
+ */
+function filterBlockedComments(
+  comments: Comment[],
+  blockedIds: Set<string>,
+  blockedByIds: Set<string>
+): Comment[] {
+  if (blockedIds.size === 0 && blockedByIds.size === 0) {
+    return comments;
+  }
+
+  return comments
+    .filter((comment) => {
+      // Filter out comments from blocked users
+      return !blockedIds.has(comment.authorId) && !blockedByIds.has(comment.authorId);
+    })
+    .map((comment) => {
+      // Also filter replies
+      if (comment.replies && comment.replies.length > 0) {
+        return {
+          ...comment,
+          replies: filterBlockedComments(comment.replies, blockedIds, blockedByIds),
+        };
+      }
+      return comment;
+    });
+}
+
+/**
+ * Get blocked IDs from block store
+ */
+function getBlockedIds(): { blockedIds: Set<string>; blockedByIds: Set<string> } {
+  const blockState = useBlockStore.getState();
+  return {
+    blockedIds: blockState.blockedIds,
+    blockedByIds: blockState.blockedByIds,
+  };
+}
 
 // ============================================
 // Types
@@ -129,6 +179,10 @@ interface CommentsActions {
   clearAll: () => void;
   /** Set error */
   setError: (error: string | null) => void;
+  /** Filter blocked users from all cached comments (call when block list changes) */
+  filterBlockedFromAllComments: () => void;
+  /** Check if a comment author is blocked */
+  isCommentAuthorBlocked: (commentId: string, targetType: CommentTargetType, targetId: string) => boolean;
 }
 
 // ============================================
@@ -234,15 +288,19 @@ export const useCommentsStore = create<CommentsState & CommentsActions>()(
             includeReplies: options.includeReplies ?? true,
           });
 
+          // Filter out comments from blocked users
+          const { blockedIds, blockedByIds } = getBlockedIds();
+          const filteredComments = filterBlockedComments(result.comments, blockedIds, blockedByIds);
+
           const { commentsByTarget, loadingTargets: currentLoading, paginationByTarget } = get();
           const newComments = new Map(commentsByTarget);
           const newPagination = new Map(paginationByTarget);
 
-          newComments.set(key, result.comments);
+          newComments.set(key, filteredComments);
           newPagination.set(key, {
             page: result.page,
             pageSize: result.pageSize,
-            total: result.total,
+            total: result.total, // Keep original total for pagination
             hasMore: result.hasMore,
           });
 
@@ -300,6 +358,10 @@ export const useCommentsStore = create<CommentsState & CommentsActions>()(
             includeReplies: true,
           });
 
+          // Filter out comments from blocked users
+          const { blockedIds, blockedByIds } = getBlockedIds();
+          const filteredNewComments = filterBlockedComments(result.comments, blockedIds, blockedByIds);
+
           const {
             commentsByTarget,
             loadingTargets: currentLoading,
@@ -308,13 +370,13 @@ export const useCommentsStore = create<CommentsState & CommentsActions>()(
           const newComments = new Map(commentsByTarget);
           const newPagination = new Map(currentPagination);
 
-          // Append new comments
+          // Append new filtered comments
           const existingComments = newComments.get(key) || [];
-          newComments.set(key, [...existingComments, ...result.comments]);
+          newComments.set(key, [...existingComments, ...filteredNewComments]);
           newPagination.set(key, {
             page: result.page,
             pageSize: result.pageSize,
-            total: result.total,
+            total: result.total, // Keep original total for pagination
             hasMore: result.hasMore,
           });
 
@@ -355,6 +417,21 @@ export const useCommentsStore = create<CommentsState & CommentsActions>()(
         set({ isSubmitting: true, error: null }, false, 'addComment:start');
 
         try {
+          // If replying to a comment, check if the parent comment author is blocked
+          if (input.parentId) {
+            const key = getTargetKey(targetType, targetId);
+            const { commentsByTarget } = get();
+            const comments = commentsByTarget.get(key) || [];
+            const parentComment = findCommentInList(comments, input.parentId);
+
+            if (parentComment) {
+              const { blockedIds, blockedByIds } = getBlockedIds();
+              if (blockedIds.has(parentComment.authorId) || blockedByIds.has(parentComment.authorId)) {
+                throw new Error('Cannot reply to this user');
+              }
+            }
+          }
+
           const result = await CommentsService.createComment(
             targetType,
             targetId,
@@ -648,6 +725,36 @@ export const useCommentsStore = create<CommentsState & CommentsActions>()(
 
       setError: (error) => {
         set({ error }, false, 'setError');
+      },
+
+      filterBlockedFromAllComments: () => {
+        const { commentsByTarget } = get();
+        const { blockedIds, blockedByIds } = getBlockedIds();
+
+        if (blockedIds.size === 0 && blockedByIds.size === 0) {
+          return;
+        }
+
+        const newComments = new Map<string, Comment[]>();
+
+        commentsByTarget.forEach((comments, key) => {
+          const filtered = filterBlockedComments(comments, blockedIds, blockedByIds);
+          newComments.set(key, filtered);
+        });
+
+        set({ commentsByTarget: newComments }, false, 'filterBlockedFromAllComments');
+      },
+
+      isCommentAuthorBlocked: (commentId, targetType, targetId) => {
+        const key = getTargetKey(targetType, targetId);
+        const { commentsByTarget } = get();
+        const comments = commentsByTarget.get(key) || [];
+        const comment = findCommentInList(comments, commentId);
+
+        if (!comment) return false;
+
+        const { blockedIds, blockedByIds } = getBlockedIds();
+        return blockedIds.has(comment.authorId) || blockedByIds.has(comment.authorId);
       },
     }),
     {

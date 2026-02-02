@@ -34,6 +34,7 @@ import {
 } from '../../state/useChatStore';
 import { useTypingIndicator } from '../../hooks/useDirectMessageRealtime';
 import { useToast } from '../../shared-ui/SNToast';
+import { usePresenceStore, formatLastSeen } from '../../state/usePresenceStore';
 import { format, isToday, isYesterday, isSameDay } from 'date-fns';
 import { isLocalDevMode, supabaseClient } from '../../services/supabaseClient';
 
@@ -388,6 +389,19 @@ export function DirectMessagePanel({
   const isLoading = isUsingChatStore ? chatIsLoading : dmIsLoading;
   const error = isUsingChatStore ? chatError : dmError;
 
+  // Presence tracking for online status
+  const isUserOnline = usePresenceStore((s) => s.isUserOnline);
+  const getUserLastSeen = usePresenceStore((s) => s.getUserLastSeen);
+
+  // Get other user's ID for presence check
+  const otherUserId = isUsingChatStore
+    ? chatRoom?.members[0]?.userId
+    : dmConversation?.otherUser?.id;
+
+  // Check online status
+  const isOtherUserOnline = otherUserId ? isUserOnline(otherUserId) : false;
+  const lastSeenTimestamp = otherUserId ? getUserLastSeen(otherUserId) : undefined;
+
   const toast = useToast();
 
   const [inputValue, setInputValue] = useState('');
@@ -556,7 +570,13 @@ export function DirectMessagePanel({
             {entityName}
           </h3>
           <p style={styles.headerStatus}>
-            {typingUsers.length > 0 ? 'Typing...' : 'Online'}
+            {typingUsers.length > 0
+              ? 'Typing...'
+              : isOtherUserOnline
+                ? 'Online'
+                : lastSeenTimestamp
+                  ? `Last seen ${formatLastSeen(lastSeenTimestamp)}`
+                  : 'Offline'}
           </p>
         </div>
       </div>

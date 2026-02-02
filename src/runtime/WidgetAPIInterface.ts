@@ -17,6 +17,7 @@ import type {
   CanvasCapability
 } from './WidgetCapabilityTypes';
 import type { ResizeEventData, WidgetInitContext, LifecycleHandler } from './WidgetAPITypes';
+import type { WidgetSocialAPI } from './types/social.types';
 
 // ============================================================================
 // WIDGET API INTERFACE
@@ -234,4 +235,24 @@ export interface IWidgetAPI {
    * Used for social APIs, document APIs, etc.
    */
   request<T = unknown>(action: string, data?: Record<string, unknown>): Promise<T>;
+
+  // ==================
+  // SOCIAL API
+  // ==================
+
+  /**
+   * Social API namespace for accessing user data, activity feeds,
+   * presence information, and canvas collaboration data.
+   *
+   * @example
+   * // Get current user
+   * const user = await API.social.getCurrentUser();
+   *
+   * // Get followers
+   * const followers = await API.social.getFollowers();
+   *
+   * // Check online status
+   * const isOnline = await API.social.isUserOnline('user-123');
+   */
+  social: WidgetSocialAPI;
 }

@@ -21,6 +21,7 @@ import type {
 
 /**
  * Get user profile
+ * Returns 404 if the current user is blocked by the profile owner
  */
 export async function getProfile(req: Request, res: Response): Promise<void> {
   try {
@@ -48,9 +49,25 @@ export async function getProfile(req: Request, res: Response): Promise<void> {
     const currentUser = (req as Request & { user?: AuthUser }).user;
     const isOwner = currentUser?.userId === userId;
 
+    // Check block status - if current user is blocked by this user, return 404
+    if (currentUser && !isOwner) {
+      const { isBlockedBy } = await checkBlockStatus(currentUser.userId, userId);
+      if (isBlockedBy) {
+        res.status(404).json({ success: false, error: 'Profile not found' });
+        return;
+      }
+    }
+
     if (profile.privacyMode === 'private' && !isOwner) {
       res.status(403).json({ success: false, error: 'Profile is private' });
       return;
+    }
+
+    // Check if current user has blocked this profile
+    let isBlocked = false;
+    if (currentUser && !isOwner) {
+      const blockStatus = await checkBlockStatus(currentUser.userId, userId);
+      isBlocked = blockStatus.isBlocked;
     }
 
     res.json({
@@ -58,6 +75,7 @@ export async function getProfile(req: Request, res: Response): Promise<void> {
       data: {
         ...profile,
         isOwner,
+        isBlocked,
       },
     });
   } catch (error) {
@@ -370,6 +388,41 @@ export async function getFollowing(req: Request, res: Response): Promise<void> {
 }
 
 // ============================================
+// Block System Helpers
+// ============================================
+
+/**
+ * Check if a block relationship exists between two users
+ * Returns both directions: blocker->blocked and blocked->blocker
+ */
+async function checkBlockStatus(
+  userId1: string,
+  userId2: string
+): Promise<{ isBlocked: boolean; isBlockedBy: boolean }> {
+  const blocks = await db.block.findMany({
+    where: {
+      OR: [
+        { blockerId: userId1, blockedId: userId2 },
+        { blockerId: userId2, blockedId: userId1 },
+      ],
+    },
+  });
+
+  return {
+    isBlocked: blocks.some((b) => b.blockerId === userId1 && b.blockedId === userId2),
+    isBlockedBy: blocks.some((b) => b.blockerId === userId2 && b.blockedId === userId1),
+  };
+}
+
+/**
+ * Check if any interaction should be blocked between two users
+ */
+async function isInteractionBlocked(userId1: string, userId2: string): Promise<boolean> {
+  const { isBlocked, isBlockedBy } = await checkBlockStatus(userId1, userId2);
+  return isBlocked || isBlockedBy;
+}
+
+// ============================================
 // Block System
 // ============================================
 
@@ -479,6 +532,76 @@ export async function getBlockedUsers(req: Request, res: Response): Promise<void
   } catch (error) {
     logger.error({ error }, 'Failed to get blocked users');
     res.status(500).json({ success: false, error: 'Failed to get blocked users' });
+  }
+}
+
+/**
+ * Check block status with another user
+ * Returns whether the current user has blocked them and vice versa
+ */
+export async function getBlockStatus(req: Request, res: Response): Promise<void> {
+  try {
+    const user = (req as Request & { user: AuthUser }).user;
+    const { userId: targetUserId } = req.params;
+
+    const { isBlocked, isBlockedBy } = await checkBlockStatus(user.userId, targetUserId);
+
+    res.json({
+      success: true,
+      data: {
+        isBlocked,
+        isBlockedBy,
+        canInteract: !isBlocked && !isBlockedBy,
+      },
+    });
+  } catch (error) {
+    logger.error({ error }, 'Failed to get block status');
+    res.status(500).json({ success: false, error: 'Failed to get block status' });
+  }
+}
+
+/**
+ * Get all user IDs that the current user has blocked or is blocked by
+ * Useful for client-side filtering
+ */
+export async function getBlockedIds(req: Request, res: Response): Promise<void> {
+  try {
+    const user = (req as Request & { user: AuthUser }).user;
+
+    const blocks = await db.block.findMany({
+      where: {
+        OR: [
+          { blockerId: user.userId },
+          { blockedId: user.userId },
+        ],
+      },
+      select: {
+        blockerId: true,
+        blockedId: true,
+      },
+    });
+
+    const blockedIds: string[] = [];
+    const blockedByIds: string[] = [];
+
+    blocks.forEach((block) => {
+      if (block.blockerId === user.userId) {
+        blockedIds.push(block.blockedId);
+      } else {
+        blockedByIds.push(block.blockerId);
+      }
+    });
+
+    res.json({
+      success: true,
+      data: {
+        blockedIds,
+        blockedByIds,
+      },
+    });
+  } catch (error) {
+    logger.error({ error }, 'Failed to get blocked IDs');
+    res.status(500).json({ success: false, error: 'Failed to get blocked IDs' });
   }
 }
 
@@ -706,14 +829,25 @@ export async function getChatRooms(req: Request, res: Response): Promise<void> {
 
 /**
  * Create chat room
+ * Prevents creating DMs with blocked users
  */
 export async function createChatRoom(req: Request, res: Response): Promise<void> {
   try {
     const user = (req as Request & { user: AuthUser }).user;
     const { type, memberIds, name } = req.body as CreateChatRoomInput;
 
-    // For direct messages, check if room already exists
+    // For direct messages, check block status first
     if (type === 'direct' && memberIds.length === 1) {
+      const otherUserId = memberIds[0];
+
+      // Check if blocked in either direction
+      const blocked = await isInteractionBlocked(user.userId, otherUserId);
+      if (blocked) {
+        res.status(403).json({ success: false, error: 'Cannot create conversation with this user' });
+        return;
+      }
+
+      // Check if room already exists
       const existingRoom = await db.chatRoom.findFirst({
         where: {
           roomType: 'direct',
@@ -743,7 +877,21 @@ export async function createChatRoom(req: Request, res: Response): Promise<void>
       }
     }
 
-    const allMemberIds = [user.userId, ...memberIds.filter((id) => id !== user.userId)];
+    // For group chats, filter out blocked users from members
+    let filteredMemberIds = memberIds;
+    if (type === 'group') {
+      const blockedChecks = await Promise.all(
+        memberIds.map(async (memberId) => ({
+          memberId,
+          blocked: await isInteractionBlocked(user.userId, memberId),
+        }))
+      );
+      filteredMemberIds = blockedChecks
+        .filter((check) => !check.blocked)
+        .map((check) => check.memberId);
+    }
+
+    const allMemberIds = [user.userId, ...filteredMemberIds.filter((id) => id !== user.userId)];
 
     const room = await db.chatRoom.create({
       data: {
@@ -877,6 +1025,7 @@ export async function getChatMessages(req: Request, res: Response): Promise<void
 
 /**
  * Send chat message
+ * Prevents sending messages in rooms with blocked users (for DMs)
  */
 export async function sendMessage(req: Request, res: Response): Promise<void> {
   try {
@@ -897,6 +1046,27 @@ export async function sendMessage(req: Request, res: Response): Promise<void> {
     if (!membership || membership.leftAt) {
       res.status(403).json({ success: false, error: 'Not a member of this room' });
       return;
+    }
+
+    // For DMs, check block status
+    const room = await db.chatRoom.findUnique({
+      where: { id: roomId },
+      include: {
+        members: {
+          select: { userId: true },
+        },
+      },
+    });
+
+    if (room?.roomType === 'direct') {
+      const otherMember = room.members.find((m) => m.userId !== user.userId);
+      if (otherMember) {
+        const blocked = await isInteractionBlocked(user.userId, otherMember.userId);
+        if (blocked) {
+          res.status(403).json({ success: false, error: 'Cannot send messages to this user' });
+          return;
+        }
+      }
     }
 
     const message = await db.chatMessage.create({
@@ -1102,18 +1272,45 @@ export async function removeReaction(req: Request, res: Response): Promise<void>
 
 /**
  * Get global activity feed
+ * Filters out activities from blocked users when authenticated
  */
 export async function getGlobalFeed(req: Request, res: Response): Promise<void> {
   try {
+    const currentUser = (req as Request & { user?: AuthUser }).user;
     const { page, pageSize, type } = req.query as unknown as {
       page: number;
       pageSize: number;
       type?: string;
     };
 
+    // Get blocked user IDs if authenticated
+    let blockedUserIds: string[] = [];
+    if (currentUser) {
+      const blocks = await db.block.findMany({
+        where: {
+          OR: [
+            { blockerId: currentUser.userId },
+            { blockedId: currentUser.userId },
+          ],
+        },
+        select: { blockerId: true, blockedId: true },
+      });
+
+      // Collect all user IDs involved in any block relationship
+      blocks.forEach((block) => {
+        if (block.blockerId === currentUser.userId) {
+          blockedUserIds.push(block.blockedId);
+        } else {
+          blockedUserIds.push(block.blockerId);
+        }
+      });
+    }
+
     const where = {
       visibility: 'public' as const,
       ...(type ? { type: type as never } : {}),
+      // Filter out activities from blocked users
+      ...(blockedUserIds.length > 0 ? { actorId: { notIn: blockedUserIds } } : {}),
     };
 
     const [activities, total] = await Promise.all([
@@ -1158,6 +1355,7 @@ export async function getGlobalFeed(req: Request, res: Response): Promise<void> 
 
 /**
  * Get following feed (activities from users you follow)
+ * Filters out activities from blocked users
  */
 export async function getFollowingFeed(req: Request, res: Response): Promise<void> {
   try {
@@ -1174,7 +1372,30 @@ export async function getFollowingFeed(req: Request, res: Response): Promise<voi
       select: { followingId: true },
     });
 
-    const followingIds = following.map((f) => f.followingId);
+    // Get blocked user IDs
+    const blocks = await db.block.findMany({
+      where: {
+        OR: [
+          { blockerId: user.userId },
+          { blockedId: user.userId },
+        ],
+      },
+      select: { blockerId: true, blockedId: true },
+    });
+
+    const blockedUserIds = new Set<string>();
+    blocks.forEach((block) => {
+      if (block.blockerId === user.userId) {
+        blockedUserIds.add(block.blockedId);
+      } else {
+        blockedUserIds.add(block.blockerId);
+      }
+    });
+
+    // Filter out blocked users from following list
+    const followingIds = following
+      .map((f) => f.followingId)
+      .filter((id) => !blockedUserIds.has(id));
 
     const where = {
       actorId: { in: followingIds },
@@ -1224,6 +1445,7 @@ export async function getFollowingFeed(req: Request, res: Response): Promise<voi
 
 /**
  * Get user's activity
+ * Returns empty if blocked by the target user
  */
 export async function getUserActivity(req: Request, res: Response): Promise<void> {
   try {
@@ -1236,6 +1458,24 @@ export async function getUserActivity(req: Request, res: Response): Promise<void
 
     const currentUser = (req as Request & { user?: AuthUser }).user;
     const isOwner = currentUser?.userId === userId;
+
+    // Check if current user is blocked by this user
+    if (currentUser && !isOwner) {
+      const { isBlockedBy } = await checkBlockStatus(currentUser.userId, userId);
+      if (isBlockedBy) {
+        res.json({
+          success: true,
+          data: [],
+          pagination: {
+            page,
+            pageSize,
+            total: 0,
+            totalPages: 0,
+          },
+        });
+        return;
+      }
+    }
 
     // Check if following for visibility
     const isFollowing = currentUser

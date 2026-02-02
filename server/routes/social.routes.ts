@@ -175,6 +175,29 @@ router.get(
   socialController.getBlockedUsers
 );
 
+/**
+ * @route GET /api/social/blocked/ids
+ * @desc Get all blocked user IDs (for client-side filtering)
+ * @access Private
+ */
+router.get(
+  '/blocked/ids',
+  authenticate,
+  socialController.getBlockedIds
+);
+
+/**
+ * @route GET /api/social/block/:userId/status
+ * @desc Check block status with another user
+ * @access Private
+ */
+router.get(
+  '/block/:userId/status',
+  authenticate,
+  validateParams(userIdParamSchema),
+  socialController.getBlockStatus
+);
+
 // ============================================
 // Notification Routes
 // ============================================

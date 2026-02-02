@@ -66,11 +66,61 @@ import { devtools } from 'zustand/middleware';
 import { useShallow } from 'zustand/react/shallow';
 import { FeedService, Activity } from '../services/social/FeedService';
 import { useSocialStore } from './useSocialStore';
+import { useBlockStore } from './useBlockStore';
 import {
   MAX_FEED_CACHE_ENTRIES,
   MAX_SEEN_IDS,
   FEED_CACHE_MAX_AGE_MS,
 } from './constants';
+
+// ==================
+// Block Filtering Helper
+// ==================
+
+/**
+ * Filter activities to remove those from blocked users
+ * Also filters activities targeting blocked users
+ *
+ * @param activities - Array of activities to filter
+ * @param blockedIds - Set of blocked user IDs
+ * @param blockedByIds - Set of user IDs who blocked the current user
+ */
+function filterBlockedActivities(
+  activities: Activity[],
+  blockedIds: Set<string>,
+  blockedByIds: Set<string>
+): Activity[] {
+  if (blockedIds.size === 0 && blockedByIds.size === 0) {
+    return activities;
+  }
+
+  return activities.filter((activity) => {
+    // Filter out activities from blocked users
+    if (blockedIds.has(activity.actor_id) || blockedByIds.has(activity.actor_id)) {
+      return false;
+    }
+
+    // Filter out activities targeting blocked users (e.g., "X followed blocked_user")
+    if (activity.object_type === 'user' && activity.object_id) {
+      if (blockedIds.has(activity.object_id) || blockedByIds.has(activity.object_id)) {
+        return false;
+      }
+    }
+
+    return true;
+  });
+}
+
+/**
+ * Get blocked IDs from block store
+ */
+function getBlockedIds(): { blockedIds: Set<string>; blockedByIds: Set<string> } {
+  const blockState = useBlockStore.getState();
+  return {
+    blockedIds: blockState.blockedIds,
+    blockedByIds: blockState.blockedByIds,
+  };
+}
 
 /**
  * Evict oldest feed cache entry if over limit (LRU eviction)
@@ -202,6 +252,8 @@ export interface FeedActions {
   clearAllFeeds: () => void;
   /** Check if cache is stale */
   isCacheStale: (feedKey: string, maxAgeMs?: number) => boolean;
+  /** Filter blocked users from all cached feeds (call when block list changes) */
+  filterBlockedFromAllFeeds: () => void;
 
   // === UI State ===
   /** Set the active feed key */
@@ -294,18 +346,22 @@ export const useFeedStore = create<FeedState & FeedActions>()(
               activities = [];
           }
 
+          // Filter out blocked users
+          const { blockedIds, blockedByIds } = getBlockedIds();
+          const filteredActivities = filterBlockedActivities(activities, blockedIds, blockedByIds);
+
           // Update cache
           set((state) => {
             const newCache = new Map(state.feedCache);
             let seenIds = new Set(state.seenActivityIds);
 
             // Track seen activity IDs
-            activities.forEach((a) => seenIds.add(a.id));
+            filteredActivities.forEach((a) => seenIds.add(a.id));
 
             newCache.set(feedKey, {
-              activities,
-              offset: activities.length,
-              hasMore: activities.length >= pageSize,
+              activities: filteredActivities,
+              offset: filteredActivities.length,
+              hasMore: activities.length >= pageSize, // Use original count for hasMore
               lastFetchedAt: Date.now(),
               isLoading: false,
             });
@@ -441,6 +497,10 @@ export const useFeedStore = create<FeedState & FeedActions>()(
               newActivities = [];
           }
 
+          // Filter out blocked users
+          const { blockedIds, blockedByIds } = getBlockedIds();
+          const filteredNewActivities = filterBlockedActivities(newActivities, blockedIds, blockedByIds);
+
           // Append to cache
           set((state) => {
             const newCache = new Map(state.feedCache);
@@ -448,13 +508,13 @@ export const useFeedStore = create<FeedState & FeedActions>()(
             let seenIds = new Set(state.seenActivityIds);
 
             // Filter duplicates and track new IDs
-            const uniqueActivities = newActivities.filter((a) => !seenIds.has(a.id));
+            const uniqueActivities = filteredNewActivities.filter((a) => !seenIds.has(a.id));
             uniqueActivities.forEach((a) => seenIds.add(a.id));
 
             newCache.set(feedKey, {
               activities: [...existing.activities, ...uniqueActivities],
               offset: existing.offset + uniqueActivities.length,
-              hasMore: newActivities.length >= pageSize,
+              hasMore: newActivities.length >= pageSize, // Use original count for hasMore
               lastFetchedAt: Date.now(),
               isLoading: false,
             });
@@ -502,6 +562,19 @@ export const useFeedStore = create<FeedState & FeedActions>()(
         // Skip duplicates
         if (seenActivityIds.has(activity.id)) {
           return;
+        }
+
+        // Skip activities from blocked users
+        const { blockedIds, blockedByIds } = getBlockedIds();
+        if (blockedIds.has(activity.actor_id) || blockedByIds.has(activity.actor_id)) {
+          return;
+        }
+
+        // Skip activities targeting blocked users
+        if (activity.object_type === 'user' && activity.object_id) {
+          if (blockedIds.has(activity.object_id) || blockedByIds.has(activity.object_id)) {
+            return;
+          }
         }
 
         // Check if actor is someone we follow (for friends feed)
@@ -616,6 +689,32 @@ export const useFeedStore = create<FeedState & FeedActions>()(
         const entry = get().feedCache.get(feedKey);
         if (!entry) return true;
         return Date.now() - entry.lastFetchedAt > maxAgeMs;
+      },
+
+      filterBlockedFromAllFeeds: () => {
+        const { feedCache } = get();
+        const { blockedIds, blockedByIds } = getBlockedIds();
+
+        if (blockedIds.size === 0 && blockedByIds.size === 0) {
+          return;
+        }
+
+        const newCache = new Map<string, FeedCacheEntry>();
+
+        feedCache.forEach((entry, key) => {
+          const filteredActivities = filterBlockedActivities(
+            entry.activities,
+            blockedIds,
+            blockedByIds
+          );
+
+          newCache.set(key, {
+            ...entry,
+            activities: filteredActivities,
+          });
+        });
+
+        set({ feedCache: newCache }, false, 'filterBlockedFromAllFeeds');
       },
 
       // ==================

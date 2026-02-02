@@ -166,6 +166,10 @@ export interface PresenceState {
   // Settings
   cursorSmoothingEnabled: boolean;
   interpolationFactor: number; // 0-1, higher = smoother but more latency
+
+  // Online users tracking (for profiles and chat)
+  onlineUsers: Set<string>;
+  userLastSeen: Map<string, number>;
 }
 
 // ==================
@@ -219,6 +223,13 @@ export interface PresenceActions {
   // Selections visibility
   toggleSelections: (show: boolean) => void;
 
+  // Online users management
+  setUserOnline: (userId: string) => void;
+  setUserOffline: (userId: string) => void;
+  setOnlineUsers: (userIds: string[]) => void;
+  isUserOnline: (userId: string) => boolean;
+  getUserLastSeen: (userId: string) => number | undefined;
+
   // Canvas filtering
   getCursorsOnCanvas: (canvasId: string) => CursorState[];
   getSelectionsOnCanvas: (canvasId: string) => SelectionState[];
@@ -246,6 +257,8 @@ const initialState: PresenceState = {
   localTyping: null,
   cursorSmoothingEnabled: true,
   interpolationFactor: 0.3,
+  onlineUsers: new Set(),
+  userLastSeen: new Map(),
 };
 
 // ==================
@@ -587,6 +600,44 @@ export const usePresenceStore = create<PresenceState & PresenceActions>()(
       },
 
       // ==================
+      // Online Users Management
+      // ==================
+
+      setUserOnline: (userId: string) => {
+        const { onlineUsers, userLastSeen } = get();
+        const newOnlineUsers = new Set(onlineUsers);
+        const newLastSeen = new Map(userLastSeen);
+        newOnlineUsers.add(userId);
+        newLastSeen.set(userId, Date.now());
+        set({ onlineUsers: newOnlineUsers, userLastSeen: newLastSeen });
+      },
+
+      setUserOffline: (userId: string) => {
+        const { onlineUsers, userLastSeen } = get();
+        const newOnlineUsers = new Set(onlineUsers);
+        const newLastSeen = new Map(userLastSeen);
+        newOnlineUsers.delete(userId);
+        newLastSeen.set(userId, Date.now());
+        set({ onlineUsers: newOnlineUsers, userLastSeen: newLastSeen });
+      },
+
+      setOnlineUsers: (userIds: string[]) => {
+        const newOnlineUsers = new Set(userIds);
+        const newLastSeen = new Map(get().userLastSeen);
+        const now = Date.now();
+        userIds.forEach(id => newLastSeen.set(id, now));
+        set({ onlineUsers: newOnlineUsers, userLastSeen: newLastSeen });
+      },
+
+      isUserOnline: (userId: string) => {
+        return get().onlineUsers.has(userId);
+      },
+
+      getUserLastSeen: (userId: string) => {
+        return get().userLastSeen.get(userId);
+      },
+
+      // ==================
       // Canvas Filtering
       // ==================
 
@@ -690,5 +741,35 @@ export const selectLocalCursor = (state: PresenceState) =>
 /** Get local selection */
 export const selectLocalSelection = (state: PresenceState) =>
   state.localSelection;
+
+/** Get all online users */
+export const selectOnlineUsers = (state: PresenceState) =>
+  state.onlineUsers;
+
+/** Get online user count */
+export const selectOnlineUserCount = (state: PresenceState) =>
+  state.onlineUsers.size;
+
+/** Check if a specific user is online */
+export const selectIsUserOnline = (userId: string) => (state: PresenceState) =>
+  state.onlineUsers.has(userId);
+
+/** Get user's last seen timestamp */
+export const selectUserLastSeen = (userId: string) => (state: PresenceState) =>
+  state.userLastSeen.get(userId);
+
+/** Format last seen as relative time string */
+export function formatLastSeen(timestamp: number | undefined): string {
+  if (!timestamp) return 'Unknown';
+
+  const now = Date.now();
+  const diff = now - timestamp;
+
+  if (diff < 60000) return 'Just now';
+  if (diff < 3600000) return `${Math.floor(diff / 60000)}m ago`;
+  if (diff < 86400000) return `${Math.floor(diff / 3600000)}h ago`;
+  if (diff < 604800000) return `${Math.floor(diff / 86400000)}d ago`;
+  return new Date(timestamp).toLocaleDateString();
+}
 
 export default usePresenceStore;

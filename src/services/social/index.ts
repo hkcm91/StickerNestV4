@@ -136,3 +136,13 @@ export type {
   LikeCommentResult,
   GetRepliesResult,
 } from './CommentsService';
+
+// Block system
+export { BlockService } from './BlockService';
+export type {
+  BlockReason,
+  BlockedUser,
+  BlockResult,
+  BlockStatusResult,
+  BlockedUsersResult,
+} from './BlockService';
