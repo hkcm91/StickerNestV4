@@ -51,6 +51,9 @@ export interface LabHeaderProps {
   demoStatus?: 'idle' | 'loading' | 'ready' | 'error';
   demoLabel?: string;
   demoError?: string | null;
+  // Testing Panel
+  onToggleTesting?: () => void;
+  showTesting?: boolean;
 }
 
 export const LabHeader: React.FC<LabHeaderProps> = ({
@@ -87,6 +90,8 @@ export const LabHeader: React.FC<LabHeaderProps> = ({
   demoStatus = 'idle',
   demoLabel,
   demoError,
+  onToggleTesting,
+  showTesting = false,
 }) => {
   const demoIsActive = demoEnabled && demoStatus === 'ready';
   const demoIsLoading = demoStatus === 'loading';
@@ -547,6 +552,31 @@ export const LabHeader: React.FC<LabHeaderProps> = ({
           >
             <SNIcon name="sparkles" size="sm" />
             AI
+          </button>
+        )}
+
+        {/* Testing Panel Toggle */}
+        {onToggleTesting && (
+          <button
+            onClick={onToggleTesting}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '6px 12px',
+              background: showTesting ? 'linear-gradient(135deg, rgba(34, 197, 94, 0.15) 0%, rgba(16, 185, 129, 0.15) 100%)' : 'transparent',
+              border: `1px solid ${showTesting ? theme.success : theme.border}`,
+              borderRadius: 6,
+              color: showTesting ? theme.success : theme.text.secondary,
+              fontSize: 12,
+              fontWeight: 500,
+              cursor: 'pointer',
+              transition: 'all 0.15s',
+            }}
+            title="Widget Testing Panel"
+          >
+            <SNIcon name="shield" size="sm" />
+            Test
           </button>
         )}
 

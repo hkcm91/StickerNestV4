@@ -1,0 +1,26 @@
+/**
+ * StickerNest Widget Lab - Services Index
+ *
+ * Exports all testing and validation services.
+ */
+
+// Lifecycle Testing
+export { LifecycleTestService, getLifecycleTestService } from './LifecycleTestService';
+
+// Event Simulation
+export { EventSimulatorService, getEventSimulatorService } from './EventSimulatorService';
+
+// Data Binding Testing
+export { DataBindingTestService, getDataBindingTestService } from './DataBindingTestService';
+
+// Hierarchy Testing
+export { HierarchyTestService, getHierarchyTestService } from './HierarchyTestService';
+
+// Protocol Compliance
+export { ProtocolComplianceService, getProtocolComplianceService } from './ProtocolComplianceService';
+
+// Theme Auditing
+export { ThemeAuditService, getThemeAuditService } from './ThemeAuditService';
+
+// Test Report Generation
+export { TestReportService, getTestReportService } from './TestReportService';

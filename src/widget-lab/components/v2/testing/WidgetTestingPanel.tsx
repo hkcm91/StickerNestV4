@@ -1,0 +1,1082 @@
+/**
+ * StickerNest Widget Lab - Widget Testing Panel
+ *
+ * Consolidated testing panel that provides:
+ * - Lifecycle hook testing
+ * - Event simulation
+ * - Data binding tests
+ * - Protocol compliance checks
+ * - Theme auditing
+ * - Test reports & publish readiness
+ */
+
+import React, { useState, useCallback, useMemo } from 'react';
+import { SNIcon } from '../../../../shared-ui/SNIcon';
+import { theme } from '../../../theme';
+import type { WidgetInstance } from '../../../../types/domain';
+import type { WidgetManifest } from '../../../../types/manifest';
+import type {
+  LifecycleTestResult,
+  EventSimulationResult,
+  DataBindingTestResult,
+  ProtocolComplianceResult,
+  ThemeAuditResult,
+  WidgetTestReport,
+  PublishReadinessReport,
+} from '../../../types/testing.types';
+
+import {
+  getLifecycleTestService,
+  getEventSimulatorService,
+  getDataBindingTestService,
+  getProtocolComplianceService,
+  getThemeAuditService,
+  getTestReportService,
+} from '../../../services';
+
+// =============================================================================
+// TYPES
+// =============================================================================
+
+type TestingTab = 'lifecycle' | 'events' | 'data' | 'compliance' | 'theme' | 'report';
+
+interface WidgetTestingPanelProps {
+  widget: WidgetInstance | null;
+  manifest: WidgetManifest | null;
+  onClose?: () => void;
+}
+
+// =============================================================================
+// COMPONENT
+// =============================================================================
+
+export const WidgetTestingPanel: React.FC<WidgetTestingPanelProps> = ({
+  widget,
+  manifest,
+  onClose,
+}) => {
+  const [activeTab, setActiveTab] = useState<TestingTab>('lifecycle');
+  const [isRunning, setIsRunning] = useState(false);
+
+  // Test results state
+  const [lifecycleResult, setLifecycleResult] = useState<LifecycleTestResult | null>(null);
+  const [eventResults, setEventResults] = useState<EventSimulationResult[]>([]);
+  const [dataBindingResults, setDataBindingResults] = useState<DataBindingTestResult[]>([]);
+  const [complianceResult, setComplianceResult] = useState<ProtocolComplianceResult | null>(null);
+  const [themeAuditResult, setThemeAuditResult] = useState<ThemeAuditResult | null>(null);
+  const [fullReport, setFullReport] = useState<WidgetTestReport | null>(null);
+  const [readinessReport, setReadinessReport] = useState<PublishReadinessReport | null>(null);
+
+  const tabs: Array<{ id: TestingTab; label: string; icon: string }> = [
+    { id: 'lifecycle', label: 'Lifecycle', icon: 'activity' },
+    { id: 'events', label: 'Events', icon: 'zap' },
+    { id: 'data', label: 'Data', icon: 'database' },
+    { id: 'compliance', label: 'Compliance', icon: 'shield' },
+    { id: 'theme', label: 'Theme', icon: 'palette' },
+    { id: 'report', label: 'Report', icon: 'fileText' },
+  ];
+
+  // ===========================================================================
+  // HANDLERS
+  // ===========================================================================
+
+  const runLifecycleTests = useCallback(async () => {
+    if (!widget) return;
+    setIsRunning(true);
+    try {
+      const result = await getLifecycleTestService().testWidget(widget, manifest);
+      setLifecycleResult(result);
+    } finally {
+      setIsRunning(false);
+    }
+  }, [widget, manifest]);
+
+  const simulateEvent = useCallback(async (eventType: string) => {
+    if (!widget) return;
+    setIsRunning(true);
+    try {
+      const result = await getEventSimulatorService().simulateEvent(widget, {
+        type: eventType as any,
+      });
+      setEventResults(prev => [...prev, result]);
+    } finally {
+      setIsRunning(false);
+    }
+  }, [widget]);
+
+  const runDataBindingTests = useCallback(async () => {
+    if (!widget) return;
+    setIsRunning(true);
+    try {
+      const results = await getDataBindingTestService().runAllTests(widget, manifest);
+      setDataBindingResults(results);
+    } finally {
+      setIsRunning(false);
+    }
+  }, [widget, manifest]);
+
+  const runComplianceChecks = useCallback(async () => {
+    if (!widget) return;
+    setIsRunning(true);
+    try {
+      const code = widget.metadata?.generatedContent?.html;
+      const result = await getProtocolComplianceService().runAllChecks(widget, manifest, code);
+      setComplianceResult(result);
+    } finally {
+      setIsRunning(false);
+    }
+  }, [widget, manifest]);
+
+  const runThemeAudit = useCallback(async () => {
+    if (!widget) return;
+    setIsRunning(true);
+    try {
+      const code = widget.metadata?.generatedContent?.html;
+      const result = await getThemeAuditService().auditWidget(widget, code);
+      setThemeAuditResult(result);
+    } finally {
+      setIsRunning(false);
+    }
+  }, [widget]);
+
+  const generateFullReport = useCallback(async () => {
+    if (!widget) return;
+    setIsRunning(true);
+    try {
+      const report = await getTestReportService().generateReport(widget, manifest);
+      setFullReport(report);
+
+      // Also generate readiness report
+      const readiness = getTestReportService().generatePublishReadinessReport(widget, manifest, report);
+      setReadinessReport(readiness);
+
+      // Update individual results
+      if (report.lifecycle) setLifecycleResult(report.lifecycle);
+      if (report.dataBinding) setDataBindingResults(report.dataBinding);
+      if (report.compliance) setComplianceResult(report.compliance);
+      if (report.themeAudit) setThemeAuditResult(report.themeAudit);
+    } finally {
+      setIsRunning(false);
+    }
+  }, [widget, manifest]);
+
+  const exportReport = useCallback((format: 'markdown' | 'json') => {
+    if (!fullReport) return;
+
+    const content = format === 'markdown'
+      ? getTestReportService().exportAsMarkdown(fullReport)
+      : getTestReportService().exportAsJSON(fullReport);
+
+    const blob = new Blob([content], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `widget-test-report.${format === 'markdown' ? 'md' : 'json'}`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }, [fullReport]);
+
+  // ===========================================================================
+  // RENDER HELPERS
+  // ===========================================================================
+
+  const getStatusColor = (status: string) => {
+    switch (status) {
+      case 'pass':
+      case 'compliant':
+        return theme.success;
+      case 'fail':
+      case 'non-compliant':
+        return theme.error;
+      case 'warning':
+      case 'warnings-only':
+      case 'partial':
+        return theme.warning;
+      default:
+        return theme.text.tertiary;
+    }
+  };
+
+  const getStatusIcon = (status: string) => {
+    switch (status) {
+      case 'pass':
+      case 'compliant':
+        return 'check';
+      case 'fail':
+      case 'non-compliant':
+        return 'x';
+      case 'warning':
+      case 'warnings-only':
+      case 'partial':
+        return 'alertTriangle';
+      default:
+        return 'circle';
+    }
+  };
+
+  // ===========================================================================
+  // RENDER
+  // ===========================================================================
+
+  if (!widget) {
+    return (
+      <div style={styles.emptyState}>
+        <SNIcon name="testTube" size="lg" style={{ opacity: 0.5 }} />
+        <p>Select a widget to test</p>
+      </div>
+    );
+  }
+
+  return (
+    <div style={styles.container}>
+      {/* Header */}
+      <div style={styles.header}>
+        <div style={styles.headerTitle}>
+          <SNIcon name="testTube" size="sm" />
+          <span>Widget Testing</span>
+        </div>
+        {onClose && (
+          <button onClick={onClose} style={styles.closeButton}>
+            <SNIcon name="x" size="sm" />
+          </button>
+        )}
+      </div>
+
+      {/* Tabs */}
+      <div style={styles.tabs}>
+        {tabs.map(tab => (
+          <button
+            key={tab.id}
+            onClick={() => setActiveTab(tab.id)}
+            style={{
+              ...styles.tab,
+              ...(activeTab === tab.id ? styles.tabActive : {}),
+            }}
+          >
+            <SNIcon name={tab.icon as any} size="xs" />
+            <span>{tab.label}</span>
+          </button>
+        ))}
+      </div>
+
+      {/* Content */}
+      <div style={styles.content}>
+        {activeTab === 'lifecycle' && (
+          <LifecycleTab
+            result={lifecycleResult}
+            isRunning={isRunning}
+            onRun={runLifecycleTests}
+          />
+        )}
+        {activeTab === 'events' && (
+          <EventsTab
+            widget={widget}
+            results={eventResults}
+            isRunning={isRunning}
+            onSimulate={simulateEvent}
+            onClear={() => setEventResults([])}
+          />
+        )}
+        {activeTab === 'data' && (
+          <DataBindingTab
+            results={dataBindingResults}
+            isRunning={isRunning}
+            onRun={runDataBindingTests}
+          />
+        )}
+        {activeTab === 'compliance' && (
+          <ComplianceTab
+            result={complianceResult}
+            isRunning={isRunning}
+            onRun={runComplianceChecks}
+          />
+        )}
+        {activeTab === 'theme' && (
+          <ThemeAuditTab
+            result={themeAuditResult}
+            isRunning={isRunning}
+            onRun={runThemeAudit}
+          />
+        )}
+        {activeTab === 'report' && (
+          <ReportTab
+            report={fullReport}
+            readinessReport={readinessReport}
+            isRunning={isRunning}
+            onGenerate={generateFullReport}
+            onExport={exportReport}
+          />
+        )}
+      </div>
+    </div>
+  );
+};
+
+// =============================================================================
+// TAB COMPONENTS
+// =============================================================================
+
+interface LifecycleTabProps {
+  result: LifecycleTestResult | null;
+  isRunning: boolean;
+  onRun: () => void;
+}
+
+const LifecycleTab: React.FC<LifecycleTabProps> = ({ result, isRunning, onRun }) => (
+  <div style={styles.tabContent}>
+    <div style={styles.tabHeader}>
+      <h3 style={styles.tabTitle}>Lifecycle Hook Testing</h3>
+      <p style={styles.tabDescription}>
+        Test onMount, onDestroy, and onDataChange hooks
+      </p>
+    </div>
+
+    <button
+      onClick={onRun}
+      disabled={isRunning}
+      style={styles.runButton}
+    >
+      {isRunning ? 'Running...' : 'Run Lifecycle Tests'}
+    </button>
+
+    {result && (
+      <div style={styles.results}>
+        <div style={styles.statusBadge(result.status)}>
+          <SNIcon name={result.status === 'pass' ? 'check' : result.status === 'fail' ? 'x' : 'alertTriangle'} size="xs" />
+          <span>{result.status.toUpperCase()}</span>
+        </div>
+
+        <div style={styles.resultList}>
+          {result.hooks.map((hook, i) => (
+            <div key={i} style={styles.resultItem}>
+              <div style={styles.resultIcon(hook.status)}>
+                <SNIcon name={hook.status === 'pass' ? 'check' : hook.status === 'fail' ? 'x' : 'minus'} size="xs" />
+              </div>
+              <span style={styles.resultLabel}>{hook.hook}</span>
+              <span style={styles.resultValue}>{hook.duration}ms</span>
+            </div>
+          ))}
+        </div>
+
+        {result.errors.length > 0 && (
+          <div style={styles.errorList}>
+            {result.errors.map((error, i) => (
+              <div key={i} style={styles.errorItem}>{error}</div>
+            ))}
+          </div>
+        )}
+      </div>
+    )}
+  </div>
+);
+
+interface EventsTabProps {
+  widget: WidgetInstance;
+  results: EventSimulationResult[];
+  isRunning: boolean;
+  onSimulate: (eventType: string) => void;
+  onClear: () => void;
+}
+
+const EventsTab: React.FC<EventsTabProps> = ({ widget, results, isRunning, onSimulate, onClear }) => {
+  const eventTypes = getEventSimulatorService().getAvailableEventTypes(widget);
+  const detectedHandlers = getEventSimulatorService().getDetectedHandlers(widget);
+
+  return (
+    <div style={styles.tabContent}>
+      <div style={styles.tabHeader}>
+        <h3 style={styles.tabTitle}>Event Simulation</h3>
+        <p style={styles.tabDescription}>
+          Simulate user interactions and custom events
+        </p>
+      </div>
+
+      {detectedHandlers.length > 0 && (
+        <div style={styles.infoBox}>
+          <SNIcon name="info" size="xs" />
+          <span>Detected handlers: {detectedHandlers.join(', ')}</span>
+        </div>
+      )}
+
+      <div style={styles.buttonGrid}>
+        {eventTypes.slice(0, 8).map(eventType => (
+          <button
+            key={eventType}
+            onClick={() => onSimulate(eventType)}
+            disabled={isRunning}
+            style={styles.eventButton}
+          >
+            {eventType}
+          </button>
+        ))}
+      </div>
+
+      {results.length > 0 && (
+        <>
+          <div style={styles.sectionHeader}>
+            <span>Event History ({results.length})</span>
+            <button onClick={onClear} style={styles.clearButton}>Clear</button>
+          </div>
+          <div style={styles.eventHistory}>
+            {results.slice(-10).reverse().map((result, i) => (
+              <div key={i} style={styles.eventItem}>
+                <span style={styles.eventType}>{result.event.type}</span>
+                <span style={styles.eventStatus(result.status)}>{result.status}</span>
+                <span style={styles.eventDuration}>{result.duration}ms</span>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+};
+
+interface DataBindingTabProps {
+  results: DataBindingTestResult[];
+  isRunning: boolean;
+  onRun: () => void;
+}
+
+const DataBindingTab: React.FC<DataBindingTabProps> = ({ results, isRunning, onRun }) => (
+  <div style={styles.tabContent}>
+    <div style={styles.tabHeader}>
+      <h3 style={styles.tabTitle}>Data Binding Tests</h3>
+      <p style={styles.tabDescription}>
+        Test widget behavior with various data scenarios
+      </p>
+    </div>
+
+    <button
+      onClick={onRun}
+      disabled={isRunning}
+      style={styles.runButton}
+    >
+      {isRunning ? 'Running...' : 'Run All Data Tests'}
+    </button>
+
+    {results.length > 0 && (
+      <div style={styles.results}>
+        <div style={styles.resultList}>
+          {results.map((result, i) => (
+            <div key={i} style={styles.resultItem}>
+              <div style={styles.resultIcon(result.status)}>
+                <SNIcon name={result.status === 'pass' ? 'check' : result.status === 'fail' ? 'x' : 'alertTriangle'} size="xs" />
+              </div>
+              <span style={styles.resultLabel}>{result.scenario}</span>
+              <span style={styles.resultValue}>{result.renderTime?.toFixed(1)}ms</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    )}
+  </div>
+);
+
+interface ComplianceTabProps {
+  result: ProtocolComplianceResult | null;
+  isRunning: boolean;
+  onRun: () => void;
+}
+
+const ComplianceTab: React.FC<ComplianceTabProps> = ({ result, isRunning, onRun }) => (
+  <div style={styles.tabContent}>
+    <div style={styles.tabHeader}>
+      <h3 style={styles.tabTitle}>Protocol Compliance</h3>
+      <p style={styles.tabDescription}>
+        Verify widget follows StickerNest protocols
+      </p>
+    </div>
+
+    <button
+      onClick={onRun}
+      disabled={isRunning}
+      style={styles.runButton}
+    >
+      {isRunning ? 'Running...' : 'Run Compliance Checks'}
+    </button>
+
+    {result && (
+      <div style={styles.results}>
+        <div style={styles.statusBadge(result.overallStatus === 'compliant' ? 'pass' : result.overallStatus === 'non-compliant' ? 'fail' : 'warning')}>
+          <SNIcon name={result.overallStatus === 'compliant' ? 'check' : result.overallStatus === 'non-compliant' ? 'x' : 'alertTriangle'} size="xs" />
+          <span>{result.overallStatus.toUpperCase()}</span>
+        </div>
+
+        <div style={styles.statsRow}>
+          <div style={styles.stat}>
+            <span style={styles.statValue}>{result.checksPassed}</span>
+            <span style={styles.statLabel}>Passed</span>
+          </div>
+          <div style={styles.stat}>
+            <span style={{ ...styles.statValue, color: theme.error }}>{result.checksFailed}</span>
+            <span style={styles.statLabel}>Failed</span>
+          </div>
+          <div style={styles.stat}>
+            <span style={{ ...styles.statValue, color: theme.warning }}>{result.checksWarning}</span>
+            <span style={styles.statLabel}>Warnings</span>
+          </div>
+        </div>
+
+        <div style={styles.resultList}>
+          {result.results.filter(r => !r.passed).map((check, i) => (
+            <div key={i} style={styles.complianceItem}>
+              <div style={styles.resultIcon(check.severity === 'error' ? 'fail' : 'warning')}>
+                <SNIcon name={check.severity === 'error' ? 'x' : 'alertTriangle'} size="xs" />
+              </div>
+              <div style={styles.complianceContent}>
+                <span style={styles.complianceId}>{check.checkId}</span>
+                <span style={styles.complianceMessage}>{check.message}</span>
+                {check.suggestion && (
+                  <span style={styles.complianceSuggestion}>{check.suggestion}</span>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    )}
+  </div>
+);
+
+interface ThemeAuditTabProps {
+  result: ThemeAuditResult | null;
+  isRunning: boolean;
+  onRun: () => void;
+}
+
+const ThemeAuditTab: React.FC<ThemeAuditTabProps> = ({ result, isRunning, onRun }) => (
+  <div style={styles.tabContent}>
+    <div style={styles.tabHeader}>
+      <h3 style={styles.tabTitle}>Theme Audit</h3>
+      <p style={styles.tabDescription}>
+        Check for hardcoded values that should use theme tokens
+      </p>
+    </div>
+
+    <button
+      onClick={onRun}
+      disabled={isRunning}
+      style={styles.runButton}
+    >
+      {isRunning ? 'Running...' : 'Run Theme Audit'}
+    </button>
+
+    {result && (
+      <div style={styles.results}>
+        <div style={styles.statusBadge(result.status)}>
+          <SNIcon name={result.status === 'pass' ? 'check' : result.status === 'fail' ? 'x' : 'alertTriangle'} size="xs" />
+          <span>{result.status.toUpperCase()}</span>
+        </div>
+
+        <div style={styles.statsRow}>
+          <div style={styles.stat}>
+            <span style={styles.statValue}>{result.hardcodedValues.length}</span>
+            <span style={styles.statLabel}>Hardcoded</span>
+          </div>
+          <div style={styles.stat}>
+            <span style={{ ...styles.statValue, color: theme.success }}>{result.tokenUsage.total}</span>
+            <span style={styles.statLabel}>Tokens Used</span>
+          </div>
+        </div>
+
+        {result.suggestions.length > 0 && (
+          <>
+            <div style={styles.sectionHeader}>
+              <span>Suggestions</span>
+            </div>
+            <div style={styles.suggestionList}>
+              {result.suggestions.slice(0, 10).map((suggestion, i) => (
+                <div key={i} style={styles.suggestionItem}>
+                  <code style={styles.suggestionOriginal}>{suggestion.original}</code>
+                  <SNIcon name="arrowRight" size="xs" style={{ color: theme.text.tertiary }} />
+                  <code style={styles.suggestionReplacement}>{suggestion.suggested}</code>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+    )}
+  </div>
+);
+
+interface ReportTabProps {
+  report: WidgetTestReport | null;
+  readinessReport: PublishReadinessReport | null;
+  isRunning: boolean;
+  onGenerate: () => void;
+  onExport: (format: 'markdown' | 'json') => void;
+}
+
+const ReportTab: React.FC<ReportTabProps> = ({ report, readinessReport, isRunning, onGenerate, onExport }) => (
+  <div style={styles.tabContent}>
+    <div style={styles.tabHeader}>
+      <h3 style={styles.tabTitle}>Test Report & Readiness</h3>
+      <p style={styles.tabDescription}>
+        Generate comprehensive test report and check publish readiness
+      </p>
+    </div>
+
+    <button
+      onClick={onGenerate}
+      disabled={isRunning}
+      style={styles.runButton}
+    >
+      {isRunning ? 'Generating...' : 'Generate Full Report'}
+    </button>
+
+    {report && (
+      <div style={styles.results}>
+        {/* Readiness Status */}
+        {readinessReport && (
+          <div style={styles.readinessBox(readinessReport.ready)}>
+            <div style={styles.readinessHeader}>
+              <SNIcon name={readinessReport.ready ? 'check' : 'x'} size="sm" />
+              <span>{readinessReport.ready ? 'Ready to Publish' : 'Not Ready to Publish'}</span>
+            </div>
+            {readinessReport.blockers.length > 0 && (
+              <div style={styles.blockerList}>
+                {readinessReport.blockers.map((blocker, i) => (
+                  <div key={i} style={styles.blockerItem}>
+                    <SNIcon name="x" size="xs" />
+                    <span>{blocker}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Summary Stats */}
+        <div style={styles.statsRow}>
+          <div style={styles.stat}>
+            <span style={styles.statValue}>{report.summary.totalTests}</span>
+            <span style={styles.statLabel}>Total</span>
+          </div>
+          <div style={styles.stat}>
+            <span style={{ ...styles.statValue, color: theme.success }}>{report.summary.passed}</span>
+            <span style={styles.statLabel}>Passed</span>
+          </div>
+          <div style={styles.stat}>
+            <span style={{ ...styles.statValue, color: theme.error }}>{report.summary.failed}</span>
+            <span style={styles.statLabel}>Failed</span>
+          </div>
+          <div style={styles.stat}>
+            <span style={{ ...styles.statValue, color: theme.warning }}>{report.summary.warnings}</span>
+            <span style={styles.statLabel}>Warnings</span>
+          </div>
+        </div>
+
+        {/* Export Buttons */}
+        <div style={styles.exportButtons}>
+          <button onClick={() => onExport('markdown')} style={styles.exportButton}>
+            <SNIcon name="fileText" size="xs" />
+            Export Markdown
+          </button>
+          <button onClick={() => onExport('json')} style={styles.exportButton}>
+            <SNIcon name="code" size="xs" />
+            Export JSON
+          </button>
+        </div>
+
+        {/* Recommendations */}
+        {report.recommendations.length > 0 && (
+          <>
+            <div style={styles.sectionHeader}>
+              <span>Recommendations</span>
+            </div>
+            <div style={styles.recommendationList}>
+              {report.recommendations.map((rec, i) => (
+                <div key={i} style={styles.recommendationItem}>
+                  <SNIcon name="info" size="xs" />
+                  <span>{rec}</span>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+    )}
+  </div>
+);
+
+// =============================================================================
+// STYLES
+// =============================================================================
+
+const styles: Record<string, React.CSSProperties | ((...args: any[]) => React.CSSProperties)> = {
+  container: {
+    display: 'flex',
+    flexDirection: 'column',
+    height: '100%',
+    background: theme.bg.primary,
+    color: theme.text.primary,
+  },
+  header: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: '12px 16px',
+    borderBottom: `1px solid ${theme.border}`,
+  },
+  headerTitle: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 8,
+    fontSize: 14,
+    fontWeight: 600,
+  },
+  closeButton: {
+    padding: 4,
+    background: 'transparent',
+    border: 'none',
+    borderRadius: 4,
+    color: theme.text.tertiary,
+    cursor: 'pointer',
+  },
+  tabs: {
+    display: 'flex',
+    padding: '0 8px',
+    borderBottom: `1px solid ${theme.border}`,
+    overflowX: 'auto',
+  },
+  tab: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 4,
+    padding: '10px 12px',
+    background: 'transparent',
+    border: 'none',
+    borderBottom: '2px solid transparent',
+    color: theme.text.tertiary,
+    fontSize: 11,
+    fontWeight: 500,
+    cursor: 'pointer',
+    whiteSpace: 'nowrap',
+  },
+  tabActive: {
+    color: theme.text.primary,
+    borderBottomColor: theme.accentPurple,
+  },
+  content: {
+    flex: 1,
+    overflow: 'auto',
+    padding: 16,
+  },
+  emptyState: {
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: '100%',
+    gap: 12,
+    color: theme.text.tertiary,
+  },
+  tabContent: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 16,
+  },
+  tabHeader: {
+    marginBottom: 8,
+  },
+  tabTitle: {
+    margin: 0,
+    fontSize: 14,
+    fontWeight: 600,
+  },
+  tabDescription: {
+    margin: '4px 0 0',
+    fontSize: 12,
+    color: theme.text.tertiary,
+  },
+  runButton: {
+    padding: '10px 16px',
+    background: theme.accentPurple,
+    border: 'none',
+    borderRadius: 6,
+    color: 'white',
+    fontSize: 13,
+    fontWeight: 500,
+    cursor: 'pointer',
+  },
+  results: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 12,
+  },
+  statusBadge: (status: string) => ({
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 6,
+    padding: '6px 12px',
+    background: status === 'pass' ? 'rgba(34, 197, 94, 0.15)' :
+      status === 'fail' ? 'rgba(239, 68, 68, 0.15)' :
+      'rgba(245, 158, 11, 0.15)',
+    borderRadius: 6,
+    color: status === 'pass' ? theme.success :
+      status === 'fail' ? theme.error :
+      theme.warning,
+    fontSize: 12,
+    fontWeight: 500,
+    alignSelf: 'flex-start',
+  }),
+  resultList: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 4,
+  },
+  resultItem: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 8,
+    padding: '8px 12px',
+    background: theme.bg.secondary,
+    borderRadius: 6,
+  },
+  resultIcon: (status: string) => ({
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 20,
+    height: 20,
+    borderRadius: '50%',
+    background: status === 'pass' ? 'rgba(34, 197, 94, 0.2)' :
+      status === 'fail' ? 'rgba(239, 68, 68, 0.2)' :
+      'rgba(107, 114, 128, 0.2)',
+    color: status === 'pass' ? theme.success :
+      status === 'fail' ? theme.error :
+      theme.text.tertiary,
+  }),
+  resultLabel: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: 500,
+  },
+  resultValue: {
+    fontSize: 11,
+    color: theme.text.tertiary,
+    fontFamily: 'monospace',
+  },
+  errorList: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 4,
+    padding: 12,
+    background: 'rgba(239, 68, 68, 0.1)',
+    borderRadius: 6,
+    border: `1px solid ${theme.error}30`,
+  },
+  errorItem: {
+    fontSize: 11,
+    color: theme.error,
+  },
+  infoBox: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 8,
+    padding: '8px 12px',
+    background: 'rgba(59, 130, 246, 0.1)',
+    borderRadius: 6,
+    fontSize: 11,
+    color: theme.info,
+  },
+  buttonGrid: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(4, 1fr)',
+    gap: 8,
+  },
+  eventButton: {
+    padding: '8px 12px',
+    background: theme.bg.secondary,
+    border: `1px solid ${theme.border}`,
+    borderRadius: 6,
+    color: theme.text.primary,
+    fontSize: 11,
+    cursor: 'pointer',
+  },
+  sectionHeader: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    fontSize: 12,
+    fontWeight: 500,
+    color: theme.text.secondary,
+  },
+  clearButton: {
+    padding: '4px 8px',
+    background: 'transparent',
+    border: 'none',
+    color: theme.text.tertiary,
+    fontSize: 11,
+    cursor: 'pointer',
+  },
+  eventHistory: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 4,
+    maxHeight: 200,
+    overflow: 'auto',
+  },
+  eventItem: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 8,
+    padding: '6px 10px',
+    background: theme.bg.secondary,
+    borderRadius: 4,
+    fontSize: 11,
+  },
+  eventType: {
+    flex: 1,
+    fontWeight: 500,
+  },
+  eventStatus: (status: string) => ({
+    padding: '2px 6px',
+    borderRadius: 3,
+    background: status === 'handled' ? 'rgba(34, 197, 94, 0.15)' :
+      status === 'error' ? 'rgba(239, 68, 68, 0.15)' :
+      'rgba(107, 114, 128, 0.15)',
+    color: status === 'handled' ? theme.success :
+      status === 'error' ? theme.error :
+      theme.text.tertiary,
+    fontSize: 10,
+  }),
+  eventDuration: {
+    color: theme.text.tertiary,
+    fontFamily: 'monospace',
+  },
+  statsRow: {
+    display: 'flex',
+    gap: 16,
+    padding: '12px 0',
+  },
+  stat: {
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    gap: 2,
+  },
+  statValue: {
+    fontSize: 20,
+    fontWeight: 600,
+  },
+  statLabel: {
+    fontSize: 10,
+    color: theme.text.tertiary,
+    textTransform: 'uppercase',
+  },
+  complianceItem: {
+    display: 'flex',
+    gap: 8,
+    padding: '10px 12px',
+    background: theme.bg.secondary,
+    borderRadius: 6,
+  },
+  complianceContent: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 2,
+    flex: 1,
+  },
+  complianceId: {
+    fontSize: 10,
+    color: theme.text.tertiary,
+    fontFamily: 'monospace',
+  },
+  complianceMessage: {
+    fontSize: 12,
+  },
+  complianceSuggestion: {
+    fontSize: 11,
+    color: theme.accentPurple,
+    fontStyle: 'italic',
+  },
+  suggestionList: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 6,
+  },
+  suggestionItem: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 8,
+    padding: '6px 10px',
+    background: theme.bg.secondary,
+    borderRadius: 4,
+  },
+  suggestionOriginal: {
+    padding: '2px 6px',
+    background: 'rgba(239, 68, 68, 0.1)',
+    borderRadius: 3,
+    color: theme.error,
+    fontSize: 11,
+  },
+  suggestionReplacement: {
+    padding: '2px 6px',
+    background: 'rgba(34, 197, 94, 0.1)',
+    borderRadius: 3,
+    color: theme.success,
+    fontSize: 11,
+  },
+  readinessBox: (ready: boolean) => ({
+    padding: 16,
+    background: ready ? 'rgba(34, 197, 94, 0.1)' : 'rgba(239, 68, 68, 0.1)',
+    border: `1px solid ${ready ? theme.success : theme.error}30`,
+    borderRadius: 8,
+  }),
+  readinessHeader: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 8,
+    fontSize: 14,
+    fontWeight: 600,
+  },
+  blockerList: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 4,
+    marginTop: 12,
+  },
+  blockerItem: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 6,
+    fontSize: 12,
+    color: theme.error,
+  },
+  exportButtons: {
+    display: 'flex',
+    gap: 8,
+  },
+  exportButton: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 6,
+    padding: '8px 12px',
+    background: theme.bg.secondary,
+    border: `1px solid ${theme.border}`,
+    borderRadius: 6,
+    color: theme.text.primary,
+    fontSize: 12,
+    cursor: 'pointer',
+  },
+  recommendationList: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 4,
+  },
+  recommendationItem: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 8,
+    padding: '8px 12px',
+    background: 'rgba(59, 130, 246, 0.1)',
+    borderRadius: 6,
+    fontSize: 12,
+    color: theme.info,
+  },
+};
+
+export default WidgetTestingPanel;
