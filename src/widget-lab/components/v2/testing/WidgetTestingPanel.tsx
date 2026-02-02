@@ -42,12 +42,14 @@ import {
 import type { PerformanceMetrics } from '../../../services/PerformanceProfilerService';
 import { PermissionAuditPanel } from '../permissions/PermissionAuditPanel';
 import { AITrustSettings } from '../permissions/AITrustSettings';
+import { AIMemoryViewer } from '../ai-memory';
+import { useAIMemory } from '../../../../hooks/useAIMemory';
 
 // =============================================================================
 // TYPES
 // =============================================================================
 
-type TestingTab = 'lifecycle' | 'events' | 'data' | 'hierarchy' | 'accessibility' | 'compliance' | 'theme' | 'performance' | 'permissions' | 'report' | 'publish';
+type TestingTab = 'lifecycle' | 'events' | 'data' | 'hierarchy' | 'accessibility' | 'compliance' | 'theme' | 'performance' | 'permissions' | 'memory' | 'report' | 'publish';
 
 interface WidgetTestingPanelProps {
   widget: WidgetInstance | null;
@@ -88,6 +90,7 @@ export const WidgetTestingPanel: React.FC<WidgetTestingPanelProps> = ({
     { id: 'theme', label: 'Theme', icon: 'palette' },
     { id: 'performance', label: 'Perf', icon: 'gauge' },
     { id: 'permissions', label: 'Permissions', icon: 'shield' },
+    { id: 'memory', label: 'Memory', icon: 'database' },
     { id: 'report', label: 'Report', icon: 'fileText' },
     { id: 'publish', label: 'Publish', icon: 'package' },
   ];
@@ -359,6 +362,9 @@ export const WidgetTestingPanel: React.FC<WidgetTestingPanelProps> = ({
         )}
         {activeTab === 'permissions' && (
           <PermissionsTab />
+        )}
+        {activeTab === 'memory' && (
+          <MemoryTab widgetId={widget.id} widgetName={manifest?.name} />
         )}
         {activeTab === 'report' && (
           <ReportTab
@@ -1371,6 +1377,60 @@ const PermissionsTab: React.FC = () => {
         {activeSubTab === 'audit' && <PermissionAuditPanel />}
         {activeSubTab === 'settings' && <AITrustSettings />}
       </div>
+    </div>
+  );
+};
+
+interface MemoryTabProps {
+  widgetId: string;
+  widgetName?: string;
+}
+
+const MemoryTab: React.FC<MemoryTabProps> = ({ widgetId, widgetName }) => {
+  const {
+    memories,
+    filteredMemories,
+    selectedMemory,
+    stats,
+    isLoading,
+    error,
+    forget,
+    forgetAll,
+    updateImportance,
+    selectMemory,
+    recall,
+    refreshStats,
+    search,
+  } = useAIMemory(widgetId);
+
+  const handleSelectMemory = React.useCallback((memory: any) => {
+    selectMemory(memory.id);
+  }, [selectMemory]);
+
+  const handleSearch = React.useCallback(async (query: string) => {
+    if (query.trim()) {
+      await search(query);
+    }
+  }, [search]);
+
+  return (
+    <div style={{ height: '100%', minHeight: 500 }}>
+      <AIMemoryViewer
+        widgetId={widgetId}
+        widgetName={widgetName}
+        memories={memories}
+        stats={stats}
+        isLoading={isLoading}
+        error={error}
+        selectedMemoryId={selectedMemory?.id}
+        onSelectMemory={handleSelectMemory}
+        onDeleteMemory={forget}
+        onDeleteAll={forgetAll}
+        onUpdateImportance={updateImportance}
+        onSearch={handleSearch}
+        onRefresh={() => recall()}
+        onRefreshStats={refreshStats}
+      />
     </div>
   );
 };
