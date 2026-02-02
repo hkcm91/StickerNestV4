@@ -64,6 +64,8 @@ import { pipelineTemplateService } from '../services/pipelineTemplateService';
 import { listAllPipelines, savePipeline, createConnection } from '../services/pipelinesClient';
 import { PipelineRuntime } from '../runtime/PipelineRuntime';
 import { detectCompatiblePorts, extractPorts } from '../runtime/PortCompatibility';
+import { getWidgetPipelineAI } from '../ai/WidgetPipelineAI';
+import type { PipelineSuggestion } from '../ai/PipelineExplainerService';
 
 // Import hooks and utilities
 import { useLabHistory, useHistoryKeyboardShortcuts } from './hooks/useLabHistory';
@@ -1646,6 +1648,197 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
   }, [session.plannedNodes.nodes, generatePlannedNode]);
 
   // =========================================================================
+  // AI ASSISTANT BLUEPRINT HANDLING
+  // =========================================================================
+
+  /**
+   * Handle applying a blueprint suggestion from the AI Assistant
+   * Supports: add-widget, add-connection, modify-widget
+   */
+  const handleApplyBlueprint = useCallback(async (suggestion: PipelineSuggestion) => {
+    if (!suggestion.blueprint) {
+      toast.error('No blueprint available for this suggestion');
+      return;
+    }
+
+    const blueprint = suggestion.blueprint;
+
+    switch (suggestion.type) {
+      case 'add-widget': {
+        // Create a planned node with the blueprint's widget prompt
+        if (!blueprint.widgetPrompt) {
+          toast.error('No widget prompt in blueprint');
+          return;
+        }
+
+        const existingPlanned = Array.from(session.plannedNodes.nodes.values())
+          .filter(p => p.parentId === null);
+        const order = existingPlanned.length;
+
+        const newNode = createPlannedNode(null, suggestion.title, order);
+        // Set the description from the blueprint prompt so it's ready to generate
+        newNode.description = blueprint.widgetPrompt;
+        newNode.status = 'described';
+
+        // Store suggested ports in the node for later use
+        if (blueprint.suggestedPorts) {
+          (newNode as any).suggestedPorts = blueprint.suggestedPorts;
+        }
+
+        setSession(prev => {
+          const nodes = new Map(prev.plannedNodes.nodes);
+          nodes.set(newNode.id, newNode);
+          return {
+            ...prev,
+            plannedNodes: {
+              ...prev.plannedNodes,
+              nodes,
+              selectedPlannedId: newNode.id,
+            },
+            selectedNodeIds: new Set(),
+          };
+        }, `Add planned widget: ${suggestion.title}`);
+
+        toast.success(`Created planned widget: ${suggestion.title}`, { duration: 3000 });
+
+        // Log the action
+        const logEntry: LogEntry = {
+          id: generateTimelineEventId(),
+          timestamp: Date.now(),
+          severity: 'info',
+          category: 'system',
+          message: `AI suggestion applied: Created planned widget "${suggestion.title}"`,
+          details: { blueprint },
+        };
+        logsRef.current = [...logsRef.current, logEntry];
+        setLogs([...logsRef.current]);
+        break;
+      }
+
+      case 'add-connection': {
+        // Create connection via the active pipeline
+        if (!activePipeline) {
+          toast.error('No active pipeline to add connection to');
+          return;
+        }
+
+        if (!blueprint.connections || blueprint.connections.length === 0) {
+          toast.error('No connection details in blueprint');
+          return;
+        }
+
+        for (const connDef of blueprint.connections) {
+          const fromNode = activePipeline.nodes.find(n => n.id === connDef.fromNodeId);
+          if (!fromNode) {
+            toast.error(`Source node not found: ${connDef.fromNodeId}`);
+            continue;
+          }
+
+          // For "toPort" without toNodeId, we need to find a compatible target
+          // This would require additional logic based on the pipeline structure
+          // For now, we'll skip if no explicit target is provided
+          toast.info(`Connection suggestion noted: ${connDef.fromPort} → ${connDef.toPort}`);
+        }
+        break;
+      }
+
+      case 'modify-widget': {
+        // Call WidgetPipelineAI.modifyWidget()
+        if (!blueprint.codeChanges) {
+          toast.error('No modification instructions in blueprint');
+          return;
+        }
+
+        // Find the widget to modify - check if there's a target in the suggestion
+        // For now, use the currently selected widget
+        const selectedWidgetId = Array.from(session.selectedNodeIds)[0];
+        if (!selectedWidgetId) {
+          toast.error('No widget selected to modify');
+          return;
+        }
+
+        toast.info('Starting widget modification...', { duration: 2000 });
+
+        try {
+          const ai = getWidgetPipelineAI();
+          const result = await ai.modifyWidget({
+            widgetId: selectedWidgetId,
+            instructions: blueprint.codeChanges,
+            modificationType: 'add-feature',
+          });
+
+          if (result.success && result.widget) {
+            toast.success(`Widget modified: ${result.widget.manifest.name}`, { duration: 3000 });
+
+            // Log success
+            const logEntry: LogEntry = {
+              id: generateTimelineEventId(),
+              timestamp: Date.now(),
+              severity: 'info',
+              category: 'system',
+              message: `AI modification applied to widget`,
+              details: { draftId: result.widget.id, explanation: result.explanation },
+            };
+            logsRef.current = [...logsRef.current, logEntry];
+            setLogs([...logsRef.current]);
+          } else {
+            toast.error(result.errors?.join(', ') || 'Modification failed');
+          }
+        } catch (error) {
+          toast.error(error instanceof Error ? error.message : 'Modification failed');
+        }
+        break;
+      }
+
+      case 'restructure': {
+        toast.info('Restructure suggestions require manual implementation');
+        break;
+      }
+
+      default:
+        toast.error(`Unknown suggestion type: ${suggestion.type}`);
+    }
+  }, [activePipeline, session.plannedNodes.nodes, session.selectedNodeIds, setSession, toast, setLogs]);
+
+  /**
+   * Handle AI suggestion to add a new widget
+   * Creates a planned node with the suggested prompt and ports
+   */
+  const handleSuggestWidget = useCallback((prompt: string, ports?: { inputs?: any[]; outputs?: any[] }) => {
+    const existingPlanned = Array.from(session.plannedNodes.nodes.values())
+      .filter(p => p.parentId === null);
+    const order = existingPlanned.length;
+
+    // Create a name from the prompt (first few words)
+    const name = prompt.split(' ').slice(0, 4).join(' ').substring(0, 30);
+
+    const newNode = createPlannedNode(null, name || 'AI Suggested Widget', order);
+    newNode.description = prompt;
+    newNode.status = 'described';
+
+    // Store suggested ports for generation
+    if (ports) {
+      (newNode as any).suggestedPorts = ports;
+    }
+
+    setSession(prev => {
+      const nodes = new Map(prev.plannedNodes.nodes);
+      nodes.set(newNode.id, newNode);
+      return {
+        ...prev,
+        plannedNodes: {
+          ...prev.plannedNodes,
+          nodes,
+          selectedPlannedId: newNode.id,
+        },
+        selectedNodeIds: new Set(),
+      };
+    }, `AI suggested widget: ${name}`);
+
+    toast.success(`Created planned widget from AI suggestion`, { duration: 3000 });
+  }, [session.plannedNodes.nodes, setSession, toast]);
+
+  // =========================================================================
   // TIMELINE ACTIONS
   // =========================================================================
 
@@ -2103,18 +2296,21 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
 
     // Add suggested inputs/outputs
     if (template.suggestedInputs) {
-      newNode.plannedInputs = template.suggestedInputs.map(name => ({
-        id: `input-${name}`,
+      newNode.plannedInputs = template.suggestedInputs.map((name, idx) => ({
+        id: `input-${idx}-${name.replace('[]', '')}`,
         name: name.replace('[]', ''),
-        type: name.includes('[]') ? 'array' : 'any',
+        description: `Input port for ${name.replace('[]', '')}`,
+        expectedType: name.includes('[]') ? 'array' : 'any',
         required: true,
       }));
     }
     if (template.suggestedOutputs) {
-      newNode.plannedOutputs = template.suggestedOutputs.map(name => ({
-        id: `output-${name}`,
+      newNode.plannedOutputs = template.suggestedOutputs.map((name, idx) => ({
+        id: `output-${idx}-${name}`,
         name,
-        type: 'any',
+        description: `Output port for ${name}`,
+        expectedType: 'any',
+        required: false,
       }));
     }
 
@@ -2163,20 +2359,21 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
     newNode.suggestedCategory = widget.category as any;
 
     // Add inputs from the widget
-    newNode.plannedInputs = widget.inputs.map(input => ({
-      id: `input-${input.id}`,
+    newNode.plannedInputs = widget.inputs.map((input, idx) => ({
+      id: `input-${idx}-${input.id}`,
       name: input.name,
-      type: input.type,
-      description: input.description,
+      description: input.description || `Input: ${input.name}`,
+      expectedType: input.type,
       required: true,
     }));
 
     // Add outputs from the widget
-    newNode.plannedOutputs = widget.outputs.map(output => ({
-      id: `output-${output.id}`,
+    newNode.plannedOutputs = widget.outputs.map((output, idx) => ({
+      id: `output-${idx}-${output.id}`,
       name: output.name,
-      type: output.type,
-      description: output.description,
+      description: output.description || `Output: ${output.name}`,
+      expectedType: output.type,
+      required: false,
     }));
 
     setSession(prev => {
@@ -2413,6 +2610,7 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
                 session={session}
                 runtime={runtime}
                 widgetsMap={widgetsMap}
+                manifests={registryManifestsRef.current}
                 pipelines={activePipelines}
                 connectionActivity={pipelineActivity}
                 demoActive={demoEnabled && demoStatus === 'ready'}
@@ -2665,6 +2863,10 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
               onGeneratePlannedNode={generatePlannedNode}
               onUpdatePlannedNode={updatePlannedNode}
               onGenerateAll={generateAllPlanned}
+              pipeline={activePipeline}
+              manifests={registryManifestsRef.current}
+              onApplyBlueprint={handleApplyBlueprint}
+              onSuggestWidget={handleSuggestWidget}
             />
             </div>
           </>

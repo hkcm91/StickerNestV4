@@ -1,0 +1,338 @@
+/**
+ * StickerNest Widget Lab - Lab Widget Renderer
+ *
+ * Renders individual widgets in sandboxed iframes for the Widget Lab.
+ * A simplified version of the main app's widget rendering without
+ * all the editing/interaction complexity.
+ *
+ * Features:
+ * - Creates iframe sandbox for widget
+ * - Handles widget initialization and communication
+ * - Cleans up on unmount
+ * - Supports both builtin and generated widgets
+ */
+
+import React, {
+  useRef,
+  useEffect,
+  useCallback,
+  useState,
+  forwardRef,
+  useImperativeHandle,
+} from 'react';
+import { WidgetSandboxHost } from '../../../runtime/WidgetSandboxHost';
+import { EventBus } from '../../../runtime/EventBus';
+import { BUILTIN_WIDGETS } from '../../../widgets/builtin';
+import { theme } from '../../theme';
+import type { WidgetInstance } from '../../../types/domain';
+import type { WidgetManifest } from '../../../types/manifest';
+
+// =============================================================================
+// TYPES
+// =============================================================================
+
+export interface LabWidgetRendererRef {
+  /** Get the current widget state */
+  getState(): any;
+  /** Update widget state */
+  setState(patch: any): void;
+  /** Force refresh the widget */
+  refresh(): void;
+  /** Check if widget is ready */
+  isReady(): boolean;
+}
+
+export interface LabWidgetRendererProps {
+  /** Widget instance to render */
+  widget: WidgetInstance;
+  /** Widget manifest (null if not found) */
+  manifest: WidgetManifest | null;
+  /** Event bus for widget communication */
+  eventBus: EventBus;
+  /** Whether the runtime is active */
+  isRunning?: boolean;
+  /** Debug mode - shows additional info */
+  debugMode?: boolean;
+  /** Optional generated HTML for AI-created widgets */
+  generatedHtml?: string;
+  /** Callback when widget errors */
+  onError?: (error: Error) => void;
+  /** Callback when widget is ready */
+  onReady?: () => void;
+}
+
+type RenderState = 'loading' | 'ready' | 'error' | 'not-found';
+
+// =============================================================================
+// COMPONENT
+// =============================================================================
+
+export const LabWidgetRenderer = forwardRef<LabWidgetRendererRef, LabWidgetRendererProps>(
+  function LabWidgetRenderer(
+    {
+      widget,
+      manifest,
+      eventBus,
+      isRunning = false,
+      debugMode = false,
+      generatedHtml,
+      onError,
+      onReady,
+    },
+    ref
+  ) {
+    // Refs
+    const containerRef = useRef<HTMLDivElement>(null);
+    const sandboxRef = useRef<WidgetSandboxHost | null>(null);
+    const mountedRef = useRef(false);
+
+    // State
+    const [renderState, setRenderState] = useState<RenderState>('loading');
+    const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+    // ==========================================================================
+    // SANDBOX MANAGEMENT
+    // ==========================================================================
+
+    const createSandbox = useCallback(async () => {
+      if (!containerRef.current || !manifest) {
+        setRenderState('not-found');
+        return;
+      }
+
+      // Clean up existing sandbox
+      if (sandboxRef.current) {
+        sandboxRef.current.destroy();
+        sandboxRef.current = null;
+      }
+
+      try {
+        // Check for builtin widget
+        const builtin = BUILTIN_WIDGETS[widget.widgetDefId];
+
+        // Determine asset base URL
+        const isBuiltin = !!builtin;
+        const assetBaseUrl = isBuiltin
+          ? `/widgets/${widget.widgetDefId}`
+          : `/widgets/${widget.widgetDefId}`;
+
+        // Resolve builtin HTML (can be string or lazy function)
+        let builtinHtml: string | undefined;
+        if (builtin?.html) {
+          builtinHtml = typeof builtin.html === 'function' ? builtin.html() : builtin.html;
+        }
+
+        // Create sandbox host
+        const sandbox = WidgetSandboxHost.fromConfig(
+          {
+            widgetInstance: widget,
+            manifest,
+            assetBaseUrl,
+            debugEnabled: debugMode,
+            generatedHtml: generatedHtml || builtinHtml,
+            canvasContext: {
+              mode: 'view',
+              width: 1200,
+              height: 800,
+              zoom: 1,
+              theme: 'dark',
+            },
+          },
+          eventBus
+        );
+
+        // Set debug callback
+        sandbox.setDebugCallback((msg) => {
+          if (debugMode) {
+            console.log(`[LabWidget:${manifest.name}]`, msg.level, msg.message, msg.data);
+          }
+        });
+
+        // Mount sandbox
+        await sandbox.mount(containerRef.current);
+
+        sandboxRef.current = sandbox;
+        setRenderState('ready');
+        onReady?.();
+      } catch (err) {
+        const error = err instanceof Error ? err : new Error('Failed to create widget sandbox');
+        console.error('[LabWidgetRenderer] Error creating sandbox:', error);
+        setRenderState('error');
+        setErrorMessage(error.message);
+        onError?.(error);
+      }
+    }, [widget, manifest, eventBus, debugMode, generatedHtml, onError, onReady]);
+
+    // ==========================================================================
+    // LIFECYCLE
+    // ==========================================================================
+
+    // Mount sandbox on initial render
+    useEffect(() => {
+      if (!mountedRef.current) {
+        mountedRef.current = true;
+        createSandbox();
+      }
+
+      return () => {
+        // Cleanup on unmount
+        if (sandboxRef.current) {
+          sandboxRef.current.destroy();
+          sandboxRef.current = null;
+        }
+        mountedRef.current = false;
+      };
+    }, [createSandbox]);
+
+    // Handle size changes
+    useEffect(() => {
+      if (sandboxRef.current && renderState === 'ready') {
+        sandboxRef.current.sendResize(widget.width, widget.height);
+      }
+    }, [widget.width, widget.height, renderState]);
+
+    // ==========================================================================
+    // IMPERATIVE HANDLE
+    // ==========================================================================
+
+    useImperativeHandle(
+      ref,
+      () => ({
+        getState: () => sandboxRef.current?.getState() || {},
+        setState: (patch) => sandboxRef.current?.setState(patch),
+        refresh: () => {
+          setRenderState('loading');
+          createSandbox();
+        },
+        isReady: () => renderState === 'ready',
+      }),
+      [createSandbox, renderState]
+    );
+
+    // ==========================================================================
+    // RENDER STATES
+    // ==========================================================================
+
+    // No manifest - widget not found
+    if (!manifest) {
+      return (
+        <div style={styles.stateContainer}>
+          <div style={styles.iconWrapper}>
+            <span style={{ fontSize: 24 }}>❓</span>
+          </div>
+          <div style={styles.stateTitle}>Widget Not Found</div>
+          <div style={styles.stateSubtitle}>{widget.widgetDefId}</div>
+        </div>
+      );
+    }
+
+    // Loading state
+    if (renderState === 'loading') {
+      return (
+        <div style={styles.stateContainer}>
+          <div style={styles.spinner} />
+          <div style={styles.stateTitle}>Loading Widget</div>
+          <div style={styles.stateSubtitle}>{manifest.name}</div>
+        </div>
+      );
+    }
+
+    // Error state
+    if (renderState === 'error') {
+      return (
+        <div style={styles.stateContainer}>
+          <div style={styles.iconWrapper}>
+            <span style={{ fontSize: 24, color: theme.error }}>⚠️</span>
+          </div>
+          <div style={{ ...styles.stateTitle, color: theme.error }}>Widget Error</div>
+          <div style={styles.stateSubtitle}>{errorMessage || 'Unknown error'}</div>
+        </div>
+      );
+    }
+
+    // Ready - render iframe container
+    return (
+      <div
+        ref={containerRef}
+        style={{
+          width: '100%',
+          height: '100%',
+          position: 'relative',
+          overflow: 'hidden',
+          background: 'transparent',
+        }}
+      />
+    );
+  }
+);
+
+// =============================================================================
+// STYLES
+// =============================================================================
+
+const styles: Record<string, React.CSSProperties> = {
+  stateContainer: {
+    width: '100%',
+    height: '100%',
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'center',
+    background: 'linear-gradient(135deg, rgba(139, 92, 246, 0.1) 0%, rgba(168, 85, 247, 0.05) 100%)',
+    padding: 16,
+    gap: 8,
+  },
+  iconWrapper: {
+    width: 48,
+    height: 48,
+    borderRadius: '50%',
+    background: 'rgba(139, 92, 246, 0.2)',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stateTitle: {
+    fontSize: 13,
+    fontWeight: 600,
+    color: theme.text.primary,
+    textAlign: 'center',
+  },
+  stateSubtitle: {
+    fontSize: 11,
+    color: theme.text.tertiary,
+    textAlign: 'center',
+    maxWidth: '90%',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+  },
+  spinner: {
+    width: 24,
+    height: 24,
+    border: `2px solid ${theme.border}`,
+    borderTopColor: theme.accentPurple,
+    borderRadius: '50%',
+    animation: 'spin 1s linear infinite',
+  },
+};
+
+// Add keyframes for spinner animation
+if (typeof document !== 'undefined') {
+  const styleSheet = document.createElement('style');
+  styleSheet.textContent = `
+    @keyframes spin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+  `;
+  if (!document.getElementById('lab-widget-renderer-styles')) {
+    styleSheet.id = 'lab-widget-renderer-styles';
+    document.head.appendChild(styleSheet);
+  }
+}
+
+export default LabWidgetRenderer;

@@ -24,7 +24,14 @@ import {
   type PipelineExplanation,
   type PipelineIssueExplanation,
   type PipelineSuggestion,
+  type SuggestionBlueprint,
+  type PipelineContext,
+  type PipelineIssue,
 } from '../../../ai/PipelineExplainerService';
+import {
+  getPipelineAutoFixService,
+  type AutoFixResult,
+} from '../../../ai/PipelineAutoFixService';
 
 // =============================================================================
 // TYPES
@@ -43,10 +50,18 @@ export interface AIAssistantPanelProps {
   pipeline?: Pipeline | null;
   /** Widget manifests for pipeline analysis */
   manifests?: Map<string, WidgetManifest>;
-  /** Callback to apply a blueprint suggestion */
+  /** Callback to apply a blueprint suggestion (handles add-widget, add-connection, modify-widget) */
   onApplyBlueprint?: (suggestion: PipelineSuggestion) => void;
-  /** Callback when AI suggests adding a widget */
+  /** Callback when AI suggests adding a widget with prompt and optional ports */
   onSuggestWidget?: (prompt: string, ports?: { inputs?: any[]; outputs?: any[] }) => void;
+  /** Callback to open code editor for a widget */
+  onEditWidgetCode?: (widgetId: string) => void;
+  /** Callback to view version history for a widget */
+  onViewVersionHistory?: (widgetId: string) => void;
+  /** Callback when a node ID is clicked (for navigation) */
+  onNodeClick?: (nodeId: string) => void;
+  /** Callback when an issue is auto-fixed (to refresh state) */
+  onIssueFixed?: (result: AutoFixResult) => void;
 }
 
 interface ChatMessage {
@@ -62,8 +77,10 @@ interface ChatMessage {
   pipelineIssues?: PipelineIssueExplanation[];
   /** Pipeline improvement suggestions */
   pipelineSuggestions?: PipelineSuggestion[];
+  /** Pipeline strengths analysis */
+  pipelineStrengths?: PipelineStrengthAnalysis;
   /** Message type for special rendering */
-  messageType?: 'text' | 'pipeline-explanation' | 'pipeline-diagnosis' | 'pipeline-suggestions';
+  messageType?: 'text' | 'pipeline-explanation' | 'pipeline-diagnosis' | 'pipeline-suggestions' | 'pipeline-strengths';
 }
 
 interface HierarchyContext {
@@ -90,6 +107,21 @@ interface SuggestedAction {
   disabled?: boolean;
 }
 
+/** Pipeline strength detected during analysis */
+interface PipelineStrength {
+  id: string;
+  category: 'architecture' | 'connections' | 'widgets' | 'performance';
+  title: string;
+  description: string;
+  affectedNodeIds?: string[];
+}
+
+/** Result of analyzing pipeline strengths */
+interface PipelineStrengthAnalysis {
+  strengths: PipelineStrength[];
+  overallScore: number;
+}
+
 // =============================================================================
 // COMPONENT
 // =============================================================================
@@ -107,6 +139,10 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
   manifests,
   onApplyBlueprint,
   onSuggestWidget,
+  onEditWidgetCode,
+  onViewVersionHistory,
+  onNodeClick,
+  onIssueFixed,
 }) => {
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
@@ -124,6 +160,70 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
 
   // Pipeline explainer service
   const explainerService = getPipelineExplainerService();
+
+  // Pipeline auto-fix service
+  const autoFixService = getPipelineAutoFixService();
+
+  // Handler for auto-fixing issues
+  const handleFixIssue = useCallback(async (issue: PipelineIssue) => {
+    if (!pipeline || !manifests) {
+      setMessages(prev => [...prev, {
+        id: `assistant-${Date.now()}`,
+        role: 'assistant',
+        content: 'Cannot fix issue: pipeline or manifests not available.',
+        timestamp: Date.now(),
+      }]);
+      return;
+    }
+
+    setIsProcessing(true);
+    setMessages(prev => [...prev, {
+      id: `user-${Date.now()}`,
+      role: 'user',
+      content: `Fix: ${issue.message}`,
+      timestamp: Date.now(),
+    }]);
+
+    try {
+      const result = await autoFixService.fixIssue({
+        issue,
+        pipeline,
+        manifests,
+        canvasWidgets: widgetsMap || undefined,
+      });
+
+      if (result.success) {
+        setMessages(prev => [...prev, {
+          id: `assistant-${Date.now()}`,
+          role: 'assistant',
+          content: `✓ ${result.message}${result.warnings?.length ? `\n\nNote: ${result.warnings.join(', ')}` : ''}`,
+          timestamp: Date.now(),
+        }]);
+
+        // Notify parent component to refresh state
+        if (onIssueFixed) {
+          onIssueFixed(result);
+        }
+      } else {
+        setMessages(prev => [...prev, {
+          id: `assistant-${Date.now()}`,
+          role: 'assistant',
+          content: `Could not auto-fix: ${result.message}${result.warnings?.length ? `\n\nDetails: ${result.warnings.join(', ')}` : ''}`,
+          timestamp: Date.now(),
+        }]);
+      }
+    } catch (error) {
+      console.error('[AIAssistantPanel] Auto-fix failed:', error);
+      setMessages(prev => [...prev, {
+        id: `assistant-${Date.now()}`,
+        role: 'assistant',
+        content: 'An error occurred while attempting to fix the issue. Please try manually.',
+        timestamp: Date.now(),
+      }]);
+    } finally {
+      setIsProcessing(false);
+    }
+  }, [pipeline, manifests, widgetsMap, autoFixService, onIssueFixed]);
 
   // Build current context
   const context = useCallback((): HierarchyContext => {
@@ -341,6 +441,153 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
     }
   }, [pipeline, manifests, explainerService]);
 
+  /**
+   * Analyze what's working well in the pipeline
+   */
+  const handleAnalyzeStrengths = useCallback(async () => {
+    if (!pipeline || !manifests) {
+      setMessages(prev => [...prev, {
+        id: `assistant-${Date.now()}`,
+        role: 'assistant',
+        content: 'No pipeline to analyze. Create some widgets and connections first.',
+        timestamp: Date.now(),
+      }]);
+      return;
+    }
+
+    setIsProcessing(true);
+    setMessages(prev => [...prev, {
+      id: `user-${Date.now()}`,
+      role: 'user',
+      content: 'What works well in this pipeline?',
+      timestamp: Date.now(),
+    }]);
+
+    try {
+      // Analyze the pipeline for strengths
+      const context = explainerService.serializePipelineContext(pipeline, manifests);
+      const strengths = analyzePipelineStrengths(context);
+
+      if (strengths.strengths.length === 0) {
+        setMessages(prev => [...prev, {
+          id: `assistant-${Date.now()}`,
+          role: 'assistant',
+          content: 'Your pipeline is just getting started. Add more widgets and connections to see what patterns emerge.',
+          timestamp: Date.now(),
+        }]);
+      } else {
+        const assistantMsg: ChatMessage = {
+          id: `assistant-${Date.now()}`,
+          role: 'assistant',
+          content: `I found ${strengths.strengths.length} strength${strengths.strengths.length > 1 ? 's' : ''} in your pipeline (score: ${strengths.overallScore}/100):`,
+          timestamp: Date.now(),
+          messageType: 'pipeline-strengths',
+          pipelineStrengths: strengths,
+        };
+        setMessages(prev => [...prev, assistantMsg]);
+      }
+    } catch (error) {
+      console.error('[AIAssistantPanel] Strength analysis failed:', error);
+      setMessages(prev => [...prev, {
+        id: `assistant-${Date.now()}`,
+        role: 'assistant',
+        content: 'I encountered an error while analyzing the pipeline. Please try again.',
+        timestamp: Date.now(),
+      }]);
+    } finally {
+      setIsProcessing(false);
+    }
+  }, [pipeline, manifests, explainerService]);
+
+  /**
+   * Show selected widget code in editor (placeholder for now)
+   */
+  const handleEditWidgetCode = useCallback(() => {
+    if (!selectedWidgetId) {
+      setMessages(prev => [...prev, {
+        id: `assistant-${Date.now()}`,
+        role: 'assistant',
+        content: 'No widget selected. Select a widget first to view or edit its code.',
+        timestamp: Date.now(),
+      }]);
+      return;
+    }
+
+    const widget = widgetsMap?.get(selectedWidgetId);
+    const widgetName = widget?.name || 'Selected Widget';
+
+    if (onEditWidgetCode) {
+      onEditWidgetCode(selectedWidgetId);
+      setMessages(prev => [...prev, {
+        id: `assistant-${Date.now()}`,
+        role: 'assistant',
+        content: `Opening code editor for "${widgetName}". You can modify the widget code and see changes in real-time.`,
+        timestamp: Date.now(),
+      }]);
+    } else {
+      // Placeholder message when callback not provided
+      const manifest = manifests?.get(selectedWidgetId);
+      setMessages(prev => [...prev, {
+        id: `assistant-${Date.now()}`,
+        role: 'assistant',
+        content: `Widget "${widgetName}" (${manifest?.version || 'v1.0.0'})
+
+**Entry Point:** ${manifest?.entry || 'index.tsx'}
+**Kind:** ${manifest?.kind || 'interactive'}
+
+To edit this widget's code, open it in the Widget Lab code editor. The code editor allows you to:
+- Modify the widget's React component
+- Update the manifest (inputs/outputs)
+- Test changes in real-time
+
+${manifest?.description ? `**Description:** ${manifest.description}` : ''}`,
+        timestamp: Date.now(),
+      }]);
+    }
+  }, [selectedWidgetId, widgetsMap, manifests, onEditWidgetCode]);
+
+  /**
+   * Show version history for selected widget
+   */
+  const handleViewVersionHistory = useCallback(() => {
+    if (!selectedWidgetId) {
+      setMessages(prev => [...prev, {
+        id: `assistant-${Date.now()}`,
+        role: 'assistant',
+        content: 'No widget selected. Select a widget to view its version history.',
+        timestamp: Date.now(),
+      }]);
+      return;
+    }
+
+    const widget = widgetsMap?.get(selectedWidgetId);
+    const manifest = manifests?.get(selectedWidgetId);
+    const widgetName = widget?.name || manifest?.name || 'Selected Widget';
+    const version = manifest?.version || widget?.version || '1.0.0';
+
+    if (onViewVersionHistory) {
+      onViewVersionHistory(selectedWidgetId);
+    }
+
+    // Display version info message
+    setMessages(prev => [...prev, {
+      id: `assistant-${Date.now()}`,
+      role: 'assistant',
+      content: `**Version History for "${widgetName}"**
+
+**Current Version:** ${version}
+
+Version history allows you to:
+- See all previous versions of this widget
+- Compare changes between versions
+- Rollback to a previous version if needed
+- Track who made changes and when
+
+${manifest?.migrations ? `This widget has ${Object.keys(manifest.migrations).length} migration rule(s) defined for upgrading between versions.` : 'No migration rules defined yet.'}`,
+      timestamp: Date.now(),
+    }]);
+  }, [selectedWidgetId, widgetsMap, manifests, onViewVersionHistory]);
+
   // Scroll to bottom on new messages
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -360,6 +607,14 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
         action: handleExplainPipeline,
       });
 
+      // Add "What works well?" action
+      actions.push({
+        id: 'analyze-strengths',
+        label: 'What works well?',
+        icon: 'checkCircle',
+        action: handleAnalyzeStrengths,
+      });
+
       if (ctx.pipeline.hasIssues) {
         actions.push({
           id: 'diagnose-pipeline',
@@ -377,13 +632,29 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
       });
     }
 
-    // If widget selected, suggest adding child
+    // If widget selected, show widget-specific actions
     if (ctx.selectedWidget) {
       actions.push({
         id: 'add-planned-child',
         label: `Add planned widget to ${ctx.selectedWidget.name}`,
         icon: 'plus',
         action: () => onAddPlannedChild(ctx.selectedWidget!.id),
+      });
+
+      // Edit widget code action
+      actions.push({
+        id: 'edit-widget-code',
+        label: 'Edit widget code',
+        icon: 'code',
+        action: handleEditWidgetCode,
+      });
+
+      // View version history action
+      actions.push({
+        id: 'view-version-history',
+        label: 'View version history',
+        icon: 'gitBranch',
+        action: handleViewVersionHistory,
       });
     }
 
@@ -416,7 +687,7 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
     });
 
     return actions;
-  }, [context, onAddPlannedChild, onGeneratePlannedNode, onGenerateAll, handleExplainPipeline, handleDiagnosePipeline, handleSuggestImprovements]);
+  }, [context, onAddPlannedChild, onGeneratePlannedNode, onGenerateAll, handleExplainPipeline, handleDiagnosePipeline, handleSuggestImprovements, handleAnalyzeStrengths, handleEditWidgetCode, handleViewVersionHistory]);
 
   // Process user message
   const processMessage = useCallback(async (userMessage: string) => {
@@ -555,6 +826,8 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
             message={msg}
             onActionClick={(action) => action.action()}
             onApplyBlueprint={onApplyBlueprint}
+            onNodeClick={onNodeClick}
+            onFixIssue={handleFixIssue}
           />
         ))}
         {isProcessing && (
@@ -778,9 +1051,11 @@ interface MessageBubbleProps {
   message: ChatMessage;
   onActionClick: (action: SuggestedAction) => void;
   onApplyBlueprint?: (suggestion: PipelineSuggestion) => void;
+  onNodeClick?: (nodeId: string) => void;
+  onFixIssue?: (issue: PipelineIssue) => void;
 }
 
-const MessageBubble: React.FC<MessageBubbleProps> = ({ message, onActionClick, onApplyBlueprint }) => {
+const MessageBubble: React.FC<MessageBubbleProps> = ({ message, onActionClick, onApplyBlueprint, onNodeClick, onFixIssue }) => {
   const isUser = message.role === 'user';
 
   return (
@@ -817,7 +1092,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, onActionClick, o
 
       {/* Pipeline Issues Rendering */}
       {message.pipelineIssues && message.pipelineIssues.length > 0 && (
-        <PipelineIssuesCard issues={message.pipelineIssues} />
+        <PipelineIssuesCard issues={message.pipelineIssues} onFixIssue={onFixIssue} />
       )}
 
       {/* Pipeline Suggestions Rendering */}
@@ -825,6 +1100,14 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, onActionClick, o
         <PipelineSuggestionsCard
           suggestions={message.pipelineSuggestions}
           onApplyBlueprint={onApplyBlueprint}
+        />
+      )}
+
+      {/* Pipeline Strengths Rendering */}
+      {message.pipelineStrengths && message.pipelineStrengths.strengths.length > 0 && (
+        <PipelineStrengthsCard
+          analysis={message.pipelineStrengths}
+          onNodeClick={onNodeClick}
         />
       )}
 
@@ -975,9 +1258,30 @@ const PipelineExplanationCard: React.FC<PipelineExplanationCardProps> = ({ expla
 
 interface PipelineIssuesCardProps {
   issues: PipelineIssueExplanation[];
+  onFixIssue?: (issue: PipelineIssue) => void;
 }
 
-const PipelineIssuesCard: React.FC<PipelineIssuesCardProps> = ({ issues }) => {
+/** Check if an issue can be auto-fixed */
+const isAutoFixable = (issue: PipelineIssue): boolean => {
+  // Auto-fixable issue categories
+  if (issue.category === 'manifest') return true; // Missing manifest
+  if (issue.category === 'port') return true; // Missing port
+  return false;
+};
+
+const PipelineIssuesCard: React.FC<PipelineIssuesCardProps> = ({ issues, onFixIssue }) => {
+  const [fixingIssueIndex, setFixingIssueIndex] = useState<number | null>(null);
+
+  const handleFix = async (issue: PipelineIssue, index: number) => {
+    if (!onFixIssue) return;
+    setFixingIssueIndex(index);
+    try {
+      await onFixIssue(issue);
+    } finally {
+      setFixingIssueIndex(null);
+    }
+  };
+
   return (
     <div
       style={{
@@ -996,70 +1300,99 @@ const PipelineIssuesCard: React.FC<PipelineIssuesCardProps> = ({ issues }) => {
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        {issues.map((issueExplanation, idx) => (
-          <div
-            key={idx}
-            style={{
-              padding: 10,
-              background: theme.bg.secondary,
-              borderRadius: 6,
-              borderLeft: `3px solid ${
-                issueExplanation.issue.type === 'error' ? theme.error :
-                issueExplanation.issue.type === 'warning' ? theme.warning : theme.text.tertiary
-              }`,
-            }}
-          >
-            <div style={{ marginBottom: 6 }}>
-              <span style={{
-                padding: '2px 6px',
-                borderRadius: 4,
-                background: issueExplanation.issue.type === 'error' ? 'rgba(239, 68, 68, 0.2)' :
-                           issueExplanation.issue.type === 'warning' ? 'rgba(245, 158, 11, 0.2)' : theme.bg.tertiary,
-                color: issueExplanation.issue.type === 'error' ? theme.error :
-                       issueExplanation.issue.type === 'warning' ? theme.warning : theme.text.secondary,
-                fontSize: 10,
-                fontWeight: 500,
-                textTransform: 'uppercase',
-              }}>
-                {issueExplanation.issue.type}
-              </span>
-            </div>
-            <p style={{ margin: '0 0 8px 0', color: theme.text.primary, fontWeight: 500 }}>
-              {issueExplanation.issue.message}
-            </p>
-            <p style={{ margin: '0 0 8px 0', color: theme.text.secondary, fontSize: 11 }}>
-              {issueExplanation.explanation}
-            </p>
-            <div style={{
-              padding: 8,
-              background: 'rgba(34, 197, 94, 0.1)',
-              borderRadius: 4,
-              borderLeft: `2px solid ${theme.success}`,
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginBottom: 4 }}>
-                <SNIcon name="check" size="xs" style={{ color: theme.success }} />
-                <strong style={{ fontSize: 10, color: theme.success }}>HOW TO FIX ({issueExplanation.fix.type})</strong>
-              </div>
-              <p style={{ margin: 0, color: theme.text.secondary, fontSize: 11 }}>
-                {issueExplanation.fix.description}
-              </p>
-              {issueExplanation.fix.details && (
-                <pre style={{
-                  margin: '4px 0 0 0',
-                  padding: 6,
-                  background: theme.bg.tertiary,
+        {issues.map((issueExplanation, idx) => {
+          const canAutoFix = isAutoFixable(issueExplanation.issue);
+          const isFixing = fixingIssueIndex === idx;
+
+          return (
+            <div
+              key={idx}
+              style={{
+                padding: 10,
+                background: theme.bg.secondary,
+                borderRadius: 6,
+                borderLeft: `3px solid ${
+                  issueExplanation.issue.type === 'error' ? theme.error :
+                  issueExplanation.issue.type === 'warning' ? theme.warning : theme.text.tertiary
+                }`,
+              }}
+            >
+              <div style={{ marginBottom: 6, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span style={{
+                  padding: '2px 6px',
                   borderRadius: 4,
+                  background: issueExplanation.issue.type === 'error' ? 'rgba(239, 68, 68, 0.2)' :
+                             issueExplanation.issue.type === 'warning' ? 'rgba(245, 158, 11, 0.2)' : theme.bg.tertiary,
+                  color: issueExplanation.issue.type === 'error' ? theme.error :
+                         issueExplanation.issue.type === 'warning' ? theme.warning : theme.text.secondary,
                   fontSize: 10,
-                  color: theme.text.tertiary,
-                  whiteSpace: 'pre-wrap',
-                  overflow: 'auto',
+                  fontWeight: 500,
+                  textTransform: 'uppercase',
                 }}>
-                  {issueExplanation.fix.details}
-                </pre>
-              )}
+                  {issueExplanation.issue.type}
+                </span>
+                {canAutoFix && onFixIssue && (
+                  <button
+                    onClick={() => handleFix(issueExplanation.issue, idx)}
+                    disabled={isFixing}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      padding: '4px 10px',
+                      background: isFixing ? theme.bg.tertiary : 'linear-gradient(135deg, #8B5CF6 0%, #6366F1 100%)',
+                      border: 'none',
+                      borderRadius: 4,
+                      fontSize: 10,
+                      fontWeight: 500,
+                      color: '#fff',
+                      cursor: isFixing ? 'wait' : 'pointer',
+                      transition: 'all 0.15s',
+                      opacity: isFixing ? 0.7 : 1,
+                    }}
+                  >
+                    <SNIcon name={isFixing ? 'loading' : 'sparkles'} size="xs" />
+                    {isFixing ? 'Fixing...' : 'Auto Fix'}
+                  </button>
+                )}
+              </div>
+              <p style={{ margin: '0 0 8px 0', color: theme.text.primary, fontWeight: 500 }}>
+                {issueExplanation.issue.message}
+              </p>
+              <p style={{ margin: '0 0 8px 0', color: theme.text.secondary, fontSize: 11 }}>
+                {issueExplanation.explanation}
+              </p>
+              <div style={{
+                padding: 8,
+                background: 'rgba(34, 197, 94, 0.1)',
+                borderRadius: 4,
+                borderLeft: `2px solid ${theme.success}`,
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginBottom: 4 }}>
+                  <SNIcon name="check" size="xs" style={{ color: theme.success }} />
+                  <strong style={{ fontSize: 10, color: theme.success }}>HOW TO FIX ({issueExplanation.fix.type})</strong>
+                </div>
+                <p style={{ margin: 0, color: theme.text.secondary, fontSize: 11 }}>
+                  {issueExplanation.fix.description}
+                </p>
+                {issueExplanation.fix.details && (
+                  <pre style={{
+                    margin: '4px 0 0 0',
+                    padding: 6,
+                    background: theme.bg.tertiary,
+                    borderRadius: 4,
+                    fontSize: 10,
+                    color: theme.text.tertiary,
+                    whiteSpace: 'pre-wrap',
+                    overflow: 'auto',
+                  }}>
+                    {issueExplanation.fix.details}
+                  </pre>
+                )}
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
@@ -1069,6 +1402,268 @@ interface PipelineSuggestionsCardProps {
   suggestions: PipelineSuggestion[];
   onApplyBlueprint?: (suggestion: PipelineSuggestion) => void;
 }
+
+/** Individual suggestion item with expandable code preview */
+const SuggestionItem: React.FC<{
+  suggestion: PipelineSuggestion;
+  onApplyBlueprint?: (suggestion: PipelineSuggestion) => void;
+}> = ({ suggestion, onApplyBlueprint }) => {
+  const [codeExpanded, setCodeExpanded] = useState(false);
+  const [isApplying, setIsApplying] = useState(false);
+
+  const hasCodeChanges = suggestion.type === 'modify-widget' && suggestion.blueprint?.codeChanges;
+  const hasBlueprint = !!suggestion.blueprint;
+
+  const handleApply = async () => {
+    if (!suggestion.blueprint || !onApplyBlueprint) return;
+    setIsApplying(true);
+    try {
+      await onApplyBlueprint(suggestion);
+    } finally {
+      setIsApplying(false);
+    }
+  };
+
+  return (
+    <div
+      style={{
+        padding: 10,
+        background: theme.bg.secondary,
+        borderRadius: 6,
+      }}
+    >
+      {/* Header Row */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6, flexWrap: 'wrap', gap: 4 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+          {/* Type Badge */}
+          <span style={{
+            padding: '2px 6px',
+            borderRadius: 4,
+            background: suggestion.type === 'add-widget' ? 'rgba(139, 92, 246, 0.2)' :
+                       suggestion.type === 'add-connection' ? 'rgba(59, 130, 246, 0.2)' :
+                       suggestion.type === 'modify-widget' ? 'rgba(245, 158, 11, 0.2)' : theme.bg.tertiary,
+            color: suggestion.type === 'add-widget' ? theme.accentPurple :
+                   suggestion.type === 'add-connection' ? theme.accent :
+                   suggestion.type === 'modify-widget' ? theme.warning : theme.text.secondary,
+            fontSize: 10,
+            fontWeight: 500,
+          }}>
+            {suggestion.type.replace(/-/g, ' ').toUpperCase()}
+          </span>
+
+          {/* Priority Badge */}
+          <span style={{
+            padding: '2px 6px',
+            borderRadius: 4,
+            background: suggestion.priority === 'high' ? 'rgba(239, 68, 68, 0.2)' :
+                       suggestion.priority === 'medium' ? 'rgba(245, 158, 11, 0.2)' : theme.bg.tertiary,
+            color: suggestion.priority === 'high' ? theme.error :
+                   suggestion.priority === 'medium' ? theme.warning : theme.text.tertiary,
+            fontSize: 9,
+          }}>
+            {suggestion.priority}
+          </span>
+
+          {/* Version Indicator (for modify-widget suggestions) */}
+          {suggestion.type === 'modify-widget' && (
+            <span style={{
+              padding: '2px 6px',
+              borderRadius: 4,
+              background: 'rgba(99, 102, 241, 0.2)',
+              color: theme.accent,
+              fontSize: 9,
+            }}>
+              v1.x upgrade
+            </span>
+          )}
+        </div>
+
+        {/* Apply Button */}
+        {onApplyBlueprint && hasBlueprint && (
+          <button
+            onClick={handleApply}
+            disabled={isApplying}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 4,
+              padding: '4px 8px',
+              background: isApplying ? theme.bg.tertiary : 'linear-gradient(135deg, #8B5CF6 0%, #6366F1 100%)',
+              border: 'none',
+              borderRadius: 4,
+              fontSize: 10,
+              color: '#fff',
+              cursor: isApplying ? 'not-allowed' : 'pointer',
+              fontWeight: 500,
+              opacity: isApplying ? 0.7 : 1,
+            }}
+          >
+            <SNIcon name="plus" size="xs" spin={isApplying} />
+            {isApplying ? 'Applying...' : 'Apply'}
+          </button>
+        )}
+      </div>
+
+      {/* Title */}
+      <p style={{ margin: '0 0 6px 0', color: theme.text.primary, fontWeight: 500 }}>
+        {suggestion.title}
+      </p>
+
+      {/* Description */}
+      <p style={{ margin: 0, color: theme.text.secondary, fontSize: 11 }}>
+        {suggestion.description}
+      </p>
+
+      {/* Code Preview Toggle (for modify-widget suggestions) */}
+      {hasCodeChanges && (
+        <button
+          onClick={() => setCodeExpanded(!codeExpanded)}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 4,
+            padding: '4px 8px',
+            background: 'transparent',
+            border: `1px solid ${theme.border}`,
+            borderRadius: 4,
+            fontSize: 10,
+            color: theme.text.secondary,
+            cursor: 'pointer',
+            marginTop: 8,
+          }}
+        >
+          <SNIcon name={codeExpanded ? 'chevronDown' : 'chevronRight'} size="xs" />
+          <SNIcon name="code" size="xs" />
+          {codeExpanded ? 'Hide code changes' : 'Show code changes'}
+        </button>
+      )}
+
+      {/* Collapsible Code Preview */}
+      {codeExpanded && hasCodeChanges && (
+        <div style={{ marginTop: 8 }}>
+          <div
+            style={{
+              padding: 8,
+              background: theme.bg.tertiary,
+              borderRadius: 4,
+              borderLeft: `3px solid ${theme.warning}`,
+            }}
+          >
+            <div style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 4,
+              marginBottom: 6,
+            }}>
+              <SNIcon name="gitBranch" size="xs" style={{ color: theme.warning }} />
+              <span style={{ fontSize: 10, color: theme.warning, fontWeight: 500 }}>
+                CODE CHANGES
+              </span>
+            </div>
+            <pre
+              style={{
+                margin: 0,
+                padding: 8,
+                background: theme.bg.primary,
+                borderRadius: 4,
+                fontSize: 10,
+                color: theme.text.secondary,
+                whiteSpace: 'pre-wrap',
+                overflow: 'auto',
+                maxHeight: 200,
+                fontFamily: 'monospace',
+              }}
+            >
+              {suggestion.blueprint!.codeChanges}
+            </pre>
+
+            {/* Diff indicator */}
+            <div style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              marginTop: 6,
+              padding: '4px 6px',
+              background: 'rgba(34, 197, 94, 0.1)',
+              borderRadius: 4,
+            }}>
+              <span style={{ color: '#22c55e', fontSize: 10 }}>+ additions</span>
+              <span style={{ color: '#ef4444', fontSize: 10 }}>- removals</span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Widget Prompt Preview (for add-widget suggestions) */}
+      {suggestion.type === 'add-widget' && suggestion.blueprint?.widgetPrompt && (
+        <div style={{
+          marginTop: 8,
+          padding: 8,
+          background: 'rgba(139, 92, 246, 0.1)',
+          borderRadius: 4,
+          borderLeft: `3px solid ${theme.accentPurple}`,
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginBottom: 4 }}>
+            <SNIcon name="sparkles" size="xs" style={{ color: theme.accentPurple }} />
+            <span style={{ fontSize: 10, color: theme.accentPurple, fontWeight: 500 }}>
+              AI GENERATION PROMPT
+            </span>
+          </div>
+          <p style={{ margin: 0, fontSize: 11, color: theme.text.secondary, fontStyle: 'italic' }}>
+            "{suggestion.blueprint.widgetPrompt}"
+          </p>
+        </div>
+      )}
+
+      {/* Suggested Ports Preview */}
+      {suggestion.blueprint?.suggestedPorts && (
+        <div style={{
+          marginTop: 8,
+          display: 'flex',
+          gap: 8,
+          flexWrap: 'wrap',
+        }}>
+          {suggestion.blueprint.suggestedPorts.inputs && suggestion.blueprint.suggestedPorts.inputs.length > 0 && (
+            <div style={{
+              flex: 1,
+              minWidth: 120,
+              padding: 6,
+              background: 'rgba(34, 197, 94, 0.1)',
+              borderRadius: 4,
+            }}>
+              <span style={{ fontSize: 9, color: theme.success, fontWeight: 500 }}>INPUTS</span>
+              <div style={{ marginTop: 4 }}>
+                {suggestion.blueprint.suggestedPorts.inputs.map((port, i) => (
+                  <div key={i} style={{ fontSize: 10, color: theme.text.secondary }}>
+                    {port.name}: <span style={{ color: theme.text.tertiary }}>{port.type}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          {suggestion.blueprint.suggestedPorts.outputs && suggestion.blueprint.suggestedPorts.outputs.length > 0 && (
+            <div style={{
+              flex: 1,
+              minWidth: 120,
+              padding: 6,
+              background: 'rgba(59, 130, 246, 0.1)',
+              borderRadius: 4,
+            }}>
+              <span style={{ fontSize: 9, color: theme.accent, fontWeight: 500 }}>OUTPUTS</span>
+              <div style={{ marginTop: 4 }}>
+                {suggestion.blueprint.suggestedPorts.outputs.map((port, i) => (
+                  <div key={i} style={{ fontSize: 10, color: theme.text.secondary }}>
+                    {port.name}: <span style={{ color: theme.text.tertiary }}>{port.type}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
 
 const PipelineSuggestionsCard: React.FC<PipelineSuggestionsCardProps> = ({ suggestions, onApplyBlueprint }) => {
   return (
@@ -1090,76 +1685,308 @@ const PipelineSuggestionsCard: React.FC<PipelineSuggestionsCardProps> = ({ sugge
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         {suggestions.map((suggestion, idx) => (
-          <div
+          <SuggestionItem
             key={suggestion.id || idx}
+            suggestion={suggestion}
+            onApplyBlueprint={onApplyBlueprint}
+          />
+        ))}
+      </div>
+    </div>
+  );
+};
+
+// =============================================================================
+// PIPELINE STRENGTHS CARD
+// =============================================================================
+
+interface PipelineStrengthsCardProps {
+  analysis: PipelineStrengthAnalysis;
+  onNodeClick?: (nodeId: string) => void;
+}
+
+const CATEGORY_ICONS: Record<PipelineStrength['category'], string> = {
+  architecture: 'layers',
+  connections: 'gitBranch',
+  widgets: 'widget',
+  performance: 'zap',
+};
+
+const CATEGORY_COLORS: Record<PipelineStrength['category'], string> = {
+  architecture: '#8B5CF6',
+  connections: '#3B82F6',
+  widgets: '#10B981',
+  performance: '#F59E0B',
+};
+
+const PipelineStrengthsCard: React.FC<PipelineStrengthsCardProps> = ({ analysis, onNodeClick }) => {
+  // Group strengths by category
+  const byCategory = analysis.strengths.reduce((acc, strength) => {
+    if (!acc[strength.category]) {
+      acc[strength.category] = [];
+    }
+    acc[strength.category].push(strength);
+    return acc;
+  }, {} as Record<PipelineStrength['category'], PipelineStrength[]>);
+
+  return (
+    <div
+      style={{
+        maxWidth: '90%',
+        marginTop: 8,
+        padding: 12,
+        background: 'rgba(16, 185, 129, 0.08)',
+        border: `1px solid rgba(16, 185, 129, 0.3)`,
+        borderRadius: 8,
+        fontSize: 12,
+      }}
+    >
+      {/* Header with score */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <SNIcon name="checkCircle" size="xs" style={{ color: theme.success }} />
+          <strong style={{ color: theme.success }}>What's Working Well</strong>
+        </div>
+        <div style={{
+          padding: '2px 8px',
+          borderRadius: 10,
+          background: analysis.overallScore >= 80 ? 'rgba(16, 185, 129, 0.2)' :
+                     analysis.overallScore >= 50 ? 'rgba(245, 158, 11, 0.2)' : 'rgba(239, 68, 68, 0.2)',
+          color: analysis.overallScore >= 80 ? theme.success :
+                 analysis.overallScore >= 50 ? theme.warning : theme.error,
+          fontSize: 11,
+          fontWeight: 600,
+        }}>
+          Score: {analysis.overallScore}/100
+        </div>
+      </div>
+
+      {/* Strengths by category */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        {(Object.keys(byCategory) as Array<PipelineStrength['category']>).map(category => (
+          <div
+            key={category}
             style={{
               padding: 10,
               background: theme.bg.secondary,
               borderRadius: 6,
+              borderLeft: `3px solid ${CATEGORY_COLORS[category]}`,
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <span style={{
-                  padding: '2px 6px',
-                  borderRadius: 4,
-                  background: suggestion.type === 'add-widget' ? 'rgba(139, 92, 246, 0.2)' :
-                             suggestion.type === 'add-connection' ? 'rgba(59, 130, 246, 0.2)' :
-                             suggestion.type === 'modify-widget' ? 'rgba(245, 158, 11, 0.2)' : theme.bg.tertiary,
-                  color: suggestion.type === 'add-widget' ? theme.accentPurple :
-                         suggestion.type === 'add-connection' ? theme.accent :
-                         suggestion.type === 'modify-widget' ? theme.warning : theme.text.secondary,
-                  fontSize: 10,
-                  fontWeight: 500,
-                }}>
-                  {suggestion.type.replace(/-/g, ' ').toUpperCase()}
-                </span>
-                <span style={{
-                  padding: '2px 6px',
-                  borderRadius: 4,
-                  background: suggestion.priority === 'high' ? 'rgba(239, 68, 68, 0.2)' :
-                             suggestion.priority === 'medium' ? 'rgba(245, 158, 11, 0.2)' : theme.bg.tertiary,
-                  color: suggestion.priority === 'high' ? theme.error :
-                         suggestion.priority === 'medium' ? theme.warning : theme.text.tertiary,
-                  fontSize: 9,
-                }}>
-                  {suggestion.priority}
-                </span>
-              </div>
-              {onApplyBlueprint && suggestion.blueprint && (
-                <button
-                  onClick={() => onApplyBlueprint(suggestion)}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 4,
-                    padding: '4px 8px',
-                    background: 'linear-gradient(135deg, #8B5CF6 0%, #6366F1 100%)',
-                    border: 'none',
-                    borderRadius: 4,
-                    fontSize: 10,
-                    color: '#fff',
-                    cursor: 'pointer',
-                    fontWeight: 500,
-                  }}
-                >
-                  <SNIcon name="plus" size="xs" />
-                  Apply
-                </button>
-              )}
+            {/* Category header */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+              <SNIcon name={CATEGORY_ICONS[category] as any} size="xs" style={{ color: CATEGORY_COLORS[category] }} />
+              <span style={{
+                fontSize: 10,
+                fontWeight: 600,
+                color: CATEGORY_COLORS[category],
+                textTransform: 'uppercase',
+              }}>
+                {category}
+              </span>
+              <span style={{
+                padding: '1px 6px',
+                borderRadius: 8,
+                background: theme.bg.tertiary,
+                fontSize: 9,
+                color: theme.text.tertiary,
+              }}>
+                {byCategory[category].length}
+              </span>
             </div>
-            <p style={{ margin: '0 0 6px 0', color: theme.text.primary, fontWeight: 500 }}>
-              {suggestion.title}
-            </p>
-            <p style={{ margin: 0, color: theme.text.secondary, fontSize: 11 }}>
-              {suggestion.description}
-            </p>
+
+            {/* Individual strengths */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {byCategory[category].map(strength => (
+                <div key={strength.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 6 }}>
+                  <SNIcon name="check" size="xs" style={{ color: theme.success, marginTop: 2, flexShrink: 0 }} />
+                  <div style={{ flex: 1 }}>
+                    <span style={{ color: theme.text.primary, fontWeight: 500, fontSize: 11 }}>
+                      {strength.title}
+                    </span>
+                    <p style={{ margin: '2px 0 0 0', color: theme.text.secondary, fontSize: 10 }}>
+                      {strength.description}
+                    </p>
+
+                    {/* Affected Node Links */}
+                    {strength.affectedNodeIds && strength.affectedNodeIds.length > 0 && (
+                      <div style={{ display: 'flex', gap: 4, marginTop: 4, flexWrap: 'wrap' }}>
+                        {strength.affectedNodeIds.map(nodeId => (
+                          <button
+                            key={nodeId}
+                            onClick={() => onNodeClick?.(nodeId)}
+                            style={{
+                              padding: '2px 6px',
+                              background: theme.bg.tertiary,
+                              border: `1px solid ${theme.border}`,
+                              borderRadius: 4,
+                              fontSize: 9,
+                              color: theme.accent,
+                              cursor: onNodeClick ? 'pointer' : 'default',
+                              textDecoration: onNodeClick ? 'underline' : 'none',
+                            }}
+                          >
+                            {nodeId.slice(0, 8)}...
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         ))}
       </div>
     </div>
   );
 };
+
+// =============================================================================
+// STRENGTH ANALYSIS FUNCTION
+// =============================================================================
+
+/**
+ * Analyze a pipeline for strengths and positive patterns
+ */
+function analyzePipelineStrengths(context: PipelineContext): PipelineStrengthAnalysis {
+  const strengths: PipelineStrength[] = [];
+  let score = 0;
+
+  // === ARCHITECTURE STRENGTHS ===
+
+  // Check for clean linear flow (no orphaned nodes)
+  const orphanedNodes = context.nodes.filter(node => {
+    const hasInput = context.connections.some(c => c.to.nodeId === node.id);
+    const hasOutput = context.connections.some(c => c.from.nodeId === node.id);
+    return !hasInput && !hasOutput;
+  });
+
+  if (orphanedNodes.length === 0 && context.nodes.length > 1) {
+    strengths.push({
+      id: 'connected-architecture',
+      category: 'architecture',
+      title: 'All widgets are connected',
+      description: 'Every widget in your pipeline is part of the data flow - no orphaned nodes.',
+      affectedNodeIds: context.nodes.map(n => n.id),
+    });
+    score += 15;
+  }
+
+  // Check for modular design (multiple entry/exit points)
+  const entryNodes = context.nodes.filter(node =>
+    !context.connections.some(c => c.to.nodeId === node.id)
+  );
+  const exitNodes = context.nodes.filter(node =>
+    !context.connections.some(c => c.from.nodeId === node.id)
+  );
+
+  if (context.nodes.length >= 3 && entryNodes.length === 1 && exitNodes.length === 1) {
+    strengths.push({
+      id: 'linear-flow',
+      category: 'architecture',
+      title: 'Clean linear data flow',
+      description: 'Single entry and exit point with clear data transformation path.',
+      affectedNodeIds: [...entryNodes.map(n => n.id), ...exitNodes.map(n => n.id)],
+    });
+    score += 10;
+  }
+
+  // === CONNECTION STRENGTHS ===
+
+  // Check for all valid connections
+  const validConnections = context.connections.filter(c => c.isValid);
+  if (context.connections.length > 0 && validConnections.length === context.connections.length) {
+    strengths.push({
+      id: 'all-valid-connections',
+      category: 'connections',
+      title: 'All connections are valid',
+      description: 'Type compatibility is maintained across all data connections.',
+    });
+    score += 20;
+  }
+
+  // Check for type-safe connections
+  const typedConnections = context.connections.filter(c =>
+    c.from.portType && c.from.portType !== 'any' &&
+    c.to.portType && c.to.portType !== 'any'
+  );
+  if (typedConnections.length > 0) {
+    strengths.push({
+      id: 'typed-connections',
+      category: 'connections',
+      title: 'Type-safe data flow',
+      description: `${typedConnections.length} connection(s) use explicit types for better reliability.`,
+    });
+    score += 10;
+  }
+
+  // === WIDGET STRENGTHS ===
+
+  // Check for manifests on all nodes
+  const nodesWithManifest = context.nodes.filter(n => n.hasManifest);
+  if (context.nodes.length > 0 && nodesWithManifest.length === context.nodes.length) {
+    strengths.push({
+      id: 'all-manifests-present',
+      category: 'widgets',
+      title: 'All widgets have manifests',
+      description: 'Every widget is properly configured with inputs and outputs defined.',
+      affectedNodeIds: nodesWithManifest.map(n => n.id),
+    });
+    score += 15;
+  }
+
+  // Check for widgets with descriptions
+  const describedWidgets = context.nodes.filter(n => n.description);
+  if (describedWidgets.length > 0) {
+    strengths.push({
+      id: 'documented-widgets',
+      category: 'widgets',
+      title: 'Well-documented widgets',
+      description: `${describedWidgets.length} widget(s) have descriptions for better understanding.`,
+      affectedNodeIds: describedWidgets.map(n => n.id),
+    });
+    score += 5;
+  }
+
+  // === PERFORMANCE STRENGTHS ===
+
+  // Check for reasonable pipeline size
+  if (context.nodes.length >= 2 && context.nodes.length <= 10) {
+    strengths.push({
+      id: 'optimal-size',
+      category: 'performance',
+      title: 'Optimal pipeline size',
+      description: 'Pipeline has a manageable number of nodes for good performance.',
+    });
+    score += 10;
+  }
+
+  // Check for reasonable connection density
+  const connectionDensity = context.connections.length / Math.max(1, context.nodes.length);
+  if (connectionDensity >= 0.5 && connectionDensity <= 3) {
+    strengths.push({
+      id: 'balanced-connections',
+      category: 'performance',
+      title: 'Balanced connection density',
+      description: 'Good ratio of connections to nodes - not too sparse or complex.',
+    });
+    score += 10;
+  }
+
+  // No issues detected = bonus
+  if (context.issues.length === 0 && context.nodes.length > 0) {
+    score += 5;
+  }
+
+  // Cap score at 100
+  score = Math.min(100, score);
+
+  return {
+    strengths,
+    overallScore: score,
+  };
+}
 
 // =============================================================================
 // RESPONSE GENERATION

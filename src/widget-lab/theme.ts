@@ -25,3 +25,22 @@ export const theme = {
 };
 
 export type Theme = typeof theme;
+
+/**
+ * Data Type Colors
+ * Colors for differentiating port data types in the node graph
+ */
+export const dataTypeColors = {
+  number: '#f59e0b',   // amber
+  string: '#60a5fa',   // blue
+  boolean: '#34d399',  // green
+  event: '#fbbf24',    // yellow
+  object: '#a78bfa',   // purple
+  array: '#c084fc',    // violet
+  color: '#f472b6',    // pink
+  date: '#22d3ee',     // cyan
+  any: '#94a3b8',      // gray
+  unknown: '#6b7280',  // gray
+} as const;
+
+export type PortDataType = keyof typeof dataTypeColors;

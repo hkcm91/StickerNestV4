@@ -16,6 +16,7 @@ import type { WidgetInstance } from '../../../types/domain';
 import type { WidgetManifest } from '../../../types/manifest';
 import { getDefaultState, type WidgetStateSchema } from '../../../types/widgetState';
 import { getBuiltinWidget } from '../../../widgets/builtin';
+import { usePortHighlightStore } from '../../stores/usePortHighlightStore';
 
 // =============================================================================
 // TYPES
@@ -330,6 +331,7 @@ function extractStateFromWidgetCode(widget: WidgetInstance): Record<string, unkn
 }
 
 const StateTabContent: React.FC<StateTabContentProps> = ({ session, widget, manifest }) => {
+  const { setHighlight, clearHighlight, isHighlighted, requestFocusNode } = usePortHighlightStore();
   const stateKeys = Object.keys(widget.state || {});
   const inputKeys = manifest?.inputs ? Object.keys(manifest.inputs) : [];
   const configKeys = (manifest as any)?.config ? Object.keys((manifest as any).config) : [];
@@ -631,8 +633,30 @@ const StateTabContent: React.FC<StateTabContentProps> = ({ session, widget, mani
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {stateEntries.map(([key, value]) => {
             const type = getFieldType(value);
+            const highlighted = isHighlighted(widget.id, key);
             return (
-              <div key={key} style={{ marginBottom: 4 }}>
+              <div
+                key={key}
+                style={{
+                  marginBottom: 4,
+                  padding: '4px 6px',
+                  marginLeft: -6,
+                  marginRight: -6,
+                  borderRadius: 6,
+                  borderLeft: highlighted ? `3px solid ${theme.accentPurple}` : '3px solid transparent',
+                  background: highlighted ? 'rgba(139, 92, 246, 0.1)' : 'transparent',
+                  transition: 'background 0.15s, border-color 0.15s',
+                  cursor: 'pointer',
+                }}
+                onMouseEnter={() => setHighlight({
+                  widgetId: widget.id,
+                  propertyName: key,
+                  direction: 'input',
+                  source: 'inspector',
+                })}
+                onMouseLeave={() => clearHighlight()}
+                onClick={() => requestFocusNode(widget.id)}
+              >
                 <div style={{
                   display: 'flex',
                   alignItems: 'center',
@@ -694,7 +718,9 @@ interface BindingsTabContentProps {
   manifest: WidgetManifest | null;
 }
 
-const BindingsTabContent: React.FC<BindingsTabContentProps> = ({ widget: _widget, manifest }) => {
+const BindingsTabContent: React.FC<BindingsTabContentProps> = ({ widget, manifest }) => {
+  const { setHighlight, clearHighlight, isHighlighted, requestFocusNode } = usePortHighlightStore();
+
   // Get inputs from manifest that can be bound (non-event inputs)
   const bindableInputs = useMemo(() => {
     if (!manifest?.inputs) return [];
@@ -780,52 +806,67 @@ const BindingsTabContent: React.FC<BindingsTabContentProps> = ({ widget: _widget
       {hasBindings && (
         <CollapsibleSection title="Input Bindings" icon="link" defaultExpanded>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {bindableInputs.map((input) => (
-              <div
-                key={input.name}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  padding: 10,
-                  background: theme.bg.tertiary,
-                  borderRadius: 8,
-                }}
-              >
-                <SNIcon name={getPortTypeIcon(input.type) as any} size="xs" />
-                <div style={{ flex: 1 }}>
-                  <div style={{
-                    fontSize: 12,
-                    color: theme.text.primary,
-                    fontWeight: 500,
-                  }}>
-                    {input.name}
-                    {input.required && (
-                      <span style={{ color: theme.error, marginLeft: 2 }}>*</span>
+            {bindableInputs.map((input) => {
+              const highlighted = isHighlighted(widget.id, input.name);
+              return (
+                <div
+                  key={input.name}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    padding: 10,
+                    background: highlighted ? 'rgba(139, 92, 246, 0.15)' : theme.bg.tertiary,
+                    borderRadius: 8,
+                    borderLeft: highlighted ? `3px solid ${theme.accentPurple}` : '3px solid transparent',
+                    boxShadow: highlighted ? `0 0 8px rgba(139, 92, 246, 0.3)` : 'none',
+                    transition: 'background 0.15s, border-color 0.15s, box-shadow 0.15s',
+                    cursor: 'pointer',
+                  }}
+                  onMouseEnter={() => setHighlight({
+                    widgetId: widget.id,
+                    propertyName: input.name,
+                    direction: 'input',
+                    source: 'inspector',
+                  })}
+                  onMouseLeave={() => clearHighlight()}
+                  onClick={() => requestFocusNode(widget.id)}
+                >
+                  <SNIcon name={getPortTypeIcon(input.type) as any} size="xs" />
+                  <div style={{ flex: 1 }}>
+                    <div style={{
+                      fontSize: 12,
+                      color: theme.text.primary,
+                      fontWeight: 500,
+                    }}>
+                      {input.name}
+                      {input.required && (
+                        <span style={{ color: theme.error, marginLeft: 2 }}>*</span>
+                      )}
+                    </div>
+                    {input.description && (
+                      <div style={{
+                        fontSize: 10,
+                        color: theme.text.tertiary,
+                        marginTop: 2,
+                      }}>
+                        {input.description}
+                      </div>
                     )}
                   </div>
-                  {input.description && (
-                    <div style={{
-                      fontSize: 10,
-                      color: theme.text.tertiary,
-                      marginTop: 2,
-                    }}>
-                      {input.description}
-                    </div>
-                  )}
+                  <div style={{
+                    padding: '2px 8px',
+                    background: theme.bg.secondary,
+                    borderRadius: 4,
+                    fontSize: 10,
+                    color: theme.text.tertiary,
+                    fontFamily: 'monospace',
+                  }}>
+                    {input.portType || input.type}
+                  </div>
                 </div>
-                <div style={{
-                  padding: '2px 8px',
-                  background: theme.bg.secondary,
-                  borderRadius: 4,
-                  fontSize: 10,
-                  color: theme.text.tertiary,
-                  fontFamily: 'monospace',
-                }}>
-                  {input.portType || input.type}
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </CollapsibleSection>
       )}
@@ -1055,7 +1096,9 @@ interface OutputsTabContentProps {
   manifest: WidgetManifest | null;
 }
 
-const OutputsTabContent: React.FC<OutputsTabContentProps> = ({ widget: _widget, manifest }) => {
+const OutputsTabContent: React.FC<OutputsTabContentProps> = ({ widget, manifest }) => {
+  const { setHighlight, clearHighlight, isHighlighted, requestFocusNode } = usePortHighlightStore();
+
   // Get outputs from manifest
   const outputs = useMemo(() => {
     if (!manifest?.outputs) return [];
@@ -1111,49 +1154,64 @@ const OutputsTabContent: React.FC<OutputsTabContentProps> = ({ widget: _widget, 
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <CollapsibleSection title="Output Ports" icon="share2" defaultExpanded>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {outputs.map((output) => (
-            <div
-              key={output.name}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-                padding: 10,
-                background: theme.bg.tertiary,
-                borderRadius: 8,
-              }}
-            >
-              <SNIcon name={getPortTypeIcon(output.type) as any} size="xs" />
-              <div style={{ flex: 1 }}>
-                <div style={{
-                  fontSize: 12,
-                  color: theme.text.primary,
-                  fontWeight: 500,
-                }}>
-                  {output.name}
-                </div>
-                {output.description && (
+          {outputs.map((output) => {
+            const highlighted = isHighlighted(widget.id, output.name);
+            return (
+              <div
+                key={output.name}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: 10,
+                  background: highlighted ? 'rgba(139, 92, 246, 0.15)' : theme.bg.tertiary,
+                  borderRadius: 8,
+                  borderLeft: highlighted ? `3px solid ${theme.accentPurple}` : '3px solid transparent',
+                  boxShadow: highlighted ? `0 0 8px rgba(139, 92, 246, 0.3)` : 'none',
+                  transition: 'background 0.15s, border-color 0.15s, box-shadow 0.15s',
+                  cursor: 'pointer',
+                }}
+                onMouseEnter={() => setHighlight({
+                  widgetId: widget.id,
+                  propertyName: output.name,
+                  direction: 'output',
+                  source: 'inspector',
+                })}
+                onMouseLeave={() => clearHighlight()}
+                onClick={() => requestFocusNode(widget.id)}
+              >
+                <SNIcon name={getPortTypeIcon(output.type) as any} size="xs" />
+                <div style={{ flex: 1 }}>
                   <div style={{
-                    fontSize: 10,
-                    color: theme.text.tertiary,
-                    marginTop: 2,
+                    fontSize: 12,
+                    color: theme.text.primary,
+                    fontWeight: 500,
                   }}>
-                    {output.description}
+                    {output.name}
                   </div>
-                )}
+                  {output.description && (
+                    <div style={{
+                      fontSize: 10,
+                      color: theme.text.tertiary,
+                      marginTop: 2,
+                    }}>
+                      {output.description}
+                    </div>
+                  )}
+                </div>
+                <div style={{
+                  padding: '2px 8px',
+                  background: 'rgba(34, 197, 94, 0.15)',
+                  borderRadius: 4,
+                  fontSize: 10,
+                  color: theme.success,
+                  fontFamily: 'monospace',
+                }}>
+                  {output.portType || output.type}
+                </div>
               </div>
-              <div style={{
-                padding: '2px 8px',
-                background: 'rgba(34, 197, 94, 0.15)',
-                borderRadius: 4,
-                fontSize: 10,
-                color: theme.success,
-                fontFamily: 'monospace',
-              }}>
-                {output.portType || output.type}
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </CollapsibleSection>
     </div>

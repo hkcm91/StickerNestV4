@@ -24,6 +24,7 @@ import {
   type DragState,
   type HoveredPort,
   type ConnectionValidationResult,
+  type MagneticSnapState,
 } from './nodeGraph/types';
 import {
   GraphNodeComponent,
@@ -44,6 +45,10 @@ import {
 import {
   nodeIntersectsSelectionBox,
   getSelectionBoxScreenCoords,
+  findNearestPort,
+  getMagneticPhase,
+  interpolateMagneticPosition,
+  MAGNETIC_PULL_DISTANCE,
 } from '../../utils/graphGeometry';
 
 // =============================================================================
@@ -143,6 +148,20 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
 
   // Drag validation state (for connection preview)
   const [dragValidation, setDragValidation] = useState<ConnectionValidationResult | null>(null);
+
+  // Magnetic snap state for connection dragging
+  const [magneticSnapState, setMagneticSnapState] = useState<MagneticSnapState>({
+    targetPort: null,
+    distance: Infinity,
+    phase: 'none',
+    portPosition: null,
+  });
+
+  // Connection success animation state
+  const [connectionJustMade, setConnectionJustMade] = useState<{
+    position: { x: number; y: number };
+    timestamp: number;
+  } | null>(null);
 
   // Multi-selection state - use controlled if provided, otherwise internal state
   const [internalSelectedNodeIds, setInternalSelectedNodeIds] = useState<Set<string>>(
@@ -338,55 +357,95 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
             })),
           },
         ]
-        : [
-          {
-            id: `${widget.id}-state`,
-            label: 'State',
-            icon: 'database',
-            expanded: isExpanded,
-            items: [
-              {
-                id: 'calendar-date',
-                label: 'Calendar Date',
-                value: 'April 24',
-                status: 'warning',
-              },
-              {
-                id: 'reminder-box',
-                label: 'Reminder Box',
-                value: 'Meeting with Vet',
-              },
-            ],
-          },
-          {
-            id: `${widget.id}-bindings`,
-            label: 'Bindings',
-            icon: 'link',
-            expanded: isExpanded,
-            items: [
-              {
-                id: 'display-date',
-                label: 'Display Date',
-                value: 'Calendar Date',
+        : (() => {
+          // Build sections from actual widget state
+          const sections: GraphSection[] = [];
+
+          // State section - read actual widget.state
+          const widgetState = widget.state || {};
+          const stateKeys = Object.keys(widgetState);
+
+          if (stateKeys.length > 0) {
+            sections.push({
+              id: `${widget.id}-state`,
+              label: 'State',
+              icon: 'database',
+              expanded: isExpanded,
+              items: stateKeys.slice(0, 6).map(key => {
+                const value = widgetState[key];
+                // Format value for display
+                let displayValue: string;
+                if (value === null || value === undefined) {
+                  displayValue = 'null';
+                } else if (typeof value === 'object') {
+                  displayValue = JSON.stringify(value).substring(0, 30);
+                  if (JSON.stringify(value).length > 30) displayValue += '...';
+                } else {
+                  displayValue = String(value).substring(0, 20);
+                  if (String(value).length > 20) displayValue += '...';
+                }
+                return {
+                  id: `${widget.id}-state-${key}`,
+                  label: key,
+                  value: displayValue,
+                  status: undefined,
+                };
+              }),
+            });
+          }
+
+          // Bindings section - check for metadata.bindings or look for bound state
+          const bindings = widget.metadata?.bindings as Record<string, string> | undefined;
+          if (bindings && Object.keys(bindings).length > 0) {
+            sections.push({
+              id: `${widget.id}-bindings`,
+              label: 'Bindings',
+              icon: 'link',
+              expanded: isExpanded,
+              items: Object.entries(bindings).slice(0, 4).map(([key, target]) => ({
+                id: `${widget.id}-binding-${key}`,
+                label: key,
+                value: String(target),
                 connected: true,
-              },
-            ],
-          },
-          {
-            id: `${widget.id}-events`,
-            label: 'Events',
-            icon: 'zap',
-            expanded: isExpanded,
-            items: [
-              {
-                id: 'reminder-alert',
-                label: 'Reminder Alert',
-                value: 'On Alert',
+              })),
+            });
+          }
+
+          // Events section - check for metadata.events
+          const events = widget.metadata?.events as Record<string, string> | undefined;
+          if (events && Object.keys(events).length > 0) {
+            sections.push({
+              id: `${widget.id}-events`,
+              label: 'Events',
+              icon: 'zap',
+              expanded: isExpanded,
+              items: Object.entries(events).slice(0, 4).map(([key, handler]) => ({
+                id: `${widget.id}-event-${key}`,
+                label: key,
+                value: String(handler),
                 connected: true,
-              },
-            ],
-          },
-        ];
+              })),
+            });
+          }
+
+          // If no sections were built, show empty state placeholder
+          if (sections.length === 0) {
+            sections.push({
+              id: `${widget.id}-state`,
+              label: 'State',
+              icon: 'database',
+              expanded: isExpanded,
+              items: [{
+                id: `${widget.id}-empty`,
+                label: 'No state data',
+                value: '',
+                status: undefined,
+              }],
+            });
+          }
+
+          return sections;
+        })();
 
       const nodeHeight = isExpanded ? 280 : 60;
       const widgetPos = getNodePosition(widget.id, 400, yOffset);
@@ -680,11 +739,55 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
           return newMap;
         });
       }
-    } else if (dragState?.type === 'connection') {
-      // Connection dragging - update endpoint
+    } else if (dragState?.type === 'connection' && dragState.fromPort) {
+      // Connection dragging - update endpoint with magnetic snap
+      const screenPos = { x: e.clientX, y: e.clientY };
+      const graphPos = screenToGraphCoords(e.clientX, e.clientY);
+
+      // Determine source port type from the fromPort
+      const sourcePortType: 'input' | 'output' = dragState.fromPort.portId === 'out' ? 'output' : 'input';
+
+      // Find nearest compatible port
+      const nearestPort = findNearestPort(
+        graphPos,
+        nodes,
+        dragState.fromPort.nodeId,
+        sourcePortType,
+        MAGNETIC_PULL_DISTANCE
+      );
+
+      if (nearestPort) {
+        const phase = getMagneticPhase(nearestPort.distance);
+
+        // Update magnetic snap state
+        setMagneticSnapState({
+          targetPort: nearestPort.port,
+          distance: nearestPort.distance,
+          phase,
+          portPosition: nearestPort.position,
+        });
+
+        // Also update hoveredPort for validation
+        if (phase !== 'none') {
+          setHoveredPort(nearestPort.port);
+        } else {
+          setHoveredPort(null);
+        }
+      } else {
+        // No port in range - reset magnetic state
+        setMagneticSnapState({
+          targetPort: null,
+          distance: Infinity,
+          phase: 'none',
+          portPosition: null,
+        });
+        setHoveredPort(null);
+      }
+
+      // Update drag state with screen position
       setDragState(prev => prev ? {
         ...prev,
-        currentPosition: { x: e.clientX, y: e.clientY },
+        currentPosition: screenPos,
       } : null);
     } else if (isDragging) {
       // Canvas pan
@@ -715,25 +818,55 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
       if (finalPos && onNodePositionChange) {
         onNodePositionChange(dragState.nodeId, finalPos);
       }
-    } else if (dragState?.type === 'connection' && dragState.fromPort && hoveredPort) {
-      // Create connection if hovering over compatible port
-      console.log('[NodeGraph] Connection drag end:', { fromPort: dragState.fromPort, hoveredPort });
-      if (onCreateConnection && hoveredPort.nodeId !== dragState.fromPort.nodeId) {
-        console.log('[NodeGraph] Calling onCreateConnection');
-        onCreateConnection(
-          { nodeId: dragState.fromPort.nodeId, portId: dragState.fromPort.portId },
-          { nodeId: hoveredPort.nodeId, portId: hoveredPort.portId }
-        );
+    } else if (dragState?.type === 'connection' && dragState.fromPort) {
+      // Use magneticSnapState for connection creation (more reliable than hoveredPort)
+      const targetPort = magneticSnapState.phase === 'snap' ? magneticSnapState.targetPort : hoveredPort;
+
+      if (targetPort && targetPort.nodeId !== dragState.fromPort.nodeId) {
+        console.log('[NodeGraph] Connection drag end with magnetic snap:', {
+          fromPort: dragState.fromPort,
+          targetPort,
+          phase: magneticSnapState.phase,
+        });
+
+        if (onCreateConnection) {
+          console.log('[NodeGraph] Calling onCreateConnection');
+          onCreateConnection(
+            { nodeId: dragState.fromPort.nodeId, portId: dragState.fromPort.portId },
+            { nodeId: targetPort.nodeId, portId: targetPort.portId }
+          );
+
+          // Trigger success animation at target port position
+          if (magneticSnapState.portPosition) {
+            setConnectionJustMade({
+              position: magneticSnapState.portPosition,
+              timestamp: Date.now(),
+            });
+            // Clear success animation after duration
+            setTimeout(() => setConnectionJustMade(null), 600);
+          }
+        }
       } else {
-        console.log('[NodeGraph] NOT calling onCreateConnection:', { hasCallback: !!onCreateConnection, sameNode: hoveredPort.nodeId === dragState.fromPort.nodeId });
+        console.log('[NodeGraph] Connection drag ended but no valid target:', {
+          fromPort: dragState.fromPort,
+          targetPort,
+          phase: magneticSnapState.phase,
+        });
       }
-    } else if (dragState?.type === 'connection') {
-      console.log('[NodeGraph] Connection drag ended but no hoveredPort:', { fromPort: dragState.fromPort, hoveredPort });
+
+      // Reset magnetic snap state
+      setMagneticSnapState({
+        targetPort: null,
+        distance: Infinity,
+        phase: 'none',
+        portPosition: null,
+      });
     }
 
     setDragState(null);
     setIsDragging(false);
-  }, [dragState, selectionBox, nodes, nodeIntersectsSelectionBox, selectedNodeIds, updateSelection, nodePositions, onNodePositionChange, onCreateConnection, hoveredPort]);
+    setHoveredPort(null);
+  }, [dragState, selectionBox, nodes, nodeIntersectsSelectionBox, selectedNodeIds, updateSelection, nodePositions, onNodePositionChange, onCreateConnection, hoveredPort, magneticSnapState]);
 
   // Zoom handlers
   const handleWheel = useCallback((e: React.WheelEvent) => {
@@ -1095,20 +1228,46 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
             })
           )}
 
-          {/* Connection drag preview */}
+          {/* Connection drag preview with magnetic snap */}
           {dragState?.type === 'connection' && dragState.fromPort && dragState.currentPosition && (
             (() => {
               const startX = dragState.fromPort.x;
               const startY = dragState.fromPort.y;
               // Convert screen coordinates to graph coordinates
-              const endX = (dragState.currentPosition.x - pan.x) / zoom;
-              const endY = (dragState.currentPosition.y - pan.y) / zoom;
+              const rawEndX = (dragState.currentPosition.x - pan.x) / zoom;
+              const rawEndY = (dragState.currentPosition.y - pan.y) / zoom;
+
+              // Apply magnetic interpolation if we have a target port
+              let endX = rawEndX;
+              let endY = rawEndY;
+              if (magneticSnapState.phase !== 'none' && magneticSnapState.portPosition) {
+                const interpolated = interpolateMagneticPosition(
+                  { x: rawEndX, y: rawEndY },
+                  magneticSnapState.portPosition,
+                  magneticSnapState.distance
+                );
+                endX = interpolated.x;
+                endY = interpolated.y;
+              }
+
               const controlX1 = startX + 50;
               const controlX2 = endX - 50;
 
-              // Determine color based on validation state
+              // Determine color and style based on magnetic phase and validation state
               let strokeColor = 'rgba(139, 92, 246, 0.8)'; // Default purple
-              if (hoveredPort && dragValidation) {
+              let strokeWidth = 2;
+              let glowFilter = '';
+
+              if (magneticSnapState.phase === 'snap') {
+                // Snap phase: green with glow
+                strokeColor = '#10B981';
+                strokeWidth = 3;
+                glowFilter = 'url(#snap-glow)';
+              } else if (magneticSnapState.phase === 'pull') {
+                // Pull phase: transitioning color
+                strokeColor = '#22C55E'; // Light green
+                strokeWidth = 2.5;
+              } else if (hoveredPort && dragValidation) {
                 if (!dragValidation.valid) {
                   strokeColor = '#EF4444'; // Red for invalid
                 } else if (dragValidation.message) {
@@ -1120,15 +1279,108 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
 
               return (
                 <g>
+                  {/* Glow filter definition */}
+                  <defs>
+                    <filter id="snap-glow" x="-50%" y="-50%" width="200%" height="200%">
+                      <feGaussianBlur stdDeviation="3" result="coloredBlur"/>
+                      <feMerge>
+                        <feMergeNode in="coloredBlur"/>
+                        <feMergeNode in="SourceGraphic"/>
+                      </feMerge>
+                    </filter>
+                  </defs>
+
+                  {/* Glow effect for snap phase */}
+                  {magneticSnapState.phase === 'snap' && (
+                    <path
+                      d={`M ${startX} ${startY} C ${controlX1} ${startY}, ${controlX2} ${endY}, ${endX} ${endY}`}
+                      fill="none"
+                      stroke="#10B981"
+                      strokeWidth={8}
+                      strokeOpacity={0.3}
+                      strokeLinecap="round"
+                      style={{ pointerEvents: 'none' }}
+                    />
+                  )}
+
+                  {/* Main connection line */}
                   <path
                     d={`M ${startX} ${startY} C ${controlX1} ${startY}, ${controlX2} ${endY}, ${endX} ${endY}`}
                     fill="none"
                     stroke={strokeColor}
-                    strokeWidth={2}
-                    strokeDasharray="6 4"
+                    strokeWidth={strokeWidth}
+                    strokeDasharray={magneticSnapState.phase === 'snap' ? undefined : '6 4'}
+                    strokeLinecap="round"
+                    style={{
+                      transition: magneticSnapState.phase === 'snap' ? 'stroke-width 0.15s' : undefined,
+                    }}
                   />
-                  {/* Validation indicator at endpoint */}
-                  {hoveredPort && dragValidation && (
+
+                  {/* Snap indicator at endpoint */}
+                  {magneticSnapState.phase === 'snap' && (
+                    <>
+                      {/* Outer glow ring */}
+                      <circle
+                        cx={endX}
+                        cy={endY}
+                        r={14}
+                        fill="none"
+                        stroke="#10B981"
+                        strokeWidth={2}
+                        strokeOpacity={0.4}
+                        className="sn-port-snap-ring"
+                      />
+                      {/* Inner solid circle */}
+                      <circle
+                        cx={endX}
+                        cy={endY}
+                        r={10}
+                        fill={theme.bg.secondary}
+                        stroke="#10B981"
+                        strokeWidth={2}
+                      />
+                      {/* Checkmark icon */}
+                      <path
+                        d={`M ${endX - 4} ${endY} L ${endX - 1} ${endY + 3} L ${endX + 4} ${endY - 3}`}
+                        fill="none"
+                        stroke="#10B981"
+                        strokeWidth={2}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </>
+                  )}
+
+                  {/* Pull phase indicator */}
+                  {magneticSnapState.phase === 'pull' && magneticSnapState.portPosition && (
+                    <>
+                      {/* Faint guide line to target */}
+                      <line
+                        x1={endX}
+                        y1={endY}
+                        x2={magneticSnapState.portPosition.x}
+                        y2={magneticSnapState.portPosition.y}
+                        stroke="#22C55E"
+                        strokeWidth={1}
+                        strokeOpacity={0.5}
+                        strokeDasharray="2 4"
+                      />
+                      {/* Target port highlight */}
+                      <circle
+                        cx={magneticSnapState.portPosition.x}
+                        cy={magneticSnapState.portPosition.y}
+                        r={12}
+                        fill="none"
+                        stroke="#22C55E"
+                        strokeWidth={1.5}
+                        strokeOpacity={0.6}
+                        strokeDasharray="4 4"
+                      />
+                    </>
+                  )}
+
+                  {/* Validation indicator (for non-snap states) */}
+                  {magneticSnapState.phase === 'none' && hoveredPort && dragValidation && (
                     <>
                       <circle
                         cx={endX}
@@ -1161,6 +1413,35 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
                 </g>
               );
             })()
+          )}
+
+          {/* Connection success checkmark animation */}
+          {connectionJustMade && (
+            <g className="sn-checkmark-appear">
+              <circle
+                cx={connectionJustMade.position.x}
+                cy={connectionJustMade.position.y}
+                r={16}
+                fill="#10B981"
+                fillOpacity={0.2}
+              />
+              <circle
+                cx={connectionJustMade.position.x}
+                cy={connectionJustMade.position.y}
+                r={12}
+                fill={theme.bg.secondary}
+                stroke="#10B981"
+                strokeWidth={2}
+              />
+              <path
+                d={`M ${connectionJustMade.position.x - 5} ${connectionJustMade.position.y} L ${connectionJustMade.position.x - 1} ${connectionJustMade.position.y + 4} L ${connectionJustMade.position.x + 5} ${connectionJustMade.position.y - 4}`}
+                fill="none"
+                stroke="#10B981"
+                strokeWidth={2.5}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </g>
           )}
         </svg>
 

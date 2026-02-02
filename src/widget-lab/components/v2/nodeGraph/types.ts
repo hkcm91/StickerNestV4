@@ -5,6 +5,7 @@
  */
 
 import type { PlannedNodeStatus } from '../../../../types/widgetLabExtended';
+import type { PortDataType } from '../../../theme';
 
 // =============================================================================
 // CONSTANTS
@@ -28,6 +29,11 @@ export interface GraphNode {
   parentId?: string;
   data?: any;
   sections?: GraphSection[];
+  // Port data types and connection status
+  inputDataType?: PortDataType;
+  outputDataType?: PortDataType;
+  inputConnected?: boolean;
+  outputConnected?: boolean;
   // Planned node specific
   plannedStatus?: PlannedNodeStatus;
   plannedDescription?: string;
@@ -99,4 +105,20 @@ export interface HoveredPort {
 export interface ConnectionValidationResult {
   valid: boolean;
   message?: string;
+}
+
+// =============================================================================
+// MAGNETIC SNAP TYPES
+// =============================================================================
+
+/** State of magnetic snap during connection drag */
+export interface MagneticSnapState {
+  /** Target port being snapped to, if any */
+  targetPort: HoveredPort | null;
+  /** Distance to nearest compatible port */
+  distance: number;
+  /** Current magnetic phase */
+  phase: 'none' | 'pull' | 'snap';
+  /** Position of the target port in graph coordinates */
+  portPosition: { x: number; y: number } | null;
 }

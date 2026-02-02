@@ -5,8 +5,18 @@
  * for the node graph visualization.
  */
 
-import type { GraphNode, SelectionBox } from '../components/v2/nodeGraph/types';
+import type { GraphNode, SelectionBox, HoveredPort } from '../components/v2/nodeGraph/types';
 import { GRID_SIZE } from '../components/v2/nodeGraph/types';
+
+// =============================================================================
+// MAGNETIC SNAP CONSTANTS
+// =============================================================================
+
+/** Distance at which port starts pulling the cursor (outer ring) */
+export const MAGNETIC_PULL_DISTANCE = 40;
+
+/** Distance at which connection snaps to port center (inner ring) */
+export const MAGNETIC_SNAP_DISTANCE = 16;
 
 // =============================================================================
 // COORDINATE TRANSFORMS
@@ -164,5 +174,114 @@ export function getPortPosition(
   return {
     x: portType === 'output' ? node.x + node.width : node.x,
     y: node.y + 18, // Approximate port position
+  };
+}
+
+// =============================================================================
+// MAGNETIC SNAP UTILITIES
+// =============================================================================
+
+/**
+ * Calculate the Euclidean distance between two points
+ */
+export function distanceBetweenPoints(
+  p1: { x: number; y: number },
+  p2: { x: number; y: number }
+): number {
+  const dx = p2.x - p1.x;
+  const dy = p2.y - p1.y;
+  return Math.sqrt(dx * dx + dy * dy);
+}
+
+/**
+ * Find the nearest compatible port to a given position
+ * Returns the port info and its position, or null if none found within maxDistance
+ */
+export function findNearestPort(
+  position: { x: number; y: number },
+  nodes: GraphNode[],
+  sourceNodeId: string,
+  sourcePortType: 'input' | 'output',
+  maxDistance: number = MAGNETIC_PULL_DISTANCE
+): { port: HoveredPort; position: { x: number; y: number }; distance: number } | null {
+  // When dragging from an output, we're looking for input ports, and vice versa
+  const targetPortType = sourcePortType === 'output' ? 'input' : 'output';
+
+  let nearest: { port: HoveredPort; position: { x: number; y: number }; distance: number } | null = null;
+  let minDistance = maxDistance;
+
+  for (const node of nodes) {
+    // Skip source node and canvas node (which only has output ports)
+    if (node.id === sourceNodeId) continue;
+    if (node.type === 'canvas' && targetPortType === 'input') continue;
+
+    // Calculate port position
+    const portPos = getPortPosition(node, targetPortType);
+    const distance = distanceBetweenPoints(position, portPos);
+
+    if (distance < minDistance) {
+      minDistance = distance;
+      nearest = {
+        port: {
+          nodeId: node.id,
+          portId: targetPortType === 'input' ? 'in' : 'out',
+          type: targetPortType,
+        },
+        position: portPos,
+        distance,
+      };
+    }
+  }
+
+  return nearest;
+}
+
+/**
+ * Determine the magnetic phase based on distance
+ */
+export function getMagneticPhase(distance: number): 'none' | 'pull' | 'snap' {
+  if (distance <= MAGNETIC_SNAP_DISTANCE) {
+    return 'snap';
+  } else if (distance <= MAGNETIC_PULL_DISTANCE) {
+    return 'pull';
+  }
+  return 'none';
+}
+
+/**
+ * Interpolate cursor position toward target with easing based on distance
+ * Uses exponential easing for smooth, natural-feeling attraction
+ */
+export function interpolateMagneticPosition(
+  currentPos: { x: number; y: number },
+  targetPos: { x: number; y: number },
+  distance: number
+): { x: number; y: number } {
+  const phase = getMagneticPhase(distance);
+
+  if (phase === 'none') {
+    return currentPos;
+  }
+
+  if (phase === 'snap') {
+    // Full snap to target position
+    return targetPos;
+  }
+
+  // Pull phase: interpolate with easing
+  // Calculate interpolation factor based on distance within the pull zone
+  // Closer = stronger pull (higher factor)
+  const pullZoneSize = MAGNETIC_PULL_DISTANCE - MAGNETIC_SNAP_DISTANCE;
+  const distanceInPullZone = distance - MAGNETIC_SNAP_DISTANCE;
+  const normalizedDistance = distanceInPullZone / pullZoneSize;
+
+  // Use exponential easing: stronger pull as we get closer
+  // Factor goes from ~0.3 (far) to ~0.9 (close to snap)
+  const factor = 1 - Math.pow(normalizedDistance, 2);
+  const interpolationStrength = 0.3 + factor * 0.6;
+
+  return {
+    x: currentPos.x + (targetPos.x - currentPos.x) * interpolationStrength,
+    y: currentPos.y + (targetPos.y - currentPos.y) * interpolationStrength,
   };
 }

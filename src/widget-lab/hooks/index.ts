@@ -72,3 +72,14 @@ export type {
   UsePipelineLibraryOptions,
   UsePipelineLibraryReturn,
 } from './usePipelineLibrary';
+
+// Activity Store (Node Graph Aliveness)
+export {
+  useActivityStore,
+  useTriggerPortRipple,
+  useSendDataPacket,
+} from './useActivityStore';
+export type {
+  PortActivity,
+  DataPacket,
+} from './useActivityStore';
