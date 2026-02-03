@@ -207,3 +207,7 @@ MIT License - see [LICENSE](./LICENSE) for details.
 
 - Widget sandbox architecture inspired by Figma and Notion
 - AI integration powered by Replicate, OpenAI, and Anthropic
+
+---
+
+**Last deployed**: 2026-02-03 - Trigger Vercel deployment with latest changes
