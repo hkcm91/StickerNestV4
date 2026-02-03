@@ -60,16 +60,81 @@ if (import.meta.env.DEV) {
   });
 }
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <ErrorBoundary>
-      <AuthProvider>
-        <ToastProvider position="bottom-right">
-          <ActiveRouter />
-          {/* Hide DevToolbar in marketplace mode */}
-          {!isMarketplaceMode() && <DevToolbar />}
-        </ToastProvider>
-      </AuthProvider>
-    </ErrorBoundary>
-  </React.StrictMode>,
-)
+// Wrap initialization in try-catch to show errors if app fails to load
+try {
+  const rootElement = document.getElementById('root');
+
+  if (!rootElement) {
+    throw new Error('Root element not found');
+  }
+
+  ReactDOM.createRoot(rootElement).render(
+    <React.StrictMode>
+      <ErrorBoundary>
+        <AuthProvider>
+          <ToastProvider position="bottom-right">
+            <ActiveRouter />
+            {/* Hide DevToolbar in marketplace mode */}
+            {!isMarketplaceMode() && <DevToolbar />}
+          </ToastProvider>
+        </AuthProvider>
+      </ErrorBoundary>
+    </React.StrictMode>,
+  );
+
+  console.log('[StickerNest] App initialized successfully');
+} catch (error) {
+  console.error('[StickerNest] Fatal initialization error:', error);
+
+  // Show user-friendly error message
+  document.body.innerHTML = `
+    <div style="
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+      color: #e2e8f0;
+      font-family: system-ui, -apple-system, sans-serif;
+      padding: 32px;
+      text-align: center;
+    ">
+      <span style="font-size: 64px; margin-bottom: 24px;">⚠️</span>
+      <h1 style="margin: 0 0 16px; font-size: 28px;">Failed to Load Application</h1>
+      <p style="margin: 0 0 24px; color: #94a3b8; max-width: 500px;">
+        StickerNest encountered an error during initialization. This might be due to missing configuration or network issues.
+      </p>
+      <pre style="
+        background: rgba(239, 68, 68, 0.1);
+        border: 1px solid rgba(239, 68, 68, 0.3);
+        border-radius: 8px;
+        padding: 16px;
+        color: #fca5a5;
+        text-align: left;
+        overflow: auto;
+        max-width: 600px;
+        font-size: 12px;
+      ">${error instanceof Error ? error.message : String(error)}</pre>
+      <button
+        onclick="window.location.reload()"
+        style="
+          margin-top: 24px;
+          padding: 12px 32px;
+          background: #8b5cf6;
+          color: white;
+          border: none;
+          border-radius: 8px;
+          font-size: 16px;
+          font-weight: 500;
+          cursor: pointer;
+        "
+      >
+        Reload Page
+      </button>
+      <p style="margin-top: 32px; color: #64748b; font-size: 14px;">
+        If this issue persists, check the browser console for more details.
+      </p>
+    </div>
+  `;
+}
