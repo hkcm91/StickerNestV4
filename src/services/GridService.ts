@@ -36,6 +36,18 @@ import {
 // Grid Service Interface
 // ============================================================================
 
+/** Result of world-to-grid conversion with elevation */
+export interface GridCoordWithElevation {
+  coord: GridCoord;
+  elevation: number;
+}
+
+/** Cell with elevation for visibility queries */
+export interface CellWithElevation {
+  coord: GridCoord;
+  elevation: number;
+}
+
 export interface IGridService {
   // Configuration
   setConfig(config: GridConfig): void;
@@ -73,6 +85,65 @@ export interface IGridService {
 
   // Line drawing
   getLine(start: GridCoord, end: GridCoord): GridCoord[];
+
+  // Elevation-aware transforms (Phase 2: Isometric Height)
+  /**
+   * Convert grid coordinates to world coordinates with elevation offset.
+   * For isometric grids, elevated tiles are rendered higher on screen (negative Y offset).
+   * @param coord - Grid coordinates (col, row)
+   * @param elevation - Elevation level (0 = ground level)
+   * @param elevationHeight - Pixels per elevation unit (default: 16)
+   * @returns World coordinates with vertical offset applied
+   */
+  gridToWorldWithElevation(coord: GridCoord, elevation: number, elevationHeight?: number): WorldCoord;
+
+  /**
+   * Convert world coordinates to grid coordinates considering elevation.
+   * Performs reverse lookup that accounts for tile occlusion - higher tiles
+   * can visually overlap and occlude lower tiles at the same screen position.
+   * @param world - World coordinates to convert
+   * @param elevationMap - Map of "col,row" keys to elevation values
+   * @returns Grid coordinate and elevation of the topmost tile at that position
+   */
+  worldToGridWithElevation(world: WorldCoord, elevationMap: Map<string, number>): GridCoordWithElevation;
+
+  /**
+   * Get the elevation at a world coordinate by checking the elevation map.
+   * @param world - World coordinates to query
+   * @param elevationMap - Map of "col,row" keys to elevation values
+   * @returns Elevation value, or 0 if no elevation data exists
+   */
+  getElevationAtWorld(world: WorldCoord, elevationMap: Map<string, number>): number;
+
+  /**
+   * Calculate rendering depth for proper painter's algorithm sorting.
+   * Higher depth values should be drawn later (on top of lower values).
+   * For isometric grids: depth = (row + col) * 0.5 + elevation * elevationWeight
+   * @param coord - Grid coordinates
+   * @param elevation - Elevation level
+   * @returns Depth value for sorting
+   */
+  calculateTileDepth(coord: GridCoord, elevation: number): number;
+
+  /**
+   * Get visible cells within viewport, accounting for elevated tiles.
+   * Elevated tiles can be visible even if their base grid position is outside
+   * the viewport, since they render at a higher screen position.
+   * @param viewport - Current viewport state
+   * @param maxElevation - Maximum elevation to consider
+   * @returns Array of cells with elevation, sorted by depth for proper rendering
+   */
+  getVisibleCellsWithElevation(viewport: Viewport, maxElevation: number): CellWithElevation[];
+
+  /**
+   * Get the screen-space bounding box for a tile at given elevation.
+   * Useful for click detection, culling, and rendering calculations.
+   * @param coord - Grid coordinates
+   * @param elevation - Elevation level
+   * @param elevationHeight - Pixels per elevation unit
+   * @returns Bounding box in world space
+   */
+  getTileScreenBounds(coord: GridCoord, elevation: number, elevationHeight: number): WorldBounds;
 }
 
 // ============================================================================
@@ -415,6 +486,263 @@ class GridService implements IGridService {
 
     // Bresenham for orthogonal/isometric
     return this.bresenhamLine(start, end);
+  }
+
+  // === Elevation-aware Transforms (Phase 2: Isometric Height) ===
+
+  /** Default pixels per elevation unit */
+  private static readonly DEFAULT_ELEVATION_HEIGHT = 16;
+
+  /** Elevation weight for depth calculation */
+  private static readonly ELEVATION_DEPTH_WEIGHT = 0.1;
+
+  gridToWorldWithElevation(
+    coord: GridCoord,
+    elevation: number,
+    elevationHeight: number = GridService.DEFAULT_ELEVATION_HEIGHT
+  ): WorldCoord {
+    // Get base world position
+    const baseWorld = this.gridToWorld(coord);
+    const { type } = this.config;
+
+    // For isometric grids, apply vertical offset based on elevation
+    // Higher elevation = lower Y value (rendered higher on screen)
+    if (type === 'isometric') {
+      return {
+        x: baseWorld.x,
+        y: baseWorld.y - elevation * elevationHeight,
+      };
+    }
+
+    // For other grid types, apply same principle but may be less visually meaningful
+    // Still useful for layered rendering
+    return {
+      x: baseWorld.x,
+      y: baseWorld.y - elevation * elevationHeight,
+    };
+  }
+
+  worldToGridWithElevation(
+    world: WorldCoord,
+    elevationMap: Map<string, number>
+  ): GridCoordWithElevation {
+    const { type } = this.config;
+
+    // For non-isometric grids, elevation doesn't affect grid position lookup
+    if (type !== 'isometric') {
+      const coord = this.worldToGrid(world);
+      const key = `${coord.col},${coord.row}`;
+      const elevation = elevationMap.get(key) ?? 0;
+      return { coord, elevation };
+    }
+
+    // For isometric grids, we need to check multiple potential tiles
+    // Higher tiles can occlude lower tiles at the same screen position
+    // We check from highest elevation down to find the topmost tile
+
+    // First, get the base grid position (as if elevation = 0)
+    const baseCoord = this.worldToGrid(world);
+
+    // Determine the range of elevations to check
+    let maxElevation = 0;
+    elevationMap.forEach((elev) => {
+      if (elev > maxElevation) maxElevation = elev;
+    });
+
+    // Search from highest elevation down
+    // A tile at elevation E would be rendered at Y - E * elevationHeight
+    // So to find what tile is at world position (x, y), we need to check
+    // if there's a tile at grid position that, when elevated, would render at y
+    for (let elev = maxElevation; elev >= 0; elev--) {
+      // Calculate what grid position would render at this world position if at this elevation
+      const adjustedWorld: WorldCoord = {
+        x: world.x,
+        y: world.y + elev * GridService.DEFAULT_ELEVATION_HEIGHT,
+      };
+      const testCoord = this.worldToGrid(adjustedWorld);
+      const key = `${testCoord.col},${testCoord.row}`;
+      const tileElevation = elevationMap.get(key);
+
+      // Check if there's a tile at this position with the expected elevation
+      if (tileElevation !== undefined && tileElevation === elev) {
+        // Verify the point is actually within the tile bounds (for click detection)
+        const tileBounds = this.getTileScreenBounds(
+          testCoord,
+          elev,
+          GridService.DEFAULT_ELEVATION_HEIGHT
+        );
+        if (this.isPointInBounds(world, tileBounds)) {
+          return { coord: testCoord, elevation: elev };
+        }
+      }
+    }
+
+    // Fall back to base position with its elevation (or 0)
+    const key = `${baseCoord.col},${baseCoord.row}`;
+    const elevation = elevationMap.get(key) ?? 0;
+    return { coord: baseCoord, elevation };
+  }
+
+  getElevationAtWorld(world: WorldCoord, elevationMap: Map<string, number>): number {
+    const result = this.worldToGridWithElevation(world, elevationMap);
+    return result.elevation;
+  }
+
+  calculateTileDepth(coord: GridCoord, elevation: number): number {
+    const { type } = this.config;
+
+    switch (type) {
+      case 'isometric':
+        // For isometric: tiles further back (higher row + col sum) are drawn first
+        // Elevation adds to depth so elevated tiles are drawn on top
+        return (coord.row + coord.col) * 0.5 + elevation * GridService.ELEVATION_DEPTH_WEIGHT;
+
+      case 'orthogonal':
+        // For orthogonal top-down: row determines depth, elevation adds on top
+        return coord.row + elevation * GridService.ELEVATION_DEPTH_WEIGHT;
+
+      case 'hex-pointy':
+      case 'hex-flat':
+        // For hex grids: similar to isometric, use row as primary depth
+        return coord.row + elevation * GridService.ELEVATION_DEPTH_WEIGHT;
+
+      default:
+        return coord.row + elevation * GridService.ELEVATION_DEPTH_WEIGHT;
+    }
+  }
+
+  getVisibleCellsWithElevation(
+    viewport: Viewport,
+    maxElevation: number
+  ): CellWithElevation[] {
+    const { type, cellHeight } = this.config;
+    const cells: CellWithElevation[] = [];
+
+    // Calculate expanded viewport to account for elevated tiles
+    // Elevated tiles can be visible from below the viewport
+    const elevationOffset = maxElevation * GridService.DEFAULT_ELEVATION_HEIGHT;
+
+    // Create expanded world rect that includes area where elevated tiles' bases might be
+    const worldRect: WorldBounds = {
+      x: viewport.x,
+      // Expand downward (higher Y) to catch elevated tiles whose bases are below viewport
+      y: viewport.y,
+      width: viewport.width / viewport.zoom,
+      // Expand height to account for elevation
+      height: viewport.height / viewport.zoom + elevationOffset,
+    };
+
+    // Get base grid cells in the expanded region
+    const baseCells = this.getGridCoordsInRect(worldRect);
+
+    // For each base cell, create entries for all elevation levels
+    for (const coord of baseCells) {
+      for (let elevation = 0; elevation <= maxElevation; elevation++) {
+        // Check if this elevated tile would actually be visible in viewport
+        const tileWorld = this.gridToWorldWithElevation(
+          coord,
+          elevation,
+          GridService.DEFAULT_ELEVATION_HEIGHT
+        );
+        const tileBounds = this.getTileScreenBounds(
+          coord,
+          elevation,
+          GridService.DEFAULT_ELEVATION_HEIGHT
+        );
+
+        // Check if tile bounds intersect with actual viewport (not expanded)
+        const viewportBounds: WorldBounds = {
+          x: viewport.x,
+          y: viewport.y,
+          width: viewport.width / viewport.zoom,
+          height: viewport.height / viewport.zoom,
+        };
+
+        if (this.boundsIntersect(tileBounds, viewportBounds)) {
+          cells.push({ coord, elevation });
+        }
+      }
+    }
+
+    // Sort by depth for proper rendering order (back to front)
+    cells.sort((a, b) => {
+      const depthA = this.calculateTileDepth(a.coord, a.elevation);
+      const depthB = this.calculateTileDepth(b.coord, b.elevation);
+      return depthA - depthB;
+    });
+
+    return cells;
+  }
+
+  getTileScreenBounds(
+    coord: GridCoord,
+    elevation: number,
+    elevationHeight: number
+  ): WorldBounds {
+    const { type, cellWidth, cellHeight } = this.config;
+
+    // Get base world position with elevation applied
+    const worldPos = this.gridToWorldWithElevation(coord, elevation, elevationHeight);
+
+    switch (type) {
+      case 'isometric': {
+        // For isometric diamond tiles, the bounding box encompasses the diamond
+        return {
+          x: worldPos.x,
+          y: worldPos.y,
+          width: cellWidth,
+          height: cellHeight,
+        };
+      }
+
+      case 'orthogonal':
+      default: {
+        // For orthogonal tiles, straightforward rectangle
+        return {
+          x: worldPos.x,
+          y: worldPos.y,
+          width: cellWidth,
+          height: cellHeight,
+        };
+      }
+
+      case 'hex-pointy':
+      case 'hex-flat': {
+        // For hex tiles, approximate bounding box
+        return {
+          x: worldPos.x - cellWidth / 2,
+          y: worldPos.y - cellHeight / 2,
+          width: cellWidth,
+          height: cellHeight,
+        };
+      }
+    }
+  }
+
+  // === Private: Elevation Helpers ===
+
+  /**
+   * Check if a point is within bounds
+   */
+  private isPointInBounds(point: WorldCoord, bounds: WorldBounds): boolean {
+    return (
+      point.x >= bounds.x &&
+      point.x < bounds.x + bounds.width &&
+      point.y >= bounds.y &&
+      point.y < bounds.y + bounds.height
+    );
+  }
+
+  /**
+   * Check if two bounding boxes intersect
+   */
+  private boundsIntersect(a: WorldBounds, b: WorldBounds): boolean {
+    return (
+      a.x < b.x + b.width &&
+      a.x + a.width > b.x &&
+      a.y < b.y + b.height &&
+      a.y + a.height > b.y
+    );
   }
 
   // ============================================================================

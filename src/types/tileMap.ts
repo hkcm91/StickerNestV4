@@ -9,7 +9,10 @@
  * - Tileset definitions with metadata
  * - Efficient tile storage using sparse maps
  * - Integration with canvas and widget systems
+ * - Height/elevation system with cliff rendering support
  */
+
+import type { GridCoord } from './spatial';
 
 // ============================================================================
 // Core Tile Types
@@ -32,6 +35,8 @@ export interface Tile {
   /** Optional flip flags */
   flipX?: boolean;
   flipY?: boolean;
+  /** Elevation level of this tile (default: 0) */
+  elevation?: number;
   /** Custom metadata for this tile instance */
   metadata?: Record<string, unknown>;
 }
@@ -68,6 +73,8 @@ export interface TilesetDefinition {
   margin?: number;
   /** Individual tile metadata (e.g., collision, animation) */
   tileProperties?: Record<number, TileProperties>;
+  /** Cliff rendering configuration for elevation system */
+  cliffConfig?: CliffTileConfig;
   /** Creation timestamp */
   createdAt: number;
   /** Last update timestamp */
@@ -88,6 +95,61 @@ export interface TileProperties {
   tags?: string[];
   /** Custom properties */
   custom?: Record<string, unknown>;
+}
+
+// ============================================================================
+// Elevation & Cliff Types
+// ============================================================================
+
+/** 3D grid coordinate with elevation */
+export interface GridCoord3D {
+  col: number;
+  row: number;
+  elevation: number;
+}
+
+/** Cliff face direction for elevated tile edges */
+export type CliffFace = 'front' | 'left' | 'right' | 'front-left' | 'front-right';
+
+/**
+ * Cliff tile configuration for a tileset.
+ * Defines how cliff faces are rendered when tiles have elevation differences.
+ */
+export interface CliffTileConfig {
+  /** Tileset containing cliff face sprites */
+  tilesetId: string;
+  /** Tile index for each cliff face type, keyed by height difference (1, 2, 3...) */
+  faces: {
+    /** Front-facing cliff tiles by height difference */
+    front: Record<number, number>;
+    /** Left-facing cliff tiles by height difference */
+    left: Record<number, number>;
+    /** Right-facing cliff tiles by height difference */
+    right: Record<number, number>;
+    /** Front-left corner cliff tiles by height difference */
+    frontLeft: Record<number, number>;
+    /** Front-right corner cliff tiles by height difference */
+    frontRight: Record<number, number>;
+  };
+  /** Whether to shade cliff faces (darker on left, lighter on right) */
+  enableShading?: boolean;
+  /** Shading intensity 0-1 (default: 0.3) */
+  shadingIntensity?: number;
+}
+
+/**
+ * Elevation data for a tile position.
+ * Contains computed elevation information including cliff face detection.
+ */
+export interface TileElevationData {
+  /** Base elevation level */
+  elevation: number;
+  /** Height offset in pixels from base elevation */
+  heightOffset: number;
+  /** Cliff faces to render (detected from neighbors) */
+  cliffFaces: CliffFace[];
+  /** Height differences for each cliff face */
+  cliffHeights: Record<CliffFace, number>;
 }
 
 // ============================================================================
@@ -123,6 +185,8 @@ export interface TileMapLayer {
   locked?: boolean;
   /** Layer tint color */
   tintColor?: string;
+  /** Pixel height per elevation unit for isometric rendering (default: 16) */
+  elevationHeight?: number;
 }
 
 // ============================================================================
@@ -205,6 +269,8 @@ export const DEFAULT_TILE_WIDTH = 32;
 export const DEFAULT_TILE_HEIGHT = 32;
 export const DEFAULT_MAP_WIDTH = 32;
 export const DEFAULT_MAP_HEIGHT = 32;
+/** Default pixel height per elevation unit for isometric rendering */
+export const DEFAULT_ELEVATION_HEIGHT = 16;
 
 export const DEFAULT_LAYER: Omit<TileMapLayer, 'id' | 'name' | 'zIndex'> = {
   type: 'tile',
@@ -248,10 +314,21 @@ export function tileKey(x: number, y: number): string {
   return `${x},${y}`;
 }
 
+/** Create a 3D tile position key for sparse map storage (includes elevation) */
+export function tileKey3D(x: number, y: number, z: number): string {
+  return `${x},${y},${z}`;
+}
+
 /** Parse a tile key back to coordinates */
 export function parseTileKey(key: string): TilePosition {
   const [x, y] = key.split(',').map(Number);
   return { x, y };
+}
+
+/** Parse a 3D tile key back to coordinates with elevation */
+export function parseTileKey3D(key: string): TilePosition & { elevation: number } {
+  const parts = key.split(',').map(Number);
+  return { x: parts[0], y: parts[1], elevation: parts[2] ?? 0 };
 }
 
 /** Create a new tilemap with defaults */
@@ -322,6 +399,32 @@ export function createTile(
     tileIndex,
     ...options,
   };
+}
+
+// ============================================================================
+// 3D Coordinate Functions
+// ============================================================================
+
+/** Create a 3D grid coordinate with elevation */
+export function gridCoord3D(col: number, row: number, elevation: number = 0): GridCoord3D {
+  return { col, row, elevation };
+}
+
+/** Convert 2D grid coordinate to 3D with default elevation */
+export function toGridCoord3D(coord: GridCoord, elevation: number = 0): GridCoord3D {
+  return { col: coord.col, row: coord.row, elevation };
+}
+
+/**
+ * Calculate screen Y offset for elevation in isometric view.
+ * Higher elevation values result in negative Y offset (tile appears higher on screen).
+ *
+ * @param elevation - The elevation level
+ * @param elevationHeight - Pixel height per elevation unit (default: 16)
+ * @returns The Y offset in pixels (negative for higher elevations)
+ */
+export function elevationToScreenOffset(elevation: number, elevationHeight: number = 16): number {
+  return -elevation * elevationHeight;
 }
 
 // ============================================================================
@@ -440,5 +543,18 @@ export function isTileMap(obj: unknown): obj is TileMap {
     'layers' in obj &&
     'width' in obj &&
     'height' in obj
+  );
+}
+
+export function isGridCoord3D(obj: unknown): obj is GridCoord3D {
+  return (
+    typeof obj === 'object' &&
+    obj !== null &&
+    'col' in obj &&
+    'row' in obj &&
+    'elevation' in obj &&
+    typeof (obj as GridCoord3D).col === 'number' &&
+    typeof (obj as GridCoord3D).row === 'number' &&
+    typeof (obj as GridCoord3D).elevation === 'number'
   );
 }

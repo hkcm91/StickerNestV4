@@ -5,21 +5,29 @@
 
 import type { BuiltinWidget } from '../types';
 import { GameMapWidget } from './GameMapWidget';
-import { GameMapWidgetManifest } from './manifest';
+import { IsometricMapEditorWidget } from './IsometricMapEditorWidget';
+import { GameMapWidgetManifest, IsometricMapEditorManifest } from './manifest';
 
 // Re-export types
 export * from './types';
 
-// Re-export manifest
-export { GameMapWidgetManifest } from './manifest';
+// Re-export manifests
+export { GameMapWidgetManifest, IsometricMapEditorManifest } from './manifest';
 
-// Re-export component
+// Re-export components
 export { GameMapWidget } from './GameMapWidget';
+export { IsometricMapEditorWidget } from './IsometricMapEditorWidget';
 
-// Default widget export for registration
+// Default widget export for registration (basic)
 export const GameMapBuiltinWidget: BuiltinWidget = {
   manifest: GameMapWidgetManifest,
   component: GameMapWidget,
+};
+
+// Isometric map editor widget export
+export const IsometricMapEditorBuiltinWidget: BuiltinWidget = {
+  manifest: IsometricMapEditorManifest,
+  component: IsometricMapEditorWidget,
 };
 
 export default GameMapBuiltinWidget;
