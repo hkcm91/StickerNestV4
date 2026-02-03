@@ -1,5 +1,4 @@
 {
-  "framework": "vite",
   "installCommand": "npm install && npx prisma generate",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
@@ -9,10 +8,28 @@
       "memory": 1024
     }
   },
-  "rewrites": [
-    { "source": "/api/marketplace/by-slug/:slug", "destination": "/api/marketplace/item?slug=:slug" },
-    { "source": "/api/marketplace/by-id/:id", "destination": "/api/marketplace/item?id=:id" },
-    { "source": "/:path((?!api|assets|test-widgets|3d-assets|models|stickers|_next|favicon.svg|.*\\..*).*)", "destination": "/index.html" }
+  "routes": [
+    {
+      "src": "/assets/(.*)",
+      "headers": { "cache-control": "public, max-age=31536000, immutable" },
+      "continue": true
+    },
+    {
+      "src": "/test-widgets/(.*)",
+      "continue": true
+    },
+    {
+      "src": "/api/marketplace/by-slug/([^/]+)",
+      "dest": "/api/marketplace/item?slug=$1"
+    },
+    {
+      "src": "/api/marketplace/by-id/([^/]+)",
+      "dest": "/api/marketplace/item?id=$1"
+    },
+    {
+      "src": "/(.*)",
+      "dest": "/"
+    }
   ],
   "headers": [
     {
