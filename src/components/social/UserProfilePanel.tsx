@@ -3,12 +3,14 @@
  * Full user profile view with stats, actions, and activity
  */
 
-import React, { useState, useEffect, useCallback, CSSProperties } from 'react';
+import React, { useState, useEffect, useCallback, CSSProperties, useMemo } from 'react';
 import { SNIcon } from '../../shared-ui/SNIcon';
 import { SNButton } from '../../shared-ui/SNButton';
 import { SNIconButton } from '../../shared-ui/SNIconButton';
 import { useFollowStore, useUserFollow } from '../../state/useFollowStore';
 import { useBlockStore } from '../../state/useBlockStore';
+import { usePresenceStore, formatLastSeen } from '../../state/usePresenceStore';
+import { OnlineStatusIndicator } from './OnlineStatusIndicator';
 import { profileApi, feedApi, type Activity } from '../../services/api/social';
 import { isLocalDevMode } from '../../services/supabaseClient';
 
@@ -138,6 +140,14 @@ export const UserProfilePanel: React.FC<UserProfilePanelProps> = ({
   const { isFollowing, followerCount, followingCount, isToggling, toggleFollow } = useUserFollow(userId);
   const isBlocked = useBlockStore((s) => s.isBlocked(userId));
   const blockUser = useBlockStore((s) => s.blockUser);
+
+  // Presence tracking for online status
+  const isUserOnline = usePresenceStore((s) => s.isUserOnline);
+  const getUserLastSeen = usePresenceStore((s) => s.getUserLastSeen);
+
+  // Get real-time online status from presence store
+  const isOnline = useMemo(() => isUserOnline(userId), [isUserOnline, userId]);
+  const lastSeenTimestamp = useMemo(() => getUserLastSeen(userId), [getUserLastSeen, userId]);
 
   const isOwnProfile = currentUserId === userId;
 
@@ -329,7 +339,8 @@ export const UserProfilePanel: React.FC<UserProfilePanelProps> = ({
                     </span>
                   </div>
                 )}
-                {profile.isOnline && <div style={styles.onlineIndicator} />}
+                {/* Use real-time presence status, fallback to profile data */}
+                {(isOnline || profile.isOnline) && <div style={styles.onlineIndicator} />}
               </div>
 
               {/* Names */}
@@ -338,12 +349,24 @@ export const UserProfilePanel: React.FC<UserProfilePanelProps> = ({
               </h2>
               <span style={styles.username}>@{profile.username}</span>
 
-              {/* Online Status */}
-              {!profile.isOnline && profile.lastSeen && (
-                <span style={styles.lastSeen}>
-                  Last seen {formatRelativeTime(profile.lastSeen)}
-                </span>
-              )}
+              {/* Online Status - use real-time presence data */}
+              <div style={styles.statusContainer}>
+                {isOnline || profile.isOnline ? (
+                  <OnlineStatusIndicator status="online" showLabel size="sm" />
+                ) : lastSeenTimestamp ? (
+                  <OnlineStatusIndicator
+                    status="offline"
+                    showLabel
+                    showLastSeen
+                    lastSeen={new Date(lastSeenTimestamp).toISOString()}
+                    size="sm"
+                  />
+                ) : profile.lastSeen ? (
+                  <span style={styles.lastSeen}>
+                    Last seen {formatRelativeTime(profile.lastSeen)}
+                  </span>
+                ) : null}
+              </div>
             </div>
 
             {/* Stats */}
@@ -668,6 +691,11 @@ const styles: Record<string, CSSProperties> = {
     fontSize: 12,
     color: '#64748b',
     marginTop: 4,
+  },
+  statusContainer: {
+    marginTop: 8,
+    display: 'flex',
+    justifyContent: 'center',
   },
   stats: {
     display: 'flex',

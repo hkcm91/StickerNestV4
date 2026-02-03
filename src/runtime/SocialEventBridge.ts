@@ -119,11 +119,15 @@ export type SocialEventType =
   | 'social:comment-deleted'
   | 'social:comment-liked'
   | 'social:follow-new'
+  | 'social:follow-removed'    // Alias for unfollow (widget-friendly name)
   | 'social:unfollow'
   | 'social:presence-update'
+  | 'social:presence-joined'   // User joined a canvas
+  | 'social:presence-left'     // User left a canvas
   | 'social:chat-message'
   | 'social:typing-start'
   | 'social:typing-stop'
+  | 'social:reaction-burst'    // Emoji reaction burst
   | 'social:friends-loaded'
   | 'social:online-status-changed';
 
@@ -177,11 +181,32 @@ export interface SocialEventPayloads {
     followerId: string;
     followedId: string;
   };
+  'social:follow-removed': {
+    followerId: string;
+    followedId: string;
+  };
   'social:presence-update': {
     userId: string;
     status: 'online' | 'away' | 'offline';
     cursor?: { x: number; y: number };
     canvasId?: string;
+  };
+  'social:presence-joined': {
+    userId: string;
+    username: string;
+    canvasId: string;
+  };
+  'social:presence-left': {
+    userId: string;
+    canvasId: string;
+  };
+  'social:reaction-burst': {
+    userId: string;
+    username: string;
+    emojis: string[];
+    position?: { x: number; y: number };
+    targetId?: string;
+    timestamp: number;
   };
   'social:chat-message': {
     roomId: string;
@@ -401,7 +426,12 @@ export class SocialEventBridge {
 
       for (const userId of previousFollowing) {
         if (!state.following.has(userId)) {
+          // Emit both event names for compatibility
           this.emitSocialEvent('social:unfollow', {
+            followerId: state.currentUserId || '',
+            followedId: userId,
+          });
+          this.emitSocialEvent('social:follow-removed', {
             followerId: state.currentUserId || '',
             followedId: userId,
           });
@@ -456,22 +486,44 @@ export class SocialEventBridge {
 
     // Bridge presence updates
     const unsubPresence = this.eventBus.on('presence:user-joined', (event) => {
+      // Emit both presence-update and presence-joined for widgets
       this.emitSocialEvent('social:presence-update', {
         userId: event.payload.userId,
         status: 'online',
+        canvasId: event.payload.canvasId,
+      });
+      this.emitSocialEvent('social:presence-joined', {
+        userId: event.payload.userId,
+        username: event.payload.username || event.payload.displayName || `User ${event.payload.userId?.slice(-4)}`,
         canvasId: event.payload.canvasId,
       });
     });
     this.unsubscribers.push(unsubPresence);
 
     const unsubPresenceLeft = this.eventBus.on('presence:user-left', (event) => {
+      // Emit both presence-update and presence-left for widgets
       this.emitSocialEvent('social:presence-update', {
         userId: event.payload.userId,
         status: 'offline',
         canvasId: event.payload.canvasId,
       });
+      this.emitSocialEvent('social:presence-left', {
+        userId: event.payload.userId,
+        canvasId: event.payload.canvasId,
+      });
     });
     this.unsubscribers.push(unsubPresenceLeft);
+
+    // Bridge cursor/selection updates
+    const unsubCursorMove = this.eventBus.on('presence:cursor-move', (event) => {
+      this.emitSocialEvent('social:presence-update', {
+        userId: event.payload.userId || event.payload.tabId,
+        status: 'online',
+        cursor: event.payload.cursor,
+        canvasId: event.payload.canvasId,
+      });
+    });
+    this.unsubscribers.push(unsubCursorMove);
   }
 
   // ==================
@@ -571,6 +623,48 @@ export class SocialEventBridge {
     this.emitSocialEvent('social:typing-stop', {
       roomId,
       userId,
+    });
+  }
+
+  /**
+   * Manually emit a reaction burst event
+   * Call this when a user sends an emoji reaction
+   */
+  emitReactionBurst(
+    userId: string,
+    username: string,
+    emojis: string[],
+    position?: { x: number; y: number },
+    targetId?: string
+  ): void {
+    this.emitSocialEvent('social:reaction-burst', {
+      userId,
+      username,
+      emojis,
+      position,
+      targetId,
+      timestamp: Date.now(),
+    });
+  }
+
+  /**
+   * Manually emit presence joined event
+   */
+  emitPresenceJoined(userId: string, username: string, canvasId: string): void {
+    this.emitSocialEvent('social:presence-joined', {
+      userId,
+      username,
+      canvasId,
+    });
+  }
+
+  /**
+   * Manually emit presence left event
+   */
+  emitPresenceLeft(userId: string, canvasId: string): void {
+    this.emitSocialEvent('social:presence-left', {
+      userId,
+      canvasId,
     });
   }
 

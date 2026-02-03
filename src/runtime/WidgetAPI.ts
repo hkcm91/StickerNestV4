@@ -992,6 +992,111 @@ export function generateWidgetSDKScript(instanceId: string, assetBaseUrl: string
       return Promise.all(spawns.map(function(options) {
         return window.WidgetAPI.spawn(options);
       }));
+    },
+
+    // ==================
+    // Social API Namespace
+    // ==================
+
+    /**
+     * Social API for accessing user data, activity feeds, presence, and more.
+     * All methods return Promises and use the host request system.
+     */
+    social: {
+      /**
+       * Get the currently authenticated user
+       * @returns Promise<{ id, username, displayName, avatarUrl } | null>
+       */
+      getCurrentUser: function() {
+        return window.WidgetAPI.request('social:getCurrentUser', {});
+      },
+
+      /**
+       * Get followers of a user
+       * @param userId - User ID (defaults to current user if not provided)
+       * @returns Promise<Array<{ id, username, displayName, avatarUrl, bio, followedAt }>>
+       */
+      getFollowers: function(userId) {
+        return window.WidgetAPI.request('social:getFollowers', { userId: userId });
+      },
+
+      /**
+       * Get users that a user is following
+       * @param userId - User ID (defaults to current user if not provided)
+       * @returns Promise<Array<{ id, username, displayName, avatarUrl, bio, followedAt }>>
+       */
+      getFollowing: function(userId) {
+        return window.WidgetAPI.request('social:getFollowing', { userId: userId });
+      },
+
+      /**
+       * Check if current user is following a specific user
+       * @param userId - User ID to check
+       * @returns Promise<boolean>
+       */
+      isFollowing: function(userId) {
+        return window.WidgetAPI.request('social:isFollowing', { userId: userId });
+      },
+
+      /**
+       * Get follower and following counts for a user
+       * @param userId - User ID (defaults to current user if not provided)
+       * @returns Promise<{ followers: number, following: number }>
+       */
+      getFollowCounts: function(userId) {
+        return window.WidgetAPI.request('social:getFollowCounts', { userId: userId });
+      },
+
+      /**
+       * Get activity feed
+       * @param type - Feed type: 'global', 'friends', or 'user'
+       * @param options - { limit?: number, offset?: number, objectType?: string }
+       * @returns Promise<Array<Activity>>
+       */
+      getActivityFeed: function(type, options) {
+        return window.WidgetAPI.request('social:getActivityFeed', {
+          feedType: type,
+          limit: options && options.limit,
+          offset: options && options.offset,
+          objectType: options && options.objectType
+        });
+      },
+
+      /**
+       * Get list of online users on a canvas
+       * @param canvasId - Canvas ID (defaults to current canvas if not provided)
+       * @returns Promise<Array<string>> - Array of user IDs
+       */
+      getOnlineUsers: function(canvasId) {
+        return window.WidgetAPI.request('social:getOnlineUsers', { canvasId: canvasId });
+      },
+
+      /**
+       * Check if a specific user is online
+       * @param userId - User ID to check
+       * @returns Promise<boolean>
+       */
+      isUserOnline: function(userId) {
+        return window.WidgetAPI.request('social:isUserOnline', { userId: userId });
+      },
+
+      /**
+       * Get collaborators on a canvas
+       * @param canvasId - Canvas ID
+       * @returns Promise<Array<{ userId, username, displayName, avatarUrl, role, isOnline, cursor }>>
+       */
+      getCanvasCollaborators: function(canvasId) {
+        return window.WidgetAPI.request('social:getCanvasCollaborators', { canvasId: canvasId });
+      },
+
+      /**
+       * Get statistics for a canvas
+       * @param canvasId - Canvas ID
+       * @returns Promise<{ views: number, likes: number, forks: number }>
+       */
+      getCanvasStats: function(canvasId) {
+        return window.WidgetAPI.request('social:getCanvasStats', { canvasId: canvasId });
+      }
     }
   };
 

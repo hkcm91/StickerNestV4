@@ -17,3 +17,6 @@ export type { UseMainCanvasDragResizeOptions } from './useMainCanvasDragResize';
 
 export { useCanvasKeyboardShortcuts } from './useCanvasKeyboardShortcuts';
 export type { CanvasKeyboardShortcutsProps, CanvasKeyboardShortcutsResult } from './useCanvasKeyboardShortcuts';
+
+export { useCanvasPresence } from './useCanvasPresence';
+export type { UseCanvasPresenceOptions, UseCanvasPresenceResult } from './useCanvasPresence';

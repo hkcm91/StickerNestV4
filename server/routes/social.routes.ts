@@ -18,6 +18,7 @@ import { createLimiter } from '../middleware/rateLimit.middleware.js';
 import {
   updateProfileSchema,
   userIdParamSchema,
+  canvasIdParamSchema,
   paginationQuerySchema,
   notificationIdParamSchema,
   notificationQuerySchema,
@@ -172,6 +173,29 @@ router.get(
   '/blocked',
   authenticate,
   socialController.getBlockedUsers
+);
+
+/**
+ * @route GET /api/social/blocked/ids
+ * @desc Get all blocked user IDs (for client-side filtering)
+ * @access Private
+ */
+router.get(
+  '/blocked/ids',
+  authenticate,
+  socialController.getBlockedIds
+);
+
+/**
+ * @route GET /api/social/block/:userId/status
+ * @desc Check block status with another user
+ * @access Private
+ */
+router.get(
+  '/block/:userId/status',
+  authenticate,
+  validateParams(userIdParamSchema),
+  socialController.getBlockStatus
 );
 
 // ============================================
@@ -383,6 +407,19 @@ router.get(
   validateParams(userIdParamSchema),
   validateQuery(feedQuerySchema),
   socialController.getUserActivity
+);
+
+/**
+ * @route GET /api/social/feed/canvas/:canvasId
+ * @desc Get canvas activity feed (comments, likes, forks, collaborator joins)
+ * @access Public (respects canvas visibility settings)
+ */
+router.get(
+  '/feed/canvas/:canvasId',
+  optionalAuth,
+  validateParams(canvasIdParamSchema),
+  validateQuery(feedQuerySchema),
+  socialController.getCanvasFeed
 );
 
 export default router;

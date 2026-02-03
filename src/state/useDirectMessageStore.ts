@@ -6,6 +6,8 @@
 import { create } from 'zustand';
 import { devtools } from 'zustand/middleware';
 import { supabaseClient, isLocalDevMode } from '../services/supabaseClient';
+import { BlockService } from '../services/social/BlockService';
+import { useBlockStore } from './useBlockStore';
 
 // ============================================
 // Types
@@ -27,6 +29,8 @@ export interface DMConversation {
   };
   /** Unread message count */
   unreadCount: number;
+  /** Whether the other user is blocked (either direction) */
+  isBlocked?: boolean;
 }
 
 export interface DMMessage {
@@ -237,10 +241,19 @@ export const useDirectMessageStore = create<DirectMessageState & DirectMessageAc
 
           if (error) throw new Error(error.message);
 
-          // Get unread counts for each conversation
+          // Get other user IDs for block check
+          const otherUserIds = (data || []).map((conv) => {
+            return conv.user1_id === user.id ? conv.user2_id : conv.user1_id;
+          });
+
+          // Batch check block status
+          const blockStatusMap = await BlockService.checkBlockStatusBatch(otherUserIds);
+
+          // Get unread counts for each conversation and add block status
           const conversations: DMConversation[] = await Promise.all(
             (data || []).map(async (conv) => {
               const otherUser = conv.user1_id === user.id ? conv.user2 : conv.user1;
+              const otherUserId = conv.user1_id === user.id ? conv.user2_id : conv.user1_id;
 
               // Count unread messages
               const { count } = await supabaseClient
@@ -250,20 +263,25 @@ export const useDirectMessageStore = create<DirectMessageState & DirectMessageAc
                 .neq('sender_id', user.id)
                 .is('read_at', null);
 
+              // Check block status
+              const blockStatus = blockStatusMap.get(otherUserId);
+              const isBlocked = blockStatus?.isBlocked || blockStatus?.isBlockedBy || false;
+
               return {
                 id: conv.id,
                 user1Id: conv.user1_id,
                 user2Id: conv.user2_id,
                 lastMessageAt: conv.last_message_at,
-                lastMessagePreview: conv.last_message_preview,
+                lastMessagePreview: isBlocked ? '[Blocked User]' : conv.last_message_preview,
                 createdAt: conv.created_at,
                 otherUser: otherUser ? {
                   id: otherUser.id,
-                  username: otherUser.username,
-                  displayName: otherUser.display_name,
-                  avatarUrl: otherUser.avatar_url,
+                  username: isBlocked ? 'Blocked User' : otherUser.username,
+                  displayName: isBlocked ? 'Blocked User' : otherUser.display_name,
+                  avatarUrl: isBlocked ? null : otherUser.avatar_url,
                 } : undefined,
-                unreadCount: count || 0,
+                unreadCount: isBlocked ? 0 : (count || 0),
+                isBlocked,
               };
             })
           );
@@ -430,6 +448,22 @@ export const useDirectMessageStore = create<DirectMessageState & DirectMessageAc
 
       startConversation: async (otherUserId) => {
         try {
+          // Check block status before starting conversation
+          const blockStore = useBlockStore.getState();
+          if (blockStore.isInteractionBlocked(otherUserId)) {
+            set({ error: 'Cannot message this user' });
+            return null;
+          }
+
+          // Also check server-side block status for accuracy
+          if (!isLocalDevMode) {
+            const blockStatus = await BlockService.isBlocked(otherUserId);
+            if (blockStatus.isBlocked || blockStatus.isBlockedBy) {
+              set({ error: 'Cannot message this user' });
+              return null;
+            }
+          }
+
           if (isLocalDevMode || !supabaseClient) {
             return 'conv-new';
           }
@@ -455,8 +489,19 @@ export const useDirectMessageStore = create<DirectMessageState & DirectMessageAc
       // ==================
 
       sendMessage: async (content) => {
-        const { activeConversationId } = get();
+        const { activeConversationId, conversations } = get();
         if (!activeConversationId || !content.trim()) return false;
+
+        // Find the conversation to get the other user
+        const conversation = conversations.find(c => c.id === activeConversationId);
+        if (conversation?.otherUser) {
+          // Check if the other user is blocked
+          const blockStore = useBlockStore.getState();
+          if (blockStore.isInteractionBlocked(conversation.otherUser.id)) {
+            set({ error: 'Cannot send messages to this user' }, false, 'sendMessage:blocked');
+            return false;
+          }
+        }
 
         set({ isSending: true, error: null }, false, 'sendMessage:start');
 
@@ -702,3 +747,14 @@ export const useTypingUsers = () =>
 
 export const useIsSending = () =>
   useDirectMessageStore((s) => s.isSending);
+
+export const useIsConversationBlocked = (conversationId: string) =>
+  useDirectMessageStore((s) => {
+    const conversation = s.conversations.find(c => c.id === conversationId);
+    return conversation?.isBlocked || false;
+  });
+
+export const useCanSendMessage = () => {
+  const activeConversation = useActiveConversation();
+  return activeConversation ? !activeConversation.isBlocked : false;
+};

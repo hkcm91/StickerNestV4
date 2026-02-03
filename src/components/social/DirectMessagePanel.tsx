@@ -1,6 +1,10 @@
 /**
  * StickerNest v2 - Direct Message Panel Component
  * Chat UI with message bubbles, input, and typing indicators
+ *
+ * Supports two store modes:
+ * - 'direct-message': Uses useDirectMessageStore (default, for DMs)
+ * - 'chat-room': Uses useChatStore (for room-based chat)
  */
 
 import React, {
@@ -13,20 +17,33 @@ import React, {
 } from 'react';
 import {
   useDirectMessageStore,
-  useMessages,
+  useMessages as useDMMessages,
   useActiveConversation,
-  useTypingUsers,
-  useIsSending,
+  useTypingUsers as useDMTypingUsers,
+  useIsSending as useDMIsSending,
   DMMessage,
 } from '../../state/useDirectMessageStore';
+import {
+  useChatStore,
+  useActiveRoom,
+  useActiveRoomMessages,
+  useActiveRoomTypingUsers,
+  useChatLoading,
+  useChatError,
+  type ChatMessage,
+} from '../../state/useChatStore';
 import { useTypingIndicator } from '../../hooks/useDirectMessageRealtime';
 import { useToast } from '../../shared-ui/SNToast';
+import { usePresenceStore, formatLastSeen } from '../../state/usePresenceStore';
 import { format, isToday, isYesterday, isSameDay } from 'date-fns';
 import { isLocalDevMode, supabaseClient } from '../../services/supabaseClient';
 
 // ============================================
 // Types
 // ============================================
+
+/** Store mode for the panel */
+export type StoreMode = 'direct-message' | 'chat-room';
 
 export interface DirectMessagePanelProps {
   /** Optional style overrides */
@@ -35,6 +52,14 @@ export interface DirectMessagePanelProps {
   onBack?: () => void;
   /** Current user ID (for determining sent vs received) */
   currentUserId?: string;
+  /**
+   * Store mode to use
+   * - 'direct-message': Uses useDirectMessageStore (default)
+   * - 'chat-room': Uses useChatStore for room-based chat
+   */
+  storeMode?: StoreMode;
+  /** Room ID when using chat-room mode */
+  roomId?: string;
 }
 
 // ============================================
@@ -268,6 +293,45 @@ const styles: Record<string, CSSProperties> = {
 };
 
 // ============================================
+// Unified Message Type for both stores
+// ============================================
+
+interface UnifiedMessage {
+  id: string;
+  senderId: string;
+  content: string;
+  createdAt: string;
+  readAt?: string | null;
+  isEdited?: boolean;
+  isPending?: boolean;
+  hasError?: boolean;
+}
+
+/** Convert DM message to unified format */
+function toUnifiedMessage(msg: DMMessage): UnifiedMessage {
+  return {
+    id: msg.id,
+    senderId: msg.senderId,
+    content: msg.content,
+    createdAt: msg.createdAt,
+    readAt: msg.readAt,
+  };
+}
+
+/** Convert chat message to unified format */
+function chatToUnifiedMessage(msg: ChatMessage): UnifiedMessage {
+  return {
+    id: msg.id,
+    senderId: msg.senderId,
+    content: msg.content,
+    createdAt: msg.createdAt,
+    isEdited: msg.isEdited,
+    isPending: msg.isPending,
+    hasError: msg.hasError,
+  };
+}
+
+// ============================================
 // Component
 // ============================================
 
@@ -275,14 +339,69 @@ export function DirectMessagePanel({
   style,
   onBack,
   currentUserId: propUserId,
+  storeMode = 'direct-message',
+  roomId,
 }: DirectMessagePanelProps): React.ReactElement {
-  const conversation = useActiveConversation();
-  const messages = useMessages();
-  const typingUsers = useTypingUsers();
-  const isSending = useIsSending();
-  const isLoading = useDirectMessageStore((s) => s.isLoadingMessages);
-  const sendMessage = useDirectMessageStore((s) => s.sendMessage);
+  // ==================
+  // Direct Message Store (default mode)
+  // ==================
+  const dmConversation = useActiveConversation();
+  const dmMessages = useDMMessages();
+  const dmTypingUsers = useDMTypingUsers();
+  const dmIsSending = useDMIsSending();
+  const dmIsLoading = useDirectMessageStore((s) => s.isLoadingMessages);
+  const dmSendMessage = useDirectMessageStore((s) => s.sendMessage);
   const dmError = useDirectMessageStore((s) => s.error);
+
+  // ==================
+  // Chat Room Store (chat-room mode)
+  // ==================
+  const chatRoom = useActiveRoom();
+  const chatMessages = useActiveRoomMessages();
+  const chatTypingUsers = useActiveRoomTypingUsers();
+  const { isSending: chatIsSending, isLoadingMessages: chatIsLoading } = useChatLoading();
+  const chatSendMessage = useChatStore((s) => s.sendMessage);
+  const chatSetTyping = useChatStore((s) => s.setTyping);
+  const chatError = useChatError();
+
+  // ==================
+  // Unified State Based on Store Mode
+  // ==================
+  const isUsingChatStore = storeMode === 'chat-room';
+
+  // Conversation/Room info
+  const activeEntity = isUsingChatStore ? chatRoom : dmConversation;
+  const entityName = isUsingChatStore
+    ? chatRoom?.name || chatRoom?.members[0]?.displayName || chatRoom?.members[0]?.username || 'Unknown'
+    : dmConversation?.otherUser?.displayName || dmConversation?.otherUser?.username || 'Unknown User';
+  const entityAvatarUrl = isUsingChatStore
+    ? chatRoom?.avatarUrl || chatRoom?.members[0]?.avatarUrl
+    : dmConversation?.otherUser?.avatarUrl;
+
+  // Messages - convert to unified format
+  const messages: UnifiedMessage[] = isUsingChatStore
+    ? chatMessages.map(chatToUnifiedMessage)
+    : dmMessages.map(toUnifiedMessage);
+
+  // Other state
+  const typingUsers = isUsingChatStore ? chatTypingUsers : dmTypingUsers;
+  const isSending = isUsingChatStore ? chatIsSending : dmIsSending;
+  const isLoading = isUsingChatStore ? chatIsLoading : dmIsLoading;
+  const error = isUsingChatStore ? chatError : dmError;
+
+  // Presence tracking for online status
+  const isUserOnline = usePresenceStore((s) => s.isUserOnline);
+  const getUserLastSeen = usePresenceStore((s) => s.getUserLastSeen);
+
+  // Get other user's ID for presence check
+  const otherUserId = isUsingChatStore
+    ? chatRoom?.members[0]?.userId
+    : dmConversation?.otherUser?.id;
+
+  // Check online status
+  const isOtherUserOnline = otherUserId ? isUserOnline(otherUserId) : false;
+  const lastSeenTimestamp = otherUserId ? getUserLastSeen(otherUserId) : undefined;
+
   const toast = useToast();
 
   const [inputValue, setInputValue] = useState('');
@@ -312,9 +431,9 @@ export function DirectMessagePanel({
     });
   }, [propUserId]);
 
-  // Typing indicator
-  const { sendTypingIndicator } = useTypingIndicator({
-    conversationId: conversation?.id || null,
+  // Typing indicator for DM mode
+  const { sendTypingIndicator: sendDMTypingIndicator } = useTypingIndicator({
+    conversationId: !isUsingChatStore ? dmConversation?.id || null : null,
     userId: currentUserId,
   });
 
@@ -326,29 +445,45 @@ export function DirectMessagePanel({
   // Handle input change with typing indicator
   const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     setInputValue(e.target.value);
-    sendTypingIndicator();
+    if (isUsingChatStore && roomId) {
+      chatSetTyping(roomId, true);
+    } else {
+      sendDMTypingIndicator();
+    }
   };
 
-  // Show toast when DM error occurs
+  // Show toast when error occurs
   useEffect(() => {
-    if (dmError) {
-      toast.error(dmError, { title: 'Message Failed' });
+    if (error) {
+      toast.error(error, { title: 'Message Failed' });
     }
-  }, [dmError, toast]);
+  }, [error, toast]);
 
   // Handle send message
   const handleSend = useCallback(async () => {
     if (!inputValue.trim() || isSending) return;
 
-    const success = await sendMessage(inputValue.trim());
+    let success = false;
+
+    if (isUsingChatStore && roomId) {
+      const result = await chatSendMessage(roomId, inputValue.trim());
+      success = result !== null;
+    } else {
+      success = await dmSendMessage(inputValue.trim());
+    }
+
     if (success) {
       setInputValue('');
       inputRef.current?.focus();
+      // Clear typing indicator
+      if (isUsingChatStore && roomId) {
+        chatSetTyping(roomId, false);
+      }
     } else {
-      // Error will be shown via the dmError effect above
-      console.warn('[DM] Message send failed');
+      // Error will be shown via the error effect above
+      console.warn('[DirectMessagePanel] Message send failed');
     }
-  }, [inputValue, isSending, sendMessage]);
+  }, [inputValue, isSending, isUsingChatStore, roomId, chatSendMessage, dmSendMessage, chatSetTyping]);
 
   // Handle key press
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -380,7 +515,7 @@ export function DirectMessagePanel({
   };
 
   // Check if we should show date divider
-  const shouldShowDateDivider = (msg: DMMessage, index: number): boolean => {
+  const shouldShowDateDivider = (msg: UnifiedMessage, index: number): boolean => {
     if (index === 0) return true;
     const prevMsg = messages[index - 1];
     return !isSameDay(new Date(msg.createdAt), new Date(prevMsg.createdAt));
@@ -388,12 +523,11 @@ export function DirectMessagePanel({
 
   // Get initials for avatar
   const getInitials = (): string => {
-    const name = conversation?.otherUser?.displayName || conversation?.otherUser?.username || '?';
-    return name.charAt(0).toUpperCase();
+    return entityName.charAt(0).toUpperCase();
   };
 
-  // No conversation selected
-  if (!conversation) {
+  // No conversation/room selected
+  if (!activeEntity) {
     return (
       <div style={{ ...styles.container, ...style }}>
         <div style={styles.emptyState}>
@@ -421,9 +555,9 @@ export function DirectMessagePanel({
           </button>
         )}
         <div style={styles.avatar}>
-          {conversation.otherUser?.avatarUrl ? (
+          {entityAvatarUrl ? (
             <img
-              src={conversation.otherUser.avatarUrl}
+              src={entityAvatarUrl}
               alt=""
               style={styles.avatarImage as CSSProperties}
             />
@@ -433,10 +567,16 @@ export function DirectMessagePanel({
         </div>
         <div style={styles.headerInfo}>
           <h3 style={styles.headerName}>
-            {conversation.otherUser?.displayName || conversation.otherUser?.username || 'Unknown User'}
+            {entityName}
           </h3>
           <p style={styles.headerStatus}>
-            {typingUsers.length > 0 ? 'Typing...' : 'Online'}
+            {typingUsers.length > 0
+              ? 'Typing...'
+              : isOtherUserOnline
+                ? 'Online'
+                : lastSeenTimestamp
+                  ? `Last seen ${formatLastSeen(lastSeenTimestamp)}`
+                  : 'Offline'}
           </p>
         </div>
       </div>
@@ -451,13 +591,15 @@ export function DirectMessagePanel({
           <div style={styles.emptyState}>
             <div style={styles.emptyIcon}>👋</div>
             <p style={styles.emptyText}>Start the conversation</p>
-            <p style={styles.emptyHint}>Say hello to {conversation.otherUser?.displayName || 'your friend'}!</p>
+            <p style={styles.emptyHint}>Say hello to {entityName}!</p>
           </div>
         ) : (
           <>
             {messages.map((msg, index) => {
               const isSent = msg.senderId === currentUserId;
               const showDateDivider = shouldShowDateDivider(msg, index);
+              const isPending = msg.isPending;
+              const hasError = msg.hasError;
 
               return (
                 <React.Fragment key={msg.id}>
@@ -478,6 +620,8 @@ export function DirectMessagePanel({
                       style={{
                         ...styles.messageBubble,
                         ...(isSent ? styles.messageBubbleSent : styles.messageBubbleReceived),
+                        ...(isPending ? { opacity: 0.7 } : {}),
+                        ...(hasError ? { backgroundColor: '#ef4444' } : {}),
                       }}
                     >
                       <p style={styles.messageContent}>{msg.content}</p>
@@ -487,8 +631,10 @@ export function DirectMessagePanel({
                           ...(isSent ? styles.messageTimeSent : styles.messageTimeReceived),
                         }}
                       >
-                        {formatMessageTime(msg.createdAt)}
-                        {isSent && msg.readAt && ' • Read'}
+                        {isPending ? 'Sending...' : formatMessageTime(msg.createdAt)}
+                        {hasError && ' • Failed'}
+                        {isSent && !isPending && !hasError && msg.readAt && ' • Read'}
+                        {msg.isEdited && ' • Edited'}
                       </div>
                     </div>
                   </div>
@@ -503,7 +649,7 @@ export function DirectMessagePanel({
       {/* Typing indicator */}
       {typingUsers.length > 0 && (
         <div style={styles.typingIndicator}>
-          {conversation.otherUser?.displayName || 'Someone'} is typing...
+          {entityName} is typing...
         </div>
       )}
 

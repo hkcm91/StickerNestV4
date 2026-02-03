@@ -3,11 +3,12 @@
  * Public-facing user profile page accessible at /@username
  */
 
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useMemo, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { SNIcon } from '../../shared-ui/SNIcon';
 import { SNButton } from '../../shared-ui/SNButton';
 import { usePublicProfileStore } from '../../state/usePublicProfileStore';
+import { useLikesStore } from '../../state/useLikesStore';
 import { useAuth } from '../../contexts/AuthContext';
 import {
   ProfileHeader,
@@ -40,7 +41,13 @@ export const PublicProfilePage: React.FC = () => {
     toggleFollow,
   } = usePublicProfileStore();
 
-  const [likedCanvases, setLikedCanvases] = useState<Set<string>>(new Set());
+  // Likes store for managing canvas likes with optimistic updates
+  const {
+    likedCanvases,
+    toggleLike,
+    loadLikeStatuses,
+    isTogglingLike,
+  } = useLikesStore();
 
   // Check if viewing own profile by comparing user IDs
   const isOwnProfile = useMemo(() => {
@@ -81,22 +88,46 @@ export const PublicProfilePage: React.FC = () => {
     }
   }, [activeTab, profile, canvases.length, collections.length, favorites.length, fetchCanvases, fetchCollections, fetchFavorites]);
 
+  // Fetch like statuses for canvases when user is logged in
+  useEffect(() => {
+    if (!user || canvases.length === 0) return;
+
+    const canvasIds = canvases.map((canvas) => canvas.id);
+    loadLikeStatuses(canvasIds);
+  }, [user, canvases, loadLikeStatuses]);
+
+  // Fetch like statuses for favorites when user is logged in
+  useEffect(() => {
+    if (!user || favorites.length === 0) return;
+
+    const canvasIds = favorites.map((canvas) => canvas.id);
+    loadLikeStatuses(canvasIds);
+  }, [user, favorites, loadLikeStatuses]);
+
   const handleTabChange = (tab: ProfileTab) => {
     setActiveTab(tab);
   };
 
-  const handleLike = (canvasId: string) => {
-    setLikedCanvases((prev) => {
-      const next = new Set(prev);
-      if (next.has(canvasId)) {
-        next.delete(canvasId);
-      } else {
-        next.add(canvasId);
-      }
-      return next;
-    });
-    // TODO: Call API to persist like
-  };
+  const handleLike = useCallback(async (canvasId: string) => {
+    // Require authentication to like
+    if (!user) {
+      // Could show a login prompt here, but for now just log
+      console.warn('[PublicProfilePage] User must be logged in to like canvases');
+      return;
+    }
+
+    // Prevent double-click during toggle
+    if (isTogglingLike === canvasId) {
+      return;
+    }
+
+    try {
+      // toggleLike handles optimistic updates internally
+      await toggleLike(canvasId);
+    } catch (error) {
+      console.error('[PublicProfilePage] Failed to toggle like:', error);
+    }
+  }, [user, toggleLike, isTogglingLike]);
 
   // Loading state
   if (isLoading && !profile) {

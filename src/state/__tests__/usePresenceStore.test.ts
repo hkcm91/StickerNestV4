@@ -44,6 +44,8 @@ describe('usePresenceStore', () => {
       localTyping: null,
       cursorSmoothingEnabled: true,
       interpolationFactor: 0.3,
+      onlineUsers: new Set(),
+      userLastSeen: new Map(),
     });
   });
 
@@ -75,6 +77,10 @@ describe('usePresenceStore', () => {
       expect(state.localTyping).toBeNull();
       expect(state.cursorSmoothingEnabled).toBe(true);
       expect(state.interpolationFactor).toBe(0.3);
+      expect(state.onlineUsers).toBeInstanceOf(Set);
+      expect(state.onlineUsers.size).toBe(0);
+      expect(state.userLastSeen).toBeInstanceOf(Map);
+      expect(state.userLastSeen.size).toBe(0);
     });
   });
 
@@ -1346,6 +1352,214 @@ describe('usePresenceStore', () => {
       const localSelection = selectLocalSelection(state);
       expect(localSelection).toBeDefined();
       expect(localSelection?.userId).toBe('local');
+    });
+
+    it('should select online users', async () => {
+      const { selectOnlineUsers } = await import('../usePresenceStore');
+      const { setOnlineUsers } = usePresenceStore.getState();
+
+      setOnlineUsers(['user-1', 'user-2']);
+
+      const state = usePresenceStore.getState();
+      const onlineUsers = selectOnlineUsers(state);
+      expect(onlineUsers.size).toBe(2);
+      expect(onlineUsers.has('user-1')).toBe(true);
+      expect(onlineUsers.has('user-2')).toBe(true);
+    });
+
+    it('should select online user count', async () => {
+      const { selectOnlineUserCount } = await import('../usePresenceStore');
+      const { setOnlineUsers } = usePresenceStore.getState();
+
+      setOnlineUsers(['user-1', 'user-2', 'user-3']);
+
+      const state = usePresenceStore.getState();
+      const count = selectOnlineUserCount(state);
+      expect(count).toBe(3);
+    });
+
+    it('should select if user is online', async () => {
+      const { selectIsUserOnline } = await import('../usePresenceStore');
+      const { setOnlineUsers } = usePresenceStore.getState();
+
+      setOnlineUsers(['user-1', 'user-2']);
+
+      const state = usePresenceStore.getState();
+      expect(selectIsUserOnline('user-1')(state)).toBe(true);
+      expect(selectIsUserOnline('user-3')(state)).toBe(false);
+    });
+
+    it('should select user last seen', async () => {
+      const { selectUserLastSeen } = await import('../usePresenceStore');
+      const { setUserOnline, setUserOffline } = usePresenceStore.getState();
+
+      setUserOnline('user-1');
+
+      const state = usePresenceStore.getState();
+      const lastSeen = selectUserLastSeen('user-1')(state);
+      expect(lastSeen).toBeDefined();
+      expect(typeof lastSeen).toBe('number');
+    });
+  });
+
+  describe('Online Users Management', () => {
+    it('should set user online', () => {
+      const { setUserOnline } = usePresenceStore.getState();
+
+      setUserOnline('user-1');
+
+      const state = usePresenceStore.getState();
+      expect(state.onlineUsers.has('user-1')).toBe(true);
+      expect(state.userLastSeen.has('user-1')).toBe(true);
+    });
+
+    it('should update last seen when setting user online', () => {
+      const { setUserOnline } = usePresenceStore.getState();
+
+      const before = Date.now();
+      setUserOnline('user-1');
+      const after = Date.now();
+
+      const state = usePresenceStore.getState();
+      const lastSeen = state.userLastSeen.get('user-1');
+      expect(lastSeen).toBeGreaterThanOrEqual(before);
+      expect(lastSeen).toBeLessThanOrEqual(after);
+    });
+
+    it('should set user offline', () => {
+      const { setUserOnline, setUserOffline } = usePresenceStore.getState();
+
+      setUserOnline('user-1');
+      expect(usePresenceStore.getState().onlineUsers.has('user-1')).toBe(true);
+
+      setUserOffline('user-1');
+
+      const state = usePresenceStore.getState();
+      expect(state.onlineUsers.has('user-1')).toBe(false);
+      // Last seen should still be tracked
+      expect(state.userLastSeen.has('user-1')).toBe(true);
+    });
+
+    it('should set multiple online users at once', () => {
+      const { setOnlineUsers } = usePresenceStore.getState();
+
+      setOnlineUsers(['user-1', 'user-2', 'user-3']);
+
+      const state = usePresenceStore.getState();
+      expect(state.onlineUsers.size).toBe(3);
+      expect(state.onlineUsers.has('user-1')).toBe(true);
+      expect(state.onlineUsers.has('user-2')).toBe(true);
+      expect(state.onlineUsers.has('user-3')).toBe(true);
+    });
+
+    it('should replace existing online users when setting all', () => {
+      const { setOnlineUsers } = usePresenceStore.getState();
+
+      setOnlineUsers(['user-1', 'user-2']);
+      expect(usePresenceStore.getState().onlineUsers.size).toBe(2);
+
+      setOnlineUsers(['user-3', 'user-4']);
+
+      const state = usePresenceStore.getState();
+      expect(state.onlineUsers.size).toBe(2);
+      expect(state.onlineUsers.has('user-1')).toBe(false);
+      expect(state.onlineUsers.has('user-3')).toBe(true);
+      expect(state.onlineUsers.has('user-4')).toBe(true);
+    });
+
+    it('should check if user is online', () => {
+      const { setOnlineUsers, isUserOnline } = usePresenceStore.getState();
+
+      setOnlineUsers(['user-1', 'user-2']);
+
+      expect(isUserOnline('user-1')).toBe(true);
+      expect(isUserOnline('user-2')).toBe(true);
+      expect(isUserOnline('user-3')).toBe(false);
+    });
+
+    it('should get user last seen', () => {
+      const { setUserOnline, setUserOffline, getUserLastSeen } = usePresenceStore.getState();
+
+      setUserOnline('user-1');
+      const lastSeen = getUserLastSeen('user-1');
+
+      expect(lastSeen).toBeDefined();
+      expect(typeof lastSeen).toBe('number');
+    });
+
+    it('should return undefined for unknown user last seen', () => {
+      const { getUserLastSeen } = usePresenceStore.getState();
+
+      const lastSeen = getUserLastSeen('unknown-user');
+      expect(lastSeen).toBeUndefined();
+    });
+
+    it('should update last seen on offline', () => {
+      const { setUserOnline, setUserOffline, getUserLastSeen } = usePresenceStore.getState();
+
+      setUserOnline('user-1');
+      const onlineLastSeen = getUserLastSeen('user-1');
+
+      // Small delay to ensure different timestamps
+      const laterTime = Date.now() + 1000;
+      vi.spyOn(Date, 'now').mockReturnValue(laterTime);
+
+      setUserOffline('user-1');
+      const offlineLastSeen = getUserLastSeen('user-1');
+
+      expect(offlineLastSeen).toBeGreaterThanOrEqual(onlineLastSeen!);
+    });
+  });
+
+  describe('formatLastSeen', () => {
+    it('should format unknown timestamp', async () => {
+      const { formatLastSeen } = await import('../usePresenceStore');
+
+      expect(formatLastSeen(undefined)).toBe('Unknown');
+    });
+
+    it('should format just now', async () => {
+      const { formatLastSeen } = await import('../usePresenceStore');
+
+      const now = Date.now();
+      expect(formatLastSeen(now)).toBe('Just now');
+      expect(formatLastSeen(now - 30000)).toBe('Just now'); // 30 seconds ago
+    });
+
+    it('should format minutes ago', async () => {
+      const { formatLastSeen } = await import('../usePresenceStore');
+
+      const now = Date.now();
+      expect(formatLastSeen(now - 120000)).toBe('2m ago'); // 2 minutes ago
+      expect(formatLastSeen(now - 300000)).toBe('5m ago'); // 5 minutes ago
+    });
+
+    it('should format hours ago', async () => {
+      const { formatLastSeen } = await import('../usePresenceStore');
+
+      const now = Date.now();
+      expect(formatLastSeen(now - 3600000)).toBe('1h ago'); // 1 hour ago
+      expect(formatLastSeen(now - 7200000)).toBe('2h ago'); // 2 hours ago
+    });
+
+    it('should format days ago', async () => {
+      const { formatLastSeen } = await import('../usePresenceStore');
+
+      const now = Date.now();
+      expect(formatLastSeen(now - 86400000)).toBe('1d ago'); // 1 day ago
+      expect(formatLastSeen(now - 172800000)).toBe('2d ago'); // 2 days ago
+    });
+
+    it('should format dates for over a week ago', async () => {
+      const { formatLastSeen } = await import('../usePresenceStore');
+
+      const now = Date.now();
+      const weekAgo = now - 604800000 - 1000; // Over 7 days ago
+      const result = formatLastSeen(weekAgo);
+
+      // Should be a date string
+      expect(result).not.toBe('Unknown');
+      expect(result).not.toContain('ago');
     });
   });
 });

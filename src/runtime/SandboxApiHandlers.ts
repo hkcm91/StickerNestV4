@@ -7,11 +7,15 @@
 import { useFeedStore } from '../state/useFeedStore';
 import { useSocialStore } from '../state/useSocialStore';
 import { useNotificationStore } from '../state/useNotificationStore';
+import { useFollowStore } from '../state/useFollowStore';
 import { useHaloDocumentStore } from '../state/useHaloDocumentStore';
 import { searchApi } from '../services/api/search';
+import { SupabaseFollowService } from '../services/social/SupabaseFollowService';
+import { PresenceManager } from './PresenceManager';
 import { requestWidgetConsent, checkRememberedConsent } from '../state/useWidgetConsentStore';
 import type { ConsentActionType } from '../components/WidgetConsentDialog';
 import type { EventBus } from './EventBus';
+import type { SocialUser, FollowUser, ActivityEvent, Collaborator, CanvasStats, FollowCounts } from './types/social.types';
 
 /** Widget permissions for API access */
 export type WidgetPermission =
@@ -146,19 +150,69 @@ export async function handleSocialApiRequest(
     }
 
     case 'social:getFollowing': {
+      const { userId } = data || {};
       const socialStore = useSocialStore.getState();
-      return {
-        following: Array.from(socialStore.following),
-        profiles: Array.from(socialStore.profileCache.values())
-      };
+      const targetId = userId || socialStore.currentUserId;
+
+      // Try to get from service first
+      try {
+        const result = await SupabaseFollowService.getFollowing(targetId);
+        const followUsers: FollowUser[] = result.items.map(item => ({
+          id: item.id,
+          username: item.username,
+          displayName: item.displayName || null,
+          avatarUrl: item.avatarUrl || null,
+          bio: item.bio || null,
+          followedAt: item.followedAt
+        }));
+        return followUsers;
+      } catch (err) {
+        // Fallback to local store
+        const followingIds = Array.from(socialStore.following);
+        return followingIds.map(id => {
+          const profile = socialStore.profileCache.get(id);
+          return {
+            id,
+            username: profile?.username || `user_${id.slice(0, 6)}`,
+            displayName: profile?.username || null,
+            avatarUrl: profile?.avatarUrl || null,
+            bio: profile?.bio || null
+          } as FollowUser;
+        });
+      }
     }
 
     case 'social:getFollowers': {
+      const { userId } = data || {};
       const socialStore = useSocialStore.getState();
-      return {
-        followers: Array.from(socialStore.followers),
-        profiles: Array.from(socialStore.profileCache.values())
-      };
+      const targetId = userId || socialStore.currentUserId;
+
+      // Try to get from service first
+      try {
+        const result = await SupabaseFollowService.getFollowers(targetId);
+        const followUsers: FollowUser[] = result.items.map(item => ({
+          id: item.id,
+          username: item.username,
+          displayName: item.displayName || null,
+          avatarUrl: item.avatarUrl || null,
+          bio: item.bio || null,
+          followedAt: item.followedAt
+        }));
+        return followUsers;
+      } catch (err) {
+        // Fallback to local store
+        const followerIds = Array.from(socialStore.followers);
+        return followerIds.map(id => {
+          const profile = socialStore.profileCache.get(id);
+          return {
+            id,
+            username: profile?.username || `user_${id.slice(0, 6)}`,
+            displayName: profile?.username || null,
+            avatarUrl: profile?.avatarUrl || null,
+            bio: profile?.bio || null
+          } as FollowUser;
+        });
+      }
     }
 
     case 'social:getNotifications': {
@@ -207,11 +261,159 @@ export async function handleSocialApiRequest(
 
     case 'social:getCurrentUser': {
       const socialStore = useSocialStore.getState();
+      if (!socialStore.currentUserId) {
+        return null;
+      }
+
+      // Get cached profile for current user
+      const currentUserProfile = socialStore.profileCache.get(socialStore.currentUserId);
+
       return {
-        userId: socialStore.currentUserId,
-        following: Array.from(socialStore.following),
-        followers: Array.from(socialStore.followers)
-      };
+        id: socialStore.currentUserId,
+        username: currentUserProfile?.username || `user_${socialStore.currentUserId.slice(0, 6)}`,
+        displayName: currentUserProfile?.username || null,
+        avatarUrl: currentUserProfile?.avatarUrl || null
+      } as SocialUser;
+    }
+
+    case 'social:getFollowCounts': {
+      const { userId } = data || {};
+      const socialStore = useSocialStore.getState();
+      const targetId = userId || socialStore.currentUserId;
+
+      if (!targetId) {
+        return { followers: 0, following: 0 } as FollowCounts;
+      }
+
+      // Try to get counts from service
+      try {
+        const counts = await SupabaseFollowService.getCounts(targetId);
+        return counts as FollowCounts;
+      } catch (err) {
+        // Fallback to local store data
+        const isCurrentUser = targetId === socialStore.currentUserId;
+        return {
+          followers: isCurrentUser ? socialStore.followers.size : 0,
+          following: isCurrentUser ? socialStore.following.size : 0
+        } as FollowCounts;
+      }
+    }
+
+    case 'social:getActivityFeed': {
+      const { feedType = 'global', limit = 20, offset = 0, objectType } = data || {};
+      const feedStore = useFeedStore.getState();
+
+      // Fetch feed from store
+      await feedStore.fetchFeed(feedType, data?.userId);
+
+      // Get cached activities
+      const feedKey = feedType === 'user' ? `user:${data?.userId}` :
+                      feedType === 'friends' ? 'friends' :
+                      feedType === 'canvas' ? `canvas:${data?.userId}` : 'global';
+      const cacheEntry = feedStore.feedCache.get(feedKey);
+      let activities = cacheEntry?.activities || [];
+
+      // Filter by object type if specified
+      if (objectType) {
+        activities = activities.filter(a => a.object_type === objectType);
+      }
+
+      // Apply pagination
+      const paginatedActivities = activities.slice(offset, offset + limit);
+
+      // Transform to widget-friendly format
+      const transformedActivities: ActivityEvent[] = paginatedActivities.map(a => ({
+        id: a.id,
+        actorId: a.actor_id,
+        actor: {
+          id: a.profiles?.id || a.actor_id,
+          username: a.profiles?.username || 'unknown',
+          displayName: a.profiles?.display_name || a.profiles?.username || null,
+          avatarUrl: a.profiles?.avatar_url || null
+        },
+        verb: a.verb,
+        objectType: a.object_type as 'widget' | 'canvas' | 'user' | 'comment',
+        objectId: a.object_id,
+        metadata: a.metadata as Record<string, unknown> | undefined,
+        createdAt: a.created_at
+      }));
+
+      return transformedActivities;
+    }
+
+    case 'social:getOnlineUsers': {
+      const { canvasId } = data || {};
+      const presences = PresenceManager.getAllPresences();
+
+      // Filter by canvas if specified
+      let onlineUsers = presences.filter(p => p.status !== 'away' && p.userId);
+
+      // Return user IDs
+      return onlineUsers.map(p => p.userId).filter(Boolean) as string[];
+    }
+
+    case 'social:isUserOnline': {
+      const { userId } = data || {};
+      if (!userId) {
+        return false;
+      }
+
+      // Check social store for online friends
+      const socialStore = useSocialStore.getState();
+      if (socialStore.onlineFriends.has(userId)) {
+        return true;
+      }
+
+      // Check presence manager
+      const presences = PresenceManager.getAllPresences();
+      return presences.some(p => p.userId === userId && p.status !== 'away');
+    }
+
+    case 'social:getCanvasCollaborators': {
+      const { canvasId } = data || {};
+      if (!canvasId) {
+        return [] as Collaborator[];
+      }
+
+      // Get presences on this canvas
+      const presences = PresenceManager.getAllPresences();
+      const canvasPresences = presences.filter(p => p.userId);
+
+      // Get social store for profile data
+      const socialStore = useSocialStore.getState();
+
+      // Build collaborator list
+      const collaborators: Collaborator[] = canvasPresences.map(p => {
+        const profile = p.userId ? socialStore.profileCache.get(p.userId) : undefined;
+        return {
+          userId: p.userId || p.id,
+          username: profile?.username || p.displayName || `User ${(p.userId || p.id).slice(-4)}`,
+          displayName: profile?.username || p.displayName || null,
+          avatarUrl: profile?.avatarUrl || null,
+          role: 'viewer' as const, // Default role - would need canvas permissions system
+          isOnline: p.status !== 'away',
+          cursor: p.cursor ? { x: p.cursor.x, y: p.cursor.y } : undefined
+        };
+      });
+
+      return collaborators;
+    }
+
+    case 'social:getCanvasStats': {
+      const { canvasId } = data || {};
+      if (!canvasId) {
+        return { views: 0, likes: 0, forks: 0 } as CanvasStats;
+      }
+
+      // TODO: Implement actual canvas stats from backend
+      // For now, return mock stats
+      return {
+        views: 0,
+        likes: 0,
+        forks: 0,
+        comments: 0,
+        collaborators: PresenceManager.getAllPresences().length
+      } as CanvasStats;
     }
 
     case 'social:getProfile': {

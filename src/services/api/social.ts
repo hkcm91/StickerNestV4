@@ -450,12 +450,13 @@ export const chatApi = {
 
 export const feedApi = {
   /**
-   * Get activity feed (global, following, or user-specific)
+   * Get activity feed (global, following, user-specific, or canvas-specific)
    */
   async getFeed(
-    type: 'global' | 'following' | 'user' = 'global',
+    type: 'global' | 'following' | 'user' | 'canvas' = 'global',
     options?: {
       userId?: string;
+      canvasId?: string;
       page?: number;
       pageSize?: number;
       activityType?: string;
@@ -472,12 +473,29 @@ export const feedApi = {
       endpoint = '/social/feed/following';
     } else if (type === 'user' && options?.userId) {
       endpoint = `/social/feed/user/${options.userId}`;
+    } else if (type === 'canvas' && options?.canvasId) {
+      endpoint = `/social/feed/canvas/${options.canvasId}`;
     }
 
     return request<PaginatedResponse<Activity>>(
       `${endpoint}?${params.toString()}`,
       { method: 'GET', requiresAuth: type === 'following' }
     );
+  },
+
+  /**
+   * Get canvas-specific activity feed
+   * Convenience method for fetching canvas feed
+   */
+  async getCanvasFeed(
+    canvasId: string,
+    options?: {
+      page?: number;
+      pageSize?: number;
+      activityType?: string;
+    }
+  ): Promise<ApiResponse<PaginatedResponse<Activity>>> {
+    return this.getFeed('canvas', { canvasId, ...options });
   },
 };
 

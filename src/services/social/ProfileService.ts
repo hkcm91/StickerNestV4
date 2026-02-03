@@ -44,6 +44,7 @@
 
 import { supabaseClient, isLocalDevMode } from '../supabaseClient';
 import type { RealtimeChannel, RealtimePostgresChangesPayload } from '@supabase/supabase-js';
+import { BlockService } from './BlockService';
 
 // ==================
 // Types
@@ -296,17 +297,27 @@ export const ProfileService = {
 
   /**
    * Get a profile with follower/following statistics
+   * Returns null if the profile is blocked in either direction
    *
    * @param userId - The user's ID
-   * @returns Profile with stats
+   * @returns Profile with stats, or null if blocked/not found
    */
   async getProfileWithStats(userId: string): Promise<ProfileWithStats | null> {
     if (!supabaseClient) {
       if (isLocalDevMode) {
         const profile = MOCK_PROFILES.find((p) => p.id === userId);
         if (!profile) return null;
-        return { ...profile, follower_count: 42, following_count: 18 };
+        return { ...profile, follower_count: 42, following_count: 18, is_blocked: false };
       }
+      return null;
+    }
+
+    // Check block status first
+    const blockStatus = await BlockService.isBlocked(userId);
+
+    // If current user is blocked by this user, they can't view the profile
+    if (blockStatus.isBlockedBy) {
+      console.log('[ProfileService] Cannot view profile - blocked by user:', userId);
       return null;
     }
 
@@ -345,6 +356,7 @@ export const ProfileService = {
       follower_count: followerCount || 0,
       following_count: followingCount || 0,
       is_following: isFollowing,
+      is_blocked: blockStatus.isBlocked,
     };
   },
 
@@ -459,10 +471,11 @@ export const ProfileService = {
 
   /**
    * Search for profiles by username or display name
+   * Filters out blocked users from results
    *
    * @param query - Search query
    * @param limit - Maximum results (default 20)
-   * @returns Array of matching profiles
+   * @returns Array of matching profiles (excluding blocked users)
    */
   async searchProfiles(query: string, limit = 20): Promise<ProfileRow[]> {
     if (!supabaseClient) {
@@ -481,14 +494,44 @@ export const ProfileService = {
       .from('profiles')
       .select('*')
       .or(`username.ilike.%${query}%,display_name.ilike.%${query}%`)
-      .limit(limit);
+      .limit(limit + 10); // Fetch extra to account for filtered results
 
     if (error) {
       console.error('[ProfileService] Failed to search profiles:', error);
       throw error;
     }
 
-    return data || [];
+    if (!data || data.length === 0) {
+      return [];
+    }
+
+    // Filter out blocked users
+    const userIds = data.map((p) => p.id);
+    const blockStatusMap = await BlockService.checkBlockStatusBatch(userIds);
+
+    const filteredProfiles = data.filter((profile) => {
+      const status = blockStatusMap.get(profile.id);
+      // Filter out if blocked in either direction
+      return !status?.isBlocked && !status?.isBlockedBy;
+    });
+
+    return filteredProfiles.slice(0, limit);
+  },
+
+  /**
+   * Check if accessing a user's profile is allowed
+   * Returns false if blocked in either direction
+   *
+   * @param userId - The user's ID to check
+   * @returns Whether profile access is allowed
+   */
+  async canViewProfile(userId: string): Promise<boolean> {
+    if (isLocalDevMode) {
+      return true;
+    }
+
+    const blockStatus = await BlockService.isBlocked(userId);
+    return !blockStatus.isBlockedBy;
   },
 
   /**

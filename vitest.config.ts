@@ -6,6 +6,7 @@ export default defineConfig({
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx', 'src/**/*.spec.ts', 'api/**/*.test.ts'],
     exclude: ['node_modules', 'dist', 'tests/**'],
     globals: true,
+    setupFiles: ['./vitest.setup.ts'],
     // Use happy-dom for hook tests that need DOM
     environmentMatchGlobs: [
       ['src/hooks/**/*.test.ts', 'happy-dom'],
@@ -13,6 +14,7 @@ export default defineConfig({
       ['src/widgets/**/*.test.tsx', 'happy-dom'],
       ['src/**/*.test.tsx', 'happy-dom'],
       ['src/widget-lab/__tests__/*.test.ts', 'happy-dom'],
+      ['src/__tests__/integration/**/*.test.ts', 'happy-dom'],
     ],
     coverage: {
       provider: 'v8',
