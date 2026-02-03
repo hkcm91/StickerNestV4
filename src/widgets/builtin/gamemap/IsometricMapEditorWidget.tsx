@@ -10,7 +10,7 @@
  */
 
 import React, { useState, useCallback, useEffect, useRef } from 'react';
-import { useTilePainter, useElevationEditor } from '../../../hooks/useMapLayer';
+import { useTilePainter, useElevationEditor } from '../../../hooks';
 import { loadTilesetWithMetadata } from '../../../services/TilesetLoader';
 import { generateAllDebugTilesets } from '../../../assets/tilesets/debugTilesetGenerator';
 import {

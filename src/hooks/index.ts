@@ -125,3 +125,22 @@ export {
   useDebugService,
   useConnectionIndicator,
 } from './useWidgetDebug';
+
+// MapLayer hooks for spatial/tile-based widgets
+export {
+  useMapLayer,
+  useMapEvent,
+  useMapScopeEvents,
+  useMapCamera,
+  useMapEntities,
+  useHoveredTile,
+  useSelectedTiles,
+  useSelectedEntities,
+  useTilePainter,
+  useElevationEditor,
+  useEntityManager,
+  useCameraControl,
+  useFogOfWar,
+  useHighlights,
+} from './useMapLayer';
+export type { UseMapLayerOptions, UseMapLayerReturn } from '../types/mapLayer';
