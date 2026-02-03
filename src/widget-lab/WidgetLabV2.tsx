@@ -49,6 +49,7 @@ import type { WidgetTemplate } from './components/v2/WidgetTemplateLibrary';
 import { WidgetSelector } from './components/v2/WidgetSelector';
 import type { SelectableWidget } from '../types/widgetLabExtended';
 import { KeyboardShortcutsPanel } from './components/v2/KeyboardShortcutsPanel';
+import { WidgetTestingPanel } from './components/v2/testing';
 import { ResizeHandle } from './components/v2/ResizeHandle';
 import { SavePipelineDialog } from './components/v2/SavePipelineDialog';
 import { PipelineTemplatesPanel } from './components/v2/PipelineTemplatesPanel';
@@ -193,6 +194,9 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
 
   // Keyboard Shortcuts Panel visibility
   const [showShortcuts, setShowShortcuts] = useState(false);
+
+  // Widget Testing Panel visibility
+  const [showTestingPanel, setShowTestingPanel] = useState(false);
 
   // Pipeline Template dialogs visibility
   const [showSavePipelineDialog, setShowSavePipelineDialog] = useState(false);
@@ -2460,6 +2464,23 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
     return ids.length === 1 ? ids[0] : null;
   }, [session.selectedNodeIds]);
 
+  // Get selected widget and manifest for testing panel
+  const selectedWidget = useMemo(() => {
+    if (!selectedWidgetId || !widgetsMap) return null;
+    return widgetsMap.get(selectedWidgetId) || null;
+  }, [selectedWidgetId, widgetsMap]);
+
+  const selectedManifest = useMemo(() => {
+    if (!selectedWidget) return null;
+    // Check inline manifest first
+    const inlineManifest = selectedWidget.metadata?.generatedContent?.manifest;
+    if (inlineManifest && typeof inlineManifest === 'object') {
+      return inlineManifest as WidgetManifest;
+    }
+    // Check registry manifests
+    return registryManifestsRef.current.get(selectedWidget.widgetDefId) || null;
+  }, [selectedWidget]);
+
   // Count ready-to-generate nodes
   const readyToGenerateCount = useMemo(() => {
     return Array.from(session.plannedNodes.nodes.values())
@@ -2527,6 +2548,8 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
         onSavePipeline={handleSavePipeline}
         onLoadPipeline={handleLoadPipeline}
         plannedNodeCount={plannedCount}
+        onToggleTesting={() => setShowTestingPanel(prev => !prev)}
+        showTesting={showTestingPanel}
       />
 
       {/* Main Content Area */}
@@ -2941,6 +2964,33 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
         isOpen={showShortcuts}
         onClose={() => setShowShortcuts(false)}
       />
+
+      {/* Widget Testing Panel */}
+      {showTestingPanel && (
+        <div
+          style={{
+            position: 'fixed',
+            top: '50%',
+            right: 20,
+            transform: 'translateY(-50%)',
+            width: 420,
+            maxWidth: '90vw',
+            maxHeight: '80vh',
+            background: theme.bg.secondary,
+            borderRadius: 12,
+            boxShadow: '0 20px 60px rgba(0, 0, 0, 0.5)',
+            border: `1px solid ${theme.border}`,
+            overflow: 'hidden',
+            zIndex: 100,
+          }}
+        >
+          <WidgetTestingPanel
+            widget={selectedWidget}
+            manifest={selectedManifest}
+            onClose={() => setShowTestingPanel(false)}
+          />
+        </div>
+      )}
 
       {/* Save Pipeline Dialog */}
       {showSavePipelineDialog && (
