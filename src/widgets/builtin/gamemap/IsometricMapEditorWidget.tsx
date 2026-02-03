@@ -9,26 +9,17 @@
  * - Camera controls
  */
 
-import React, { useState, useCallback, useEffect, useRef, useMemo } from 'react';
-import {
-  useMapLayer,
-  useTilePainter,
-  useElevationEditor,
-  useEntityManager,
-  useCameraControl,
-  useHighlights,
-} from '../../../hooks/useMapLayer';
-import { loadTileset, loadTilesetWithMetadata } from '../../../services/TilesetLoader';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
+import { useTilePainter, useElevationEditor } from '../../../hooks/useMapLayer';
+import { loadTilesetWithMetadata } from '../../../services/TilesetLoader';
 import { generateAllDebugTilesets } from '../../../assets/tilesets/debugTilesetGenerator';
 import {
   TERRAIN_TILESET,
   DECORATION_TILESET,
   TERRAIN_TILES,
   DECORATION_TILES,
-  createSampleMap,
 } from '../../../assets/tilesets/sampleTilesetConfig';
 import type { TilesetDefinition, Tile } from '../../../types/tileMap';
-import type { MapEntity, GridCoord } from '../../../types/mapLayer';
 
 // ============================================================================
 // Types
@@ -44,7 +35,7 @@ export interface IsometricMapEditorProps {
   /** Whether the map is read-only */
   readOnly?: boolean;
   /** Callback when map data changes */
-  onMapChange?: (data: unknown) => void;
+  onMapChange?: (data: MapData) => void;
 }
 
 type EditorTool =
@@ -60,7 +51,21 @@ interface TilePaletteItem {
   tilesetId: string;
   tileIndex: number;
   name: string;
-  preview?: string; // Data URL for preview
+}
+
+interface MapData {
+  width: number;
+  height: number;
+  layers: Map<string, Map<string, Tile>>;
+  elevation: Map<string, number>;
+}
+
+// ============================================================================
+// Tile key helpers
+// ============================================================================
+
+function tileKey(col: number, row: number): string {
+  return `${col},${row}`;
 }
 
 // ============================================================================
@@ -74,25 +79,33 @@ export function IsometricMapEditorWidget({
   readOnly = false,
   onMapChange,
 }: IsometricMapEditorProps) {
-  // Map Layer API
-  const { api, state, isAvailable } = useMapLayer({
-    autoConnect: true,
-  });
-
-  // Specialized hooks
+  // Core hooks (for future MapLayerService integration)
   const painter = useTilePainter();
   const elevation = useElevationEditor();
-  const entities = useEntityManager();
-  const camera = useCameraControl();
-  const highlights = useHighlights();
 
-  // Local state
+  // Local map state (standalone mode)
+  const [mapData, setMapData] = useState<MapData>(() => ({
+    width: initialWidth,
+    height: initialHeight,
+    layers: new Map([
+      ['terrain', new Map()],
+      ['objects', new Map()],
+      ['overlay', new Map()],
+    ]),
+    elevation: new Map(),
+  }));
+
+  // Editor state
   const [tool, setTool] = useState<EditorTool>('paint');
   const [selectedTile, setSelectedTile] = useState<TilePaletteItem | null>(null);
   const [selectedLayer, setSelectedLayer] = useState<string>('terrain');
   const [brushSize, setBrushSize] = useState(1);
   const [showGrid, setShowGrid] = useState(true);
+  const [isPainting, setIsPainting] = useState(false);
+
+  // Tileset state
   const [tilesets, setTilesets] = useState<TilesetDefinition[]>([]);
+  const [tilesetImages, setTilesetImages] = useState<Map<string, HTMLImageElement>>(new Map());
   const [paletteItems, setPaletteItems] = useState<TilePaletteItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -102,9 +115,14 @@ export function IsometricMapEditorWidget({
   const containerRef = useRef<HTMLDivElement>(null);
   const [canvasSize, setCanvasSize] = useState({ width: 800, height: 600 });
 
-  // Initialize map and load debug tilesets
+  // Tile dimensions for isometric rendering
+  const TILE_WIDTH = 64;
+  const TILE_HEIGHT = 32;
+  const ELEVATION_HEIGHT = 16;
+
+  // Initialize tilesets
   useEffect(() => {
-    const initializeMap = async () => {
+    const initializeTilesets = async () => {
       try {
         setIsLoading(true);
         setError(null);
@@ -125,6 +143,23 @@ export function IsometricMapEditorWidget({
 
         setTilesets([terrainTileset, decorationTileset]);
 
+        // Load tileset images
+        const loadImage = (url: string): Promise<HTMLImageElement> => {
+          return new Promise((resolve, reject) => {
+            const img = new Image();
+            img.onload = () => resolve(img);
+            img.onerror = reject;
+            img.src = url;
+          });
+        };
+
+        const images = new Map<string, HTMLImageElement>();
+        const terrainImg = await loadImage(terrainTileset.imageUrl);
+        const decoImg = await loadImage(decorationTileset.imageUrl);
+        images.set(terrainTileset.id, terrainImg);
+        images.set(decorationTileset.id, decoImg);
+        setTilesetImages(images);
+
         // Build palette items
         const items: TilePaletteItem[] = [];
 
@@ -134,7 +169,7 @@ export function IsometricMapEditorWidget({
             for (const [name, index] of Object.entries(tiles)) {
               if (typeof index === 'number') {
                 items.push({
-                  tilesetId: 'terrain',
+                  tilesetId: terrainTileset.id,
                   tileIndex: index,
                   name: `${category} ${name}`,
                 });
@@ -149,7 +184,7 @@ export function IsometricMapEditorWidget({
             for (const [name, index] of Object.entries(tiles)) {
               if (typeof index === 'number') {
                 items.push({
-                  tilesetId: 'decorations',
+                  tilesetId: decorationTileset.id,
                   tileIndex: index,
                   name: `${category} ${name}`,
                 });
@@ -165,21 +200,34 @@ export function IsometricMapEditorWidget({
           setSelectedTile(items[0]);
         }
 
-        // Create sample map if API is available
-        if (api) {
-          const sampleMap = createSampleMap(initialWidth, initialHeight);
-          api.loadMap(sampleMap);
+        // Initialize map with some terrain
+        const initialTerrain = new Map<string, Tile>();
+        for (let row = 0; row < initialHeight; row++) {
+          for (let col = 0; col < initialWidth; col++) {
+            initialTerrain.set(tileKey(col, row), {
+              tilesetId: terrainTileset.id,
+              tileIndex: TERRAIN_TILES.GRASS.FULL,
+            });
+          }
         }
+        setMapData(prev => ({
+          ...prev,
+          layers: new Map([
+            ['terrain', initialTerrain],
+            ['objects', new Map()],
+            ['overlay', new Map()],
+          ]),
+        }));
 
         setIsLoading(false);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to initialize map');
+        setError(err instanceof Error ? err.message : 'Failed to initialize tilesets');
         setIsLoading(false);
       }
     };
 
-    initializeMap();
-  }, [api, initialWidth, initialHeight]);
+    initializeTilesets();
+  }, [initialWidth, initialHeight]);
 
   // Observe container size
   useEffect(() => {
@@ -202,173 +250,271 @@ export function IsometricMapEditorWidget({
     return () => observer.disconnect();
   }, [showToolbar]);
 
-  // Handle canvas interaction
-  const getGridCoord = useCallback(
-    (clientX: number, clientY: number): GridCoord | null => {
-      const canvas = canvasRef.current;
-      if (!canvas || !camera) return null;
+  // Render map to canvas
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || isLoading) return;
 
-      const rect = canvas.getBoundingClientRect();
-      const screenX = clientX - rect.left;
-      const screenY = clientY - rect.top;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
 
-      return camera.screenToGrid(screenX, screenY);
-    },
-    [camera]
-  );
+    // Clear canvas
+    ctx.fillStyle = 'rgba(25, 25, 40, 1)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  const handleCanvasMouseDown = useCallback(
-    (e: React.MouseEvent<HTMLCanvasElement>) => {
-      if (readOnly) return;
+    const { width, height, layers, elevation: elevationMap } = mapData;
 
-      const coord = getGridCoord(e.clientX, e.clientY);
-      if (!coord) return;
+    // Calculate offset to center the map
+    const mapPixelWidth = (width + height) * (TILE_WIDTH / 2);
+    const mapPixelHeight = (width + height) * (TILE_HEIGHT / 2);
+    const offsetX = (canvas.width - mapPixelWidth) / 2 + (height * TILE_WIDTH / 2);
+    const offsetY = (canvas.height - mapPixelHeight) / 2 + 50;
 
-      switch (tool) {
-        case 'paint':
-          if (selectedTile && painter) {
-            const tile: Tile = {
-              tilesetId: selectedTile.tilesetId,
-              tileIndex: selectedTile.tileIndex,
-            };
-            painter.startPainting(coord.col, coord.row, tile, selectedLayer);
-          }
-          break;
+    // Convert grid to screen coordinates (isometric)
+    const gridToScreen = (col: number, row: number, elev: number = 0) => {
+      const x = (col - row) * (TILE_WIDTH / 2) + offsetX;
+      const y = (col + row) * (TILE_HEIGHT / 2) + offsetY - elev * ELEVATION_HEIGHT;
+      return { x, y };
+    };
 
-        case 'erase':
-          if (painter) {
-            painter.startPainting(coord.col, coord.row, null, selectedLayer);
-          }
-          break;
+    // Draw tiles in painter's algorithm order (back to front)
+    for (let sum = 0; sum < width + height - 1; sum++) {
+      for (let col = 0; col <= sum; col++) {
+        const row = sum - col;
+        if (col >= width || row >= height || row < 0) continue;
 
-        case 'fill':
-          if (selectedTile && painter) {
-            const tile: Tile = {
-              tilesetId: selectedTile.tilesetId,
-              tileIndex: selectedTile.tileIndex,
-            };
-            painter.floodFill(coord.col, coord.row, tile, selectedLayer);
-          }
-          break;
+        const key = tileKey(col, row);
+        const elev = elevationMap.get(key) || 0;
+        const { x, y } = gridToScreen(col, row, elev);
 
-        case 'elevation-raise':
-          if (elevation) {
-            elevation.raise(coord.col, coord.row);
-          }
-          break;
+        // Draw terrain layer
+        const terrainTile = layers.get('terrain')?.get(key);
+        if (terrainTile) {
+          drawTile(ctx, terrainTile, x, y);
+        }
 
-        case 'elevation-lower':
-          if (elevation) {
-            elevation.lower(coord.col, coord.row);
-          }
-          break;
+        // Draw cliff faces if elevation differs
+        if (elev > 0) {
+          drawCliffFace(ctx, x, y, elev);
+        }
 
-        case 'entity':
-          if (entities) {
-            const entity: Omit<MapEntity, 'id'> = {
-              type: 'decoration',
-              position: { col: coord.col, row: coord.row, elevation: 0 },
-              sprite: {
-                tilesetId: 'decorations',
-                tileIndex: DECORATION_TILES.TREE.OAK,
-                width: 32,
-                height: 48,
-                anchor: { x: 0.5, y: 1 },
-              },
-            };
-            entities.spawnEntity(entity as MapEntity);
-          }
-          break;
+        // Draw objects layer
+        const objectTile = layers.get('objects')?.get(key);
+        if (objectTile) {
+          drawTile(ctx, objectTile, x, y - 8);
+        }
 
-        case 'select':
-          if (highlights) {
-            highlights.clearHighlights('selection');
-            highlights.addHighlight(coord.col, coord.row, {
-              type: 'selection',
-              color: 'rgba(139, 92, 246, 0.5)',
-              borderColor: '#8b5cf6',
-            });
-          }
-          break;
+        // Draw overlay layer
+        const overlayTile = layers.get('overlay')?.get(key);
+        if (overlayTile) {
+          drawTile(ctx, overlayTile, x, y - 16);
+        }
       }
-    },
-    [
-      readOnly,
-      getGridCoord,
-      tool,
-      selectedTile,
-      painter,
-      selectedLayer,
-      elevation,
-      entities,
-      highlights,
-    ]
-  );
+    }
 
-  const handleCanvasMouseMove = useCallback(
-    (e: React.MouseEvent<HTMLCanvasElement>) => {
-      if (readOnly) return;
+    // Draw grid if enabled
+    if (showGrid) {
+      ctx.strokeStyle = 'rgba(139, 92, 246, 0.2)';
+      ctx.lineWidth = 1;
 
-      const coord = getGridCoord(e.clientX, e.clientY);
-      if (!coord) return;
+      for (let row = 0; row <= height; row++) {
+        for (let col = 0; col <= width; col++) {
+          const { x, y } = gridToScreen(col, row, 0);
 
-      // Update hover highlight
-      if (highlights) {
-        highlights.clearHighlights('hover');
-        highlights.addHighlight(coord.col, coord.row, {
-          type: 'hover',
-          color: 'rgba(255, 255, 255, 0.1)',
-          borderColor: 'rgba(255, 255, 255, 0.3)',
+          // Draw diamond outline
+          if (col < width && row < height) {
+            ctx.beginPath();
+            ctx.moveTo(x + TILE_WIDTH / 2, y);
+            ctx.lineTo(x + TILE_WIDTH, y + TILE_HEIGHT / 2);
+            ctx.lineTo(x + TILE_WIDTH / 2, y + TILE_HEIGHT);
+            ctx.lineTo(x, y + TILE_HEIGHT / 2);
+            ctx.closePath();
+            ctx.stroke();
+          }
+        }
+      }
+    }
+
+    // Helper function to draw a tile from tileset
+    function drawTile(ctx: CanvasRenderingContext2D, tile: Tile, x: number, y: number) {
+      const img = tilesetImages.get(tile.tilesetId);
+      const tileset = tilesets.find(t => t.id === tile.tilesetId);
+      if (!img || !tileset) return;
+
+      const srcCol = tile.tileIndex % tileset.columns;
+      const srcRow = Math.floor(tile.tileIndex / tileset.columns);
+      const srcX = srcCol * tileset.tileWidth;
+      const srcY = srcRow * tileset.tileHeight;
+
+      ctx.drawImage(
+        img,
+        srcX, srcY, tileset.tileWidth, tileset.tileHeight,
+        x, y, TILE_WIDTH, TILE_HEIGHT
+      );
+    }
+
+    // Helper function to draw cliff face
+    function drawCliffFace(ctx: CanvasRenderingContext2D, x: number, y: number, elev: number) {
+      const cliffHeight = elev * ELEVATION_HEIGHT;
+
+      // Draw front cliff face
+      ctx.fillStyle = 'rgba(100, 80, 60, 0.9)';
+      ctx.beginPath();
+      ctx.moveTo(x + TILE_WIDTH / 2, y + TILE_HEIGHT);
+      ctx.lineTo(x + TILE_WIDTH, y + TILE_HEIGHT / 2);
+      ctx.lineTo(x + TILE_WIDTH, y + TILE_HEIGHT / 2 + cliffHeight);
+      ctx.lineTo(x + TILE_WIDTH / 2, y + TILE_HEIGHT + cliffHeight);
+      ctx.closePath();
+      ctx.fill();
+
+      // Draw left cliff face (darker)
+      ctx.fillStyle = 'rgba(70, 55, 40, 0.9)';
+      ctx.beginPath();
+      ctx.moveTo(x + TILE_WIDTH / 2, y + TILE_HEIGHT);
+      ctx.lineTo(x, y + TILE_HEIGHT / 2);
+      ctx.lineTo(x, y + TILE_HEIGHT / 2 + cliffHeight);
+      ctx.lineTo(x + TILE_WIDTH / 2, y + TILE_HEIGHT + cliffHeight);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }, [mapData, tilesetImages, tilesets, showGrid, isLoading, canvasSize]);
+
+  // Convert screen to grid coordinates
+  const screenToGrid = useCallback((screenX: number, screenY: number) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return null;
+
+    const { width, height } = mapData;
+    const mapPixelWidth = (width + height) * (TILE_WIDTH / 2);
+    const mapPixelHeight = (width + height) * (TILE_HEIGHT / 2);
+    const offsetX = (canvas.width - mapPixelWidth) / 2 + (height * TILE_WIDTH / 2);
+    const offsetY = (canvas.height - mapPixelHeight) / 2 + 50;
+
+    // Reverse isometric transform
+    const relX = screenX - offsetX;
+    const relY = screenY - offsetY;
+
+    const col = Math.floor((relX / (TILE_WIDTH / 2) + relY / (TILE_HEIGHT / 2)) / 2);
+    const row = Math.floor((relY / (TILE_HEIGHT / 2) - relX / (TILE_WIDTH / 2)) / 2);
+
+    if (col >= 0 && col < width && row >= 0 && row < height) {
+      return { col, row };
+    }
+    return null;
+  }, [mapData]);
+
+  // Paint tile at position
+  const paintAt = useCallback((col: number, row: number) => {
+    if (readOnly || !selectedTile) return;
+
+    const key = tileKey(col, row);
+
+    setMapData(prev => {
+      const newLayers = new Map(prev.layers);
+      const layerData = new Map(newLayers.get(selectedLayer) || new Map());
+
+      if (tool === 'erase') {
+        layerData.delete(key);
+      } else {
+        layerData.set(key, {
+          tilesetId: selectedTile.tilesetId,
+          tileIndex: selectedTile.tileIndex,
         });
       }
 
-      // Continue painting if mouse is down
-      if (e.buttons === 1) {
-        switch (tool) {
-          case 'paint':
-            if (selectedTile && painter) {
-              const tile: Tile = {
-                tilesetId: selectedTile.tilesetId,
-                tileIndex: selectedTile.tileIndex,
-              };
-              painter.continuePainting(coord.col, coord.row, tile);
-            }
-            break;
+      newLayers.set(selectedLayer, layerData);
+      const newMapData = { ...prev, layers: newLayers };
+      onMapChange?.(newMapData);
+      return newMapData;
+    });
+  }, [readOnly, selectedTile, selectedLayer, tool, onMapChange]);
 
-          case 'erase':
-            if (painter) {
-              painter.continuePainting(coord.col, coord.row, null);
-            }
-            break;
+  // Modify elevation at position
+  const modifyElevation = useCallback((col: number, row: number, delta: number) => {
+    if (readOnly) return;
 
-          case 'elevation-raise':
-            if (elevation) {
-              elevation.raise(coord.col, coord.row);
-            }
-            break;
+    const key = tileKey(col, row);
 
-          case 'elevation-lower':
-            if (elevation) {
-              elevation.lower(coord.col, coord.row);
-            }
-            break;
-        }
+    setMapData(prev => {
+      const newElevation = new Map(prev.elevation);
+      const current = newElevation.get(key) || 0;
+      const newValue = Math.max(0, Math.min(10, current + delta));
+
+      if (newValue === 0) {
+        newElevation.delete(key);
+      } else {
+        newElevation.set(key, newValue);
       }
-    },
-    [readOnly, getGridCoord, highlights, tool, selectedTile, painter, elevation]
-  );
 
-  const handleCanvasMouseUp = useCallback(() => {
-    if (painter) {
-      painter.stopPainting();
+      const newMapData = { ...prev, elevation: newElevation };
+      onMapChange?.(newMapData);
+      return newMapData;
+    });
+  }, [readOnly, onMapChange]);
+
+  // Handle mouse events
+  const handleMouseDown = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (readOnly) return;
+
+    const rect = e.currentTarget.getBoundingClientRect();
+    const coord = screenToGrid(e.clientX - rect.left, e.clientY - rect.top);
+    if (!coord) return;
+
+    setIsPainting(true);
+
+    switch (tool) {
+      case 'paint':
+      case 'erase':
+        paintAt(coord.col, coord.row);
+        break;
+      case 'elevation-raise':
+        modifyElevation(coord.col, coord.row, 1);
+        break;
+      case 'elevation-lower':
+        modifyElevation(coord.col, coord.row, -1);
+        break;
     }
-  }, [painter]);
+  }, [readOnly, screenToGrid, tool, paintAt, modifyElevation]);
+
+  const handleMouseMove = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (!isPainting || readOnly) return;
+
+    const rect = e.currentTarget.getBoundingClientRect();
+    const coord = screenToGrid(e.clientX - rect.left, e.clientY - rect.top);
+    if (!coord) return;
+
+    switch (tool) {
+      case 'paint':
+      case 'erase':
+        paintAt(coord.col, coord.row);
+        break;
+      case 'elevation-raise':
+        modifyElevation(coord.col, coord.row, 1);
+        break;
+      case 'elevation-lower':
+        modifyElevation(coord.col, coord.row, -1);
+        break;
+    }
+  }, [isPainting, readOnly, screenToGrid, tool, paintAt, modifyElevation]);
+
+  const handleMouseUp = useCallback(() => {
+    setIsPainting(false);
+  }, []);
 
   // Handle tileset import
   const handleTilesetImport = useCallback(async (file: File) => {
     try {
       const result = await loadTilesetWithMetadata(file);
-      setTilesets((prev) => [...prev, result.tileset]);
+      setTilesets(prev => [...prev, result.tileset]);
+
+      // Load the image
+      const img = new Image();
+      img.src = result.tileset.imageUrl;
+      await new Promise((resolve, reject) => {
+        img.onload = resolve;
+        img.onerror = reject;
+      });
+      setTilesetImages(prev => new Map(prev).set(result.tileset.id, img));
 
       // Add new tiles to palette
       const newItems: TilePaletteItem[] = [];
@@ -379,7 +525,7 @@ export function IsometricMapEditorWidget({
           name: `${result.tileset.name} #${i}`,
         });
       }
-      setPaletteItems((prev) => [...prev, ...newItems]);
+      setPaletteItems(prev => [...prev, ...newItems]);
 
       if (result.warnings.length > 0) {
         console.warn('Tileset import warnings:', result.warnings);
@@ -403,18 +549,16 @@ export function IsometricMapEditorWidget({
   // Render loading state
   if (isLoading) {
     return (
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          width: '100%',
-          height: '100%',
-          background: 'rgba(15, 15, 25, 0.95)',
-          color: 'rgba(255, 255, 255, 0.7)',
-          fontFamily: 'system-ui, sans-serif',
-        }}
-      >
+      <div style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        width: '100%',
+        height: '100%',
+        background: 'rgba(15, 15, 25, 0.95)',
+        color: 'rgba(255, 255, 255, 0.7)',
+        fontFamily: 'system-ui, sans-serif',
+      }}>
         Loading map editor...
       </div>
     );
@@ -423,20 +567,18 @@ export function IsometricMapEditorWidget({
   // Render error state
   if (error) {
     return (
-      <div
-        style={{
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: '12px',
-          width: '100%',
-          height: '100%',
-          background: 'rgba(15, 15, 25, 0.95)',
-          color: '#fca5a5',
-          fontFamily: 'system-ui, sans-serif',
-        }}
-      >
+      <div style={{
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: '12px',
+        width: '100%',
+        height: '100%',
+        background: 'rgba(15, 15, 25, 0.95)',
+        color: '#fca5a5',
+        fontFamily: 'system-ui, sans-serif',
+      }}>
         <span>Error: {error}</span>
         <button
           onClick={() => window.location.reload()}
@@ -471,19 +613,16 @@ export function IsometricMapEditorWidget({
     >
       {/* Toolbar */}
       {showToolbar && (
-        <div
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '6px',
-            padding: '8px 12px',
-            background: 'rgba(30, 30, 45, 0.95)',
-            borderBottom: '1px solid rgba(139, 92, 246, 0.2)',
-          }}
-        >
-          {/* Top row: Tools and Actions */}
+        <div style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '6px',
+          padding: '8px 12px',
+          background: 'rgba(30, 30, 45, 0.95)',
+          borderBottom: '1px solid rgba(139, 92, 246, 0.2)',
+        }}>
+          {/* Top row: Tools */}
           <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-            {/* Tool buttons */}
             <div style={{ display: 'flex', gap: '4px' }}>
               {toolButtons.map((btn) => (
                 <button
@@ -495,14 +634,8 @@ export function IsometricMapEditorWidget({
                     width: '32px',
                     height: '32px',
                     padding: 0,
-                    background:
-                      tool === btn.tool
-                        ? 'rgba(139, 92, 246, 0.4)'
-                        : 'rgba(50, 50, 70, 0.5)',
-                    border:
-                      tool === btn.tool
-                        ? '2px solid #8b5cf6'
-                        : '1px solid rgba(255, 255, 255, 0.1)',
+                    background: tool === btn.tool ? 'rgba(139, 92, 246, 0.4)' : 'rgba(50, 50, 70, 0.5)',
+                    border: tool === btn.tool ? '2px solid #8b5cf6' : '1px solid rgba(255, 255, 255, 0.1)',
                     borderRadius: '6px',
                     cursor: readOnly ? 'not-allowed' : 'pointer',
                     fontSize: '16px',
@@ -517,20 +650,10 @@ export function IsometricMapEditorWidget({
               ))}
             </div>
 
-            {/* Separator */}
-            <div
-              style={{
-                width: '1px',
-                height: '24px',
-                background: 'rgba(255, 255, 255, 0.1)',
-              }}
-            />
+            <div style={{ width: '1px', height: '24px', background: 'rgba(255, 255, 255, 0.1)' }} />
 
-            {/* Brush size */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-              <span style={{ fontSize: '10px', color: 'rgba(255,255,255,0.5)' }}>
-                Size:
-              </span>
+              <span style={{ fontSize: '10px', color: 'rgba(255,255,255,0.5)' }}>Size:</span>
               <input
                 type="range"
                 min="1"
@@ -539,21 +662,11 @@ export function IsometricMapEditorWidget({
                 onChange={(e) => setBrushSize(parseInt(e.target.value))}
                 style={{ width: '60px' }}
               />
-              <span style={{ fontSize: '10px', color: 'rgba(255,255,255,0.7)' }}>
-                {brushSize}
-              </span>
+              <span style={{ fontSize: '10px', color: 'rgba(255,255,255,0.7)' }}>{brushSize}</span>
             </div>
 
-            {/* Separator */}
-            <div
-              style={{
-                width: '1px',
-                height: '24px',
-                background: 'rgba(255, 255, 255, 0.1)',
-              }}
-            />
+            <div style={{ width: '1px', height: '24px', background: 'rgba(255, 255, 255, 0.1)' }} />
 
-            {/* Layer selector */}
             <select
               value={selectedLayer}
               onChange={(e) => setSelectedLayer(e.target.value)}
@@ -571,15 +684,12 @@ export function IsometricMapEditorWidget({
               <option value="overlay">Overlay</option>
             </select>
 
-            {/* Grid toggle */}
             <button
               onClick={() => setShowGrid(!showGrid)}
               title={showGrid ? 'Hide Grid' : 'Show Grid'}
               style={{
                 padding: '4px 8px',
-                background: showGrid
-                  ? 'rgba(139, 92, 246, 0.3)'
-                  : 'rgba(50, 50, 70, 0.5)',
+                background: showGrid ? 'rgba(139, 92, 246, 0.3)' : 'rgba(50, 50, 70, 0.5)',
                 border: '1px solid rgba(255, 255, 255, 0.1)',
                 borderRadius: '4px',
                 color: 'white',
@@ -590,21 +700,17 @@ export function IsometricMapEditorWidget({
               Grid
             </button>
 
-            {/* Spacer */}
             <div style={{ flex: 1 }} />
 
-            {/* Import tileset */}
-            <label
-              style={{
-                padding: '4px 10px',
-                background: 'rgba(59, 130, 246, 0.3)',
-                border: '1px solid rgba(59, 130, 246, 0.5)',
-                borderRadius: '4px',
-                color: '#93c5fd',
-                fontSize: '10px',
-                cursor: 'pointer',
-              }}
-            >
+            <label style={{
+              padding: '4px 10px',
+              background: 'rgba(59, 130, 246, 0.3)',
+              border: '1px solid rgba(59, 130, 246, 0.5)',
+              borderRadius: '4px',
+              color: '#93c5fd',
+              fontSize: '10px',
+              cursor: 'pointer',
+            }}>
               Import Tileset
               <input
                 type="file"
@@ -618,15 +724,8 @@ export function IsometricMapEditorWidget({
             </label>
           </div>
 
-          {/* Bottom row: Tile Palette */}
-          <div
-            style={{
-              display: 'flex',
-              gap: '4px',
-              overflowX: 'auto',
-              padding: '4px 0',
-            }}
-          >
+          {/* Tile Palette */}
+          <div style={{ display: 'flex', gap: '4px', overflowX: 'auto', padding: '4px 0' }}>
             {paletteItems.slice(0, 24).map((item, index) => (
               <button
                 key={`${item.tilesetId}-${item.tileIndex}-${index}`}
@@ -658,15 +757,13 @@ export function IsometricMapEditorWidget({
               </button>
             ))}
             {paletteItems.length > 24 && (
-              <span
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  fontSize: '10px',
-                  color: 'rgba(255,255,255,0.5)',
-                  padding: '0 8px',
-                }}
-              >
+              <span style={{
+                display: 'flex',
+                alignItems: 'center',
+                fontSize: '10px',
+                color: 'rgba(255,255,255,0.5)',
+                padding: '0 8px',
+              }}>
                 +{paletteItems.length - 24} more
               </span>
             )}
@@ -675,31 +772,28 @@ export function IsometricMapEditorWidget({
       )}
 
       {/* Canvas */}
-      <div
-        style={{
-          flex: 1,
-          overflow: 'hidden',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          padding: '10px',
-          background: 'rgba(10, 10, 18, 0.5)',
-        }}
-      >
+      <div style={{
+        flex: 1,
+        overflow: 'hidden',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '10px',
+        background: 'rgba(10, 10, 18, 0.5)',
+      }}>
         <canvas
           ref={canvasRef}
           width={canvasSize.width}
           height={canvasSize.height}
-          onMouseDown={handleCanvasMouseDown}
-          onMouseMove={handleCanvasMouseMove}
-          onMouseUp={handleCanvasMouseUp}
-          onMouseLeave={handleCanvasMouseUp}
+          onMouseDown={handleMouseDown}
+          onMouseMove={handleMouseMove}
+          onMouseUp={handleMouseUp}
+          onMouseLeave={handleMouseUp}
           onContextMenu={(e) => e.preventDefault()}
           style={{
             maxWidth: '100%',
             maxHeight: '100%',
             borderRadius: '6px',
-            background: 'rgba(25, 25, 40, 0.9)',
             boxShadow: '0 4px 24px rgba(0, 0, 0, 0.4)',
             cursor: readOnly ? 'default' : 'crosshair',
           }}
@@ -707,26 +801,18 @@ export function IsometricMapEditorWidget({
       </div>
 
       {/* Status Bar */}
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          padding: '4px 12px',
-          background: 'rgba(30, 30, 45, 0.95)',
-          borderTop: '1px solid rgba(139, 92, 246, 0.15)',
-          fontSize: '10px',
-          color: 'rgba(255, 255, 255, 0.5)',
-        }}
-      >
-        <span>
-          {initialWidth}x{initialHeight} | {tilesets.length} tilesets |{' '}
-          {paletteItems.length} tiles
-        </span>
-        <span>
-          Tool: {toolButtons.find((t) => t.tool === tool)?.label} |{' '}
-          {selectedTile?.name || 'No tile selected'}
-        </span>
+      <div style={{
+        display: 'flex',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        padding: '4px 12px',
+        background: 'rgba(30, 30, 45, 0.95)',
+        borderTop: '1px solid rgba(139, 92, 246, 0.15)',
+        fontSize: '10px',
+        color: 'rgba(255, 255, 255, 0.5)',
+      }}>
+        <span>{mapData.width}x{mapData.height} | {tilesets.length} tilesets</span>
+        <span>Tool: {toolButtons.find((t) => t.tool === tool)?.label} | {selectedTile?.name || 'No tile'}</span>
         <span>Layer: {selectedLayer}</span>
       </div>
     </div>
