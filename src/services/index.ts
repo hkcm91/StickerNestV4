@@ -13,6 +13,12 @@ export * from './AutoTileService';
 // Cliff service (elevation-based cliff face detection)
 export * from './CliffService';
 
+// Map Layer System (core map engine)
+export * from './MapLayerService';
+export * from './SpatialEventBus';
+export * from './MapCameraService';
+export * from './MapEntitySystem';
+
 // Transform service
 export * from './TransformService';
 

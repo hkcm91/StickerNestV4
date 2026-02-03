@@ -60,3 +60,6 @@ export * from './scenePhysics';
 
 // Tile map types (grid coordinates, elevation, cliffs)
 export * from './tileMap';
+
+// Map layer API types (widget integration, camera, entities)
+export * from './mapLayer';
