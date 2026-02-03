@@ -9,7 +9,7 @@
 import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { SNIcon } from '../../../shared-ui/SNIcon';
 import { theme } from '../../theme';
-import type { Pipeline, PipelineNode } from '../../../types/domain';
+import type { Pipeline, PipelineNode, WidgetInstance } from '../../../types/domain';
 import type { WidgetManifest } from '../../../types/manifest';
 
 export interface SimplifiedCanvasViewProps {
@@ -27,6 +27,8 @@ export interface SimplifiedCanvasViewProps {
   onUpdateNodePosition?: (nodeId: string, position: { x: number; y: number }) => void;
   /** Debug mode - shows additional overlays */
   debugMode?: boolean;
+  /** Fallback: widgets from canvas store to show when no pipeline is active */
+  widgetsMap?: Map<string, WidgetInstance> | null;
 }
 
 interface CanvasWidget {
@@ -47,6 +49,7 @@ export const SimplifiedCanvasView: React.FC<SimplifiedCanvasViewProps> = ({
   onSelectNode,
   onUpdateNodePosition,
   debugMode = false,
+  widgetsMap,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(1);
@@ -58,31 +61,61 @@ export const SimplifiedCanvasView: React.FC<SimplifiedCanvasViewProps> = ({
   const [showGrid, setShowGrid] = useState(true);
   const [showConnections, setShowConnections] = useState(true);
 
-  // Convert pipeline nodes to canvas widgets
+  // Convert pipeline nodes OR widgetsMap to canvas widgets
   const canvasWidgets: CanvasWidget[] = React.useMemo(() => {
-    if (!pipeline) return [];
+    // If we have an active pipeline, use its nodes
+    if (pipeline && pipeline.nodes.length > 0) {
+      return pipeline.nodes.map((node, index) => {
+        const defId = nodeToWidgetDefId.get(node.id);
+        const manifest = defId ? (manifests.get(defId) || null) : null;
 
-    return pipeline.nodes.map((node, index) => {
-      const defId = nodeToWidgetDefId.get(node.id);
-      const manifest = defId ? manifests.get(defId) : null;
+        // Use node position if available, otherwise auto-layout
+        const position = node.position || {
+          x: 100 + (index % 4) * 220,
+          y: 100 + Math.floor(index / 4) * 180,
+        };
 
-      // Use node position if available, otherwise auto-layout
-      const position = node.position || {
-        x: 100 + (index % 4) * 220,
-        y: 100 + Math.floor(index / 4) * 180,
-      };
+        return {
+          id: node.id,
+          nodeId: node.id,
+          name: node.label || manifest?.name || 'Widget',
+          category: manifest?.category || 'unknown',
+          position,
+          size: { width: 180, height: 140 },
+          manifest,
+        };
+      });
+    }
 
-      return {
-        id: node.id,
-        nodeId: node.id,
-        name: node.label || manifest?.name || 'Widget',
-        category: manifest?.category || 'unknown',
-        position,
-        size: { width: 180, height: 140 },
-        manifest,
-      };
-    });
-  }, [pipeline, manifests, nodeToWidgetDefId]);
+    // Otherwise, fall back to widgetsMap from canvas store
+    if (widgetsMap && widgetsMap.size > 0) {
+      const widgets = Array.from(widgetsMap.values());
+      return widgets.map((widget, index) => {
+        const manifest = widget.widgetDefId ? (manifests.get(widget.widgetDefId) || null) : null;
+
+        // Use widget position if available, otherwise auto-layout
+        const position = widget.position || {
+          x: 100 + (index % 4) * 220,
+          y: 100 + Math.floor(index / 4) * 180,
+        };
+
+        return {
+          id: widget.id,
+          nodeId: widget.id,
+          name: widget.name || manifest?.name || 'Widget',
+          category: manifest?.category || 'unknown',
+          position,
+          size: {
+            width: widget.width || 180,
+            height: widget.height || 140
+          },
+          manifest,
+        };
+      });
+    }
+
+    return [];
+  }, [pipeline, manifests, nodeToWidgetDefId, widgetsMap]);
 
   // Handle mouse wheel for zoom
   const handleWheel = useCallback((e: React.WheelEvent) => {

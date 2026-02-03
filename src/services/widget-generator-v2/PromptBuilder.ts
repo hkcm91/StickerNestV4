@@ -306,19 +306,45 @@ ${notes.map(n => `- ${n}`).join('\n')}`;
   }
 
   private buildImageReferenceSection(imageRef: {
-    url: string;
+    url?: string;
+    base64Data?: string;
+    mediaType?: string;
     extractColors?: boolean;
     extractLayout?: boolean;
+    purpose?: 'style' | 'troubleshoot';
   }): string {
-    let section = `## Design Reference
-An image reference has been provided for design inspiration.`;
+    const purpose = imageRef.purpose || 'style';
+
+    if (purpose === 'troubleshoot') {
+      return `## Troubleshooting Image
+An image has been provided showing an issue that needs to be fixed.
+
+IMPORTANT: Analyze the image carefully to understand:
+- What visual problem or bug is being shown
+- What the expected behavior should be
+- How to fix the issue in the generated code
+
+Apply fixes to address the issue shown in the image while maintaining proper functionality.`;
+    }
+
+    // Style reference (default)
+    let section = `## Style Reference Image
+An image has been provided as a visual style reference.
+
+IMPORTANT: Extract and apply the following from the reference image:`;
 
     if (imageRef.extractColors) {
-      section += '\n- Extract and use color palette from the reference';
+      section += '\n- Color palette: Use similar colors, tones, and color relationships';
     }
     if (imageRef.extractLayout) {
-      section += '\n- Follow similar layout structure to the reference';
+      section += '\n- Layout structure: Follow similar arrangement, spacing, and visual hierarchy';
     }
+
+    section += `
+- Visual style: Match the overall aesthetic, shadows, borders, and decorative elements
+- Typography feel: Use similar font weights and text styling approach
+
+Create a widget that captures the essence and visual quality of the reference image.`;
 
     return section;
   }

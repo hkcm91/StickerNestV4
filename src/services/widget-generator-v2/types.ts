@@ -66,11 +66,14 @@ export interface GenerationRequest {
   outputEvents?: string[];
   /** Additional instructions */
   additionalInstructions?: string;
-  /** Image reference for design inspiration */
+  /** Image reference for design inspiration or troubleshooting */
   imageReference?: {
-    url: string;
+    url?: string;
+    base64Data?: string;
+    mediaType?: 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp';
     extractColors?: boolean;
     extractLayout?: boolean;
+    purpose?: 'style' | 'troubleshoot';
   };
 }
 

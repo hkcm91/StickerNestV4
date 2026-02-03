@@ -59,6 +59,13 @@ import { ConnectionPropertiesPanel } from './components/v2/ConnectionPropertiesP
 import { SimplifiedCanvasView } from './components/v2/SimplifiedCanvasView';
 import { PIPELINE_PRESETS, type PipelinePreset } from '../presets/PipelinePresets';
 
+// AI Engagement System - Makes Widget Lab feel like a toy for non-technical users
+import {
+  AIEngagementLayer,
+  type TryThisExperiment,
+  type WizardResult,
+} from './components/ai-engagement';
+
 // Import services
 import { getWidgetLabService } from '../services/WidgetLabService';
 import { pipelineTemplateService } from '../services/pipelineTemplateService';
@@ -85,9 +92,14 @@ import {
   DEMO_LAYOUT,
   REGISTRY_WIDGET_IDS,
   DEFAULT_PANEL_SIZES,
+  DEFAULT_PANEL_COLLAPSED,
+  COLLAPSED_PANEL_WIDTH,
+  PANEL_CONSTRAINTS,
   type DemoStatus,
   type PanelSizes,
+  type PanelCollapsedState,
 } from './utils/widgetLabConstants';
+import { CollapsiblePanelHeader, CollapsedPanelTab } from './components/v2/CollapsiblePanelHeader';
 import {
   generateId,
   isDefinitionId,
@@ -175,12 +187,10 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
   }, [session, pushSessionState]);
 
   // Panel sizes (resizable)
-  const [panelSizes, setPanelSizes] = useState<PanelSizes>({
-    outliner: 260,
-    inspector: 320,
-    console: 200,
-    assistant: 340,
-  });
+  const [panelSizes, setPanelSizes] = useState<PanelSizes>(DEFAULT_PANEL_SIZES);
+
+  // Panel collapsed states
+  const [panelCollapsed, setPanelCollapsed] = useState<PanelCollapsedState>(DEFAULT_PANEL_COLLAPSED);
 
   // AI Assistant visibility
   const [showAssistant, setShowAssistant] = useState(true);
@@ -232,6 +242,12 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
 
   // Store last deleted connection for undo support
   const lastDeletedConnectionRef = useRef<{ connection: PipelineConnection; pipelineId: string } | null>(null);
+
+  // AI Engagement System state
+  const [isUserActive, setIsUserActive] = useState(false);
+  const [hasSuccessfulPipeline, setHasSuccessfulPipeline] = useState(false);
+  const [recentError, setRecentError] = useState<string | undefined>(undefined);
+  const userActivityTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // System status - separate from session to avoid history pollution
   const [systemStatus, setSystemStatus] = useState<WidgetLabSession['systems']>({
@@ -331,6 +347,157 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
     const interval = setInterval(updateSystemStatusLocal, 2000);
     return () => clearInterval(interval);
   }, [runtime, widgetsMap]);
+
+  // =========================================================================
+  // AI ENGAGEMENT SYSTEM
+  // =========================================================================
+
+  // Track user activity for proactive AI suggestions
+  const markUserActive = useCallback(() => {
+    setIsUserActive(true);
+    if (userActivityTimeoutRef.current) {
+      clearTimeout(userActivityTimeoutRef.current);
+    }
+    userActivityTimeoutRef.current = setTimeout(() => {
+      setIsUserActive(false);
+    }, 3000); // Consider inactive after 3 seconds of no activity
+  }, []);
+
+  // Track when pipelines run successfully
+  useEffect(() => {
+    if (pipelineActivity.size > 0 && !hasSuccessfulPipeline) {
+      setHasSuccessfulPipeline(true);
+    }
+  }, [pipelineActivity, hasSuccessfulPipeline]);
+
+  // Handle "Try This" experiment selection
+  const handleRunExperiment = useCallback(async (experiment: TryThisExperiment) => {
+    markUserActive();
+
+    // Map experiment IDs to widget generation prompts
+    const experimentPrompts: Record<string, string> = {
+      'click-counter': 'A button that shows a counter. Each click increases the count by 1.',
+      'color-display': 'A color picker that outputs the selected color to a display widget showing the hex code.',
+      'simple-timer': 'A countdown timer widget that counts down from 10 seconds with a visual display.',
+      'hello-world': 'A button that when clicked shows "Hello World!" in a text display.',
+      'button-timer-combo': 'A start/stop button connected to a countdown timer. Button toggles the timer on/off.',
+      'color-mixer': 'Three RGB sliders (Red, Green, Blue) that combine to show a mixed color preview.',
+      'progress-bar': 'A progress bar that animates from 0 to 100% over 5 seconds when triggered.',
+      'toggle-theme': 'A toggle switch that outputs "light" or "dark" mode state.',
+      'multi-step-form': 'A 3-step form wizard with Next and Back buttons, showing current step.',
+      'data-dashboard': 'A mini dashboard with 3 stat cards showing mock numbers.',
+      'notification-system': 'A button that triggers a toast notification message.',
+    };
+
+    const prompt = experimentPrompts[experiment.id] || experiment.description;
+
+    // Create a planned node for this experiment
+    const node = createPlannedNode(null);
+    node.name = experiment.title;
+    node.description = prompt;
+    node.status = 'described';
+
+    setSession(prev => {
+      const nodes = new Map(prev.plannedNodes.nodes);
+      nodes.set(node.id, node);
+      return {
+        ...prev,
+        plannedNodes: {
+          ...prev.plannedNodes,
+          nodes,
+          selectedPlannedId: node.id,
+        },
+      };
+    }, `Try experiment: ${experiment.title}`);
+
+    toast.success(`Added "${experiment.title}" to your plan! Click Generate to build it.`);
+  }, [markUserActive, setSession, toast]);
+
+  // Handle Pipeline Wizard completion
+  const handleBuildFromWizard = useCallback(async (result: WizardResult) => {
+    markUserActive();
+
+    // Create planned nodes for each widget in the wizard result
+    const widgetPrompts = result.preview.widgets;
+
+    if (widgetPrompts.length === 0) {
+      toast.error('No widgets to create from wizard');
+      return;
+    }
+
+    // Create a parent planned node for the pipeline
+    const parentNode = createPlannedNode(null);
+    parentNode.name = 'Wizard Pipeline';
+    parentNode.description = result.pipelineDescription;
+    parentNode.status = 'described';
+
+    setSession(prev => {
+      const nodes = new Map(prev.plannedNodes.nodes);
+      nodes.set(parentNode.id, parentNode);
+
+      // Add child nodes for each widget
+      widgetPrompts.forEach((widgetPrompt, index) => {
+        const childNode = createPlannedNode(parentNode.id);
+        childNode.name = widgetPrompt;
+        childNode.description = `Part ${index + 1} of wizard pipeline: ${widgetPrompt}`;
+        childNode.status = 'described';
+        nodes.set(childNode.id, childNode);
+      });
+
+      return {
+        ...prev,
+        plannedNodes: {
+          ...prev.plannedNodes,
+          nodes,
+          selectedPlannedId: parentNode.id,
+        },
+      };
+    }, 'Build from wizard');
+
+    toast.success(`Created wizard pipeline with ${widgetPrompts.length} widgets! Click "Generate All" to build.`);
+  }, [markUserActive, setSession, toast]);
+
+  // Handle adding a test widget from AI companion
+  const handleAddTestWidget = useCallback((type: string) => {
+    markUserActive();
+
+    const testWidgets: Record<string, { name: string; prompt: string }> = {
+      button: { name: 'Test Button', prompt: 'A simple clickable button that outputs "clicked" when pressed.' },
+      timer: { name: 'Test Timer', prompt: 'A countdown timer from 10 seconds with start/pause controls.' },
+      display: { name: 'Test Display', prompt: 'A text display widget that shows any text sent to it.' },
+      counter: { name: 'Test Counter', prompt: 'A counter that increments when it receives an input signal.' },
+    };
+
+    const widget = testWidgets[type] || testWidgets.button;
+
+    const node = createPlannedNode(null);
+    node.name = widget.name;
+    node.description = widget.prompt;
+    node.status = 'described';
+
+    setSession(prev => {
+      const nodes = new Map(prev.plannedNodes.nodes);
+      nodes.set(node.id, node);
+      return {
+        ...prev,
+        plannedNodes: {
+          ...prev.plannedNodes,
+          nodes,
+          selectedPlannedId: node.id,
+        },
+      };
+    }, `Add test widget: ${widget.name}`);
+
+    toast.success(`Added "${widget.name}" to plan!`);
+  }, [markUserActive, setSession, toast]);
+
+  // Clear recent error after a delay
+  useEffect(() => {
+    if (recentError) {
+      const timer = setTimeout(() => setRecentError(undefined), 10000);
+      return () => clearTimeout(timer);
+    }
+  }, [recentError]);
 
   // =========================================================================
   // DEMO PIPELINE SETUP
@@ -1584,6 +1751,11 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
         generatedDraftId: draft.draftId,
       });
 
+      // Show success toast
+      toast.success(`Widget generated: ${plannedNode.name}`, {
+        duration: 3000,
+      });
+
       // Log the generation
       const logEntry: LogEntry = {
         id: generateTimelineEventId(),
@@ -1598,9 +1770,16 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
       logsRef.current = [...logsRef.current, logEntry];
       setLogs([...logsRef.current]);
     } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Generation failed';
+
+      // Show visible error to user
+      toast.error(`Widget generation failed: ${errorMessage}`, {
+        duration: 6000,
+      });
+
       updatePlannedNode(nodeId, {
         status: 'error',
-        errorMessage: error instanceof Error ? error.message : 'Generation failed',
+        errorMessage,
       });
 
       // Log the error
@@ -1612,12 +1791,12 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
         message: `Failed to generate: ${plannedNode.name}`,
         sourceId: nodeId,
         sourceName: plannedNode.name,
-        details: { error: error instanceof Error ? error.message : 'Unknown error' },
+        details: { error: errorMessage },
       };
       logsRef.current = [...logsRef.current, logEntry];
       setLogs([...logsRef.current]);
     }
-  }, [session.plannedNodes.nodes, updatePlannedNode, widgetsMap]);
+  }, [session.plannedNodes.nodes, updatePlannedNode, widgetsMap, toast]);
 
   // Batch generate all ready planned nodes
   const generateAllPlanned = useCallback(async () => {
@@ -1937,33 +2116,50 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
     setShowAssistant(prev => !prev);
   }, []);
 
-  // Panel resize handlers
+  // Panel resize handlers with improved constraints
   const handleResizeOutliner = useCallback((delta: number) => {
     setPanelSizes(prev => ({
       ...prev,
-      outliner: Math.max(200, Math.min(400, prev.outliner + delta)),
+      outliner: Math.max(PANEL_CONSTRAINTS.outliner.min, Math.min(PANEL_CONSTRAINTS.outliner.max, prev.outliner + delta)),
     }));
   }, []);
 
   const handleResizeInspector = useCallback((delta: number) => {
     setPanelSizes(prev => ({
       ...prev,
-      inspector: Math.max(280, Math.min(480, prev.inspector - delta)),
+      inspector: Math.max(PANEL_CONSTRAINTS.inspector.min, Math.min(PANEL_CONSTRAINTS.inspector.max, prev.inspector - delta)),
     }));
   }, []);
 
   const handleResizeConsole = useCallback((delta: number) => {
     setPanelSizes(prev => ({
       ...prev,
-      console: Math.max(100, Math.min(400, prev.console - delta)),
+      console: Math.max(PANEL_CONSTRAINTS.console.min, Math.min(PANEL_CONSTRAINTS.console.max, prev.console - delta)),
     }));
   }, []);
 
   const handleResizeAssistant = useCallback((delta: number) => {
     setPanelSizes(prev => ({
       ...prev,
-      assistant: Math.max(300, Math.min(500, prev.assistant - delta)),
+      assistant: Math.max(PANEL_CONSTRAINTS.assistant.min, Math.min(PANEL_CONSTRAINTS.assistant.max, prev.assistant - delta)),
     }));
+  }, []);
+
+  // Panel collapse toggle handlers
+  const toggleOutlinerCollapsed = useCallback(() => {
+    setPanelCollapsed(prev => ({ ...prev, outliner: !prev.outliner }));
+  }, []);
+
+  const toggleInspectorCollapsed = useCallback(() => {
+    setPanelCollapsed(prev => ({ ...prev, inspector: !prev.inspector }));
+  }, []);
+
+  const toggleConsoleCollapsed = useCallback(() => {
+    setPanelCollapsed(prev => ({ ...prev, console: !prev.console }));
+  }, []);
+
+  const toggleAssistantCollapsed = useCallback(() => {
+    setPanelCollapsed(prev => ({ ...prev, assistant: !prev.assistant }));
   }, []);
 
   // =========================================================================
@@ -2491,19 +2687,64 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
   // RENDER
   // =========================================================================
 
+  // Calculate connection count for AI engagement
+  const totalConnectionCount = useMemo(() => {
+    return loadedPipelines.reduce((sum, p) => sum + p.connections.length, 0);
+  }, [loadedPipelines]);
+
   return (
-    <div
-      className="widget-lab-v2"
-      style={{
-        position: 'relative', // Required for absolute positioned modal/backdrop
-        display: 'flex',
-        flexDirection: 'column',
-        height: '100%',
-        background: theme.bg.primary,
-        color: theme.text.primary,
-        fontFamily: 'system-ui, -apple-system, sans-serif',
+    <AIEngagementLayer
+      widgetCount={widgetsMap?.size ?? 0}
+      connectionCount={totalConnectionCount}
+      hasSelection={Boolean(selectedWidgetId || selectedPlannedNode)}
+      selectedWidgetName={selectedWidget?.name || selectedPlannedNode?.name}
+      hasSuccessfulPipeline={hasSuccessfulPipeline}
+      recentError={recentError}
+      isUserActive={isUserActive}
+      onAddTestWidget={handleAddTestWidget}
+      onOpenGenerator={() => setShowTemplates(true)}
+      onOpenTemplates={() => setShowPipelineTemplates(true)}
+      onAutoConnect={() => {
+        // Trigger AI auto-connect for selected widgets
+        if (activePipeline && widgetsMap && widgetsMap.size >= 2) {
+          toast.info('Select widgets to connect, then use the Pipeline Builder');
+        }
       }}
+      onExplainSelected={() => {
+        // Toggle assistant panel if not visible
+        if (!showAssistant) {
+          setShowAssistant(true);
+        }
+        toast.info('Ask the AI Assistant to explain the selected widget!');
+      }}
+      onSuggestConnections={() => {
+        if (!showAssistant) {
+          setShowAssistant(true);
+        }
+        toast.info('The AI Assistant can suggest connections for your widgets!');
+      }}
+      onShowExamples={() => setShowTemplates(true)}
+      onBuildFromWizard={handleBuildFromWizard}
+      onRunExperiment={handleRunExperiment}
+      engagementLevel={widgetsMap && widgetsMap.size > 5 ? 'comfortable' : widgetsMap && widgetsMap.size > 0 ? 'learning' : 'new'}
+      disableCompanion={false}
+      showTryThis={true}
+      floatingPosition="bottom-right"
     >
+      <div
+        className="widget-lab-v2"
+        style={{
+          position: 'relative', // Required for absolute positioned modal/backdrop
+          display: 'flex',
+          flexDirection: 'column',
+          height: '100%',
+          background: theme.bg.primary,
+          color: theme.text.primary,
+          fontFamily: 'system-ui, -apple-system, sans-serif',
+        }}
+        onMouseMove={markUserActive}
+        onKeyDown={markUserActive}
+      >
       {/* Hidden file input for import */}
       <input
         ref={fileInputRef}
@@ -2561,36 +2802,55 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
         }}
       >
         {/* Left Panel - Outliner */}
-        <div
-          style={{
-            width: panelSizes.outliner,
-            minWidth: 200,
-            maxWidth: 400,
-            display: 'flex',
-            flexDirection: 'column',
-            background: theme.bg.secondary,
-          }}
-        >
-          <LabOutliner
-            session={session}
-            widgetsMap={widgetsMap}
-            groupsMap={groupsMap}
-            transformStore={transformStore}
-            onSelectNode={(nodeId) => setSelectedNodes([nodeId])}
-            onToggleExpand={toggleNodeExpanded}
-            onAddPlannedChild={addPlannedChild}
-            onRemovePlannedNode={removePlannedNode}
-            onGeneratePlannedNode={generatePlannedNode}
-            onSelectPlannedNode={selectPlannedNode}
-            systemStatus={systemStatus}
+        {panelCollapsed.outliner ? (
+          <CollapsedPanelTab
+            title="Outliner"
+            icon="list-tree"
+            onExpand={toggleOutlinerCollapsed}
+            position="left"
           />
-        </div>
+        ) : (
+          <div
+            style={{
+              width: panelSizes.outliner,
+              minWidth: PANEL_CONSTRAINTS.outliner.min,
+              maxWidth: PANEL_CONSTRAINTS.outliner.max,
+              display: 'flex',
+              flexDirection: 'column',
+              background: theme.bg.secondary,
+              transition: 'width 0.2s ease',
+            }}
+          >
+            <CollapsiblePanelHeader
+              title="Outliner"
+              icon="list-tree"
+              isCollapsed={panelCollapsed.outliner}
+              onToggleCollapse={toggleOutlinerCollapsed}
+              collapseDirection="left"
+            />
+            <LabOutliner
+              session={session}
+              widgetsMap={widgetsMap}
+              groupsMap={groupsMap}
+              transformStore={transformStore}
+              onSelectNode={(nodeId) => setSelectedNodes([nodeId])}
+              onToggleExpand={toggleNodeExpanded}
+              onAddPlannedChild={addPlannedChild}
+              onRemovePlannedNode={removePlannedNode}
+              onGeneratePlannedNode={generatePlannedNode}
+              onSelectPlannedNode={selectPlannedNode}
+              systemStatus={systemStatus}
+            />
+          </div>
+        )}
 
         {/* Resize Handle - Outliner / Center */}
-        <ResizeHandle
-          direction="horizontal"
-          onResize={handleResizeOutliner}
-        />
+        {!panelCollapsed.outliner && (
+          <ResizeHandle
+            direction="horizontal"
+            onResize={handleResizeOutliner}
+          />
+        )}
 
         {/* Center Panel - Node Graph or Preview */}
         <div
@@ -2666,12 +2926,32 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
                 }}
                 onUpdateNodePosition={handlePipelineNodePositionChange}
                 debugMode={session.debugMode}
+                widgetsMap={widgetsMap}
               />
             )}
           </div>
 
           {/* Debug Console with Resize Handle */}
-          {panelSizes.console > 0 && (
+          {panelCollapsed.console ? (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                height: 28,
+                background: theme.bg.secondary,
+                borderTop: `1px solid ${theme.border}`,
+                cursor: 'pointer',
+              }}
+              onClick={toggleConsoleCollapsed}
+              title="Expand Debug Console"
+            >
+              <span style={{ fontSize: 10, color: theme.text.tertiary, marginRight: 6 }}>
+                Debug Console
+              </span>
+              <SNIcon name="chevron-up" size={12} style={{ color: theme.text.tertiary }} />
+            </div>
+          ) : (
             <>
               {/* Resize Handle - Center / Console */}
               <ResizeHandle
@@ -2681,46 +2961,110 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
               <div
                 style={{
                   height: panelSizes.console,
+                  minHeight: PANEL_CONSTRAINTS.console.min,
+                  maxHeight: PANEL_CONSTRAINTS.console.max,
                   background: theme.bg.secondary,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  transition: 'height 0.2s ease',
                 }}
               >
-                <DebugConsole
-                  session={session}
-                  logs={logs}
-                  onClear={clearLogs}
-                  onStartRecording={startRecording}
-                  onStopRecording={stopRecording}
-                  onPlay={playTimeline}
-                  onPause={pauseTimeline}
-                  onSeek={seekTimeline}
-                  pipeline={activePipeline}
-                  connectionValidation={connectionValidation}
-                  selectedConnectionId={selectedConnectionId}
-                  onSelectConnection={setSelectedConnectionId}
-                />
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    padding: '4px 8px',
+                    borderBottom: `1px solid ${theme.border}`,
+                    background: theme.bg.tertiary,
+                  }}
+                >
+                  <span style={{ fontSize: 11, fontWeight: 600, color: theme.text.secondary }}>
+                    Debug Console
+                  </span>
+                  <button
+                    onClick={toggleConsoleCollapsed}
+                    title="Collapse Debug Console"
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      width: 18,
+                      height: 18,
+                      padding: 0,
+                      background: 'transparent',
+                      border: 'none',
+                      borderRadius: 3,
+                      cursor: 'pointer',
+                      color: theme.text.tertiary,
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.background = theme.bg.secondary;
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.background = 'transparent';
+                    }}
+                  >
+                    <SNIcon name="chevron-down" size={12} />
+                  </button>
+                </div>
+                <div style={{ flex: 1, overflow: 'hidden' }}>
+                  <DebugConsole
+                    session={session}
+                    logs={logs}
+                    onClear={clearLogs}
+                    onStartRecording={startRecording}
+                    onStopRecording={stopRecording}
+                    onPlay={playTimeline}
+                    onPause={pauseTimeline}
+                    onSeek={seekTimeline}
+                    pipeline={activePipeline}
+                    connectionValidation={connectionValidation}
+                    selectedConnectionId={selectedConnectionId}
+                    onSelectConnection={setSelectedConnectionId}
+                  />
+                </div>
               </div>
             </>
           )}
         </div>
 
         {/* Resize Handle - Center / Inspector */}
-        <ResizeHandle
-          direction="horizontal"
-          onResize={handleResizeInspector}
-        />
+        {!panelCollapsed.inspector && (
+          <ResizeHandle
+            direction="horizontal"
+            onResize={handleResizeInspector}
+          />
+        )}
 
         {/* Right Panel - Inspector or Planned Node Editor */}
-        <div
-          style={{
-            width: panelSizes.inspector,
-            minWidth: 280,
-            maxWidth: 480,
-            display: 'flex',
-            flexDirection: 'column',
-            background: theme.bg.secondary,
-          }}
-        >
-          {selectedPlannedNode ? (
+        {panelCollapsed.inspector ? (
+          <CollapsedPanelTab
+            title="Inspector"
+            icon="settings"
+            onExpand={toggleInspectorCollapsed}
+            position="right"
+          />
+        ) : (
+          <div
+            style={{
+              width: panelSizes.inspector,
+              minWidth: PANEL_CONSTRAINTS.inspector.min,
+              maxWidth: PANEL_CONSTRAINTS.inspector.max,
+              display: 'flex',
+              flexDirection: 'column',
+              background: theme.bg.secondary,
+              transition: 'width 0.2s ease',
+            }}
+          >
+            <CollapsiblePanelHeader
+              title="Inspector"
+              icon="settings"
+              isCollapsed={panelCollapsed.inspector}
+              onToggleCollapse={toggleInspectorCollapsed}
+              collapseDirection="right"
+            />
+            {selectedPlannedNode ? (
             <PlannedNodeEditor
               plannedNode={selectedPlannedNode}
               parentContext={parentContext}
@@ -2858,40 +3202,60 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
               />
             </>
           )}
-        </div>
+          </div>
+        )}
 
         {/* AI Assistant Panel */}
         {showAssistant && (
           <>
             {/* Resize Handle - Inspector / Assistant */}
-            <ResizeHandle
-              direction="horizontal"
-              onResize={handleResizeAssistant}
-            />
-            <div
-              style={{
-                width: panelSizes.assistant,
-                minWidth: 300,
-                maxWidth: 500,
-                display: 'flex',
-                flexDirection: 'column',
-              }}
-            >
-              <AIAssistantPanel
-              session={session}
-              widgetsMap={widgetsMap}
-              selectedWidgetId={selectedWidgetId}
-              selectedPlannedNode={selectedPlannedNode}
-              onAddPlannedChild={addPlannedChild}
-              onGeneratePlannedNode={generatePlannedNode}
-              onUpdatePlannedNode={updatePlannedNode}
-              onGenerateAll={generateAllPlanned}
-              pipeline={activePipeline}
-              manifests={registryManifestsRef.current}
-              onApplyBlueprint={handleApplyBlueprint}
-              onSuggestWidget={handleSuggestWidget}
-            />
-            </div>
+            {!panelCollapsed.assistant && (
+              <ResizeHandle
+                direction="horizontal"
+                onResize={handleResizeAssistant}
+              />
+            )}
+            {panelCollapsed.assistant ? (
+              <CollapsedPanelTab
+                title="AI Assistant"
+                icon="sparkles"
+                onExpand={toggleAssistantCollapsed}
+                position="right"
+              />
+            ) : (
+              <div
+                style={{
+                  width: panelSizes.assistant,
+                  minWidth: PANEL_CONSTRAINTS.assistant.min,
+                  maxWidth: PANEL_CONSTRAINTS.assistant.max,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  transition: 'width 0.2s ease',
+                }}
+              >
+                <CollapsiblePanelHeader
+                  title="AI Assistant"
+                  icon="sparkles"
+                  isCollapsed={panelCollapsed.assistant}
+                  onToggleCollapse={toggleAssistantCollapsed}
+                  collapseDirection="right"
+                />
+                <AIAssistantPanel
+                  session={session}
+                  widgetsMap={widgetsMap}
+                  selectedWidgetId={selectedWidgetId}
+                  selectedPlannedNode={selectedPlannedNode}
+                  onAddPlannedChild={addPlannedChild}
+                  onGeneratePlannedNode={generatePlannedNode}
+                  onUpdatePlannedNode={updatePlannedNode}
+                  onGenerateAll={generateAllPlanned}
+                  pipeline={activePipeline}
+                  manifests={registryManifestsRef.current}
+                  onApplyBlueprint={handleApplyBlueprint}
+                  onSuggestWidget={handleSuggestWidget}
+                />
+              </div>
+            )}
           </>
         )}
       </div>
@@ -3114,7 +3478,8 @@ export const WidgetLabV2: React.FC<WidgetLabV2Props> = ({
           50% { opacity: 0.5; }
         }
       `}</style>
-    </div>
+      </div>
+    </AIEngagementLayer>
   );
 };
 

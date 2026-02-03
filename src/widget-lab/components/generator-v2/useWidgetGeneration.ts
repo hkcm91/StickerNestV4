@@ -21,6 +21,15 @@ import { FEATURE_OPTIONS } from './constants';
 // Types
 // ============================================
 
+/** Image reference state */
+export interface ImageReferenceState {
+  base64Data: string;
+  mediaType: 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp';
+  fileName: string;
+  fileSize: number;
+  purpose: 'style' | 'troubleshoot';
+}
+
 export interface GeneratorState {
   // Form state
   prompt: string;
@@ -28,6 +37,7 @@ export interface GeneratorState {
   complexity: ComplexityLevel;
   features: FeatureRequirements;
   showAdvanced: boolean;
+  imageReference: ImageReferenceState | null;
 
   // Generation state
   isGenerating: boolean;
@@ -55,6 +65,8 @@ export type GeneratorAction =
   | { type: 'TOGGLE_FEATURE'; payload: keyof FeatureRequirements }
   | { type: 'TOGGLE_ADVANCED' }
   | { type: 'TOGGLE_REFINER' }
+  | { type: 'SET_IMAGE_REFERENCE'; payload: ImageReferenceState }
+  | { type: 'CLEAR_IMAGE_REFERENCE' }
   | { type: 'START_GENERATION' }
   | { type: 'UPDATE_PROGRESS'; payload: ProgressUpdate }
   | { type: 'GENERATION_SUCCESS'; payload: { result: GenerationResult; widget: DraftWidget } }
@@ -85,6 +97,7 @@ export const initialState: GeneratorState = {
   complexity: 'standard',
   features: getInitialFeatures(),
   showAdvanced: false,
+  imageReference: null,
   isGenerating: false,
   currentStep: 'preparing',
   progress: 0,
@@ -131,6 +144,12 @@ export function generatorReducer(
 
     case 'TOGGLE_REFINER':
       return { ...state, showRefiner: !state.showRefiner };
+
+    case 'SET_IMAGE_REFERENCE':
+      return { ...state, imageReference: action.payload };
+
+    case 'CLEAR_IMAGE_REFERENCE':
+      return { ...state, imageReference: null };
 
     case 'START_GENERATION':
       return {
@@ -261,6 +280,15 @@ export function useWidgetGeneration(options: UseWidgetGenerationOptions = {}) {
       complexity: state.complexity,
       stylePreset: state.stylePreset,
       features: state.features,
+      ...(state.imageReference && {
+        imageReference: {
+          base64Data: state.imageReference.base64Data,
+          mediaType: state.imageReference.mediaType,
+          purpose: state.imageReference.purpose,
+          extractColors: state.imageReference.purpose === 'style',
+          extractLayout: state.imageReference.purpose === 'style',
+        },
+      }),
     };
 
     try {
@@ -285,7 +313,7 @@ export function useWidgetGeneration(options: UseWidgetGenerationOptions = {}) {
         },
       });
     }
-  }, [state.prompt, state.complexity, state.stylePreset, state.features, state.isGenerating, onWidgetGenerated]);
+  }, [state.prompt, state.complexity, state.stylePreset, state.features, state.imageReference, state.isGenerating, onWidgetGenerated]);
 
   // Refine widget
   const refine = useCallback(

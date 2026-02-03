@@ -41,6 +41,29 @@ export class AnthropicProvider implements AIProvider {
     }
 
     try {
+      // Build multimodal content if images are provided
+      let userContent: any;
+      if (mergedOptions.images && mergedOptions.images.length > 0) {
+        console.log('[AnthropicProvider] Building multimodal request with', mergedOptions.images.length, 'image(s)');
+        // Multimodal message: images first, then text
+        userContent = [
+          ...mergedOptions.images.map((img) => ({
+            type: 'image',
+            source: {
+              type: 'base64',
+              media_type: img.mediaType,
+              data: img.base64Data,
+            },
+          })),
+          { type: 'text', text: prompt },
+        ];
+        console.log('[AnthropicProvider] Image media type:', mergedOptions.images[0].mediaType);
+        console.log('[AnthropicProvider] Base64 data length:', mergedOptions.images[0].base64Data.length);
+      } else {
+        // Simple text message
+        userContent = prompt;
+      }
+
       // Call through our proxy to avoid CORS
       const response = await fetch('/api/anthropic', {
         method: 'POST',
@@ -52,7 +75,7 @@ export class AnthropicProvider implements AIProvider {
           max_tokens: mergedOptions.maxTokens || 4000,
           system: mergedOptions.systemPrompt,
           messages: [
-            { role: 'user', content: prompt }
+            { role: 'user', content: userContent }
           ],
           temperature: mergedOptions.temperature || 0.7,
           top_p: mergedOptions.topP,
@@ -64,10 +87,11 @@ export class AnthropicProvider implements AIProvider {
 
       if (!response.ok) {
         const error = await response.json().catch(() => ({ error: response.statusText }));
+        console.error('[AnthropicProvider] API error:', response.status, error);
         throw new AIProviderError(
           error.error?.message || error.error || 'Anthropic API error',
           'anthropic',
-          response.status === 401 ? 'auth' : 
+          response.status === 401 ? 'auth' :
           response.status === 429 ? 'rate_limit' : 'unknown',
           error
         );
@@ -75,6 +99,11 @@ export class AnthropicProvider implements AIProvider {
 
       const result = await response.json();
       const content = result.content?.[0]?.text || '';
+
+      if (mergedOptions.images && mergedOptions.images.length > 0) {
+        console.log('[AnthropicProvider] Multimodal response received, content length:', content.length);
+        console.log('[AnthropicProvider] Response preview:', content.substring(0, 200));
+      }
 
       return {
         content,

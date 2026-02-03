@@ -1460,24 +1460,21 @@ Respond in JSON format:
   // =============================================================================
 
   private generateFallbackExplanation(context: PipelineContext): PipelineExplanation {
-    // Generate a basic explanation from the context
+    // Generate a semantic explanation from the context using manifest metadata
     const dataFlow = this.traceDataFlow(context);
 
+    // Build a meaningful summary based on what widgets are in the pipeline
+    const summary = this.buildSemanticSummary(context);
+
     return {
-      summary: context.nodes.length === 0
-        ? 'This pipeline has no widgets yet. Add widgets to start building your data flow.'
-        : `This pipeline connects ${context.nodes.length} widget(s) to process and transform data.`,
+      summary,
       dataFlow,
       widgetExplanations: context.nodes.map(node => ({
         nodeId: node.id,
         widgetName: node.label,
-        role: node.description || 'Processes data in the pipeline',
-        inputs: node.inputs.length > 0
-          ? `Receives: ${node.inputs.map(i => `${i.name} (${i.type})`).join(', ')}`
-          : 'No inputs defined',
-        outputs: node.outputs.length > 0
-          ? `Produces: ${node.outputs.map(o => `${o.name} (${o.type})`).join(', ')}`
-          : 'No outputs defined',
+        role: this.inferWidgetRole(node, context),
+        inputs: this.describeInputs(node),
+        outputs: this.describeOutputs(node),
         connectionSummary: this.getConnectionSummary(node, context),
       })),
       issues: context.issues.map(issue => ({
@@ -1490,6 +1487,242 @@ Respond in JSON format:
       })),
       suggestions: [],
     };
+  }
+
+  /**
+   * Build a semantic summary describing what the pipeline actually does
+   */
+  private buildSemanticSummary(context: PipelineContext): string {
+    if (context.nodes.length === 0) {
+      return 'This pipeline has no widgets yet. Add widgets to start building your data flow.';
+    }
+
+    // Find entry and exit nodes
+    const entryNodes = context.nodes.filter(node =>
+      !context.connections.some(c => c.to.nodeId === node.id)
+    );
+    const exitNodes = context.nodes.filter(node =>
+      !context.connections.some(c => c.from.nodeId === node.id)
+    );
+
+    // Collect key output types from exit nodes
+    const outputTypes = new Set<string>();
+    for (const node of exitNodes) {
+      for (const output of node.outputs) {
+        if (output.type && output.type !== 'any') {
+          outputTypes.add(output.type);
+        }
+      }
+    }
+
+    // Collect key input types from entry nodes
+    const inputTypes = new Set<string>();
+    for (const node of entryNodes) {
+      for (const input of node.inputs) {
+        if (input.type && input.type !== 'any') {
+          inputTypes.add(input.type);
+        }
+      }
+    }
+
+    // Build summary based on widget names and types
+    const widgetNames = context.nodes.map(n => n.widgetName || n.label);
+    const hasDescriptions = context.nodes.some(n => n.description);
+
+    // Try to infer purpose from widget names
+    const purposes: string[] = [];
+    for (const name of widgetNames) {
+      const lowerName = name.toLowerCase();
+      if (lowerName.includes('counter') || lowerName.includes('count')) {
+        purposes.push('tracks counts');
+      }
+      if (lowerName.includes('notification') || lowerName.includes('alert') || lowerName.includes('notify')) {
+        purposes.push('sends notifications');
+      }
+      if (lowerName.includes('display') || lowerName.includes('view') || lowerName.includes('show')) {
+        purposes.push('displays data');
+      }
+      if (lowerName.includes('filter')) {
+        purposes.push('filters data');
+      }
+      if (lowerName.includes('transform') || lowerName.includes('convert')) {
+        purposes.push('transforms data');
+      }
+      if (lowerName.includes('input') || lowerName.includes('form')) {
+        purposes.push('collects user input');
+      }
+      if (lowerName.includes('fetch') || lowerName.includes('api') || lowerName.includes('request')) {
+        purposes.push('fetches external data');
+      }
+      if (lowerName.includes('store') || lowerName.includes('save') || lowerName.includes('persist')) {
+        purposes.push('stores data');
+      }
+      if (lowerName.includes('chart') || lowerName.includes('graph') || lowerName.includes('visual')) {
+        purposes.push('visualizes data');
+      }
+      if (lowerName.includes('timer') || lowerName.includes('clock') || lowerName.includes('interval')) {
+        purposes.push('manages timing');
+      }
+    }
+
+    // Remove duplicates
+    const uniquePurposes = [...new Set(purposes)];
+
+    if (uniquePurposes.length > 0) {
+      const purposeStr = uniquePurposes.slice(0, 3).join(', ');
+      const entryStr = entryNodes.length === 1
+        ? `"${entryNodes[0].widgetName || entryNodes[0].label}"`
+        : `${entryNodes.length} entry points`;
+      const exitStr = exitNodes.length === 1
+        ? `"${exitNodes[0].widgetName || exitNodes[0].label}"`
+        : `${exitNodes.length} outputs`;
+
+      return `This pipeline ${purposeStr}. Data flows from ${entryStr} through ${context.nodes.length} widget(s) to ${exitStr}.`;
+    }
+
+    // Fallback with more context than before
+    if (hasDescriptions) {
+      const describedNodes = context.nodes.filter(n => n.description);
+      return `This pipeline connects ${context.nodes.length} widget(s): ${describedNodes.map(n => n.description).slice(0, 2).join('; ')}${describedNodes.length > 2 ? '...' : ''}.`;
+    }
+
+    // Last resort: at least name the widgets
+    const nodeList = widgetNames.slice(0, 3).join(' → ');
+    return `This pipeline chains ${context.nodes.length} widget(s): ${nodeList}${widgetNames.length > 3 ? ' → ...' : ''}.`;
+  }
+
+  /**
+   * Infer what a widget does based on its manifest metadata
+   */
+  private inferWidgetRole(node: PipelineNodeContext, context: PipelineContext): string {
+    // Use explicit description if available
+    if (node.description && node.description.length > 10) {
+      return node.description;
+    }
+
+    // Infer role from widget name
+    const name = (node.widgetName || node.label).toLowerCase();
+
+    // Check position in pipeline
+    const hasIncoming = context.connections.some(c => c.to.nodeId === node.id);
+    const hasOutgoing = context.connections.some(c => c.from.nodeId === node.id);
+    const isSource = !hasIncoming && hasOutgoing;
+    const isSink = hasIncoming && !hasOutgoing;
+    const isMiddle = hasIncoming && hasOutgoing;
+
+    // Infer from name patterns
+    if (name.includes('counter') || name.includes('count')) {
+      return isSource
+        ? 'Generates count values that trigger downstream widgets'
+        : 'Tracks and manages a numeric count value';
+    }
+    if (name.includes('notification') || name.includes('alert') || name.includes('notify')) {
+      return 'Displays notifications or alerts based on incoming data';
+    }
+    if (name.includes('display') || name.includes('data-display') || name.includes('viewer')) {
+      return 'Renders and displays the final processed data to the user';
+    }
+    if (name.includes('filter')) {
+      return 'Filters incoming data based on specified criteria';
+    }
+    if (name.includes('transform') || name.includes('mapper')) {
+      return 'Transforms data from one format to another';
+    }
+    if (name.includes('input') || name.includes('form')) {
+      return 'Collects user input and passes it downstream';
+    }
+    if (name.includes('button') || name.includes('trigger')) {
+      return 'Triggers actions when clicked or activated';
+    }
+    if (name.includes('timer') || name.includes('interval')) {
+      return 'Emits events at regular time intervals';
+    }
+    if (name.includes('fetch') || name.includes('api')) {
+      return 'Fetches data from an external API or service';
+    }
+    if (name.includes('store') || name.includes('state')) {
+      return 'Stores and manages application state';
+    }
+    if (name.includes('chart') || name.includes('graph')) {
+      return 'Visualizes data as a chart or graph';
+    }
+    if (name.includes('list') || name.includes('table')) {
+      return 'Displays data in a list or table format';
+    }
+    if (name.includes('text') || name.includes('label')) {
+      return 'Displays text content';
+    }
+    if (name.includes('image') || name.includes('media')) {
+      return 'Displays images or media content';
+    }
+
+    // Infer from port information
+    const inputTypes = node.inputs.map(i => i.type).filter(t => t !== 'any');
+    const outputTypes = node.outputs.map(o => o.type).filter(t => t !== 'any');
+
+    if (inputTypes.length > 0 || outputTypes.length > 0) {
+      const inputStr = inputTypes.length > 0 ? `${inputTypes.join(', ')}` : 'data';
+      const outputStr = outputTypes.length > 0 ? `${outputTypes.join(', ')}` : 'processed data';
+
+      if (isSource) {
+        return `Produces ${outputStr} for downstream widgets`;
+      }
+      if (isSink) {
+        return `Receives ${inputStr} and presents the final result`;
+      }
+      if (isMiddle) {
+        return `Processes ${inputStr} and outputs ${outputStr}`;
+      }
+    }
+
+    // Position-based fallback
+    if (isSource) {
+      return 'Entry point that initiates the data flow';
+    }
+    if (isSink) {
+      return 'End point that receives and presents the final data';
+    }
+    if (isMiddle) {
+      return 'Processes incoming data and passes results downstream';
+    }
+
+    return 'Participates in the data processing flow';
+  }
+
+  /**
+   * Describe widget inputs in a human-readable way
+   */
+  private describeInputs(node: PipelineNodeContext): string {
+    if (node.inputs.length === 0) {
+      return 'No inputs - this is a source widget';
+    }
+
+    const descriptions = node.inputs.map(input => {
+      const typeInfo = input.type && input.type !== 'any' ? ` (${input.type})` : '';
+      const desc = input.description ? `: ${input.description}` : '';
+      const connected = input.connected ? '' : ' [not connected]';
+      return `${input.name}${typeInfo}${desc}${connected}`;
+    });
+
+    return `Receives: ${descriptions.join(', ')}`;
+  }
+
+  /**
+   * Describe widget outputs in a human-readable way
+   */
+  private describeOutputs(node: PipelineNodeContext): string {
+    if (node.outputs.length === 0) {
+      return 'No outputs - this is a sink widget';
+    }
+
+    const descriptions = node.outputs.map(output => {
+      const typeInfo = output.type && output.type !== 'any' ? ` (${output.type})` : '';
+      const desc = output.description ? `: ${output.description}` : '';
+      const connected = output.connected ? '' : ' [not connected]';
+      return `${output.name}${typeInfo}${desc}${connected}`;
+    });
+
+    return `Produces: ${descriptions.join(', ')}`;
   }
 
   private generateFallbackDiagnosis(context: PipelineContext): PipelineIssueExplanation[] {
@@ -1534,10 +1767,32 @@ Respond in JSON format:
       const outgoing = context.connections.filter(c => c.from.nodeId === node.id);
 
       if (outgoing.length === 0) {
-        flow.push(`Step ${step}: "${node.label}" receives data and produces final output`);
+        // This is a sink node - describe what it does with the data
+        const role = this.inferWidgetRole(node, context);
+        flow.push(`Step ${step}: "${node.label}" ${role.toLowerCase().startsWith('receives') || role.toLowerCase().startsWith('displays') || role.toLowerCase().startsWith('renders') ? role.toLowerCase() : 'receives data and ' + role.toLowerCase()}`);
       } else {
-        const targets = outgoing.map(c => c.to.nodeLabel).join(', ');
-        flow.push(`Step ${step}: "${node.label}" sends data to ${targets}`);
+        // Describe what data is being sent
+        const dataDescriptions = outgoing.map(conn => {
+          const portType = conn.from.portType && conn.from.portType !== 'any' ? conn.from.portType : null;
+          const portName = conn.from.portName;
+          const targetLabel = conn.to.nodeLabel;
+
+          if (portType) {
+            return `sends ${portType} (via "${portName}") to "${targetLabel}"`;
+          } else {
+            return `sends "${portName}" output to "${targetLabel}"`;
+          }
+        });
+
+        // Group if multiple targets
+        if (dataDescriptions.length === 1) {
+          flow.push(`Step ${step}: "${node.label}" ${dataDescriptions[0]}`);
+        } else {
+          flow.push(`Step ${step}: "${node.label}" distributes data:`);
+          for (const desc of dataDescriptions) {
+            flow.push(`  • ${desc}`);
+          }
+        }
 
         for (const conn of outgoing) {
           const targetNode = context.nodes.find(n => n.id === conn.to.nodeId);

@@ -152,14 +152,17 @@ export class ProtocolEnforcer {
       }
     }
 
-    // Kind validation
+    // Kind validation - auto-correct invalid values to "2d"
     const validKinds: WidgetKind[] = ['2d', '3d', 'audio', 'video', 'hybrid'];
     if (manifest.kind && !validKinds.includes(manifest.kind)) {
+      // Auto-correct: default to "2d" for visual widgets
+      const originalKind = manifest.kind;
+      manifest.kind = '2d';
       checks.push({
         rule: 'manifest.kind.valid',
-        passed: false,
-        message: `Kind "${manifest.kind}" must be one of: ${validKinds.join(', ')}`,
-        severity: 'error',
+        passed: true,
+        message: `Widget kind auto-corrected from "${originalKind}" to "2d"`,
+        severity: 'info',
         location: 'manifest.kind',
       });
     } else if (manifest.kind) {
@@ -167,6 +170,15 @@ export class ProtocolEnforcer {
         rule: 'manifest.kind.valid',
         passed: true,
         message: 'Widget kind is valid',
+        severity: 'info',
+      });
+    } else {
+      // No kind specified, default to "2d"
+      manifest.kind = '2d';
+      checks.push({
+        rule: 'manifest.kind.valid',
+        passed: true,
+        message: 'Widget kind defaulted to "2d"',
         severity: 'info',
       });
     }

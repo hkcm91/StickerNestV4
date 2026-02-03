@@ -4,6 +4,14 @@
  * Supports multiple backends: Replicate, OpenAI, Anthropic, Local
  */
 
+/** Image content for multimodal generation */
+export interface ImageContent {
+  /** Base64-encoded image data */
+  base64Data: string;
+  /** Media type of the image */
+  mediaType: 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp';
+}
+
 /** Options for text generation */
 export interface GenerationOptions {
   /** Maximum tokens to generate */
@@ -20,6 +28,8 @@ export interface GenerationOptions {
   frequencyPenalty?: number;
   /** Presence penalty */
   presencePenalty?: number;
+  /** Images for multimodal generation (vision) */
+  images?: ImageContent[];
 }
 
 /** Model capabilities and metadata */

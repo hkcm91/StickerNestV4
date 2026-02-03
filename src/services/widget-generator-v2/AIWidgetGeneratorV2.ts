@@ -80,10 +80,20 @@ export class AIWidgetGeneratorV2 {
       );
 
       const startTime = Date.now();
+
+      // Build images array if image reference is provided
+      const images = request.imageReference?.base64Data
+        ? [{
+            base64Data: request.imageReference.base64Data,
+            mediaType: request.imageReference.mediaType || 'image/png' as const,
+          }]
+        : undefined;
+
       const aiResponse = await provider.generate(userPrompt, {
         systemPrompt,
         maxTokens: this.config.maxTokens,
         temperature: this.config.temperature,
+        images,
       });
 
       // Step 4: Parse response
@@ -98,11 +108,42 @@ export class AIWidgetGeneratorV2 {
       // Use parseAndEnsureReady to auto-inject READY signal if missing
       const parseResult = responseParser.parseAndEnsureReady(aiResponse.content);
 
+      if (request.imageReference?.base64Data) {
+        console.log('[AIWidgetGeneratorV2] Parse result with image:', {
+          success: parseResult.success,
+          hasWidget: !!parseResult.widget,
+          hasManifest: !!parseResult.widget?.manifest,
+          hasHtml: !!parseResult.widget?.html,
+          error: parseResult.error,
+          rawResponsePreview: parseResult.rawResponse?.substring(0, 300),
+        });
+      }
+
       if (!parseResult.success || !parseResult.widget) {
         sessionManager.failSession(session.id, parseResult.error || 'Failed to parse response');
         return {
           success: false,
           errors: [parseResult.error || 'Failed to parse AI response'],
+          sessionId: session.id,
+          metadata: {
+            model: provider.model,
+            provider: provider.name,
+            duration: Date.now() - startTime,
+            timestamp: Date.now(),
+          },
+        };
+      }
+
+      // Safety check: ensure manifest and html exist
+      if (!parseResult.widget.manifest || !parseResult.widget.html) {
+        const missingParts = [];
+        if (!parseResult.widget.manifest) missingParts.push('manifest');
+        if (!parseResult.widget.html) missingParts.push('HTML');
+        const errorMsg = `Parsed widget is missing: ${missingParts.join(', ')}`;
+        sessionManager.failSession(session.id, errorMsg);
+        return {
+          success: false,
+          errors: [errorMsg],
           sessionId: session.id,
           metadata: {
             model: provider.model,

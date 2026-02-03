@@ -20,11 +20,14 @@ import {
   userApi,
   followApi,
   favoritesApi,
+  isSupabaseOnlyMode,
   type Canvas,
   type UserStats,
   type ExtendedUserProfile,
   type FavoriteCanvas,
 } from '../services/apiClient';
+import { supabaseClient } from '../services/supabaseClient';
+import { saveCanvasToSupabase, listCanvasesFromSupabase, listPublicCanvasesFromSupabase } from '../services/canvasManagerModule/supabaseOperations';
 import { SNIcon } from '../shared-ui/SNIcon';
 import { SNButton } from '../shared-ui/SNButton';
 import { SNIconButton } from '../shared-ui/SNIconButton';
@@ -34,8 +37,6 @@ import { UserSearchModal } from '../components/UserSearchModal';
 import { useUserSearchStore } from '../state/useUserSearchStore';
 import { SupabaseProfileService } from '../services/social/SupabaseProfileService';
 import { SupabaseFollowService } from '../services/social/SupabaseFollowService';
-import { supabaseClient } from '../services/supabaseClient';
-import { listPublicCanvasesFromSupabase } from '../services/canvasManagerModule/supabaseOperations';
 import type { PublicProfile } from '../types/profile';
 
 // ============================================
@@ -222,10 +223,68 @@ const UserProfilePage: React.FC = () => {
         return;
       }
 
-      // Fetch profile data - try Supabase first for viewing other users, fall back to API
+      // Fetch profile data - try Supabase first (own profile and other users), fall back to API
       let profileLoaded = false;
 
-      // When viewing another user's profile and Supabase is available, use direct Supabase query
+      // When viewing OWN profile and Supabase is available, load from Supabase directly
+      if (supabaseClient && isOwnProfile && user) {
+        try {
+          const supabaseCanvases = await listCanvasesFromSupabase(user.id);
+          if (supabaseCanvases.length > 0 || true) {
+            const galleryCanvases: GalleryCanvas[] = supabaseCanvases.map(c => ({
+              id: c.id,
+              name: c.name,
+              visibility: c.visibility,
+              widgets: [],
+              widgetCount: c.widgetCount || 0,
+              viewCount: 0,
+              slug: undefined,
+              thumbnail: c.thumbnailUrl,
+              settings: {},
+              updatedAt: c.updatedAt || new Date().toISOString(),
+              createdAt: c.updatedAt || new Date().toISOString(),
+              ownerId: user.id,
+            }));
+
+            setCanvases(galleryCanvases);
+
+            const localProfile: PublicProfile = {
+              id: user.id,
+              username: user.username || user.email?.split('@')[0] || 'user',
+              displayName: user.displayName || user.username || 'User',
+              avatarUrl: user.avatarUrl,
+              isVerified: false,
+              isCreator: false,
+              role: 'user',
+              stats: {
+                publicCanvases: galleryCanvases.filter(c => c.visibility === 'public').length,
+                followers: 0,
+                following: 0,
+                totalViews: galleryCanvases.reduce((sum, c) => sum + (c.viewCount || 0), 0),
+                totalLikes: 0,
+              },
+              createdAt: new Date().toISOString(),
+            };
+            setProfile(localProfile);
+
+            setStats({
+              canvasCount: galleryCanvases.length,
+              widgetCount: galleryCanvases.reduce((sum, c) => sum + (c.widgetCount || 0), 0),
+              totalViews: 0,
+              totalAiGenerations: 0,
+              storageUsed: 0,
+              storageLimit: 1024 * 1024 * 1024,
+              aiGenerationsLimit: 100,
+            });
+            setLoading(false);
+            return;
+          }
+        } catch (err) {
+          console.warn('[UserProfile] Supabase-direct load failed, falling back to API:', err);
+        }
+      }
+
+      // When viewing ANOTHER user's profile and Supabase is available, use direct Supabase query
       if (cleanUsername && cleanUsername !== user?.username && supabaseClient) {
         console.log('[UserProfile] Fetching profile via Supabase for:', cleanUsername);
         const supabaseProfile = await SupabaseProfileService.getProfileByUsername(cleanUsername);
@@ -257,8 +316,6 @@ const UserProfilePage: React.FC = () => {
           setProfile(publicProfile);
           profileLoaded = true;
 
-          // Fetch the target user's public canvases
-          console.log('[UserProfile] Fetching public canvases for user:', supabaseProfile.id);
           const publicCanvases = await listPublicCanvasesFromSupabase(supabaseProfile.id);
           const galleryCanvases: GalleryCanvas[] = publicCanvases.map(c => ({
             id: c.id,
@@ -271,7 +328,7 @@ const UserProfilePage: React.FC = () => {
             thumbnail: c.thumbnailUrl,
             settings: {},
             updatedAt: c.updatedAt,
-            createdAt: c.updatedAt, // Using updatedAt as fallback
+            createdAt: c.updatedAt,
             ownerId: supabaseProfile.id,
             owner: {
               id: supabaseProfile.id,
@@ -280,15 +337,12 @@ const UserProfilePage: React.FC = () => {
             },
           }));
           setCanvases(galleryCanvases);
-          console.log('[UserProfile] Loaded', galleryCanvases.length, 'public canvases');
 
-          // Check follow status using Supabase
           if (isAuthenticated && user) {
             const followStatus = await SupabaseFollowService.isFollowing(supabaseProfile.id);
             setIsFollowing(followStatus.isFollowing);
           }
 
-          // Set loading complete - we have everything we need
           setLoading(false);
           return;
         }
@@ -588,6 +642,58 @@ const UserProfilePage: React.FC = () => {
         return;
       }
 
+      // In Supabase-only mode, ONLY use Supabase - never call backend API
+      if (isSupabaseOnlyMode) {
+        if (!supabaseClient) {
+          setError('Supabase is not properly configured. Check VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.');
+          return;
+        }
+
+        const canvasId = `canvas-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 7)}`;
+        const now = new Date().toISOString();
+
+        const canvasData = {
+          canvas: {
+            id: canvasId,
+            userId: user?.id || '',
+            name: newCanvasName,
+            visibility: 'private' as const,
+            createdAt: now,
+            updatedAt: now,
+            width: 1920,
+            height: 1080,
+            hasPassword: false,
+          },
+          widgets: [],
+          pipelines: [],
+          entities: [],
+        };
+
+        const saved = await saveCanvasToSupabase(canvasData);
+        if (saved) {
+          const newCanvas: GalleryCanvas = {
+            id: canvasId,
+            name: newCanvasName,
+            visibility: 'private',
+            widgets: [],
+            widgetCount: 0,
+            viewCount: 0,
+            settings: {},
+            updatedAt: now,
+            createdAt: now,
+            ownerId: user?.id || '',
+          };
+          setCanvases(prev => [newCanvas, ...prev]);
+          setShowNewCanvasModal(false);
+          setNewCanvasName('');
+          navigate(`/create/${newCanvas.id}`);
+        } else {
+          setError('Failed to save canvas to Supabase. Please try again.');
+        }
+        return; // Always return in Supabase-only mode
+      }
+
+      // Backend API mode (when VITE_API_URL is configured)
       const response = await canvasApi.create({ name: newCanvasName });
 
       if (response.success && response.data) {
@@ -893,7 +999,7 @@ const UserProfilePage: React.FC = () => {
             </div>
           </div>
 
-          {error && (
+          {error && !error.includes('Backend server not configured') && !error.includes('VITE_API_URL') && (
             <div style={styles.error}>
               <SNIcon name="alertCircle" size={16} />
               <span>{error}</span>

@@ -115,9 +115,34 @@ export interface PanelSizes {
   assistant: number;
 }
 
+export interface PanelCollapsedState {
+  outliner: boolean;
+  inspector: boolean;
+  console: boolean;
+  assistant: boolean;
+}
+
 export const DEFAULT_PANEL_SIZES: PanelSizes = {
   outliner: 260,
   inspector: 320,
   console: 200,
   assistant: 340,
 };
+
+export const DEFAULT_PANEL_COLLAPSED: PanelCollapsedState = {
+  outliner: false,
+  inspector: false,
+  console: false,
+  assistant: false,
+};
+
+/** Width of collapsed panel tabs */
+export const COLLAPSED_PANEL_WIDTH = 32;
+
+/** Panel size constraints */
+export const PANEL_CONSTRAINTS = {
+  outliner: { min: 180, max: 450 },
+  inspector: { min: 240, max: 520 },
+  console: { min: 80, max: 450 },
+  assistant: { min: 280, max: 550 },
+} as const;

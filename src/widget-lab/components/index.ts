@@ -11,6 +11,8 @@ export { ConnectionTester } from './ConnectionTester';
 
 // Tab Components
 export { DraftsTab } from './DraftsTab';
+export { DraftCanvasPreview } from './DraftCanvasPreview';
+export { WidgetExplanationPanel } from './WidgetExplanationPanel';
 export { UploadTab } from './UploadTab';
 export { GenerateTab } from './GenerateTab';
 export { IOPortsSection } from './IOPortsSection';

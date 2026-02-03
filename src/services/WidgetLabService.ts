@@ -31,7 +31,7 @@ import {
   inferCategoryFromPrompt,
   generateTagSuggestions,
 } from './WidgetLabService.prompts';
-import { getRuntimeApiKey } from '../ai/providers/runtimeApiKey';
+import { getWidgetGeneratorV2 } from './widget-generator-v2';
 
 // =============================================================================
 // SERVICE TYPES
@@ -54,6 +54,10 @@ const DEFAULT_CONFIG: WidgetLabServiceConfig = {
 // MAIN SERVICE CLASS
 // =============================================================================
 
+/** localStorage key for persisting drafts */
+const DRAFTS_STORAGE_KEY = 'sn_widgetlab_drafts';
+const PLANS_STORAGE_KEY = 'sn_widgetlab_plans';
+
 /**
  * Widget Lab Service - orchestrates AI widget generation
  */
@@ -64,6 +68,42 @@ export class WidgetLabService {
 
   constructor(config: Partial<WidgetLabServiceConfig> = {}) {
     this.config = { ...DEFAULT_CONFIG, ...config };
+    this.loadFromStorage();
+  }
+
+  /**
+   * Load drafts and plans from localStorage
+   */
+  private loadFromStorage(): void {
+    try {
+      const draftsData = localStorage.getItem(DRAFTS_STORAGE_KEY);
+      if (draftsData) {
+        const parsed = JSON.parse(draftsData) as Array<[string, DraftWidget]>;
+        this.drafts = new Map(parsed);
+        console.log(`[WidgetLabService] Loaded ${this.drafts.size} draft(s) from storage`);
+      }
+
+      const plansData = localStorage.getItem(PLANS_STORAGE_KEY);
+      if (plansData) {
+        const parsed = JSON.parse(plansData) as Array<[string, PipelinePlan]>;
+        this.plans = new Map(parsed);
+        console.log(`[WidgetLabService] Loaded ${this.plans.size} plan(s) from storage`);
+      }
+    } catch (error) {
+      console.warn('[WidgetLabService] Failed to load from storage:', error);
+    }
+  }
+
+  /**
+   * Save drafts and plans to localStorage
+   */
+  private saveToStorage(): void {
+    try {
+      localStorage.setItem(DRAFTS_STORAGE_KEY, JSON.stringify([...this.drafts.entries()]));
+      localStorage.setItem(PLANS_STORAGE_KEY, JSON.stringify([...this.plans.entries()]));
+    } catch (error) {
+      console.warn('[WidgetLabService] Failed to save to storage:', error);
+    }
   }
 
   // ===========================================================================
@@ -73,7 +113,7 @@ export class WidgetLabService {
   /**
    * Generate a single widget from a request.
    */
-  async generateWidget(request: GenerateWidgetRequest): Promise<DraftWidget> {
+  async generateWidget(generationRequest: GenerateWidgetRequest): Promise<DraftWidget> {
     const draftId = generateDraftId();
     const now = Date.now();
 
@@ -81,7 +121,7 @@ export class WidgetLabService {
     let draft: DraftWidget = {
       draftId,
       status: 'planning',
-      prompt: request.prompt,
+      prompt: generationRequest.prompt,
       createdAt: now,
       updatedAt: now,
       revisions: [],
@@ -92,55 +132,47 @@ export class WidgetLabService {
 
     try {
       // Infer category and tags if not provided
-      const categoryHint = request.categoryHint || inferCategoryFromPrompt(request.prompt);
-      const tagHints = request.tagHints || generateTagSuggestions(request.prompt);
+      const categoryHint = generationRequest.categoryHint || inferCategoryFromPrompt(generationRequest.prompt);
+      const tagHints = generationRequest.tagHints || generateTagSuggestions(generationRequest.prompt);
 
       // Update draft to generating status
       draft = this.updateDraftStatus(draftId, 'generating');
 
-      // Call the real widget generator API
-      const apiRequest = {
-        description: request.prompt,
-        mode: 'new' as const,
-        quality: 'standard' as const,
-        style: (request.styleHint as 'minimal' | 'polished' | 'glass' | 'neon' | 'retro' | 'elaborate') || 'polished',
-      };
-
-      const apiKeys = {
-        anthropic: getRuntimeApiKey('anthropic') || undefined,
-        replicate: getRuntimeApiKey('replicate') || undefined,
-      };
-
-      const response = await fetch('/api/widget-generator', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          requests: [apiRequest],
-          apiKeys,
-        }),
+      // Use client-side widget generator
+      console.log('[WidgetLabService] Starting generation with prompt:', generationRequest.prompt.substring(0, 100));
+      const generator = getWidgetGeneratorV2();
+      const result = await generator.generate({
+        description: generationRequest.prompt,
+        mode: 'new',
+        stylePreset: (generationRequest.styleHint as 'minimal' | 'polished' | 'glassmorphism' | 'neon' | 'retro' | 'elaborate') || 'polished',
       });
 
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({ error: 'Generation failed' }));
-        throw new Error(errorData.error || `API error: ${response.status}`);
+      if (!result.success || !result.widget) {
+        throw new Error(result.errors?.[0] || 'Widget generation failed');
       }
 
-      const result = await response.json();
+      // Debug: log what we received from the generator
+      console.log('[WidgetLabService] Generator result:', {
+        success: result.success,
+        hasWidget: !!result.widget,
+        widgetId: result.widget?.id,
+        hasManifest: !!result.widget?.manifest,
+        hasHtml: !!result.widget?.html,
+        htmlLength: result.widget?.html?.length,
+      });
 
-      if (result.errors && result.errors.length > 0) {
-        throw new Error(result.errors[0]);
-      }
-
-      if (!result.widgets || result.widgets.length === 0) {
-        throw new Error('No widget generated');
-      }
-
-      const generated = result.widgets[0];
+      const generated = {
+        id: result.widget.id,
+        name: result.widget.manifest.name,
+        manifest: result.widget.manifest,
+        html: result.widget.html,
+        explanation: result.explanation,
+      };
 
       draft = {
         ...draft,
         status: 'validating',
-        interpretation: generated.explanation || `Creating a widget based on: "${request.prompt.slice(0, 50)}..."`,
+        interpretation: generated.explanation || `Creating a widget based on: "${generationRequest.prompt.slice(0, 50)}..."`,
         manifest: {
           ...generated.manifest,
           // Ensure category and tags are set
@@ -151,8 +183,11 @@ export class WidgetLabService {
         updatedAt: Date.now(),
       };
 
+      // Save draft with manifest/html BEFORE validation
+      // (fixes bug where updateDraftStatus would retrieve old draft without manifest/html)
+      this.drafts.set(draftId, draft);
+
       // Validate the draft
-      draft = this.updateDraftStatus(draftId, 'validating');
       const validation = await this.validateDraft(draft);
       draft.validation = validation;
 
@@ -167,10 +202,17 @@ export class WidgetLabService {
       draft = addRevision(draft, 'Initial generation');
       this.drafts.set(draftId, draft);
 
+      // Persist to localStorage
+      this.saveToStorage();
+
       return draft;
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Generation failed';
       draft = this.updateDraftStatus(draftId, 'error', errorMessage);
+
+      // Persist error state too
+      this.saveToStorage();
+
       return draft;
     }
   }
@@ -415,6 +457,8 @@ export class WidgetLabService {
 
   /**
    * Confirm a draft and save it to the registry.
+   * Currently saves to localStorage. For Supabase persistence, use uploadWidgetBundle
+   * from supabaseClient.ts after calling this method.
    */
   async confirmDraft(draft: DraftWidget): Promise<string> {
     if (!draft.manifest || !draft.html) {
@@ -425,10 +469,16 @@ export class WidgetLabService {
     draft.updatedAt = Date.now();
     this.drafts.set(draft.draftId, draft);
 
-    // TODO: Save to actual widget registry
+    // Save to localStorage (persists across page refresh)
+    this.saveToStorage();
+
+    // Mark as saved (localStorage persistence complete)
     draft.status = 'saved';
     draft.updatedAt = Date.now();
     this.drafts.set(draft.draftId, draft);
+    this.saveToStorage();
+
+    console.log(`[WidgetLabService] Draft ${draft.draftId} confirmed and saved to localStorage`);
 
     return draft.draftId;
   }
@@ -439,6 +489,33 @@ export class WidgetLabService {
 
   getDraft(draftId: string): DraftWidget | undefined {
     return this.drafts.get(draftId);
+  }
+
+  /**
+   * Get all drafts
+   */
+  getAllDrafts(): DraftWidget[] {
+    return Array.from(this.drafts.values());
+  }
+
+  /**
+   * Delete a draft
+   */
+  deleteDraft(draftId: string): boolean {
+    const deleted = this.drafts.delete(draftId);
+    if (deleted) {
+      this.saveToStorage();
+    }
+    return deleted;
+  }
+
+  /**
+   * Clear all drafts from memory and storage
+   */
+  clearAllDrafts(): void {
+    this.drafts.clear();
+    this.saveToStorage();
+    console.log('[WidgetLabService] All drafts cleared');
   }
 
   getPlan(planId: string): PipelinePlan | undefined {
