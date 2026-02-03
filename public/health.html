@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>StickerNest Health Check</title>
+    <style>
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            color: #e2e8f0;
+            padding: 32px;
+            margin: 0;
+        }
+        .status { padding: 16px; margin: 16px 0; border-radius: 8px; }
+        .pass { background: rgba(107, 203, 119, 0.2); border: 1px solid rgba(107, 203, 119, 0.5); }
+        .fail { background: rgba(239, 68, 68, 0.2); border: 1px solid rgba(239, 68, 68, 0.5); }
+        .info { background: rgba(139, 92, 246, 0.2); border: 1px solid rgba(139, 92, 246, 0.5); }
+        pre { background: rgba(0,0,0,0.3); padding: 12px; border-radius: 4px; overflow-x: auto; }
+    </style>
+</head>
+<body>
+    <h1>🏥 StickerNest Health Check</h1>
+
+    <div class="status pass">
+        ✅ Static HTML is loading correctly
+    </div>
+
+    <div class="status info">
+        <h3>Environment Info</h3>
+        <pre id="env-info">Loading...</pre>
+    </div>
+
+    <div class="status" id="js-status">
+        ⏳ Checking JavaScript execution...
+    </div>
+
+    <div class="status" id="asset-status">
+        ⏳ Checking asset loading...
+    </div>
+
+    <script>
+        // Test 1: JavaScript execution
+        document.getElementById('js-status').className = 'status pass';
+        document.getElementById('js-status').innerHTML = '✅ JavaScript is executing';
+
+        // Test 2: Environment info
+        document.getElementById('env-info').textContent = JSON.stringify({
+            location: window.location.href,
+            userAgent: navigator.userAgent.substring(0, 100) + '...',
+            timestamp: new Date().toISOString()
+        }, null, 2);
+
+        // Test 3: Try loading main app assets
+        const testAsset = document.createElement('script');
+        testAsset.type = 'module';
+        testAsset.src = '/assets/index-DccijohA.js';
+        testAsset.onload = () => {
+            document.getElementById('asset-status').className = 'status pass';
+            document.getElementById('asset-status').innerHTML = '✅ Main JavaScript bundle loads';
+        };
+        testAsset.onerror = (e) => {
+            document.getElementById('asset-status').className = 'status fail';
+            document.getElementById('asset-status').innerHTML = '❌ Failed to load main JavaScript bundle<br><small>Error: ' + e + '</small>';
+        };
+        document.head.appendChild(testAsset);
+
+        // Add link to main app
+        setTimeout(() => {
+            const linkDiv = document.createElement('div');
+            linkDiv.className = 'status info';
+            linkDiv.innerHTML = '<a href="/" style="color: #8b5cf6; text-decoration: underline;">← Back to Main App</a>';
+            document.body.appendChild(linkDiv);
+        }, 1000);
+    </script>
+</body>
+</html>
