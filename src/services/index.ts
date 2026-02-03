@@ -18,6 +18,7 @@ export * from './MapLayerService';
 export * from './SpatialEventBus';
 export * from './MapCameraService';
 export * from './MapEntitySystem';
+export * from './TilesetLoader';
 
 // Transform service
 export * from './TransformService';
