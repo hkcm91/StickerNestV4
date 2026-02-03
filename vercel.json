@@ -12,7 +12,7 @@
   "rewrites": [
     { "source": "/api/marketplace/by-slug/:slug", "destination": "/api/marketplace/item?slug=:slug" },
     { "source": "/api/marketplace/by-id/:id", "destination": "/api/marketplace/item?id=:id" },
-    { "source": "/((?!api|assets|test-widgets|_next|favicon\\.ico|.*\\.js|.*\\.css|.*\\.png|.*\\.jpg|.*\\.svg|.*\\.woff|.*\\.woff2|.*\\.ttf|.*\\.eot).*)", "destination": "/index.html" }
+    { "source": "/:path((?!api|assets|test-widgets|3d-assets|models|stickers|_next|favicon.svg|.*\\..*).*)", "destination": "/index.html" }
   ],
   "headers": [
     {
