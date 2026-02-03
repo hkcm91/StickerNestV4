@@ -155,24 +155,26 @@ function isWebCryptoSupported(): boolean {
 }
 
 // ============================================
-// API Validation Endpoints
+// API Key Format Validation
 // ============================================
 
-const VALIDATION_ENDPOINTS: Record<SecureAIProvider, { url: string; headerFormat: (key: string) => Record<string, string> }> = {
-  openai: {
-    url: 'https://api.openai.com/v1/models',
-    headerFormat: (key) => ({ 'Authorization': `Bearer ${key}` }),
+/**
+ * Validate API key format (not actual API call - CORS blocks browser validation)
+ * Returns true if the key matches the expected format for the provider
+ */
+const KEY_FORMAT_VALIDATORS: Record<SecureAIProvider, (key: string) => boolean> = {
+  openai: (key) => {
+    // OpenAI keys start with "sk-" and are typically 51+ characters
+    // Newer project keys start with "sk-proj-"
+    return key.startsWith('sk-') && key.length >= 40;
   },
-  replicate: {
-    url: 'https://api.replicate.com/v1/account',
-    headerFormat: (key) => ({ 'Authorization': `Bearer ${key}` }),
+  replicate: (key) => {
+    // Replicate keys start with "r8_" and are typically 40 characters
+    return key.startsWith('r8_') && key.length >= 30;
   },
-  anthropic: {
-    url: 'https://api.anthropic.com/v1/models',
-    headerFormat: (key) => ({
-      'x-api-key': key,
-      'anthropic-version': '2023-06-01',
-    }),
+  anthropic: (key) => {
+    // Anthropic keys start with "sk-ant-" and are typically 90+ characters
+    return key.startsWith('sk-ant-') && key.length >= 40;
   },
 };
 
@@ -216,8 +218,10 @@ export const useSecureApiKeyStore = create<SecureApiKeyState & SecureApiKeyActio
           return;
         }
 
+        const trimmedKey = plainKey.trim();
+
         try {
-          const encrypted = await encryptString(plainKey.trim());
+          const encrypted = await encryptString(trimmedKey);
           set((state) => ({
             encryptedKeys: {
               ...state.encryptedKeys,
@@ -228,6 +232,8 @@ export const useSecureApiKeyStore = create<SecureApiKeyState & SecureApiKeyActio
               [provider]: 'valid', // Assume valid until validation fails
             },
           }));
+          // Update runtime cache for sync access by providers
+          runtimeKeyCache[provider] = trimmedKey;
         } catch (error) {
           console.error(`[SecureApiKeyStore] Failed to encrypt key for ${provider}:`, error);
           set((state) => ({
@@ -279,6 +285,8 @@ export const useSecureApiKeyStore = create<SecureApiKeyState & SecureApiKeyActio
             [provider]: null,
           },
         }));
+        // Clear runtime cache
+        runtimeKeyCache[provider] = null;
       },
 
       validateKey: async (provider) => {
@@ -304,13 +312,9 @@ export const useSecureApiKeyStore = create<SecureApiKeyState & SecureApiKeyActio
             return false;
           }
 
-          const endpoint = VALIDATION_ENDPOINTS[provider];
-          const response = await fetch(endpoint.url, {
-            method: 'GET',
-            headers: endpoint.headerFormat(apiKey),
-          });
-
-          const isValid = response.ok || response.status === 200;
+          // Use format validation instead of API calls (CORS blocks browser validation)
+          const validator = KEY_FORMAT_VALIDATORS[provider];
+          const isValid = validator(apiKey);
 
           set((state) => ({
             keyStatus: {
@@ -322,6 +326,10 @@ export const useSecureApiKeyStore = create<SecureApiKeyState & SecureApiKeyActio
               [provider]: Date.now(),
             },
           }));
+
+          if (!isValid) {
+            console.warn(`[SecureApiKeyStore] Key format invalid for ${provider}. Expected format not matched.`);
+          }
 
           return isValid;
         } catch (error) {
@@ -359,6 +367,10 @@ export const useSecureApiKeyStore = create<SecureApiKeyState & SecureApiKeyActio
             anthropic: null,
           },
         });
+        // Clear all runtime cache entries
+        runtimeKeyCache.openai = null;
+        runtimeKeyCache.replicate = null;
+        runtimeKeyCache.anthropic = null;
       },
 
       getKeyStatus: (provider) => {
@@ -403,5 +415,69 @@ export const useAllKeyStatuses = () =>
 /** Check if using server keys */
 export const useUseServerKeys = () =>
   useSecureApiKeyStore((state) => state.useServerKeys);
+
+// ============================================
+// Runtime Key Cache (for sync access by providers)
+// ============================================
+
+/**
+ * In-memory cache of decrypted keys for synchronous access.
+ * Keys are decrypted when loaded from storage or when set.
+ * This cache is NOT persisted - it's rebuilt from encrypted storage on each session.
+ */
+const runtimeKeyCache: Record<SecureAIProvider, string | null> = {
+  openai: null,
+  replicate: null,
+  anthropic: null,
+};
+
+/**
+ * Get a decrypted API key synchronously from the runtime cache.
+ * This is used by runtimeApiKey.ts for provider initialization.
+ * Keys are populated when the store loads or when setApiKey is called.
+ */
+export function getSecureApiKeySync(provider: SecureAIProvider): string | null {
+  return runtimeKeyCache[provider];
+}
+
+/**
+ * Check if any secure API key is available (sync)
+ */
+export function hasAnySecureApiKey(): boolean {
+  return Object.values(runtimeKeyCache).some((key) => key !== null);
+}
+
+/**
+ * Initialize the runtime key cache from encrypted storage.
+ * Call this on app startup to ensure keys are available for providers.
+ */
+export async function initializeSecureKeyCache(): Promise<void> {
+  if (!isWebCryptoSupported()) return;
+
+  const state = useSecureApiKeyStore.getState();
+  const providers: SecureAIProvider[] = ['openai', 'replicate', 'anthropic'];
+
+  await Promise.all(
+    providers.map(async (provider) => {
+      try {
+        const key = await state.getApiKey(provider);
+        runtimeKeyCache[provider] = key;
+      } catch (error) {
+        console.error(`[SecureApiKeyStore] Failed to initialize cache for ${provider}:`, error);
+        runtimeKeyCache[provider] = null;
+      }
+    })
+  );
+
+  console.log('[SecureApiKeyStore] Runtime key cache initialized');
+}
+
+// Auto-initialize cache when store rehydrates
+if (typeof window !== 'undefined') {
+  // Wait for store to rehydrate from localStorage
+  setTimeout(() => {
+    initializeSecureKeyCache().catch(console.error);
+  }, 100);
+}
 
 export default useSecureApiKeyStore;

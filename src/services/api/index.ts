@@ -25,6 +25,7 @@ export * from './types';
 // Re-export client functions
 export {
   API_BASE_URL,
+  isSupabaseOnlyMode,
   request,
   setAccessToken,
   getAccessToken,

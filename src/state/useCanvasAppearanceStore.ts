@@ -288,7 +288,7 @@ export const useCanvasAppearanceStore = create<CanvasAppearanceState & CanvasApp
       setBackgroundColor: (backgroundColor) => {
         set((state) => ({
           colors: { ...state.colors, backgroundColor },
-          background: { ...state.background, color: backgroundColor },
+          background: { ...state.background, type: 'color', color: backgroundColor },
         }));
       },
 

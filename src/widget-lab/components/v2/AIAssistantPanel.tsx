@@ -32,6 +32,8 @@ import {
   getPipelineAutoFixService,
   type AutoFixResult,
 } from '../../../ai/PipelineAutoFixService';
+import { ApiSettingsPanel } from '../ApiSettingsPanel';
+import { useSecureApiKeyStore } from '../../../state/useSecureApiKeyStore';
 
 // =============================================================================
 // TYPES
@@ -155,8 +157,17 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
   const [input, setInput] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
   const [activeTab, setActiveTab] = useState<'chat' | 'pipeline'>('chat');
+  const [showApiSettings, setShowApiSettings] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  // API key store for settings
+  const { keyStatus, hasKey } = useSecureApiKeyStore();
+  const hasAnyKey = hasKey('anthropic') || hasKey('openai') || hasKey('replicate');
+  const allKeysInvalid =
+    keyStatus.anthropic === 'invalid' &&
+    keyStatus.openai === 'invalid' &&
+    keyStatus.replicate === 'invalid';
 
   // Pipeline explainer service
   const explainerService = getPipelineExplainerService();
@@ -804,7 +815,86 @@ ${manifest?.migrations ? `This widget has ${Object.keys(manifest.migrations).len
             Hierarchy-aware widget generation
           </div>
         </div>
+        {/* Settings Button */}
+        <button
+          onClick={() => setShowApiSettings(!showApiSettings)}
+          style={{
+            background: showApiSettings ? 'rgba(139, 92, 246, 0.15)' : 'transparent',
+            border: showApiSettings ? '1px solid rgba(139, 92, 246, 0.5)' : `1px solid ${theme.border}`,
+            borderRadius: '8px',
+            padding: '6px 10px',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '6px',
+            color: showApiSettings ? '#a78bfa' : theme.text.tertiary,
+            fontSize: '11px',
+            transition: 'all 0.15s',
+          }}
+          title="API Settings"
+        >
+          <SNIcon name="settings" size="xs" />
+          {hasAnyKey && (
+            <span
+              style={{
+                width: '6px',
+                height: '6px',
+                borderRadius: '50%',
+                background: allKeysInvalid ? '#ef4444' : '#22c55e',
+              }}
+            />
+          )}
+        </button>
       </div>
+
+      {/* API Settings Panel */}
+      {showApiSettings && (
+        <div style={{ padding: '12px 16px', borderBottom: `1px solid ${theme.border}` }}>
+          <ApiSettingsPanel onClose={() => setShowApiSettings(false)} />
+        </div>
+      )}
+
+      {/* API Key Warning */}
+      {!hasAnyKey && !showApiSettings && (
+        <div
+          style={{
+            margin: '0 16px',
+            marginTop: '12px',
+            padding: '10px 12px',
+            background: 'rgba(245, 158, 11, 0.12)',
+            borderRadius: '8px',
+            border: '1px solid rgba(245, 158, 11, 0.25)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '10px',
+          }}
+        >
+          <SNIcon name="alertTriangle" size="xs" style={{ color: '#fcd34d' }} />
+          <div style={{ flex: 1 }}>
+            <div style={{ fontSize: '11px', color: '#fcd34d', fontWeight: 600 }}>
+              No API Key
+            </div>
+            <div style={{ fontSize: '10px', color: 'rgba(252, 211, 77, 0.75)' }}>
+              Add a key to generate widgets
+            </div>
+          </div>
+          <button
+            onClick={() => setShowApiSettings(true)}
+            style={{
+              padding: '6px 10px',
+              background: 'linear-gradient(135deg, #f59e0b, #d97706)',
+              border: 'none',
+              borderRadius: '6px',
+              color: 'white',
+              fontSize: '10px',
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            Add Key
+          </button>
+        </div>
+      )}
 
       {/* Context Banner */}
       <ContextBanner context={context()} />

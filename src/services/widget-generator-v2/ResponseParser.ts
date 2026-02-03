@@ -214,6 +214,33 @@ export class ResponseParser {
       .replace(/\\\\/g, '\\');
   }
 
+  /**
+   * Auto-correct common manifest issues
+   */
+  private autoCorrectManifest(manifest: any): void {
+    // Fix invalid 'kind' values - must be one of: 2d, 3d, audio, video, hybrid
+    const validKinds = ['2d', '3d', 'audio', 'video', 'hybrid'];
+    if (manifest.kind && !validKinds.includes(manifest.kind)) {
+      console.warn(`[ResponseParser] Auto-correcting invalid kind "${manifest.kind}" to "2d"`);
+      manifest.kind = '2d'; // Default to 2d for visual widgets
+    }
+
+    // Ensure kind exists
+    if (!manifest.kind) {
+      manifest.kind = '2d';
+    }
+
+    // Ensure entry exists
+    if (!manifest.entry) {
+      manifest.entry = 'index.html';
+    }
+
+    // Ensure capabilities exists with defaults
+    if (!manifest.capabilities) {
+      manifest.capabilities = { draggable: true, resizable: true, rotatable: false };
+    }
+  }
+
   private validateParsedWidget(widget: ParsedWidget): { valid: boolean; errors: string[] } {
     const errors: string[] = [];
 
@@ -221,6 +248,9 @@ export class ResponseParser {
     if (!widget.manifest) {
       errors.push('Missing manifest');
     } else {
+      // Auto-correct common issues before validation
+      this.autoCorrectManifest(widget.manifest);
+
       if (!widget.manifest.id) errors.push('Missing manifest.id');
       if (!widget.manifest.name) errors.push('Missing manifest.name');
       if (!widget.manifest.version) errors.push('Missing manifest.version');

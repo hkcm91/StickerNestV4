@@ -1,10 +1,13 @@
 /**
  * Drafts Tab Component
  * Shows generated widget drafts with preview and code view
+ * Uses DraftCanvasPreview for proper canvas-style widget rendering
  */
 
-import React from 'react';
+import React, { useState } from 'react';
 import { theme } from '../theme';
+import { DraftCanvasPreview } from './DraftCanvasPreview';
+import { WidgetExplanationPanel } from './WidgetExplanationPanel';
 import type { DraftWidget } from '../../ai/DraftManager';
 
 export interface DraftsTabProps {
@@ -82,6 +85,14 @@ export const DraftsTab: React.FC<DraftsTabProps> = ({
                   </div>
                   <div style={{ fontSize: '11px', color: theme.text.tertiary }}>
                     {draft.manifest.id}
+                  </div>
+                  {/* Compact AI Explanation */}
+                  <div style={{ marginTop: '8px' }}>
+                    <WidgetExplanationPanel
+                      manifest={draft.manifest}
+                      html={draft.html}
+                      compact
+                    />
                   </div>
                   <div style={{
                     display: 'flex',
@@ -208,6 +219,17 @@ export const DraftsTab: React.FC<DraftsTabProps> = ({
                   {isSavingToLibrary ? 'Saving...' : 'Save to Library'}
                 </button>
               </div>
+            </div>
+
+            {/* AI Explanation Panel */}
+            <div style={{
+              padding: '12px 16px',
+              borderBottom: `1px solid ${theme.border}`,
+            }}>
+              <WidgetExplanationPanel
+                manifest={previewDraft.manifest}
+                html={previewDraft.html}
+              />
             </div>
 
             {/* I/O Ports Display */}
@@ -339,15 +361,11 @@ export const DraftsTab: React.FC<DraftsTabProps> = ({
                   </div>
                 </div>
               ) : (
-                <iframe
-                  srcDoc={previewDraft.html}
-                  style={{
-                    width: '100%',
-                    height: '100%',
-                    border: 'none',
-                    background: '#fff',
-                  }}
-                  sandbox="allow-scripts"
+                <DraftCanvasPreview
+                  draft={previewDraft}
+                  showGrid={true}
+                  showFrame={true}
+                  debugMode={false}
                 />
               )}
             </div>

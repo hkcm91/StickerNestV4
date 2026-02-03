@@ -3,7 +3,7 @@
  * Quality, style, and advanced features configuration
  */
 
-import React from 'react';
+import React, { useState } from 'react';
 import { theme } from '../theme';
 import { COMPLEXITY_OPTIONS, STYLE_OPTIONS, FEATURE_OPTIONS } from '../constants';
 import { MODEL_PRESETS } from '../../ai/providers';
@@ -11,6 +11,8 @@ import { getTemplateCategories, getTemplatesByCategory, type TemplateCategory } 
 import type { Pipeline } from '../../types/domain';
 import type { LibraryWidgetInfo } from '../WidgetLab.types';
 import type { ComplexityLevel, StylePreset, FeatureRequirements } from '../../ai';
+import { ApiSettingsPanel } from './ApiSettingsPanel';
+import { useSecureApiKeyStore } from '../../state/useSecureApiKeyStore';
 
 const labelStyle: React.CSSProperties = {
   display: 'block',
@@ -100,15 +102,113 @@ export const GeneratorOptionsSection: React.FC<GeneratorOptionsSectionProps> = (
   selectedLibraryWidgets,
   libraryWidgets,
 }) => {
+  const [showApiSettings, setShowApiSettings] = useState(false);
+  const { keyStatus, hasKey } = useSecureApiKeyStore();
+
   const categories = getTemplateCategories();
   const templates = selectedCategory ? getTemplatesByCategory(selectedCategory) : [];
   const modelsByProvider = getModelsByProvider();
 
+  // Check if any API key is configured
+  const hasAnyKey = hasKey('anthropic') || hasKey('openai') || hasKey('replicate');
+  const allKeysInvalid =
+    keyStatus.anthropic === 'invalid' &&
+    keyStatus.openai === 'invalid' &&
+    keyStatus.replicate === 'invalid';
+
   return (
     <>
-      {/* Model Selector */}
+      {/* API Settings Panel */}
+      {showApiSettings && (
+        <ApiSettingsPanel onClose={() => setShowApiSettings(false)} />
+      )}
+
+      {/* API Key Warning */}
+      {!hasAnyKey && !showApiSettings && (
+        <div
+          style={{
+            marginBottom: '16px',
+            padding: '12px',
+            background: 'rgba(245, 158, 11, 0.15)',
+            borderRadius: '6px',
+            border: '1px solid rgba(245, 158, 11, 0.3)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '10px',
+          }}
+        >
+          <span style={{ fontSize: '18px' }}>&#9888;&#65039;</span>
+          <div style={{ flex: 1 }}>
+            <div style={{ fontSize: '12px', color: '#fcd34d', fontWeight: 500 }}>
+              No API Key Configured
+            </div>
+            <div style={{ fontSize: '11px', color: 'rgba(252, 211, 77, 0.8)', marginTop: '2px' }}>
+              Add an API key to enable AI widget generation
+            </div>
+          </div>
+          <button
+            onClick={() => setShowApiSettings(true)}
+            style={{
+              padding: '8px 14px',
+              background: 'rgba(245, 158, 11, 0.3)',
+              border: 'none',
+              borderRadius: '6px',
+              color: '#fcd34d',
+              fontSize: '12px',
+              fontWeight: 500,
+              cursor: 'pointer',
+            }}
+          >
+            Add Key
+          </button>
+        </div>
+      )}
+
+      {/* Model Selector with Settings Icon */}
       <div style={{ marginBottom: '20px' }}>
-        <label style={labelStyle}>AI Model</label>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+          <label style={{ ...labelStyle, marginBottom: 0 }}>AI Model</label>
+          <button
+            onClick={() => setShowApiSettings(!showApiSettings)}
+            style={{
+              background: showApiSettings ? theme.accentMuted : 'transparent',
+              border: showApiSettings ? `1px solid ${theme.accent}` : `1px solid ${theme.border}`,
+              borderRadius: '6px',
+              padding: '6px 10px',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              color: showApiSettings ? theme.accent : theme.text.tertiary,
+              fontSize: '11px',
+              transition: 'all 0.15s',
+            }}
+            title="API Settings"
+          >
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+            >
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
+            </svg>
+            {hasAnyKey ? 'Settings' : 'Add API Key'}
+            {hasAnyKey && (
+              <span
+                style={{
+                  width: '6px',
+                  height: '6px',
+                  borderRadius: '50%',
+                  background: allKeysInvalid ? '#ef4444' : '#22c55e',
+                }}
+              />
+            )}
+          </button>
+        </div>
         <select
           value={selectedModel}
           onChange={(e) => setSelectedModel(e.target.value)}

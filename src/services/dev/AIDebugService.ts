@@ -6,6 +6,30 @@
 import { debug } from '../../utils/debug';
 
 // ============================================
+// Utilities
+// ============================================
+
+/**
+ * Safely stringify an object, handling circular references
+ */
+function safeStringify(obj: unknown, indent?: number): string {
+  const seen = new WeakSet();
+  return JSON.stringify(obj, (_key, value) => {
+    if (typeof value === 'object' && value !== null) {
+      if (seen.has(value)) {
+        return '[Circular]';
+      }
+      seen.add(value);
+    }
+    // Handle functions
+    if (typeof value === 'function') {
+      return '[Function]';
+    }
+    return value;
+  }, indent);
+}
+
+// ============================================
 // Types
 // ============================================
 
@@ -176,9 +200,9 @@ class AIDebugServiceImpl {
       // Call original
       this.originalConsole[level]?.apply(console, args);
 
-      // Capture for AI analysis
+      // Capture for AI analysis (use safeStringify to handle circular references)
       const message = args.map(arg =>
-        typeof arg === 'object' ? JSON.stringify(arg, null, 2) : String(arg)
+        typeof arg === 'object' ? safeStringify(arg, 2) : String(arg)
       ).join(' ');
 
       this.consoleLogs.push({

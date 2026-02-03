@@ -19,9 +19,14 @@ export const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 // Check if API URL is configured for production
 const isProduction = import.meta.env.PROD;
 const isApiUrlConfigured = !!import.meta.env.VITE_API_URL;
+const isSupabaseConfigured = !!import.meta.env.VITE_SUPABASE_URL && !!import.meta.env.VITE_SUPABASE_ANON_KEY;
 
-// Log warning if API URL not configured in production
-if (isProduction && !isApiUrlConfigured) {
+// Supabase-only mode: Supabase configured but no backend API
+// In this mode, we suppress backend-related warnings since it's intentional
+export const isSupabaseOnlyMode = isSupabaseConfigured && !isApiUrlConfigured;
+
+// Log warning if API URL not configured in production (but not in Supabase-only mode)
+if (isProduction && !isApiUrlConfigured && !isSupabaseConfigured) {
   console.warn(
     '[StickerNest] VITE_API_URL is not configured. API calls will use /api which requires a backend server.\n' +
     'To fix 404 errors:\n' +
@@ -281,9 +286,12 @@ export async function request<T>(
         success: false,
         error: {
           code: 'API_NOT_FOUND',
-          message: isDefaultApiUrl && isProduction
-            ? 'API endpoint not found. Deploy the backend server and set VITE_API_URL in Vercel project settings.'
-            : `API endpoint not found: ${endpoint}`,
+          message: isSupabaseOnlyMode
+            ? 'Feature requires backend server (optional)'
+            : isDefaultApiUrl && isProduction
+              ? 'API endpoint not found. Deploy the backend server and set VITE_API_URL in Vercel project settings.'
+              : `API endpoint not found: ${endpoint}`,
+          silent: isSupabaseOnlyMode, // Flag to suppress UI display
         },
       };
     }
@@ -300,11 +308,14 @@ export async function request<T>(
         success: false,
         error: {
           code: 'INVALID_RESPONSE',
-          message: isHtml
-            ? isProduction && isDefaultApiUrl
-              ? 'Backend server not configured. Deploy the /server directory and set VITE_API_URL in Vercel.'
-              : 'Backend server is not running or unreachable. Please ensure the backend is started on port 3010.'
-            : `Server returned non-JSON response (${response.status})`,
+          message: isSupabaseOnlyMode
+            ? 'Feature requires backend server (optional)'
+            : isHtml
+              ? isProduction && isDefaultApiUrl
+                ? 'Backend server not configured. Deploy the /server directory and set VITE_API_URL in Vercel.'
+                : 'Backend server is not running or unreachable. Please ensure the backend is started on port 3010.'
+              : `Server returned non-JSON response (${response.status})`,
+          silent: isSupabaseOnlyMode, // Flag to suppress UI display
         },
       };
     }

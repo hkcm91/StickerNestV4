@@ -350,6 +350,16 @@ export const iconMap = {
   edit3: LucideIcons.Edit3,
   box: LucideIcons.Box,
   'arrow-right': LucideIcons.ArrowRight,
+
+  // Kebab-case chevron aliases (for component consistency)
+  'chevron-left': LucideIcons.ChevronLeft,
+  'chevron-right': LucideIcons.ChevronRight,
+  'chevron-up': LucideIcons.ChevronUp,
+  'chevron-down': LucideIcons.ChevronDown,
+
+  // Tree/hierarchy icons
+  'list-tree': LucideIcons.ListTree,
+  listTree: LucideIcons.ListTree,
 } as const;
 
 export type IconName = keyof typeof iconMap;
