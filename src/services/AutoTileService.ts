@@ -1040,6 +1040,24 @@ class AutoTileService {
 export const autoTileService = new AutoTileService();
 
 // ============================================================================
+// Factory Functions
+// ============================================================================
+
+/**
+ * Create a new AutoTileService instance
+ */
+export function createAutoTileService(): AutoTileService {
+  return new AutoTileService();
+}
+
+/**
+ * Get the singleton AutoTileService instance
+ */
+export function getAutoTileService(): AutoTileService {
+  return autoTileService;
+}
+
+// ============================================================================
 // Exports
 // ============================================================================
 

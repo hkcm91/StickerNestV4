@@ -20,7 +20,7 @@ import type {
   CameraZoomEvent,
 } from '../types/mapLayer';
 import type { WorldCoord, GridCoord, GridConfig } from '../types/spatial';
-import { GridService } from './GridService';
+import { createGridService, type IGridService } from './GridService';
 import { getSpatialEventBus, SpatialEventBus } from './SpatialEventBus';
 
 // ============================================================================
@@ -69,7 +69,7 @@ const easingFunctions = {
 
 export class MapCameraService {
   private state: MapCameraState;
-  private gridService: GridService;
+  private gridService: IGridService;
   private eventBus: SpatialEventBus;
 
   private animation: AnimationState | null = null;
@@ -83,7 +83,7 @@ export class MapCameraService {
     gridConfig?: GridConfig,
     eventBus?: SpatialEventBus
   ) {
-    this.gridService = new GridService(gridConfig);
+    this.gridService = createGridService(gridConfig);
     this.eventBus = eventBus || getSpatialEventBus();
 
     this.state = {
@@ -170,7 +170,7 @@ export class MapCameraService {
    * Update grid service configuration
    */
   setGridConfig(config: GridConfig): void {
-    this.gridService = new GridService(config);
+    this.gridService = createGridService(config);
   }
 
   // ============================================================================

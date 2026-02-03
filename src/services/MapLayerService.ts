@@ -32,7 +32,7 @@ import type {
 import type { TileMap, Tile, TilesetDefinition, TileMapLayer } from '../types/tileMap';
 import type { GridCoord, WorldCoord } from '../types/spatial';
 
-import { GridService } from './GridService';
+import { createGridService, type IGridService } from './GridService';
 import { SpatialEventBus, createSpatialEventBus } from './SpatialEventBus';
 import { MapCameraService, createMapCameraService } from './MapCameraService';
 import { MapEntitySystem, createMapEntitySystem } from './MapEntitySystem';
@@ -61,7 +61,7 @@ export class MapLayerService implements MapLayerAPI {
   private config: MapLayerConfig;
 
   // Core services
-  private gridService: GridService;
+  private gridService: IGridService;
   private eventBus: SpatialEventBus;
   private cameraService: MapCameraService;
   private entitySystem: MapEntitySystem;
@@ -118,7 +118,7 @@ export class MapLayerService implements MapLayerAPI {
     };
 
     // Initialize services
-    this.gridService = new GridService(this.config.grid);
+    this.gridService = createGridService(this.config.grid);
     this.eventBus = createSpatialEventBus();
     this.cameraService = createMapCameraService(this.config.grid, this.eventBus);
     this.entitySystem = createMapEntitySystem(this.gridService, this.eventBus, this.cameraService);
@@ -194,7 +194,7 @@ export class MapLayerService implements MapLayerAPI {
     this.buildElevationMap();
 
     // Configure services
-    this.gridService = new GridService({
+    this.gridService = createGridService({
       type: this.config.grid.type,
       cellWidth: map.tileWidth,
       cellHeight: map.tileHeight,
@@ -272,7 +272,7 @@ export class MapLayerService implements MapLayerAPI {
     this.config = { ...this.config, ...config };
 
     if (config.grid) {
-      this.gridService = new GridService(this.config.grid);
+      this.gridService = createGridService(this.config.grid);
     }
 
     if (config.elevationHeight !== undefined) {
@@ -878,7 +878,7 @@ export class MapLayerService implements MapLayerAPI {
    * Get services for renderer
    */
   getServices(): {
-    gridService: GridService;
+    gridService: IGridService;
     cameraService: MapCameraService;
     entitySystem: MapEntitySystem;
     cliffService: CliffService;

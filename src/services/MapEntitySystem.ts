@@ -25,7 +25,7 @@ import type {
   EntityMoveEvent,
 } from '../types/mapLayer';
 import type { GridCoord } from '../types/spatial';
-import { GridService } from './GridService';
+import { createIGridService, type IIGridService } from './IGridService';
 import { getSpatialEventBus, SpatialEventBus } from './SpatialEventBus';
 import { getMapCameraService, MapCameraService } from './MapCameraService';
 
@@ -81,7 +81,7 @@ function nodeKey(col: number, row: number, elevation: number): string {
 
 export class MapEntitySystem {
   private entities: Map<string, MapEntity> = new Map();
-  private gridService: GridService;
+  private gridService: IGridService;
   private eventBus: SpatialEventBus;
   private cameraService: MapCameraService;
 
@@ -106,11 +106,11 @@ export class MapEntitySystem {
   private templates: Map<string, MapEntityTemplate> = new Map();
 
   constructor(
-    gridService?: GridService,
+    gridService?: IGridService,
     eventBus?: SpatialEventBus,
     cameraService?: MapCameraService
   ) {
-    this.gridService = gridService || new GridService();
+    this.gridService = gridService || createGridService();
     this.eventBus = eventBus || getSpatialEventBus();
     this.cameraService = cameraService || getMapCameraService();
   }
@@ -934,7 +934,7 @@ export function getMapEntitySystem(): MapEntitySystem {
  * Create a new isolated MapEntitySystem
  */
 export function createMapEntitySystem(
-  gridService?: GridService,
+  gridService?: IGridService,
   eventBus?: SpatialEventBus,
   cameraService?: MapCameraService
 ): MapEntitySystem {
