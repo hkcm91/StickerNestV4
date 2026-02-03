@@ -11,12 +11,8 @@
   },
   "rewrites": [
     { "source": "/api/marketplace/by-slug/:slug", "destination": "/api/marketplace/item?slug=:slug" },
-    { "source": "/api/marketplace/by-id/:id", "destination": "/api/marketplace/item?id=:id" }
-  ],
-  "routes": [
-    { "handle": "filesystem" },
-    { "src": "/api/(.*)", "dest": "/api/$1" },
-    { "src": "/(.*)", "dest": "/index.html" }
+    { "source": "/api/marketplace/by-id/:id", "destination": "/api/marketplace/item?id=:id" },
+    { "source": "/((?!api|assets|_next).*)", "destination": "/index.html" }
   ],
   "headers": [
     {
