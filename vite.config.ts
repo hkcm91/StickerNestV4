@@ -1061,31 +1061,37 @@ export default defineConfig(({ command, mode }) => ({
         rollupOptions: {
             output: {
                 manualChunks(id: string) {
-                    // Split node_modules into logical chunks while keeping React together
-                    // to avoid useLayoutEffect undefined errors
+                    // Split node_modules into logical chunks
+                    // IMPORTANT: Don't split React or anything that uses React hooks
+                    // to avoid "useLayoutEffect undefined" errors
                     if (id.includes('node_modules')) {
-                        // React core must stay together to prevent ordering issues
+                        // Let React and all its dependents go to the default vendor chunk together
+                        // This avoids module loading order issues
                         if (id.includes('/react/') || id.includes('/react-dom/') ||
-                            id.includes('/scheduler/') || id.includes('react-reconciler')) {
-                            return 'vendor-react';
+                            id.includes('/scheduler/') || id.includes('react-reconciler') ||
+                            id.includes('/zustand/') || id.includes('/immer/') ||
+                            id.includes('/@react-three/') || id.includes('/framer-motion/') ||
+                            id.includes('/@motionone/') || id.includes('/popmotion/')) {
+                            // Don't manually chunk - let Rollup handle these together
+                            return undefined;
                         }
 
-                        // Three.js ecosystem (large 3D library)
-                        if (id.includes('/three/') || id.includes('/@react-three/') ||
-                            id.includes('/troika') || id.includes('/meshline') ||
-                            id.includes('/camera-controls') || id.includes('/maath')) {
+                        // Three.js core (pure 3D, no React)
+                        if (id.includes('/three/') &&
+                            !id.includes('/@react-three/') &&
+                            !id.includes('/react-three')) {
                             return 'vendor-three';
                         }
 
-                        // Supabase and related auth/database
-                        if (id.includes('/@supabase/') || id.includes('/supabase')) {
-                            return 'vendor-supabase';
+                        // Large utility libraries that don't use React
+                        if (id.includes('/troika') || id.includes('/meshline') ||
+                            id.includes('/camera-controls') || id.includes('/maath')) {
+                            return 'vendor-three-utils';
                         }
 
-                        // Animation and motion libraries
-                        if (id.includes('/framer-motion/') || id.includes('/@motionone/') ||
-                            id.includes('/popmotion/') || id.includes('/gsap/')) {
-                            return 'vendor-motion';
+                        // Supabase
+                        if (id.includes('/@supabase/') || id.includes('/supabase')) {
+                            return 'vendor-supabase';
                         }
 
                         // Date utilities
@@ -1098,20 +1104,6 @@ export default defineConfig(({ command, mode }) => ({
                             id.includes('/highlight.js/') || id.includes('/@codemirror/')) {
                             return 'vendor-editor';
                         }
-
-                        // UI component libraries
-                        if (id.includes('/radix-ui/') || id.includes('/@radix/') ||
-                            id.includes('/headlessui/')) {
-                            return 'vendor-ui';
-                        }
-
-                        // Zustand and state management
-                        if (id.includes('/zustand/') || id.includes('/immer/')) {
-                            return 'vendor-state';
-                        }
-
-                        // Everything else stays in vendor
-                        return 'vendor';
                     }
 
                     // Split builtin widgets by category
