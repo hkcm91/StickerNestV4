@@ -16,7 +16,6 @@ import React, {
   useState,
   useCallback,
   useRef,
-  useEffect,
   useMemo,
   forwardRef,
   useImperativeHandle,
@@ -25,9 +24,14 @@ import { SNIcon } from '../../../shared-ui/SNIcon';
 import { theme } from '../../theme';
 import { LabWidgetRenderer, type LabWidgetRendererRef } from './LabWidgetRenderer';
 import { EventBus } from '../../../runtime/EventBus';
-import type { WidgetInstance, Pipeline, PipelineNode } from '../../../types/domain';
+import type { RuntimeContext } from '../../../runtime/RuntimeContext';
+import { getBuiltinWidget } from '../../../widgets/builtin';
+import { BuiltinWidgetWrapper } from '../../../components/BuiltinWidgetWrapper';
+import { getTransformService } from '../../../services/TransformService';
+import type { WidgetInstance, Pipeline } from '../../../types/domain';
 import type { WidgetManifest } from '../../../types/manifest';
 import type { WidgetLabSession } from '../../../types/widgetLabExtended';
+import type { Transform2D } from '../../../types/transform';
 
 // =============================================================================
 // TYPES
@@ -70,6 +74,10 @@ export interface LabPreviewCanvasProps {
   onWidgetResize?: (widgetId: string, size: { width: number; height: number }) => void;
   /** Optional event bus for widget communication */
   eventBus?: EventBus | null;
+  /** Runtime context (used for rendering React builtin widgets like main canvas) */
+  runtime?: RuntimeContext;
+  /** Optional canvas ID filter (defaults to all widgets in map) */
+  canvasId?: string;
 }
 
 interface Viewport {
@@ -98,6 +106,8 @@ export const LabPreviewCanvas = forwardRef<LabPreviewCanvasRef, LabPreviewCanvas
       onWidgetMove,
       onWidgetResize,
       eventBus: externalEventBus,
+      runtime,
+      canvasId,
     },
     ref
   ) {
@@ -122,8 +132,25 @@ export const LabPreviewCanvas = forwardRef<LabPreviewCanvasRef, LabPreviewCanvas
 
     // Convert widgetsMap to array for rendering
     const widgets = useMemo(() => {
-      return widgetsMap ? Array.from(widgetsMap.values()) : [];
-    }, [widgetsMap]);
+      const widgetList = widgetsMap ? Array.from(widgetsMap.values()) : [];
+      if (!canvasId) return widgetList;
+      return widgetList.filter((widget) => widget.canvasId === canvasId);
+    }, [widgetsMap, canvasId]);
+
+    const widgetWorldTransforms = useMemo(() => {
+      const transformService = getTransformService();
+      const transforms = new Map<string, { position: { x: number; y: number }; rotation: number }>();
+
+      widgets.forEach((widget) => {
+        const world = transformService.getWorldTransform(widget.id) as Transform2D | null;
+        transforms.set(widget.id, {
+          position: world?.position ?? widget.position,
+          rotation: world?.rotation ?? (widget.rotation || 0),
+        });
+      });
+
+      return transforms;
+    }, [widgets]);
 
     // ==========================================================================
     // VIEWPORT HANDLERS
@@ -247,10 +274,11 @@ export const LabPreviewCanvas = forwardRef<LabPreviewCanvasRef, LabPreviewCanvas
         maxX = -Infinity,
         maxY = -Infinity;
       widgets.forEach((w) => {
-        minX = Math.min(minX, w.position.x);
-        minY = Math.min(minY, w.position.y);
-        maxX = Math.max(maxX, w.position.x + w.width);
-        maxY = Math.max(maxY, w.position.y + w.height);
+        const renderPosition = widgetWorldTransforms.get(w.id)?.position ?? w.position;
+        minX = Math.min(minX, renderPosition.x);
+        minY = Math.min(minY, renderPosition.y);
+        maxX = Math.max(maxX, renderPosition.x + w.width);
+        maxY = Math.max(maxY, renderPosition.y + w.height);
       });
 
       const contentWidth = maxX - minX;
@@ -266,7 +294,7 @@ export const LabPreviewCanvas = forwardRef<LabPreviewCanvasRef, LabPreviewCanvas
       const panY = (containerRect.height - contentHeight * zoom) / 2 - minY * zoom;
 
       setViewport({ zoom, panX, panY });
-    }, [widgets, handleResetViewport]);
+    }, [widgets, widgetWorldTransforms, handleResetViewport]);
 
     // ==========================================================================
     // IMPERATIVE HANDLE
@@ -280,7 +308,7 @@ export const LabPreviewCanvas = forwardRef<LabPreviewCanvasRef, LabPreviewCanvas
           // Save widgets to localStorage for the target canvas
           const key = `stickernest-canvas-${targetCanvasId}`;
           const existingData = localStorage.getItem(key);
-          let canvasData = existingData ? JSON.parse(existingData) : { widgets: [] };
+          const canvasData = existingData ? JSON.parse(existingData) : { widgets: [] };
 
           // Add lab widgets to the canvas
           const labWidgets = widgets.map((w) => ({
@@ -289,8 +317,13 @@ export const LabPreviewCanvas = forwardRef<LabPreviewCanvasRef, LabPreviewCanvas
             metadata: { ...w.metadata, source: 'widget-lab' as const },
           }));
 
-          canvasData.widgets = [...(canvasData.widgets || []), ...labWidgets];
-          localStorage.setItem(key, JSON.stringify(canvasData));
+          localStorage.setItem(
+            key,
+            JSON.stringify({
+              ...canvasData,
+              widgets: [...(canvasData.widgets || []), ...labWidgets],
+            })
+          );
 
           console.log(`[LabPreviewCanvas] Saved ${labWidgets.length} widgets to canvas ${targetCanvasId}`);
         },
@@ -335,10 +368,16 @@ export const LabPreviewCanvas = forwardRef<LabPreviewCanvasRef, LabPreviewCanvas
 
             if (!fromWidget || !toWidget) return null;
 
-            const startX = fromWidget.position.x + fromWidget.width;
-            const startY = fromWidget.position.y + fromWidget.height / 2;
-            const endX = toWidget.position.x;
-            const endY = toWidget.position.y + toWidget.height / 2;
+            const fromTransform = widgetWorldTransforms.get(fromWidget.id);
+            const toTransform = widgetWorldTransforms.get(toWidget.id);
+
+            const fromPosition = fromTransform?.position ?? fromWidget.position;
+            const toPosition = toTransform?.position ?? toWidget.position;
+
+            const startX = fromPosition.x + fromWidget.width;
+            const startY = fromPosition.y + fromWidget.height / 2;
+            const endX = toPosition.x;
+            const endY = toPosition.y + toWidget.height / 2;
             const controlOffset = Math.abs(endX - startX) / 2;
 
             return (
@@ -364,7 +403,7 @@ export const LabPreviewCanvas = forwardRef<LabPreviewCanvasRef, LabPreviewCanvas
           })}
         </svg>
       );
-    }, [activePipeline, widgets, isRunning]);
+    }, [activePipeline, widgets, widgetWorldTransforms, isRunning]);
 
     // ==========================================================================
     // RENDER
@@ -432,8 +471,13 @@ export const LabPreviewCanvas = forwardRef<LabPreviewCanvasRef, LabPreviewCanvas
 
           {/* Widgets */}
           {widgets.map((widget) => {
-            const manifest = manifests.get(widget.widgetDefId);
+            const builtin = getBuiltinWidget(widget.widgetDefId);
+            const manifest = manifests.get(widget.widgetDefId) || builtin?.manifest || null;
             const isSelected = selectedNodeIds.has(widget.id);
+            const worldTransform = widgetWorldTransforms.get(widget.id);
+            const renderPosition = worldTransform?.position ?? widget.position;
+            const renderRotation = worldTransform?.rotation ?? widget.rotation;
+            const hasBuiltinComponent = Boolean(builtin?.component && runtime);
 
             return (
               <div
@@ -441,13 +485,14 @@ export const LabPreviewCanvas = forwardRef<LabPreviewCanvasRef, LabPreviewCanvas
                 onMouseDown={(e) => handleWidgetMouseDown(e, widget)}
                 style={{
                   position: 'absolute',
-                  left: widget.position.x,
-                  top: widget.position.y,
+                  left: renderPosition.x,
+                  top: renderPosition.y,
                   width: widget.width,
                   height: widget.height,
-                  transform: widget.rotation ? `rotate(${widget.rotation}deg)` : undefined,
+                  transform: renderRotation ? `rotate(${renderRotation}deg)` : undefined,
                   opacity: widget.opacity ?? 1,
                   cursor: 'move',
+                  zIndex: widget.zIndex,
                   border: isSelected
                     ? `2px solid ${theme.accentPurple}`
                     : '1px solid rgba(139, 92, 246, 0.3)',
@@ -459,21 +504,30 @@ export const LabPreviewCanvas = forwardRef<LabPreviewCanvasRef, LabPreviewCanvas
                   transition: draggedWidgetId === widget.id ? 'none' : 'box-shadow 0.15s',
                 }}
               >
-                {/* Widget Content via Iframe Renderer */}
-                <LabWidgetRenderer
-                  ref={(rendererRef) => {
-                    if (rendererRef) {
-                      widgetRenderersRef.current.set(widget.id, rendererRef);
-                    } else {
-                      widgetRenderersRef.current.delete(widget.id);
-                    }
-                  }}
-                  widget={widget}
-                  manifest={manifest || null}
-                  eventBus={eventBusRef.current}
-                  isRunning={isRunning}
-                  debugMode={debugMode}
-                />
+                {hasBuiltinComponent ? (
+                  // Mirror main canvas behavior for React builtins
+                  <BuiltinWidgetWrapper
+                    instance={widget}
+                    component={builtin!.component!}
+                    runtime={runtime!}
+                  />
+                ) : (
+                  // HTML/generated widgets render in sandboxed iframes
+                  <LabWidgetRenderer
+                    ref={(rendererRef) => {
+                      if (rendererRef) {
+                        widgetRenderersRef.current.set(widget.id, rendererRef);
+                      } else {
+                        widgetRenderersRef.current.delete(widget.id);
+                      }
+                    }}
+                    widget={widget}
+                    manifest={manifest}
+                    eventBus={eventBusRef.current}
+                    isRunning={isRunning}
+                    debugMode={debugMode}
+                  />
+                )}
 
                 {/* Debug Overlay */}
                 {debugMode && (

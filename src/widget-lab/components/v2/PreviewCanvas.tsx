@@ -81,7 +81,7 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
   const [zoom, setZoom] = useState(session.preview.viewport.zoom);
   const [pan, setPan] = useState(session.preview.viewport.pan);
   const [isRunning, setIsRunning] = useState(session.preview.running);
-  const [previewMode, setPreviewMode] = useState<PreviewMode>('2d');
+  const [previewMode, setPreviewMode] = useState<PreviewMode>('live');
   const [consoleMessages, setConsoleMessages] = useState<Array<{ type: 'log' | 'warn' | 'error'; message: string; timestamp: Date }>>([]);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -203,6 +203,9 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
           activePipeline={pipelines[0] || null}
           isRunning={isRunning}
           debugMode={session.debugMode}
+          runtime={runtime}
+          eventBus={runtime.eventBus}
+          canvasId={runtime.canvasId}
           onSelectWidget={onSelectWidget}
         />
 

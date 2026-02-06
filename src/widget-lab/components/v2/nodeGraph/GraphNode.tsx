@@ -356,6 +356,7 @@ export interface PlannedGraphNodeComponentProps {
   isSelected: boolean;
   onSelect: () => void;
   onGenerate?: () => void;
+  onConfirm?: () => void;
   onDragStart?: (e: React.MouseEvent) => void;
   isDragging?: boolean;
   onPortDragStart?: (portId: string, portType: 'input' | 'output', e: React.MouseEvent) => void;
@@ -393,6 +394,7 @@ export const PlannedGraphNodeComponent: React.FC<PlannedGraphNodeComponentProps>
   isSelected,
   onSelect,
   onGenerate,
+  onConfirm,
   onDragStart,
   isDragging,
   onPortDragStart,
@@ -402,6 +404,7 @@ export const PlannedGraphNodeComponent: React.FC<PlannedGraphNodeComponentProps>
 }) => {
   const statusColor = getStatusColor(node.plannedStatus);
   const canGenerate = node.plannedStatus === 'described';
+  const canConfirm = node.plannedStatus === 'generated';
 
   return (
     <div
@@ -589,6 +592,38 @@ export const PlannedGraphNodeComponent: React.FC<PlannedGraphNodeComponentProps>
             }} />
             Generating...
           </div>
+        )}
+
+        {/* Add to Canvas button - shows when widget is generated */}
+        {canConfirm && onConfirm && (
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              onConfirm();
+            }}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 6,
+              width: '100%',
+              marginTop: 8,
+              padding: '6px 12px',
+              background: 'linear-gradient(135deg, #10B981 0%, #059669 100%)',
+              border: 'none',
+              borderRadius: 6,
+              fontSize: 11,
+              fontWeight: 500,
+              color: '#fff',
+              cursor: 'pointer',
+              transition: 'opacity 0.15s',
+            }}
+            onMouseEnter={(e) => { e.currentTarget.style.opacity = '0.9'; }}
+            onMouseLeave={(e) => { e.currentTarget.style.opacity = '1'; }}
+          >
+            <SNIcon name="check" size="xs" />
+            Add to Canvas
+          </button>
         )}
       </div>
 

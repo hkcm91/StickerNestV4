@@ -83,3 +83,43 @@ export type {
   PortActivity,
   DataPacket,
 } from './useActivityStore';
+
+// Widget Lab V2 Extracted Hooks
+export { useWidgetLabState } from './useWidgetLabState';
+export type {
+  UseWidgetLabStateOptions,
+  UseWidgetLabStateReturn,
+} from './useWidgetLabState';
+
+export { usePipelineManagement } from './usePipelineManagement';
+export type {
+  PipelineBuildOptions as PipelineManagementBuildOptions,
+  PipelineBuildResult as PipelineManagementBuildResult,
+  UsePipelineManagementOptions,
+  UsePipelineManagementReturn,
+} from './usePipelineManagement';
+
+export { usePlannedNodes } from './usePlannedNodes';
+export type {
+  UsePlannedNodesOptions,
+  UsePlannedNodesReturn,
+} from './usePlannedNodes';
+
+export { useAIEngagement } from './useAIEngagement';
+export type {
+  UseAIEngagementOptions,
+  UseAIEngagementReturn,
+} from './useAIEngagement';
+
+export { useWidgetLabTimeline } from './useWidgetLabTimeline';
+export type {
+  UseWidgetLabTimelineOptions,
+  UseWidgetLabTimelineReturn,
+} from './useWidgetLabTimeline';
+
+export { useWidgetLabEffects } from './useWidgetLabEffects';
+export type {
+  SystemStatusState as WidgetLabSystemStatusState,
+  UseWidgetLabEffectsOptions,
+  UseWidgetLabEffectsReturn,
+} from './useWidgetLabEffects';

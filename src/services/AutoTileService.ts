@@ -100,6 +100,12 @@ export interface AutoTileRuleset {
     /** Bitmask -> tile for tiles at edge of elevation change */
     cliffEdge: Record<number, number>;
   };
+  /** Whether this terrain type is animated (e.g., water) */
+  animated?: boolean;
+  /** Animation frame tile indices */
+  animationFrames?: number[];
+  /** Duration of each animation frame in ms */
+  animationDuration?: number;
 }
 
 /**

@@ -121,10 +121,17 @@ export class MapLayerService implements MapLayerAPI {
     this.gridService = createGridService(this.config.grid);
     this.eventBus = createSpatialEventBus();
     this.cameraService = createMapCameraService(this.config.grid, this.eventBus);
-    this.entitySystem = createMapEntitySystem(this.gridService, this.eventBus, this.cameraService);
+    this.entitySystem = createMapEntitySystem(
+      this.gridService,
+      this.eventBus,
+      this.cameraService,
+      this.config.elevationHeight
+    );
     this.autoTileService = createAutoTileService();
     this.cliffService = createCliffService();
-    this.depthSorter = createTileDepthSorter(this.config.grid, this.config.elevationHeight);
+    this.depthSorter = createTileDepthSorter({
+      elevationWeight: this.config.elevationHeight * 10,
+    });
 
     // Set up walkability checker for pathfinding
     this.entitySystem.setWalkableChecker((col, row, elevation) => {
@@ -212,22 +219,44 @@ export class MapLayerService implements MapLayerAPI {
 
     // Update cliff service config if cliff tileset is defined
     if (map.cliffTileConfig) {
+      const cliffConfig = map.cliffTileConfig;
+      const frontIdx = cliffConfig.frontFaceIndex;
+      const leftIdx = cliffConfig.leftFaceIndex;
+      const rightIdx = cliffConfig.rightFaceIndex;
+      const frontLeftIdx = cliffConfig.frontLeftFaceIndex ?? frontIdx;
+      const frontRightIdx = cliffConfig.frontRightFaceIndex ?? frontIdx;
+
+      // Build height-to-sprite mappings (default: same sprite for all heights 1-5)
+      const buildFaceMap = (idx: number): Record<number, number> => ({
+        1: idx, 2: idx, 3: idx, 4: idx, 5: idx,
+      });
+
+      const shadingIntensity = cliffConfig.shadingIntensity ?? 0.3;
+      const enableShading = cliffConfig.enableShading !== false;
+
       this.cliffService.setConfig({
-        elevationHeight: this.config.elevationHeight,
-        cliffTilesetId: map.cliffTileConfig.tilesetId,
+        elevationHeight: map.elevationHeight ?? this.config.elevationHeight,
+        cliffTilesetId: cliffConfig.tilesetId,
         faceSprites: {
-          front: [map.cliffTileConfig.frontFaceIndex],
-          left: [map.cliffTileConfig.leftFaceIndex],
-          right: [map.cliffTileConfig.rightFaceIndex],
-          frontLeft: [map.cliffTileConfig.frontFaceIndex],
-          frontRight: [map.cliffTileConfig.frontFaceIndex],
+          front: buildFaceMap(frontIdx),
+          left: buildFaceMap(leftIdx),
+          right: buildFaceMap(rightIdx),
+          frontLeft: buildFaceMap(frontLeftIdx),
+          frontRight: buildFaceMap(frontRightIdx),
+          backLeft: buildFaceMap(leftIdx),
+          backRight: buildFaceMap(rightIdx),
         },
-        faceShading: {
-          front: 0.85,
-          left: 0.65,
-          right: 1.0,
-          frontLeft: 0.75,
-          frontRight: 0.9,
+        faceShading: enableShading ? {
+          front: 1.0,
+          left: 1.0 - shadingIntensity,
+          right: 1.0 + (shadingIntensity * 0.5),
+          frontLeft: 1.0 - (shadingIntensity * 0.5),
+          frontRight: 1.0 + (shadingIntensity * 0.25),
+          backLeft: 1.0 - shadingIntensity,
+          backRight: 1.0 + (shadingIntensity * 0.5),
+        } : {
+          front: 1.0, left: 1.0, right: 1.0,
+          frontLeft: 1.0, frontRight: 1.0, backLeft: 1.0, backRight: 1.0,
         },
       });
     }
@@ -276,7 +305,10 @@ export class MapLayerService implements MapLayerAPI {
     }
 
     if (config.elevationHeight !== undefined) {
-      this.depthSorter = createTileDepthSorter(this.config.grid, config.elevationHeight);
+      this.depthSorter = createTileDepthSorter({
+        elevationWeight: config.elevationHeight * 10,
+      });
+      this.entitySystem.setElevationHeight(config.elevationHeight);
     }
 
     this.notifyStateChange();

@@ -30,9 +30,9 @@
  * └────┴────┴────┴────┴────┴────┴────┴────┴────┴────┴────┴────┴────┴────┴────┴────┘
  */
 
-import type { TilesetDefinition, TileMap, TileMapLayer, Tile, TileProperties } from '../types/tileMap';
-import type { AutoTileRuleset } from '../services/AutoTileService';
-import type { CliffRenderConfig } from '../services/CliffService';
+import type { TilesetDefinition, TileMap, TileMapLayer, Tile, TileProperties } from '../../types/tileMap';
+import type { AutoTileRuleset } from '../../services/AutoTileService';
+import type { CliffRenderConfig } from '../../services/CliffService';
 
 // ============================================================================
 // Tileset Definitions
@@ -287,10 +287,10 @@ export const DECORATION_TILES = {
 export const GRASS_AUTOTILE_RULES: AutoTileRuleset = {
   id: 'grass-4bit',
   name: 'Grass Auto-Tile (4-bit)',
-  type: '4bit',
+  mode: '4bit',
   tilesetId: 'terrain-iso-v1',
   terrainType: 'grass',
-  bitmaskToTileIndex: {
+  bitmaskToTile: {
     0b0000: TERRAIN_TILES.GRASS.FULL,      // No neighbors (isolated)
     0b0001: TERRAIN_TILES.GRASS.TOP,       // North only
     0b0010: TERRAIN_TILES.GRASS.RIGHT,     // East only
@@ -317,10 +317,10 @@ export const GRASS_AUTOTILE_RULES: AutoTileRuleset = {
 export const DIRT_AUTOTILE_RULES: AutoTileRuleset = {
   id: 'dirt-4bit',
   name: 'Dirt Auto-Tile (4-bit)',
-  type: '4bit',
+  mode: '4bit',
   tilesetId: 'terrain-iso-v1',
   terrainType: 'dirt',
-  bitmaskToTileIndex: {
+  bitmaskToTile: {
     0b0000: TERRAIN_TILES.DIRT.FULL,
     0b0001: TERRAIN_TILES.DIRT.TOP,
     0b0010: TERRAIN_TILES.DIRT.FULL,
@@ -347,10 +347,10 @@ export const DIRT_AUTOTILE_RULES: AutoTileRuleset = {
 export const WATER_AUTOTILE_RULES: AutoTileRuleset = {
   id: 'water-4bit',
   name: 'Water Auto-Tile (4-bit)',
-  type: '4bit',
+  mode: '4bit',
   tilesetId: 'terrain-iso-v1',
   terrainType: 'water',
-  bitmaskToTileIndex: {
+  bitmaskToTile: {
     0b0000: TERRAIN_TILES.WATER.FULL,
     0b0001: TERRAIN_TILES.WATER.TOP,
     0b0010: TERRAIN_TILES.WATER.FULL,
@@ -386,23 +386,29 @@ export const WATER_AUTOTILE_RULES: AutoTileRuleset = {
 
 /**
  * Cliff rendering configuration for the terrain tileset
+ * faceSprites maps height difference to tile index
  */
 export const TERRAIN_CLIFF_CONFIG: CliffRenderConfig = {
   elevationHeight: 16, // Pixels per elevation level
   cliffTilesetId: 'terrain-iso-v1',
   faceSprites: {
-    front: [TERRAIN_TILES.CLIFF.FRONT],     // Height 1
-    left: [TERRAIN_TILES.CLIFF.LEFT],
-    right: [TERRAIN_TILES.CLIFF.RIGHT],
-    frontLeft: [TERRAIN_TILES.CLIFF.FRONT_LEFT],
-    frontRight: [TERRAIN_TILES.CLIFF.FRONT_RIGHT],
+    // Height difference -> tile index mapping
+    front: { 1: TERRAIN_TILES.CLIFF.FRONT, 2: TERRAIN_TILES.CLIFF.FRONT, 3: TERRAIN_TILES.CLIFF.FRONT },
+    left: { 1: TERRAIN_TILES.CLIFF.LEFT, 2: TERRAIN_TILES.CLIFF.LEFT, 3: TERRAIN_TILES.CLIFF.LEFT },
+    right: { 1: TERRAIN_TILES.CLIFF.RIGHT, 2: TERRAIN_TILES.CLIFF.RIGHT, 3: TERRAIN_TILES.CLIFF.RIGHT },
+    frontLeft: { 1: TERRAIN_TILES.CLIFF.FRONT_LEFT, 2: TERRAIN_TILES.CLIFF.FRONT_LEFT, 3: TERRAIN_TILES.CLIFF.FRONT_LEFT },
+    frontRight: { 1: TERRAIN_TILES.CLIFF.FRONT_RIGHT, 2: TERRAIN_TILES.CLIFF.FRONT_RIGHT, 3: TERRAIN_TILES.CLIFF.FRONT_RIGHT },
+    backLeft: { 1: TERRAIN_TILES.CLIFF.BOTTOM_LEFT, 2: TERRAIN_TILES.CLIFF.BOTTOM_LEFT, 3: TERRAIN_TILES.CLIFF.BOTTOM_LEFT },
+    backRight: { 1: TERRAIN_TILES.CLIFF.BOTTOM_RIGHT, 2: TERRAIN_TILES.CLIFF.BOTTOM_RIGHT, 3: TERRAIN_TILES.CLIFF.BOTTOM_RIGHT },
   },
   faceShading: {
-    front: 0.85,      // Slightly shaded
-    left: 0.65,       // Darker (away from sun)
-    right: 1.0,       // Full brightness (toward sun)
-    frontLeft: 0.75,  // In between
-    frontRight: 0.92, // Slightly lit
+    front: 0.85,       // Slightly shaded
+    left: 0.65,        // Darker (away from sun)
+    right: 1.0,        // Full brightness (toward sun)
+    frontLeft: 0.75,   // In between
+    frontRight: 0.92,  // Slightly lit
+    backLeft: 0.7,     // Back corner, darker
+    backRight: 0.95,   // Back corner, slightly lit
   },
 };
 
@@ -474,6 +480,7 @@ export function createSampleMap(): TileMap {
   const groundLayer: TileMapLayer = {
     id: 'ground',
     name: 'Ground',
+    type: 'tile',
     zIndex: 0,
     visible: true,
     opacity: 1,
@@ -484,6 +491,7 @@ export function createSampleMap(): TileMap {
   const decorationLayer: TileMapLayer = {
     id: 'decorations',
     name: 'Decorations',
+    type: 'object',
     zIndex: 1,
     visible: true,
     opacity: 1,
@@ -557,6 +565,7 @@ export function createSampleMap(): TileMap {
     };
   }
 
+  const now = Date.now();
   return {
     id: 'sample-map',
     name: 'Sample Isometric Map',
@@ -577,6 +586,8 @@ export function createSampleMap(): TileMap {
       leftFaceIndex: TERRAIN_TILES.CLIFF.LEFT,
       rightFaceIndex: TERRAIN_TILES.CLIFF.RIGHT,
     },
+    createdAt: now,
+    updatedAt: now,
   };
 }
 

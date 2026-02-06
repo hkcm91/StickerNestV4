@@ -25,7 +25,7 @@ import type {
   EntityMoveEvent,
 } from '../types/mapLayer';
 import type { GridCoord } from '../types/spatial';
-import { createIGridService, type IIGridService } from './IGridService';
+import { createGridService, type IGridService } from './GridService';
 import { getSpatialEventBus, SpatialEventBus } from './SpatialEventBus';
 import { getMapCameraService, MapCameraService } from './MapCameraService';
 
@@ -82,6 +82,7 @@ function nodeKey(col: number, row: number, elevation: number): string {
 export class MapEntitySystem {
   private entities: Map<string, MapEntity> = new Map();
   private gridService: IGridService;
+  private elevationHeight: number = 16;
   private eventBus: SpatialEventBus;
   private cameraService: MapCameraService;
 
@@ -108,11 +109,20 @@ export class MapEntitySystem {
   constructor(
     gridService?: IGridService,
     eventBus?: SpatialEventBus,
-    cameraService?: MapCameraService
+    cameraService?: MapCameraService,
+    elevationHeight?: number
   ) {
     this.gridService = gridService || createGridService();
     this.eventBus = eventBus || getSpatialEventBus();
     this.cameraService = cameraService || getMapCameraService();
+    this.elevationHeight = elevationHeight ?? 16;
+  }
+
+  /**
+   * Set the elevation height (pixels per elevation unit)
+   */
+  setElevationHeight(height: number): void {
+    this.elevationHeight = height;
   }
 
   // ============================================================================
@@ -208,7 +218,7 @@ export class MapEntitySystem {
     const worldPos = this.gridService.gridToWorldWithElevation(
       entity.position,
       entity.position.elevation,
-      16
+      this.elevationHeight
     );
     this.cameraService.updateEntityPosition(entity.id, worldPos);
 
@@ -320,7 +330,7 @@ export class MapEntitySystem {
       const worldPos = this.gridService.gridToWorldWithElevation(
         updated.position,
         updated.position.elevation,
-        16
+        this.elevationHeight
       );
       this.cameraService.updateEntityPosition(entityId, worldPos);
     }
@@ -936,9 +946,10 @@ export function getMapEntitySystem(): MapEntitySystem {
 export function createMapEntitySystem(
   gridService?: IGridService,
   eventBus?: SpatialEventBus,
-  cameraService?: MapCameraService
+  cameraService?: MapCameraService,
+  elevationHeight?: number
 ): MapEntitySystem {
-  return new MapEntitySystem(gridService, eventBus, cameraService);
+  return new MapEntitySystem(gridService, eventBus, cameraService, elevationHeight);
 }
 
 export default MapEntitySystem;

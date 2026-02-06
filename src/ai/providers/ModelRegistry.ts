@@ -879,11 +879,11 @@ MODEL_PRESETS['default'] = MODEL_PRESETS['llama-3.1-70b'];
 
 /** Default model for each task type */
 export const TASK_MODEL_DEFAULTS: Record<TaskType, string> = {
-  widget: 'llama-3.1-70b',
-  modify: 'llama-3.1-405b',
-  pipeline: 'llama-3.1-405b',
-  security: 'codellama-70b',
-  chat: 'llama-3-8b',
+  widget: 'claude-sonnet-4',
+  modify: 'claude-sonnet-4',
+  pipeline: 'claude-sonnet-4',
+  security: 'claude-3.5-sonnet',
+  chat: 'claude-3.5-haiku',
 };
 
 /**
@@ -892,34 +892,34 @@ export const TASK_MODEL_DEFAULTS: Record<TaskType, string> = {
  */
 export const TASK_FALLBACK_CHAINS: Record<TaskType, string[]> = {
   widget: [
-    'llama-3.1-70b',      // Primary: Replicate Llama 3.1
-    'qwen-2.5-coder-32b', // Fallback 1: Qwen Coder
-    'codellama-70b',      // Fallback 2: CodeLlama
-    'llama-3.1-8b',       // Fallback 3: Fast Llama
+    'claude-sonnet-4',    // Primary: Best Claude for code
+    'claude-3.5-sonnet',  // Fallback 1: Previous gen
+    'gpt-4o',             // Fallback 2: OpenAI
+    'llama-3.1-70b',      // Fallback 3: Replicate
   ],
   modify: [
-    'llama-3.1-405b',     // Primary: Best quality
-    'llama-3.1-70b',      // Fallback 1: Good quality
-    'qwen-2.5-72b',       // Fallback 2: Qwen
-    'codellama-70b',      // Fallback 3: CodeLlama
+    'claude-sonnet-4',    // Primary: Best quality
+    'claude-3.5-sonnet',  // Fallback 1
+    'gpt-4o',             // Fallback 2: OpenAI
+    'llama-3.1-405b',     // Fallback 3: Replicate
   ],
   pipeline: [
-    'llama-3.1-405b',     // Primary: Best reasoning
-    'llama-3.1-70b',      // Fallback 1
-    'qwen-2.5-72b',       // Fallback 2
-    'mixtral-8x7b',       // Fallback 3
+    'claude-sonnet-4',    // Primary: Best reasoning
+    'claude-3-opus',      // Fallback 1: Strongest Claude
+    'gpt-4o',             // Fallback 2: OpenAI
+    'llama-3.1-405b',     // Fallback 3: Replicate
   ],
   security: [
-    'codellama-70b',      // Primary: Code-focused
-    'qwen-2.5-coder-32b', // Fallback 1: Coder
-    'llama-3.1-70b',      // Fallback 2: General
-    'codellama-34b',      // Fallback 3: Smaller CodeLlama
+    'claude-3.5-sonnet',  // Primary: Claude for security
+    'claude-sonnet-4',    // Fallback 1
+    'gpt-4o',             // Fallback 2
+    'codellama-70b',      // Fallback 3: Code-focused
   ],
   chat: [
-    'llama-3-8b',         // Primary: Fast
-    'llama-3.1-8b',       // Fallback 1
-    'mistral-7b',         // Fallback 2
-    'llama-2-7b',         // Fallback 3
+    'claude-3.5-haiku',   // Primary: Fast Claude
+    'gpt-4o-mini',        // Fallback 1: Fast GPT
+    'llama-3-8b',         // Fallback 2: Replicate
+    'mistral-7b',         // Fallback 3
   ],
 };
 
@@ -928,10 +928,10 @@ export const TASK_FALLBACK_CHAINS: Record<TaskType, string[]> = {
  * Used when checking availability across providers
  */
 export const PROVIDER_PRIORITY: ProviderType[] = [
-  'replicate',   // Primary: Most models available
+  'anthropic',   // Primary: Claude models (best for code)
   'openai',      // Fallback 1: GPT models
-  'anthropic',   // Fallback 2: Claude models
-  'google',      // Fallback 3: Gemini models
+  'google',      // Fallback 2: Gemini models
+  'replicate',   // Fallback 3: Open source models
 ];
 
 /** Local storage key for custom models */

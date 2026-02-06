@@ -67,6 +67,8 @@ export interface TilesetDefinition {
   columns: number;
   /** Number of rows in the tileset */
   rows: number;
+  /** Total number of tiles (computed: columns * rows) */
+  tileCount?: number;
   /** Optional spacing between tiles in source image */
   spacing?: number;
   /** Optional margin around tileset in source image */
@@ -75,14 +77,24 @@ export interface TilesetDefinition {
   tileProperties?: Record<number, TileProperties>;
   /** Cliff rendering configuration for elevation system */
   cliffConfig?: CliffTileConfig;
+  /** Custom properties for the tileset */
+  properties?: Record<string, unknown>;
   /** Creation timestamp */
-  createdAt: number;
+  createdAt?: number;
   /** Last update timestamp */
-  updatedAt: number;
+  updatedAt?: number;
 }
 
 /** Properties that can be associated with a specific tile in a tileset */
 export interface TileProperties {
+  /** Display name for the tile/terrain */
+  name?: string;
+  /** Terrain type identifier (e.g., 'grass', 'water', 'cliff') */
+  terrainType?: string;
+  /** Whether entities can walk on this tile */
+  walkable?: boolean;
+  /** Movement cost multiplier (1.0 = normal, 2.0 = half speed, Infinity = blocked) */
+  movementCost?: number;
   /** Is this tile solid/collidable? */
   solid?: boolean;
   /** Collision shape (for non-rectangular collision) */
@@ -118,19 +130,16 @@ export type CliffFace = 'front' | 'left' | 'right' | 'front-left' | 'front-right
 export interface CliffTileConfig {
   /** Tileset containing cliff face sprites */
   tilesetId: string;
-  /** Tile index for each cliff face type, keyed by height difference (1, 2, 3...) */
-  faces: {
-    /** Front-facing cliff tiles by height difference */
-    front: Record<number, number>;
-    /** Left-facing cliff tiles by height difference */
-    left: Record<number, number>;
-    /** Right-facing cliff tiles by height difference */
-    right: Record<number, number>;
-    /** Front-left corner cliff tiles by height difference */
-    frontLeft: Record<number, number>;
-    /** Front-right corner cliff tiles by height difference */
-    frontRight: Record<number, number>;
-  };
+  /** Tile index for front-facing cliff (south face in isometric view) */
+  frontFaceIndex: number;
+  /** Tile index for left-facing cliff (west face in isometric view) */
+  leftFaceIndex: number;
+  /** Tile index for right-facing cliff (east face in isometric view) */
+  rightFaceIndex: number;
+  /** Optional: Tile index for front-left corner cliff */
+  frontLeftFaceIndex?: number;
+  /** Optional: Tile index for front-right corner cliff */
+  frontRightFaceIndex?: number;
   /** Whether to shade cliff faces (darker on left, lighter on right) */
   enableShading?: boolean;
   /** Shading intensity 0-1 (default: 0.3) */
@@ -219,6 +228,10 @@ export interface TileMap {
   canvasId?: string;
   /** World position offset (for multi-map worlds) */
   worldOffset?: { x: number; y: number };
+  /** Cliff tile configuration for elevation rendering */
+  cliffTileConfig?: CliffTileConfig;
+  /** Pixel height per elevation unit for isometric rendering (default: 16) */
+  elevationHeight?: number;
   /** Creation timestamp */
   createdAt: number;
   /** Last update timestamp */
@@ -337,31 +350,35 @@ export function createTileMap(
 ): TileMap {
   const now = Date.now();
   const id = generateTileMapId();
+  const { name, layers, createdAt, updatedAt, ...rest } = overrides;
 
   return {
     ...DEFAULT_TILEMAP,
+    ...rest,
     id,
-    name: overrides.name,
-    layers: [
-      createTileMapLayer({ name: 'Ground', zIndex: 0 }),
-      createTileMapLayer({ name: 'Objects', zIndex: 1 }),
+    name,
+    layers: layers ?? [
+      createTileMapLayer({ name: 'Ground', zIndex: 0, type: 'tile' }),
+      createTileMapLayer({ name: 'Objects', zIndex: 1, type: 'object' }),
     ],
-    createdAt: now,
-    updatedAt: now,
-    ...overrides,
+    createdAt: createdAt ?? now,
+    updatedAt: updatedAt ?? now,
   };
 }
 
 /** Create a new tilemap layer with defaults */
 export function createTileMapLayer(
-  overrides: Partial<TileMapLayer> & { name: string; zIndex: number }
+  overrides: Partial<TileMapLayer> & { name: string; zIndex: number; type?: TileMapLayer['type'] }
 ): TileMapLayer {
+  const { name, zIndex, type, ...rest } = overrides;
+
   return {
     ...DEFAULT_LAYER,
-    id: generateLayerId(),
-    name: overrides.name,
-    zIndex: overrides.zIndex,
-    ...overrides,
+    ...rest,
+    id: rest.id ?? generateLayerId(),
+    name,
+    zIndex,
+    type: type ?? 'tile',
   };
 }
 

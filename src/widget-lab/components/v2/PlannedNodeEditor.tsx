@@ -33,6 +33,7 @@ export interface PlannedNodeEditorProps {
   parentContext?: GenerationContext['parentInfo'];
   onUpdate: (updates: Partial<PlannedNode>) => void;
   onGenerate: () => void;
+  onConfirm?: () => void;
   onRemove: () => void;
   isGenerating: boolean;
 }
@@ -62,6 +63,7 @@ export const PlannedNodeEditor: React.FC<PlannedNodeEditorProps> = ({
   parentContext,
   onUpdate,
   onGenerate,
+  onConfirm,
   onRemove,
   isGenerating,
 }) => {
@@ -71,6 +73,9 @@ export const PlannedNodeEditor: React.FC<PlannedNodeEditorProps> = ({
   const canGenerate = plannedNode.description.trim().length > 10 &&
     plannedNode.status !== 'generating' &&
     plannedNode.status !== 'generated';
+
+  // Check if can confirm (widget has been generated)
+  const canConfirm = plannedNode.status === 'generated' && !!plannedNode.generatedDraftId;
 
   // Handle input changes
   const handleNameChange = useCallback((name: string) => {
@@ -506,45 +511,71 @@ export const PlannedNodeEditor: React.FC<PlannedNodeEditorProps> = ({
         >
           <SNIcon name="trash2" size="sm" />
         </button>
-        <button
-          onClick={onGenerate}
-          disabled={!canGenerate || isGenerating}
-          style={{
-            flex: 1,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 8,
-            padding: '10px 16px',
-            background: canGenerate ? theme.accentPurple : theme.bg.tertiary,
-            border: 'none',
-            borderRadius: 6,
-            color: canGenerate ? 'white' : theme.text.tertiary,
-            fontSize: 13,
-            fontWeight: 500,
-            cursor: canGenerate ? 'pointer' : 'not-allowed',
-            opacity: isGenerating ? 0.7 : 1,
-          }}
-        >
-          {isGenerating ? (
-            <>
-              <span style={{
-                width: 14,
-                height: 14,
-                border: '2px solid rgba(255,255,255,0.3)',
-                borderTopColor: 'white',
-                borderRadius: '50%',
-                animation: 'spin 0.8s linear infinite',
-              }} />
-              Generating...
-            </>
-          ) : (
-            <>
-              <SNIcon name="play" size="sm" />
-              Generate Widget
-            </>
-          )}
-        </button>
+
+        {/* Show Confirm button when generated, otherwise show Generate button */}
+        {canConfirm && onConfirm ? (
+          <button
+            onClick={onConfirm}
+            style={{
+              flex: 1,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 8,
+              padding: '10px 16px',
+              background: 'linear-gradient(135deg, #10B981 0%, #059669 100%)',
+              border: 'none',
+              borderRadius: 6,
+              color: 'white',
+              fontSize: 13,
+              fontWeight: 500,
+              cursor: 'pointer',
+            }}
+          >
+            <SNIcon name="check" size="sm" />
+            Add to Canvas
+          </button>
+        ) : (
+          <button
+            onClick={onGenerate}
+            disabled={!canGenerate || isGenerating}
+            style={{
+              flex: 1,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 8,
+              padding: '10px 16px',
+              background: canGenerate ? theme.accentPurple : theme.bg.tertiary,
+              border: 'none',
+              borderRadius: 6,
+              color: canGenerate ? 'white' : theme.text.tertiary,
+              fontSize: 13,
+              fontWeight: 500,
+              cursor: canGenerate ? 'pointer' : 'not-allowed',
+              opacity: isGenerating ? 0.7 : 1,
+            }}
+          >
+            {isGenerating ? (
+              <>
+                <span style={{
+                  width: 14,
+                  height: 14,
+                  border: '2px solid rgba(255,255,255,0.3)',
+                  borderTopColor: 'white',
+                  borderRadius: '50%',
+                  animation: 'spin 0.8s linear infinite',
+                }} />
+                Generating...
+              </>
+            ) : (
+              <>
+                <SNIcon name="play" size="sm" />
+                Generate Widget
+              </>
+            )}
+          </button>
+        )}
       </div>
 
       <style>{`

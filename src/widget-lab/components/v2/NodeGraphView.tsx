@@ -72,6 +72,7 @@ export interface NodeGraphViewProps {
   onSelectPlannedNode?: (nodeId: string) => void;
   onAddPlannedChild?: (parentId: string | null) => void;
   onGeneratePlannedNode?: (nodeId: string) => void;
+  onConfirmPlannedNode?: (nodeId: string) => void;
   onNodePositionChange?: (nodeId: string, position: { x: number; y: number }) => void;
   onCreateConnection?: (from: { nodeId: string; portId: string }, to: { nodeId: string; portId: string }) => void;
   pipelines?: Pipeline[];
@@ -115,6 +116,7 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
   onSelectPlannedNode,
   onAddPlannedChild,
   onGeneratePlannedNode,
+  onConfirmPlannedNode,
   onNodePositionChange,
   onCreateConnection,
   pipelines = [],
@@ -1454,6 +1456,7 @@ export const NodeGraphView: React.FC<NodeGraphViewProps> = ({
               isSelected={session.plannedNodes.selectedPlannedId === node.id}
               onSelect={() => onSelectPlannedNode?.(node.id)}
               onGenerate={() => onGeneratePlannedNode?.(node.id)}
+              onConfirm={() => onConfirmPlannedNode?.(node.id)}
               onDragStart={(e) => handleNodeDragStart(node.id, e)}
               isDragging={dragState?.type === 'node' && dragState.nodeId === node.id}
               onPortDragStart={(portId, portType, e) => handleConnectionDragStart(node.id, portId, portType, e)}

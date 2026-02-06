@@ -71,20 +71,24 @@ export const LabWidgetRenderer = forwardRef<LabWidgetRendererRef, LabWidgetRende
   function LabWidgetRenderer(
     {
       widget,
-      manifest,
+      manifest: manifestProp,
       eventBus,
       isRunning = false,
       debugMode = false,
-      generatedHtml,
+      generatedHtml: generatedHtmlProp,
       onError,
       onReady,
     },
     ref
   ) {
+    // Check for generated content in widget metadata (for AI-generated widgets)
+    const generatedContent = widget.metadata?.generatedContent;
+    const generatedHtml = generatedHtmlProp || generatedContent?.html;
+    const manifest = manifestProp || generatedContent?.manifest;
+
     // Refs
     const containerRef = useRef<HTMLDivElement>(null);
     const sandboxRef = useRef<WidgetSandboxHost | null>(null);
-    const mountedRef = useRef(false);
 
     // State
     const [renderState, setRenderState] = useState<RenderState>('loading');
@@ -110,17 +114,20 @@ export const LabWidgetRenderer = forwardRef<LabWidgetRendererRef, LabWidgetRende
         // Check for builtin widget
         const builtin = BUILTIN_WIDGETS[widget.widgetDefId];
 
-        // Determine asset base URL
-        const isBuiltin = !!builtin;
-        const assetBaseUrl = isBuiltin
-          ? `/widgets/${widget.widgetDefId}`
-          : `/widgets/${widget.widgetDefId}`;
-
         // Resolve builtin HTML (can be string or lazy function)
         let builtinHtml: string | undefined;
         if (builtin?.html) {
           builtinHtml = typeof builtin.html === 'function' ? builtin.html() : builtin.html;
         }
+
+        // Determine asset base URL
+        const source = widget.metadata?.source;
+        const hasInlineHtml = Boolean(generatedHtml || builtinHtml);
+        const assetBaseUrl = hasInlineHtml
+          ? ''
+          : source === 'local'
+            ? `/test-widgets/${widget.widgetDefId}`
+            : `/widgets/${widget.widgetDefId}`;
 
         // Create sandbox host
         const sandbox = WidgetSandboxHost.fromConfig(
@@ -130,13 +137,6 @@ export const LabWidgetRenderer = forwardRef<LabWidgetRendererRef, LabWidgetRende
             assetBaseUrl,
             debugEnabled: debugMode,
             generatedHtml: generatedHtml || builtinHtml,
-            canvasContext: {
-              mode: 'view',
-              width: 1200,
-              height: 800,
-              zoom: 1,
-              theme: 'dark',
-            },
           },
           eventBus
         );
@@ -167,10 +167,15 @@ export const LabWidgetRenderer = forwardRef<LabWidgetRendererRef, LabWidgetRende
     // LIFECYCLE
     // ==========================================================================
 
-    // Mount sandbox on initial render
+    // Mount sandbox when manifest becomes available
     useEffect(() => {
-      if (!mountedRef.current) {
-        mountedRef.current = true;
+      // Skip if we already have a sandbox and nothing changed
+      if (sandboxRef.current) {
+        return;
+      }
+
+      // Only create sandbox if we have a manifest
+      if (manifest) {
         createSandbox();
       }
 
@@ -180,9 +185,8 @@ export const LabWidgetRenderer = forwardRef<LabWidgetRendererRef, LabWidgetRende
           sandboxRef.current.destroy();
           sandboxRef.current = null;
         }
-        mountedRef.current = false;
       };
-    }, [createSandbox]);
+    }, [manifest, createSandbox]);
 
     // Handle size changes
     useEffect(() => {
@@ -213,44 +217,8 @@ export const LabWidgetRenderer = forwardRef<LabWidgetRendererRef, LabWidgetRende
     // RENDER STATES
     // ==========================================================================
 
-    // No manifest - widget not found
-    if (!manifest) {
-      return (
-        <div style={styles.stateContainer}>
-          <div style={styles.iconWrapper}>
-            <span style={{ fontSize: 24 }}>❓</span>
-          </div>
-          <div style={styles.stateTitle}>Widget Not Found</div>
-          <div style={styles.stateSubtitle}>{widget.widgetDefId}</div>
-        </div>
-      );
-    }
-
-    // Loading state
-    if (renderState === 'loading') {
-      return (
-        <div style={styles.stateContainer}>
-          <div style={styles.spinner} />
-          <div style={styles.stateTitle}>Loading Widget</div>
-          <div style={styles.stateSubtitle}>{manifest.name}</div>
-        </div>
-      );
-    }
-
-    // Error state
-    if (renderState === 'error') {
-      return (
-        <div style={styles.stateContainer}>
-          <div style={styles.iconWrapper}>
-            <span style={{ fontSize: 24, color: theme.error }}>⚠️</span>
-          </div>
-          <div style={{ ...styles.stateTitle, color: theme.error }}>Widget Error</div>
-          <div style={styles.stateSubtitle}>{errorMessage || 'Unknown error'}</div>
-        </div>
-      );
-    }
-
-    // Ready - render iframe container
+    // Always render the container - sandbox needs to mount to it
+    // State overlays are displayed on top during loading/error states
     return (
       <div
         ref={containerRef}
@@ -261,7 +229,38 @@ export const LabWidgetRenderer = forwardRef<LabWidgetRendererRef, LabWidgetRende
           overflow: 'hidden',
           background: 'transparent',
         }}
-      />
+      >
+        {/* No manifest - widget not found */}
+        {!manifest && (
+          <div style={styles.stateContainer}>
+            <div style={styles.iconWrapper}>
+              <span style={{ fontSize: 24 }}>❓</span>
+            </div>
+            <div style={styles.stateTitle}>Widget Not Found</div>
+            <div style={styles.stateSubtitle}>{widget.widgetDefId}</div>
+          </div>
+        )}
+
+        {/* Loading state overlay */}
+        {manifest && renderState === 'loading' && (
+          <div style={styles.stateContainer}>
+            <div style={styles.spinner} />
+            <div style={styles.stateTitle}>Loading Widget</div>
+            <div style={styles.stateSubtitle}>{manifest.name}</div>
+          </div>
+        )}
+
+        {/* Error state overlay */}
+        {manifest && renderState === 'error' && (
+          <div style={styles.stateContainer}>
+            <div style={styles.iconWrapper}>
+              <span style={{ fontSize: 24, color: theme.error }}>⚠️</span>
+            </div>
+            <div style={{ ...styles.stateTitle, color: theme.error }}>Widget Error</div>
+            <div style={styles.stateSubtitle}>{errorMessage || 'Unknown error'}</div>
+          </div>
+        )}
+      </div>
     );
   }
 );
@@ -272,6 +271,8 @@ export const LabWidgetRenderer = forwardRef<LabWidgetRendererRef, LabWidgetRende
 
 const styles: Record<string, React.CSSProperties> = {
   stateContainer: {
+    position: 'absolute',
+    inset: 0,
     width: '100%',
     height: '100%',
     display: 'flex',
@@ -281,6 +282,7 @@ const styles: Record<string, React.CSSProperties> = {
     background: 'linear-gradient(135deg, rgba(139, 92, 246, 0.1) 0%, rgba(168, 85, 247, 0.05) 100%)',
     padding: 16,
     gap: 8,
+    zIndex: 10,
   },
   iconWrapper: {
     width: 48,
