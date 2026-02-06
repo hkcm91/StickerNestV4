@@ -36,43 +36,26 @@ import type { RuntimeContext } from '../../runtime/RuntimeContext';
 import { X, Minimize2, Maximize2, Settings } from 'lucide-react';
 import { getAllBuiltinManifests } from '../../widgets/builtin';
 
-// Fetch built-in widget manifests
+// Fetch built-in widget manifests (using centralized cache with concurrency control)
 async function fetchBuiltinManifests(): Promise<WidgetListItem[]> {
+  const knownWidgets = [
+    'text-block', 'button-element', 'ping-sender', 'ping-receiver',
+    'color-sender', 'color-receiver', 'pipeline-button', 'pipeline-text',
+    'pipeline-timer', 'canvas-bg-color', 'shape-spawner', 'vector-canvas',
+    'vector-color-picker', 'vector-layers', 'vector-transform',
+  ];
+
   try {
-    // Try to get from the test-widgets folder
-    const response = await fetch('/test-widgets/');
-    if (!response.ok) return [];
-
-    // Parse the directory listing or use known widgets
-    const knownWidgets = [
-      'text-block', 'button-element', 'ping-sender', 'ping-receiver',
-      'color-sender', 'color-receiver', 'pipeline-button', 'pipeline-text',
-      'pipeline-timer', 'canvas-bg-color', 'shape-spawner', 'vector-canvas',
-      'vector-color-picker', 'vector-layers', 'vector-transform',
-    ];
-
-    const manifests: WidgetListItem[] = [];
-
-    for (const widget of knownWidgets) {
-      try {
-        const manifestRes = await fetch(`/test-widgets/${widget}/manifest.json`);
-        if (manifestRes.ok) {
-          const manifest: WidgetManifest = await manifestRes.json();
-          manifests.push({
-            id: manifest.id || widget,
-            manifest,
-            source: 'builtin',
-            category: detectCategory(manifest),
-            createdAt: Date.now(),
-            tags: manifest.tags,
-          });
-        }
-      } catch {
-        // Skip widgets that fail to load
-      }
-    }
-
-    return manifests;
+    const { fetchManifests } = await import('../../services/manifestCache');
+    const loaded = await fetchManifests(knownWidgets);
+    return loaded.map((manifest) => ({
+      id: manifest.id,
+      manifest,
+      source: 'builtin' as const,
+      category: detectCategory(manifest),
+      createdAt: Date.now(),
+      tags: manifest.tags,
+    }));
   } catch {
     return [];
   }

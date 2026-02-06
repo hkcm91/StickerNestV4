@@ -138,21 +138,11 @@ const HomePage: React.FC = () => {
     }
   }, []);
 
-  // Load test widgets
+  // Load test widgets (using centralized cache with concurrency control)
   useEffect(() => {
-    const loadTestWidgets = async () => {
-      try {
-        const res = await fetch('/test-widgets/index.json');
-        if (res.ok) {
-          const ids: string[] = await res.json();
-          const manifests = await Promise.all(ids.map(async (id: string) => {
-            try { const r = await fetch(`/test-widgets/${id}/manifest.json`); return r.ok ? await r.json() : null; } catch { return null; }
-          }));
-          setTestWidgetManifests(manifests.filter(Boolean));
-        }
-      } catch { }
-    };
-    loadTestWidgets();
+    import('../services/manifestCache').then(({ fetchAllTestManifests }) =>
+      fetchAllTestManifests().then((manifests) => setTestWidgetManifests(manifests))
+    ).catch(() => {});
   }, []);
 
   // Widget renderer

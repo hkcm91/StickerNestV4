@@ -74,15 +74,9 @@ const SharedCanvasPage: React.FC = () => {
             'photobooth-widget', 'slideshow-widget', 'color-sender', 'color-receiver',
           ];
         }
-        const manifests = await Promise.all(
-          widgetIds.map(async (id) => {
-            try {
-              const res = await fetch(`/test-widgets/${id}/manifest.json`);
-              return res.ok ? await res.json() : null;
-            } catch { return null; }
-          })
-        );
-        setTestWidgetManifests(manifests.filter((m): m is WidgetManifest => !!m));
+        const { fetchManifests } = await import('../services/manifestCache');
+        const manifests = await fetchManifests(widgetIds);
+        setTestWidgetManifests(manifests);
       } catch { console.warn('Failed to load test widgets'); }
     };
     loadTestWidgets();

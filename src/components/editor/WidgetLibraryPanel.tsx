@@ -345,27 +345,11 @@ export const WidgetLibraryPanel: React.FC<WidgetLibraryPanelProps> = ({
     []
   );
 
-  // Load local test widget manifests
+  // Load local test widget manifests (using centralized cache with concurrency control)
   useEffect(() => {
-    const loadLocalWidgets = async () => {
-      const loaded: WidgetManifest[] = [];
-
-      for (const id of LOCAL_TEST_WIDGET_IDS) {
-        try {
-          const response = await fetch(`/test-widgets/${id}/manifest.json`);
-          if (response.ok) {
-            const manifest = await response.json();
-            loaded.push(manifest);
-          }
-        } catch (err) {
-          console.warn(`Failed to load manifest for ${id}:`, err);
-        }
-      }
-
-      setLocalWidgets(loaded);
-    };
-
-    loadLocalWidgets();
+    import('../../services/manifestCache').then(({ fetchManifests }) =>
+      fetchManifests(LOCAL_TEST_WIDGET_IDS).then((loaded) => setLocalWidgets(loaded))
+    ).catch((err) => console.warn('Failed to load local widget manifests:', err));
   }, []);
 
   // Filter widgets based on search and category
