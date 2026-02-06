@@ -102,8 +102,15 @@ export async function saveCanvasToSupabase(data: CanvasData, passwordHash?: stri
     }
 
     return true;
-  } catch (error) {
-    console.error('[CanvasManager] Supabase save failed:', error);
+  } catch (error: any) {
+    console.error('[CanvasManager] Supabase save failed:', {
+      message: error?.message,
+      code: error?.code,
+      details: error?.details,
+      hint: error?.hint,
+      canvasId: data.canvas.id,
+      userId: data.canvas.userId,
+    });
     return false;
   }
 }

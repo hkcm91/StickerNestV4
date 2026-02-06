@@ -515,7 +515,7 @@ export class DashboardClient {
    * Create a new dashboard
    */
   async create(name: string, visibility: 'private' | 'unlisted' | 'public' = 'private'): Promise<SaveResult> {
-    const canvasId = `canvas-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 7)}`;
+    const canvasId = crypto.randomUUID();
     
     const state: DashboardState = {
       canvas: {
@@ -545,7 +545,7 @@ export class DashboardClient {
     }
 
     const original = result.dashboard;
-    const newCanvasId = `canvas-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 7)}`;
+    const newCanvasId = crypto.randomUUID();
     
     // Create ID mapping for widgets
     const widgetIdMap = new Map<string, string>();
@@ -607,7 +607,7 @@ export class DashboardClient {
       const state = JSON.parse(json) as DashboardState;
       
       // Generate new IDs to avoid conflicts
-      const newCanvasId = `canvas-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 7)}`;
+      const newCanvasId = crypto.randomUUID();
       state.canvas.id = newCanvasId;
       state.canvas.userId = this.userId;
       state.canvas.createdAt = new Date().toISOString();

@@ -297,7 +297,7 @@ const GalleryPage: React.FC = () => {
     try {
       if (isLocalDevMode) {
         // Create canvas and persist to localStorage
-        const canvasId = `canvas-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 7)}`;
+        const canvasId = crypto.randomUUID();
         const now = new Date().toISOString();
 
         const canvasData = {

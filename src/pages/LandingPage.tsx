@@ -337,7 +337,7 @@ const LandingPage: React.FC = () => {
   } = useCanvasManager(user?.id || 'demo-user');
 
   // Determine active canvas - create fresh one if no URL param
-  const [freshCanvasId] = useState(() => `canvas-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`);
+  const [freshCanvasId] = useState(() => crypto.randomUUID());
   const activeCanvasId = urlCanvasId || freshCanvasId;
   const activeCanvas = canvases.find(c => c.id === activeCanvasId);
 
