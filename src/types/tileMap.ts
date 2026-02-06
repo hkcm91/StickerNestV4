@@ -48,6 +48,62 @@ export interface TileWithPosition extends Tile {
 }
 
 // ============================================================================
+// Voxel Types (3D extension of tile system)
+// ============================================================================
+
+/** A voxel block type definition (extends the tile concept into 3D) */
+export interface VoxelBlockType {
+  /** Unique block type ID */
+  id: string;
+  /** Display name */
+  name: string;
+  /** Block color (hex string like '#4ade80') */
+  color: string;
+  /** Whether the block is transparent/see-through */
+  transparent?: boolean;
+  /** Whether entities can pass through this block */
+  passable?: boolean;
+  /** Optional opacity (0-1, for glass-like blocks) */
+  opacity?: number;
+  /** Optional texture from a tileset (for textured voxels) */
+  tilesetRef?: { tilesetId: string; tileIndex: number };
+  /** Custom properties */
+  metadata?: Record<string, unknown>;
+}
+
+/** A voxel palette — the set of block types available for a voxel map */
+export interface VoxelPalette {
+  /** Palette ID */
+  id: string;
+  /** Palette name */
+  name: string;
+  /** Block types indexed by ID */
+  blocks: VoxelBlockType[];
+  /** Currently selected block type ID */
+  activeBlockId?: string;
+}
+
+/** Default voxel block types for quick-start */
+export const DEFAULT_VOXEL_BLOCKS: VoxelBlockType[] = [
+  { id: 'stone', name: 'Stone', color: '#6b7280' },
+  { id: 'dirt', name: 'Dirt', color: '#92400e' },
+  { id: 'grass', name: 'Grass', color: '#4ade80' },
+  { id: 'wood', name: 'Wood', color: '#a16207' },
+  { id: 'sand', name: 'Sand', color: '#fcd34d' },
+  { id: 'water', name: 'Water', color: '#3b82f6', transparent: true, opacity: 0.7 },
+  { id: 'brick', name: 'Brick', color: '#dc2626' },
+  { id: 'snow', name: 'Snow', color: '#f1f5f9' },
+  { id: 'leaf', name: 'Leaf', color: '#22c55e', transparent: true, opacity: 0.9 },
+  { id: 'glass', name: 'Glass', color: '#e0f2fe', transparent: true, opacity: 0.3 },
+  { id: 'iron', name: 'Iron', color: '#9ca3af' },
+  { id: 'gold', name: 'Gold', color: '#eab308' },
+  { id: 'lava', name: 'Lava', color: '#f97316' },
+  { id: 'ice', name: 'Ice', color: '#bae6fd', transparent: true, opacity: 0.5 },
+  { id: 'obsidian', name: 'Obsidian', color: '#1e1b4b' },
+  { id: 'purple', name: 'Purple Crystal', color: '#a855f7', transparent: true, opacity: 0.8 },
+];
+
+// ============================================================================
 // Tileset Types
 // ============================================================================
 
@@ -196,6 +252,8 @@ export interface TileMapLayer {
   tintColor?: string;
   /** Pixel height per elevation unit for isometric rendering (default: 16) */
   elevationHeight?: number;
+  /** Elevation level this layer represents (for 3D voxel maps where each layer = one Z-level) */
+  elevationLevel?: number;
 }
 
 // ============================================================================
@@ -232,6 +290,12 @@ export interface TileMap {
   cliffTileConfig?: CliffTileConfig;
   /** Pixel height per elevation unit for isometric rendering (default: 16) */
   elevationHeight?: number;
+  /** Depth in tiles (Z-axis extent for 3D maps, default: 1 for 2D) */
+  depth?: number;
+  /** Tile depth in pixels (Z-axis tile size, for cubic voxels: tileWidth === tileHeight === tileDepth) */
+  tileDepth?: number;
+  /** Rendering mode for the map */
+  renderMode?: 'orthogonal' | 'isometric' | '3d-voxel' | '3d-dollhouse';
   /** Creation timestamp */
   createdAt: number;
   /** Last update timestamp */
@@ -248,6 +312,12 @@ export interface TileRegion {
   startY: number;
   endX: number;
   endY: number;
+}
+
+/** 3D region selection for volumetric batch operations */
+export interface TileRegion3D extends TileRegion {
+  startZ: number;
+  endZ: number;
 }
 
 /** Options for tile placement */
@@ -284,6 +354,8 @@ export const DEFAULT_MAP_WIDTH = 32;
 export const DEFAULT_MAP_HEIGHT = 32;
 /** Default pixel height per elevation unit for isometric rendering */
 export const DEFAULT_ELEVATION_HEIGHT = 16;
+export const DEFAULT_VOXEL_DEPTH = 32;
+export const DEFAULT_VOXEL_TILE_SIZE = 1;  // 1 unit per voxel in 3D space
 
 export const DEFAULT_LAYER: Omit<TileMapLayer, 'id' | 'name' | 'zIndex'> = {
   type: 'tile',

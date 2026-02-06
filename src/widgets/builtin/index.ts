@@ -221,8 +221,8 @@ import {
   StoryAudioRecorderWidget,
 } from './storybook';
 
-// Game Map Widget (Interactive Grid-Based Map Builder)
-import { GameMapBuiltinWidget } from './gamemap';
+// Game Map Widgets (Interactive Grid-Based Map Builder + Tile Studio + Collision Editor)
+import { GameMapBuiltinWidget, SpriteTileStudioBuiltinWidget, CollisionEditorBuiltinWidget, CharacterControllerBuiltinWidget, GameRunnerBuiltinWidget, VoxelEditorBuiltinWidget } from './gamemap';
 
 // Imaging Widgets (AI Image Generation)
 import { IMAGING_WIDGETS } from './imaging';
@@ -441,8 +441,13 @@ export const BUILTIN_WIDGETS: Record<string, BuiltinWidget> = {
   'stickernest.story-player': StoryPlayerWidget,
   'stickernest.story-audio-recorder': StoryAudioRecorderWidget,
 
-  // Game Map Widget (Interactive Grid-Based Map Builder)
+  // Game Map Widgets (Interactive Grid-Based Map Builder + Tile Studio + Collision Editor)
   'stickernest.game-map': GameMapBuiltinWidget,
+  'stickernest.sprite-tile-studio': SpriteTileStudioBuiltinWidget,
+  'stickernest.collision-editor': CollisionEditorBuiltinWidget,
+  'stickernest.character-controller': CharacterControllerBuiltinWidget,
+  'stickernest.game-runner': GameRunnerBuiltinWidget,
+  'stickernest.voxel-editor': VoxelEditorBuiltinWidget,
 
   // Imaging Widgets (AI Image Generation)
   ...IMAGING_WIDGETS,
@@ -642,8 +647,12 @@ export {
   StoryTextListWidget,
   StoryPlayerWidget,
   StoryAudioRecorderWidget,
-  // Game Map Widget
+  // Game Map Widgets
   GameMapBuiltinWidget,
+  SpriteTileStudioBuiltinWidget,
+  CollisionEditorBuiltinWidget,
+  CharacterControllerBuiltinWidget,
+  GameRunnerBuiltinWidget,
   // Imaging Widgets
   AIImageStudioWidget,
   // Notion Widgets

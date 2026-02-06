@@ -105,6 +105,11 @@ export const WIDGET_CLASSIFICATIONS: Record<string, WidgetClassification> = {
   // Game widgets
   'gamemap-widget': { function: 'editor', dataTypes: ['tiles'], domains: ['game', 'spatial'] },
   'tilemap-editor': { function: 'editor', dataTypes: ['tiles', 'image'], domains: ['game'] },
+  'sprite-tile-studio': { function: 'editor', dataTypes: ['tiles', 'image'], domains: ['game', 'creative'] },
+  'collision-editor': { function: 'editor', dataTypes: ['tiles', 'structured-data'], domains: ['game', 'spatial'] },
+  'character-controller': { function: 'editor', dataTypes: ['entities', 'structured-data'], domains: ['game', 'spatial'] },
+  'game-runner': { function: 'automation', dataTypes: ['structured-data', 'event'], domains: ['game', 'spatial'] },
+  'voxel-editor': { function: 'editor', dataTypes: ['tiles', '3d-model'], domains: ['game', 'creative', 'spatial'] },
   'inventory-grid': { function: 'display', dataTypes: ['items'], domains: ['game', 'commerce'] },
   'stat-display': { function: 'display', dataTypes: ['number', 'text'], domains: ['game'] },
   'dice-roller': { function: 'input', dataTypes: ['number', 'event'], domains: ['game'] },
