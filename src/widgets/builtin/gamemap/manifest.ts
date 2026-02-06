@@ -541,3 +541,113 @@ export const CharacterControllerManifest: WidgetManifest = {
     listens: ['entity:spawn', 'entity:moveTo', 'collision:exported'],
   },
 };
+
+/**
+ * Game Runner Widget - Scenario loader + trigger engine + fog of war + event log
+ *
+ * The TEST widget in the gamemap toolkit. Loads pre-built game scenarios
+ * into MapLayerService, runs trigger zones, manages fog of war, tracks
+ * objectives, and displays a real-time event log. Use alongside Sprite
+ * Tile Studio, Collision Editor, and Character Controller to test games.
+ */
+export const GameRunnerManifest: WidgetManifest = {
+  id: 'stickernest.game-runner',
+  name: 'Game Runner',
+  version: '1.0.0',
+  kind: 'interactive',
+  entry: 'GameRunnerWidget.tsx',
+  description:
+    'Game testing and orchestration panel. Load pre-built scenarios (tiles, collision, entities, triggers). Runs a trigger zone engine that fires events when entities enter zones. Controls fog of war with reveal radius. Tracks objectives and displays a real-time event log. The TEST layer for the gamemap widget suite.',
+  author: 'StickerNest',
+  tags: [
+    'game',
+    'scenario',
+    'runner',
+    'trigger',
+    'fog-of-war',
+    'event-log',
+    'objectives',
+    'testing',
+  ],
+  category: 'Design Tools',
+
+  inputs: {
+    'game:load': {
+      type: 'string',
+      description: 'Load a scenario by ID',
+    },
+    'game:start': {
+      type: 'boolean',
+      description: 'Start/stop the game',
+    },
+    'game:reset': {
+      type: 'boolean',
+      description: 'Reset the current scenario',
+    },
+    'fog:toggle': {
+      type: 'boolean',
+      description: 'Enable/disable fog of war',
+    },
+    'fog:radius': {
+      type: 'number',
+      description: 'Set fog of war reveal radius',
+    },
+  },
+
+  outputs: {
+    'game:loaded': {
+      type: 'object',
+      description: 'Emitted when scenario is loaded { scenarioId, name }',
+    },
+    'game:started': {
+      type: 'object',
+      description: 'Emitted when game starts',
+    },
+    'game:paused': {
+      type: 'object',
+      description: 'Emitted when game is paused',
+    },
+    'game:reset': {
+      type: 'object',
+      description: 'Emitted when game is reset',
+    },
+    'game:won': {
+      type: 'object',
+      description: 'Emitted when all objectives complete',
+    },
+    'trigger:zone': {
+      type: 'object',
+      description: 'Emitted when entity enters a trigger zone',
+    },
+    'trigger:objective': {
+      type: 'object',
+      description: 'Emitted when an objective is completed via trigger',
+    },
+  },
+
+  capabilities: {
+    draggable: true,
+    resizable: true,
+    rotatable: false,
+  },
+
+  io: {
+    inputs: ['game:load', 'game:start', 'game:reset', 'fog:toggle', 'fog:radius'],
+    outputs: ['game:loaded', 'game:started', 'game:paused', 'game:reset', 'game:won', 'trigger:zone', 'trigger:objective'],
+  },
+
+  size: {
+    width: 300,
+    height: 580,
+    minWidth: 260,
+    minHeight: 400,
+    maxWidth: 450,
+    maxHeight: 1000,
+    scaleMode: 'contain',
+  },
+
+  events: {
+    emits: ['game:loaded', 'game:started', 'game:paused', 'game:reset', 'game:won', 'trigger:zone', 'trigger:objective'],
+    listens: ['entity:interact', 'entity:moved', 'game:load', 'game:start', 'game:reset'],
+  },
+};
