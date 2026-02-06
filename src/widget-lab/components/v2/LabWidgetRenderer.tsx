@@ -90,6 +90,21 @@ export const LabWidgetRenderer = forwardRef<LabWidgetRendererRef, LabWidgetRende
     const containerRef = useRef<HTMLDivElement>(null);
     const sandboxRef = useRef<WidgetSandboxHost | null>(null);
 
+    // Refs for values that change frequently but should NOT trigger sandbox recreation.
+    // The widget object reference changes on every parent re-render (e.g. position/size
+    // updates during drag), and callback refs may be unstable. Using refs prevents the
+    // sandbox useEffect from re-running and destroying/recreating the iframe.
+    const widgetRef = useRef(widget);
+    widgetRef.current = widget;
+    const onErrorRef = useRef(onError);
+    onErrorRef.current = onError;
+    const onReadyRef = useRef(onReady);
+    onReadyRef.current = onReady;
+    const generatedHtmlRef = useRef(generatedHtml);
+    generatedHtmlRef.current = generatedHtml;
+    const manifestRef = useRef(manifest);
+    manifestRef.current = manifest;
+
     // State
     const [renderState, setRenderState] = useState<RenderState>('loading');
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -99,7 +114,11 @@ export const LabWidgetRenderer = forwardRef<LabWidgetRendererRef, LabWidgetRende
     // ==========================================================================
 
     const createSandbox = useCallback(async () => {
-      if (!containerRef.current || !manifest) {
+      const currentWidget = widgetRef.current;
+      const currentManifest = manifestRef.current;
+      const currentGeneratedHtml = generatedHtmlRef.current;
+
+      if (!containerRef.current || !currentManifest) {
         setRenderState('not-found');
         return;
       }
@@ -112,7 +131,7 @@ export const LabWidgetRenderer = forwardRef<LabWidgetRendererRef, LabWidgetRende
 
       try {
         // Check for builtin widget
-        const builtin = BUILTIN_WIDGETS[widget.widgetDefId];
+        const builtin = BUILTIN_WIDGETS[currentWidget.widgetDefId];
 
         // Resolve builtin HTML (can be string or lazy function)
         let builtinHtml: string | undefined;
@@ -121,22 +140,22 @@ export const LabWidgetRenderer = forwardRef<LabWidgetRendererRef, LabWidgetRende
         }
 
         // Determine asset base URL
-        const source = widget.metadata?.source;
-        const hasInlineHtml = Boolean(generatedHtml || builtinHtml);
+        const source = currentWidget.metadata?.source;
+        const hasInlineHtml = Boolean(currentGeneratedHtml || builtinHtml);
         const assetBaseUrl = hasInlineHtml
           ? ''
           : source === 'local'
-            ? `/test-widgets/${widget.widgetDefId}`
-            : `/widgets/${widget.widgetDefId}`;
+            ? `/test-widgets/${currentWidget.widgetDefId}`
+            : `/widgets/${currentWidget.widgetDefId}`;
 
         // Create sandbox host
         const sandbox = WidgetSandboxHost.fromConfig(
           {
-            widgetInstance: widget,
-            manifest,
+            widgetInstance: currentWidget,
+            manifest: currentManifest,
             assetBaseUrl,
             debugEnabled: debugMode,
-            generatedHtml: generatedHtml || builtinHtml,
+            generatedHtml: currentGeneratedHtml || builtinHtml,
           },
           eventBus
         );
@@ -144,7 +163,7 @@ export const LabWidgetRenderer = forwardRef<LabWidgetRendererRef, LabWidgetRende
         // Set debug callback
         sandbox.setDebugCallback((msg) => {
           if (debugMode) {
-            console.log(`[LabWidget:${manifest.name}]`, msg.level, msg.message, msg.data);
+            console.log(`[LabWidget:${currentManifest.name}]`, msg.level, msg.message, msg.data);
           }
         });
 
@@ -153,42 +172,39 @@ export const LabWidgetRenderer = forwardRef<LabWidgetRendererRef, LabWidgetRende
 
         sandboxRef.current = sandbox;
         setRenderState('ready');
-        onReady?.();
+        onReadyRef.current?.();
       } catch (err) {
         const error = err instanceof Error ? err : new Error('Failed to create widget sandbox');
         console.error('[LabWidgetRenderer] Error creating sandbox:', error);
         setRenderState('error');
         setErrorMessage(error.message);
-        onError?.(error);
+        onErrorRef.current?.(error);
       }
-    }, [widget, manifest, eventBus, debugMode, generatedHtml, onError, onReady]);
+    }, [eventBus, debugMode]);
 
     // ==========================================================================
     // LIFECYCLE
     // ==========================================================================
 
-    // Mount sandbox when manifest becomes available
+    // Mount sandbox when the widget identity or manifest changes.
+    // Uses stable identity values (widget.id, widgetDefId, manifest.id) instead of
+    // object references to prevent unnecessary iframe destruction/recreation.
     useEffect(() => {
-      // Skip if we already have a sandbox and nothing changed
-      if (sandboxRef.current) {
-        return;
-      }
-
-      // Only create sandbox if we have a manifest
       if (manifest) {
         createSandbox();
       }
 
       return () => {
-        // Cleanup on unmount
+        // Cleanup on unmount or identity change
         if (sandboxRef.current) {
           sandboxRef.current.destroy();
           sandboxRef.current = null;
         }
       };
-    }, [manifest, createSandbox]);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [widget.id, widget.widgetDefId, manifest?.id, manifest?.version, eventBus, debugMode]);
 
-    // Handle size changes
+    // Handle size changes without recreating the sandbox
     useEffect(() => {
       if (sandboxRef.current && renderState === 'ready') {
         sandboxRef.current.sendResize(widget.width, widget.height);
