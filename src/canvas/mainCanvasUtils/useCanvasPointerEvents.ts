@@ -14,6 +14,8 @@ import type { CanvasMode } from './types';
 import { getWidgetLayout } from './helpers';
 import { useActiveTool, useToolStore } from '../../state/useToolStore';
 import { useCanvasStore } from '../../state/useCanvasStore';
+import { useTileMapStore } from '../../state/useTileMapStore';
+import { useSelectionStore } from '../../state/useSelectionStore';
 
 interface Viewport {
   zoom: number;
@@ -98,6 +100,22 @@ export function useCanvasPointerEvents({
     activeTool.category === 'image' ||
     activeTool.category === 'button';
 
+  // Check if a widget is actively being edited (e.g., tilemap painting).
+  // When a widget is in edit mode, suppress canvas navigation to prevent
+  // panning conflicts with the widget's own interaction handlers.
+  const activeEditId = useSelectionStore(state => state.activeEditId);
+  const tileMapActiveTool = useTileMapStore(state => state.editor.activeTool);
+  const hasTileMapBrush = useTileMapStore(state => state.editor.brush.tiles.length > 0);
+  const isEditingWidget = !!activeEditId;
+  const hasTileMapPlacementTool = isEditingWidget && (
+    tileMapActiveTool === 'brush' ||
+    tileMapActiveTool === 'eraser' ||
+    tileMapActiveTool === 'fill' ||
+    tileMapActiveTool === 'line' ||
+    tileMapActiveTool === 'rectangle' ||
+    tileMapActiveTool === 'eyedropper'
+  );
+
   // Check if hand or zoom tool is active
   const isHandTool = activeTool.category === 'hand' || activeTool.category === 'pan';
   const isZoomTool = activeTool.category === 'zoom';
@@ -125,8 +143,10 @@ export function useCanvasPointerEvents({
       return;
     }
 
-    // Left click with creation tool = don't pan, wait for click
-    if (e.button === 0 && mode === 'edit' && isCreationTool) {
+    // Left click with creation tool or active tilemap tool = don't pan, wait for click
+    // When the user has a tile/entity selected for placement, suppress navigation
+    // to prevent panning when they intend to place content
+    if (e.button === 0 && mode === 'edit' && (isCreationTool || hasTileMapPlacementTool)) {
       isToolClickRef.current = true;
       toolClickPosRef.current = { x: e.clientX, y: e.clientY };
       // Don't prevent default or start panning - let the click event fire
@@ -163,7 +183,7 @@ export function useCanvasPointerEvents({
       (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
       e.preventDefault();
     }
-  }, [navHook, mode, stickerHook, viewport, setSelectedIds, deselectEntities, isCreationTool, isZoomTool, zoomMode, zoom, containerRef]);
+  }, [navHook, mode, stickerHook, viewport, setSelectedIds, deselectEntities, isCreationTool, hasTileMapPlacementTool, isZoomTool, zoomMode, zoom, containerRef]);
 
   const handleCanvasPointerMove = useCallback((e: React.PointerEvent) => {
     // If we started a tool click but user is dragging, convert to pan
