@@ -762,7 +762,7 @@ export function CharacterControllerWidget() {
                           display: 'flex', alignItems: 'center', justifyContent: 'center',
                         }}
                       >
-                        \u{1F3AF}
+                        {'\u{1F3AF}'}
                       </button>
 
                       {/* Remove */}
