@@ -235,6 +235,10 @@ export function GameMapWidget({
   // Mouse handlers
   const handleMouseDown = useCallback(
     (e: React.MouseEvent<HTMLCanvasElement>) => {
+      // Stop propagation to prevent parent canvas (MainCanvas/WidgetWrapper)
+      // from intercepting clicks and starting a pan or drag
+      e.stopPropagation();
+
       if (readOnly) return;
 
       const canvas = canvasRef.current;
@@ -259,6 +263,11 @@ export function GameMapWidget({
 
   const handleMouseMove = useCallback(
     (e: React.MouseEvent<HTMLCanvasElement>) => {
+      // Stop propagation during painting to prevent parent canvas panning
+      if (isPainting) {
+        e.stopPropagation();
+      }
+
       if (!isPainting || readOnly) return;
 
       const canvas = canvasRef.current;
