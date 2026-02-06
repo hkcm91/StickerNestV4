@@ -187,7 +187,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               where: { id: purchase.itemId },
             });
 
-            if (item) {
+            if (item && item.creatorId) {
               try {
                 await db.creatorAccount.updateMany({
                   where: { userId: item.creatorId },

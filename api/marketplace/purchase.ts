@@ -113,7 +113,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           owned: !!purchase,
           purchase: purchase ? {
             id: purchase.id,
-            purchasedAt: purchase.createdAt,
+            purchasedAt: purchase.purchasedAt,
             purchaseType: purchase.purchaseType,
           } : null,
         },

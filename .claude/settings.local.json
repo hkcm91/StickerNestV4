@@ -185,7 +185,11 @@
       "Bash(gh pr edit 112 --title \"StickerNest V1.5 Release Preparation\" --body \"$\\(cat <<''EOF''\n## Summary\n\n- **Version bump to V1.5** - Rebrand from V4/V2 to unified V1.5 release\n- **Core spatial systems** - Grid, TileMap, and SceneGraph integration for spatial canvas\n- **Widget Lab** - New widget development tools with draft history, undo/redo, and pipeline planner\n- **NodeGraphView** - Visual node graph for widget connections and pipelines\n- **Debug components** - Enhanced debugging tools and dropdown menu\n- **Spatial environments** - Improved ColorfulStarfieldEnvironment with bokeh particles\n- **Native 3D widgets** - Extended support for games, navigation, media, and environment widgets\n\n## Key Files Changed\n\n### New Components\n- `WidgetLab/` - Complete widget development panel\n- `NodeGraphView/` - Visual pipeline editor\n- `DraftWidgetPreview/` - Code editor with test data panel\n- `TileMapRenderer/` - Tile-based spatial rendering\n- `DebugDropdownMenu/` - Debug tools dropdown\n\n### New Services\n- `GridService.ts` - Multi-grid coordinate transforms\n- `TileMapService.ts` - Tile map management\n- `WidgetLabService.ts` - Widget generation with AI prompts\n- `SpawnCommandHandler.ts` - Runtime widget spawning\n\n### Core Systems\n- `useTileMapStore.ts` - TileMap state management\n- `useScenePhysicsStore.ts` - Physics integration\n- Slot migration utilities for data format upgrades\n\n## Test plan\n\n- [ ] Verify app loads with new version displayed\n- [ ] Test Widget Lab panel opens and generates widgets\n- [ ] Test NodeGraphView renders pipeline connections\n- [ ] Verify spatial mode with starfield environment\n- [ ] Check native 3D widgets render correctly in VR/AR\n\n🤖 Generated with [Claude Code]\\(https://claude.com/claude-code\\)\nEOF\n\\)\")",
       "Bash(git tag:*)",
       "Bash(npm search:*)",
-      "Bash(tree:*)"
+      "Bash(tree:*)",
+      "mcp__claude_ai_Vercel__deploy_to_vercel",
+      "mcp__claude_ai_Vercel__list_teams",
+      "mcp__claude_ai_Vercel__list_projects",
+      "mcp__claude_ai_Vercel__list_deployments"
     ],
     "deny": [],
     "ask": []
