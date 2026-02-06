@@ -594,7 +594,7 @@ const UserProfilePage: React.FC = () => {
 
     try {
       if (isLocalDevMode) {
-        const canvasId = `canvas-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 7)}`;
+        const canvasId = crypto.randomUUID();
         const now = new Date().toISOString();
 
         const canvasData = {
@@ -649,7 +649,7 @@ const UserProfilePage: React.FC = () => {
           return;
         }
 
-        const canvasId = `canvas-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 7)}`;
+        const canvasId = crypto.randomUUID();
         const now = new Date().toISOString();
 
         const canvasData = {
@@ -688,7 +688,8 @@ const UserProfilePage: React.FC = () => {
           setNewCanvasName('');
           navigate(`/create/${newCanvas.id}`);
         } else {
-          setError('Failed to save canvas to Supabase. Please try again.');
+          console.error('[UserProfile] Canvas save failed. Check browser console for Supabase error details.');
+          setError('Failed to save canvas to Supabase. Check console for details.');
         }
         return; // Always return in Supabase-only mode
       }

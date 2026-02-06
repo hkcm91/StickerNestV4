@@ -16,9 +16,9 @@ export function generateSlug(length = 8): string {
   return result;
 }
 
-/** Generate a canvas ID */
+/** Generate a canvas ID (UUID format required by Supabase schema) */
 export function generateCanvasId(): string {
-  return `canvas-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 7)}`;
+  return crypto.randomUUID();
 }
 
 // ==================
