@@ -1,13 +1,16 @@
 /**
  * StickerNest v2 - Default Layout
- * Responsive layout that adapts to mobile and desktop
- * Uses SNIcon components for consistent iconography
+ * Responsive layout with industry-standard mobile experience:
+ * - Bottom navigation bar on mobile
+ * - Swipe-to-close sidebar drawer
+ * - Compact header optimized for touch
+ * - Proper dvh viewport handling
  */
 
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { useViewport, useTouchDevice } from '../hooks/useResponsive';
-import { MobileNav, MobileHeader, MobileBottomSheet, type MobileTab } from '../components/MobileNav';
+import { MobileNav, type MobileTab } from '../components/MobileNav';
 import { SNIcon, type IconName } from '../shared-ui/SNIcon';
 import { SNIconButton } from '../shared-ui/SNIconButton';
 import { useThemeStore } from '../state/useThemeStore';
@@ -43,7 +46,7 @@ const mobileTabToAppTab = (tab: MobileTab): AppTab => {
         case 'library': return 'library';
         case 'debug': return 'debug';
         case 'settings': return 'settings';
-        case 'ai': return 'canvas'; // AI opens sidebar, stays on canvas
+        case 'ai': return 'canvas';
         case 'lab': return 'lab';
         default: return 'canvas';
     }
@@ -87,6 +90,14 @@ const NAV_GROUPS: NavGroup[] = [
     },
 ];
 
+// Mobile bottom nav height including safe area
+const MOBILE_NAV_HEIGHT = 56;
+const MOBILE_HEADER_HEIGHT = 44;
+const DESKTOP_HEADER_HEIGHT = 50;
+const SIDEBAR_WIDTH_MOBILE = 280;
+const SIDEBAR_WIDTH_DESKTOP = 220;
+const SWIPE_CLOSE_THRESHOLD = 80;
+
 // ==========================================
 // Sidebar Navigation Item Component
 // ==========================================
@@ -101,97 +112,60 @@ const SidebarNavItem: React.FC<SidebarNavItemProps> = ({ item, isActive, onClick
     const [isHovered, setIsHovered] = useState(false);
     const [isPressed, setIsPressed] = useState(false);
 
-    const baseStyle: React.CSSProperties = {
-        padding: '10px 12px',
-        textAlign: 'left',
-        background: 'transparent',
-        color: 'var(--sn-text-secondary, #94a3b8)',
-        border: '1px solid transparent',
-        borderRadius: 10,
-        cursor: 'pointer',
-        fontWeight: 450,
-        fontSize: 13,
-        display: 'flex',
-        alignItems: 'center',
-        gap: 10,
-        transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
-        transform: 'scale(1)',
-        position: 'relative',
-        overflow: 'hidden',
-        width: '100%',
-    };
-
-    const activeStyle: React.CSSProperties = isActive ? {
-        background: 'rgba(139, 92, 246, 0.12)',
-        backdropFilter: 'blur(8px)',
-        WebkitBackdropFilter: 'blur(8px)',
-        color: 'var(--sn-accent-primary, #8b5cf6)',
-        fontWeight: 600,
-        border: '1px solid rgba(139, 92, 246, 0.25)',
-        boxShadow: '0 0 20px rgba(139, 92, 246, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.05)',
-    } : {};
-
-    const hoverStyle: React.CSSProperties = isHovered && !isActive ? {
-        background: 'rgba(255, 255, 255, 0.04)',
-        backdropFilter: 'blur(4px)',
-        WebkitBackdropFilter: 'blur(4px)',
-        border: '1px solid rgba(255, 255, 255, 0.06)',
-        color: 'var(--sn-text-primary, #e2e8f0)',
-        transform: 'translateX(3px)',
-    } : {};
-
-    const pressedStyle: React.CSSProperties = isPressed ? {
-        transform: 'scale(0.98)',
-        transition: 'transform 0.05s ease',
-    } : {};
-
     return (
         <button
             className="sn-touch-target sn-sidebar-nav-item"
             style={{
-                ...baseStyle,
-                ...activeStyle,
-                ...hoverStyle,
-                ...pressedStyle,
+                padding: '12px 12px',
+                textAlign: 'left',
+                background: isActive
+                    ? 'rgba(139, 92, 246, 0.12)'
+                    : isHovered
+                        ? 'rgba(255, 255, 255, 0.04)'
+                        : 'transparent',
+                color: isActive
+                    ? 'var(--sn-accent-primary, #8b5cf6)'
+                    : isHovered
+                        ? 'var(--sn-text-primary, #e2e8f0)'
+                        : 'var(--sn-text-secondary, #94a3b8)',
+                border: isActive
+                    ? '1px solid rgba(139, 92, 246, 0.25)'
+                    : '1px solid transparent',
+                borderRadius: 10,
+                cursor: 'pointer',
+                fontWeight: isActive ? 600 : 450,
+                fontSize: 14,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 10,
+                transition: 'all 0.15s ease',
+                transform: isPressed ? 'scale(0.98)' : 'scale(1)',
+                position: 'relative',
+                overflow: 'hidden',
+                width: '100%',
+                minHeight: 44, // touch target
             }}
             onClick={onClick}
             onMouseEnter={() => setIsHovered(true)}
             onMouseLeave={() => { setIsHovered(false); setIsPressed(false); }}
             onMouseDown={() => setIsPressed(true)}
             onMouseUp={() => setIsPressed(false)}
+            onTouchStart={() => setIsPressed(true)}
+            onTouchEnd={() => setIsPressed(false)}
             aria-current={isActive ? 'page' : undefined}
             title={item.description}
         >
-            {/* Glass shine effect on active */}
-            {isActive && (
-                <span
-                    style={{
-                        position: 'absolute',
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        height: '50%',
-                        background: 'linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, transparent 100%)',
-                        borderRadius: '10px 10px 0 0',
-                        pointerEvents: 'none',
-                    }}
-                />
-            )}
-            {/* Icon with subtle background */}
             <span
                 style={{
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    width: 28,
-                    height: 28,
-                    borderRadius: 7,
+                    width: 32,
+                    height: 32,
+                    borderRadius: 8,
                     background: isActive
                         ? 'rgba(139, 92, 246, 0.2)'
-                        : isHovered
-                            ? 'rgba(255, 255, 255, 0.06)'
-                            : 'rgba(255, 255, 255, 0.03)',
-                    transition: 'all 0.2s ease',
+                        : 'rgba(255, 255, 255, 0.03)',
                     flexShrink: 0,
                 }}
             >
@@ -200,13 +174,10 @@ const SidebarNavItem: React.FC<SidebarNavItemProps> = ({ item, isActive, onClick
                     size="sm"
                     style={{
                         color: isActive ? 'var(--sn-accent-primary, #8b5cf6)' : 'currentColor',
-                        transition: 'color 0.15s ease, transform 0.15s ease',
-                        transform: isHovered ? 'scale(1.1)' : 'scale(1)',
                     }}
                 />
             </span>
             <span style={{ flex: 1, textAlign: 'left' }}>{item.label}</span>
-            {/* Active indicator dot */}
             {isActive && (
                 <span
                     style={{
@@ -265,80 +236,70 @@ const SidebarGroup: React.FC<SidebarGroupProps> = ({ label, children }) => (
 );
 
 // ==========================================
-// Desktop Tab Button Component
+// Swipe-to-close hook for sidebar drawer
 // ==========================================
 
-interface DesktopTabButtonProps {
-    tab: AppTab;
-    isActive: boolean;
-    onClick: () => void;
+function useSidebarSwipe(
+    isOpen: boolean,
+    onClose: () => void,
+    sidebarRef: React.RefObject<HTMLElement | null>,
+) {
+    const touchStartX = useRef(0);
+    const touchCurrentX = useRef(0);
+    const isDragging = useRef(false);
+    const [dragOffset, setDragOffset] = useState(0);
+
+    useEffect(() => {
+        if (!isOpen) {
+            setDragOffset(0);
+            return;
+        }
+
+        const sidebar = sidebarRef.current;
+        if (!sidebar) return;
+
+        const handleTouchStart = (e: TouchEvent) => {
+            touchStartX.current = e.touches[0].clientX;
+            touchCurrentX.current = e.touches[0].clientX;
+            isDragging.current = false;
+        };
+
+        const handleTouchMove = (e: TouchEvent) => {
+            touchCurrentX.current = e.touches[0].clientX;
+            const deltaX = touchCurrentX.current - touchStartX.current;
+
+            // Only allow dragging left (to close)
+            if (deltaX < -10) {
+                isDragging.current = true;
+                setDragOffset(Math.min(0, deltaX));
+                e.preventDefault();
+            }
+        };
+
+        const handleTouchEnd = () => {
+            if (isDragging.current) {
+                const deltaX = touchCurrentX.current - touchStartX.current;
+                if (deltaX < -SWIPE_CLOSE_THRESHOLD) {
+                    onClose();
+                }
+                setDragOffset(0);
+            }
+            isDragging.current = false;
+        };
+
+        sidebar.addEventListener('touchstart', handleTouchStart, { passive: true });
+        sidebar.addEventListener('touchmove', handleTouchMove, { passive: false });
+        sidebar.addEventListener('touchend', handleTouchEnd, { passive: true });
+
+        return () => {
+            sidebar.removeEventListener('touchstart', handleTouchStart);
+            sidebar.removeEventListener('touchmove', handleTouchMove);
+            sidebar.removeEventListener('touchend', handleTouchEnd);
+        };
+    }, [isOpen, onClose, sidebarRef]);
+
+    return dragOffset;
 }
-
-const DesktopTabButton: React.FC<DesktopTabButtonProps> = ({ tab, isActive, onClick }) => {
-    const [isHovered, setIsHovered] = useState(false);
-    const [isPressed, setIsPressed] = useState(false);
-
-    const baseStyle: React.CSSProperties = {
-        padding: '8px 16px',
-        background: 'transparent',
-        color: 'var(--sn-text-secondary)',
-        border: 'none',
-        borderRadius: 8,
-        cursor: 'pointer',
-        fontWeight: 400,
-        fontSize: 14,
-        display: 'flex',
-        alignItems: 'center',
-        gap: 8,
-        transition: 'all 0.15s cubic-bezier(0.4, 0, 0.2, 1)',
-        position: 'relative',
-    };
-
-    const activeStyle: React.CSSProperties = isActive ? {
-        background: 'var(--sn-accent-primary)',
-        color: 'white',
-        fontWeight: 600,
-        boxShadow: 'var(--sn-shadow-glow)',
-    } : {};
-
-    const hoverStyle: React.CSSProperties = isHovered && !isActive ? {
-        background: 'var(--sn-glass-bg-light)',
-        color: 'var(--sn-text-primary)',
-    } : {};
-
-    const pressedStyle: React.CSSProperties = isPressed ? {
-        transform: 'scale(0.96)',
-        transition: 'transform 0.05s ease',
-    } : {};
-
-    return (
-        <button
-            className="sn-touch-target sn-desktop-tab"
-            style={{
-                ...baseStyle,
-                ...activeStyle,
-                ...hoverStyle,
-                ...pressedStyle,
-            }}
-            onClick={onClick}
-            onMouseEnter={() => setIsHovered(true)}
-            onMouseLeave={() => { setIsHovered(false); setIsPressed(false); }}
-            onMouseDown={() => setIsPressed(true)}
-            onMouseUp={() => setIsPressed(false)}
-            aria-current={isActive ? 'page' : undefined}
-        >
-            <SNIcon
-                name={getTabIcon(tab)}
-                size="sm"
-                style={{
-                    transition: 'transform 0.15s ease',
-                    transform: isHovered || isActive ? 'scale(1.1)' : 'scale(1)',
-                }}
-            />
-            {getTabTitle(tab)}
-        </button>
-    );
-};
 
 // ==========================================
 // Main DefaultLayout Component
@@ -348,16 +309,15 @@ export const DefaultLayout: React.FC<DefaultLayoutProps> = ({ children, activeTa
     const { isMobile, isTablet } = useViewport();
     const { hasTouch } = useTouchDevice();
     const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-    const [isMenuOpen, setIsMenuOpen] = useState(false);
     const navigate = useNavigate();
     const location = useLocation();
+    const sidebarRef = useRef<HTMLElement>(null);
 
     // Get canvas data for navbar display
     const { canvasId: urlCanvasId } = useParams<{ canvasId?: string }>();
     const { profile } = useAuth();
     const userId = profile?.id || 'demo-user-123';
     const { canvases, currentCanvasId, isLoading: canvasLoading } = useCanvasManager(userId);
-    // Added defensive check for store hydration
     const storeCanvasId = useCanvasStore(state => state?.canvasId ?? '');
     const activeCanvasId = urlCanvasId || currentCanvasId || storeCanvasId || 'canvas-1';
     const currentCanvas = canvases.find(c => c.id === activeCanvasId);
@@ -366,10 +326,32 @@ export const DefaultLayout: React.FC<DefaultLayoutProps> = ({ children, activeTa
     const currentTheme = useThemeStore((s) => s.currentTheme);
     const hasParallaxBackground = currentTheme?.appBackground?.type === 'parallax';
 
-    // On mobile and tablet, use compact sidebar (hamburger menu)
     const showCompactSidebar = isMobile || isTablet;
+    const headerHeight = isMobile ? MOBILE_HEADER_HEIGHT : DESKTOP_HEADER_HEIGHT;
 
-    // Handle navigation item click - either change tab or navigate to route
+    // Close sidebar when navigating on mobile
+    useEffect(() => {
+        if (showCompactSidebar) {
+            setIsSidebarOpen(false);
+        }
+    }, [location.pathname, showCompactSidebar]);
+
+    // Prevent body scroll when sidebar is open on mobile
+    useEffect(() => {
+        if (showCompactSidebar && isSidebarOpen) {
+            document.body.style.overflow = 'hidden';
+            return () => { document.body.style.overflow = ''; };
+        }
+    }, [showCompactSidebar, isSidebarOpen]);
+
+    const closeSidebar = useCallback(() => setIsSidebarOpen(false), []);
+    const dragOffset = useSidebarSwipe(
+        showCompactSidebar && isSidebarOpen,
+        closeSidebar,
+        sidebarRef,
+    );
+
+    // Handle navigation item click
     const handleNavItemClick = useCallback((item: NavItem) => {
         if (item.route) {
             navigate(item.route);
@@ -379,7 +361,6 @@ export const DefaultLayout: React.FC<DefaultLayoutProps> = ({ children, activeTa
         if (showCompactSidebar) setIsSidebarOpen(false);
     }, [navigate, onTabChange, showCompactSidebar]);
 
-    // Check if a nav item is active
     const isNavItemActive = useCallback((item: NavItem): boolean => {
         if (item.route) {
             return location.pathname === item.route || location.pathname.startsWith(item.route + '/');
@@ -387,41 +368,51 @@ export const DefaultLayout: React.FC<DefaultLayoutProps> = ({ children, activeTa
         return activeTab === item.id;
     }, [activeTab, location.pathname]);
 
-    const handleMobileTabChange = (tab: MobileTab) => {
+    const handleMobileTabChange = useCallback((tab: MobileTab) => {
         if (tab === 'ai') {
-            // AI tab should trigger AI sidebar in App.tsx
-            // For now, we'll emit a custom event or handle via props
             window.dispatchEvent(new CustomEvent('sn:toggle-ai-sidebar'));
             return;
         }
         onTabChange(mobileTabToAppTab(tab));
-    };
+    }, [onTabChange]);
 
-    // Same layout for all devices (mobile, tablet, desktop)
-    // DEBUG: Log render to confirm layout is showing
-    console.log('[DefaultLayout] 🟢 RENDER - BUILD 2026-01-19-v1', { isMobile, isTablet, showCompactSidebar });
+    // Sidebar transform for mobile drawer
+    const sidebarTransform = showCompactSidebar
+        ? isSidebarOpen
+            ? `translateX(${dragOffset}px)`
+            : 'translateX(-100%)'
+        : 'none';
 
     return (
         <div
+            className="sn-default-layout"
             style={{
                 display: 'flex',
                 flexDirection: 'column',
-                height: '100vh',
-                fontFamily: 'system-ui, sans-serif',
+                height: '100dvh',
+                fontFamily: 'system-ui, -apple-system, sans-serif',
                 background: hasParallaxBackground ? 'transparent' : 'var(--sn-bg-primary)',
                 position: 'relative',
+                overflow: 'hidden',
             }}
         >
             {hasParallaxBackground && <ThemedAppBackground />}
-            {/* Desktop Header - FORCE VISIBLE ON ALL DEVICES */}
+
+            {/* ====== HEADER ====== */}
             <header
                 style={{
-                    padding: '0 20px',
-                    height: 50,
-                    minHeight: 50,
-                    background: hasParallaxBackground ? 'var(--sn-glass-bg)' : 'var(--sn-bg-secondary, #1a1a2e)',
-                    backdropFilter: hasParallaxBackground ? 'blur(var(--sn-glass-blur-lg, 20px))' : undefined,
-                    WebkitBackdropFilter: hasParallaxBackground ? 'blur(var(--sn-glass-blur-lg, 20px))' : undefined,
+                    padding: isMobile ? '0 12px' : '0 20px',
+                    height: headerHeight,
+                    minHeight: headerHeight,
+                    background: hasParallaxBackground
+                        ? 'var(--sn-glass-bg)'
+                        : 'var(--sn-bg-secondary, #1a1a2e)',
+                    backdropFilter: hasParallaxBackground
+                        ? 'blur(var(--sn-glass-blur-lg, 20px))'
+                        : undefined,
+                    WebkitBackdropFilter: hasParallaxBackground
+                        ? 'blur(var(--sn-glass-blur-lg, 20px))'
+                        : undefined,
                     color: 'var(--sn-text-primary, #e2e8f0)',
                     display: 'flex',
                     alignItems: 'center',
@@ -429,13 +420,18 @@ export const DefaultLayout: React.FC<DefaultLayoutProps> = ({ children, activeTa
                     borderBottom: '1px solid var(--sn-border-primary, rgba(139, 92, 246, 0.3))',
                     flexShrink: 0,
                     position: 'relative',
-                    zIndex: 1000, // HIGH z-index to ensure visibility
-                    // FORCE visibility
-                    visibility: 'visible',
-                    opacity: 1,
+                    zIndex: 100,
                 }}
             >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1, overflow: 'hidden' }}>
+                {/* Left section */}
+                <div style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: isMobile ? 6 : 10,
+                    minWidth: 0,
+                    flex: 1,
+                    overflow: 'hidden',
+                }}>
                     {/* Hamburger for tablet/mobile */}
                     {showCompactSidebar && (
                         <SNIconButton
@@ -443,83 +439,69 @@ export const DefaultLayout: React.FC<DefaultLayoutProps> = ({ children, activeTa
                             variant="ghost"
                             size="md"
                             onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-                            tooltip="Toggle sidebar"
-                            aria-label="Toggle sidebar"
+                            tooltip="Menu"
+                            aria-label="Open menu"
+                            style={{ flexShrink: 0 }}
                         />
                     )}
-                    <h1 style={{ margin: 0, fontSize: '1.2rem', fontWeight: 600 }}>
-                        StickerNest v2
+                    <h1 style={{
+                        margin: 0,
+                        fontSize: isMobile ? '1rem' : '1.2rem',
+                        fontWeight: 600,
+                        whiteSpace: 'nowrap',
+                    }}>
+                        StickerNest
                     </h1>
-                    <span
-                        style={{
-                            fontSize: '0.75rem',
-                            color: 'var(--sn-accent-tertiary)',
-                            background: 'var(--sn-accent-primary-10)',
-                            padding: '2px 8px',
-                            borderRadius: 4,
-                        }}
-                    >
-                        Alpha
-                    </span>
-                    
-                    {/* Canvas Title and Size - shown when on canvas tab, hidden on mobile */}
-                    {activeTab === 'canvas' && !isMobile && (
+                    {!isMobile && (
+                        <span
+                            style={{
+                                fontSize: '0.7rem',
+                                color: 'var(--sn-accent-tertiary)',
+                                background: 'var(--sn-accent-primary-10)',
+                                padding: '2px 6px',
+                                borderRadius: 4,
+                                flexShrink: 0,
+                            }}
+                        >
+                            Alpha
+                        </span>
+                    )}
+
+                    {/* Canvas info - desktop/tablet only */}
+                    {activeTab === 'canvas' && !isMobile && currentCanvas && (
                         <>
-                            <div
-                                style={{
-                                    width: '1px',
-                                    height: '20px',
-                                    background: 'var(--sn-border-primary, rgba(139, 92, 246, 0.2))',
-                                    margin: '0 8px',
-                                }}
-                            />
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                                {currentCanvas ? (
-                                    <>
-                                        <h2 style={{ 
-                                            margin: 0, 
-                                            fontSize: '1rem', 
-                                            fontWeight: 600,
-                                            color: 'var(--sn-text-primary, #e2e8f0)',
-                                            whiteSpace: 'nowrap',
-                                            overflow: 'hidden',
-                                            textOverflow: 'ellipsis',
-                                            maxWidth: '300px',
-                                        }}>
-                                            {currentCanvas.name}
-                                        </h2>
-                                        <span
-                                            style={{
-                                                fontSize: '11px',
-                                                color: 'var(--sn-text-secondary, #94a3b8)',
-                                                fontFamily: 'monospace',
-                                                padding: '4px 8px',
-                                                background: 'rgba(139, 92, 246, 0.1)',
-                                                border: '1px solid rgba(139, 92, 246, 0.2)',
-                                                borderRadius: 4,
-                                                whiteSpace: 'nowrap',
-                                            }}
-                                        >
-                                            {currentCanvas.width || 1920} × {currentCanvas.height || 1080}
-                                        </span>
-                                    </>
-                                ) : (
-                                    <span style={{ 
-                                        fontSize: '0.875rem',
-                                        color: 'var(--sn-text-secondary, #94a3b8)',
-                                    }}>
-                                        {canvasLoading ? 'Loading...' : 'No canvas'}
-                                    </span>
-                                )}
-                            </div>
+                            <div style={{
+                                width: 1,
+                                height: 20,
+                                background: 'var(--sn-border-primary, rgba(139, 92, 246, 0.2))',
+                                margin: '0 8px',
+                                flexShrink: 0,
+                            }} />
+                            <h2 style={{
+                                margin: 0,
+                                fontSize: '0.9rem',
+                                fontWeight: 600,
+                                color: 'var(--sn-text-primary, #e2e8f0)',
+                                whiteSpace: 'nowrap',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                maxWidth: 200,
+                            }}>
+                                {currentCanvas.name}
+                            </h2>
                         </>
                     )}
                 </div>
 
-                {/* Header actions - quick access buttons */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-                    {/* Quick nav icons for key pages - hidden on mobile to save space */}
-                    {!isMobile && (
+                {/* Right section - actions */}
+                <div style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: isMobile ? 4 : 8,
+                    flexShrink: 0,
+                }}>
+                    {/* Quick nav icons - desktop only */}
+                    {!isMobile && !isTablet && (
                         <>
                             <SNIconButton
                                 icon="user"
@@ -545,406 +527,312 @@ export const DefaultLayout: React.FC<DefaultLayoutProps> = ({ children, activeTa
                                 tooltip="Favorites"
                                 aria-label="Favorites"
                             />
-                            <div style={{ width: 1, height: 20, background: 'var(--sn-border-primary)', margin: '0 4px' }} />
+                            <div style={{
+                                width: 1,
+                                height: 20,
+                                background: 'var(--sn-border-primary)',
+                                margin: '0 4px',
+                            }} />
                         </>
+                    )}
+                    {/* Widgets+ button on mobile (quick add) */}
+                    {isMobile && activeTab === 'canvas' && (
+                        <button
+                            onClick={() => onTabChange('library')}
+                            style={{
+                                padding: '6px 10px',
+                                background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.8), rgba(139, 92, 246, 0.8))',
+                                color: 'white',
+                                border: 'none',
+                                borderRadius: 8,
+                                fontSize: 12,
+                                fontWeight: 600,
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: 4,
+                                minHeight: 32,
+                            }}
+                        >
+                            <SNIcon name="add" size="xs" />
+                            Widgets
+                        </button>
                     )}
                     <ProfileButton size="sm" />
                 </div>
             </header>
 
-            <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
-                {/* Sidebar - collapsible on tablet */}
-                {(!showCompactSidebar || isSidebarOpen) && (
-                    <>
-                        {/* Backdrop for tablet sidebar */}
-                        {showCompactSidebar && isSidebarOpen && (
-                            <div
-                                className="sn-layout-backdrop"
-                                onClick={() => setIsSidebarOpen(false)}
-                                style={{
-                                    position: 'fixed',
-                                    inset: 0,
-                                    background: 'rgba(0, 0, 0, 0.5)',
-                                    backdropFilter: 'blur(4px)',
-                                    WebkitBackdropFilter: 'blur(4px)',
-                                    zIndex: 99,
-                                }}
-                                aria-hidden="true"
-                            />
-                        )}
+            {/* ====== MAIN AREA (sidebar + content) ====== */}
+            <div style={{ display: 'flex', flex: 1, overflow: 'hidden', position: 'relative' }}>
 
-                        <aside
-                            className="sn-layout-sidebar"
-                            style={{
-                                width: showCompactSidebar ? 280 : 220,
-                                background: 'linear-gradient(180deg, rgba(15, 15, 36, 0.85) 0%, rgba(15, 15, 36, 0.95) 100%)',
-                                borderRight: '1px solid rgba(139, 92, 246, 0.15)',
-                                display: 'flex',
-                                flexDirection: 'column',
-                                position: showCompactSidebar ? 'fixed' : 'relative',
-                                top: showCompactSidebar ? 50 : 0,
-                                left: 0,
-                                bottom: 0,
-                                zIndex: showCompactSidebar ? 100 : 1,
-                                backdropFilter: 'blur(24px) saturate(1.2)',
-                                WebkitBackdropFilter: 'blur(24px) saturate(1.2)',
-                                boxShadow: '4px 0 32px rgba(0, 0, 0, 0.3), inset 1px 0 0 rgba(255, 255, 255, 0.03)',
-                            }}
-                        >
-                            {/* Create Canvas Button - Primary CTA */}
-                            <div style={{ padding: '16px 12px 12px' }}>
-                                <button
-                                    onClick={() => navigate('/create')}
-                                    style={{
-                                        width: '100%',
-                                        padding: '12px 16px',
-                                        background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.9) 0%, rgba(139, 92, 246, 0.9) 50%, rgba(168, 85, 247, 0.9) 100%)',
-                                        backdropFilter: 'blur(8px)',
-                                        WebkitBackdropFilter: 'blur(8px)',
-                                        color: 'white',
-                                        border: '1px solid rgba(255, 255, 255, 0.2)',
-                                        borderRadius: 12,
-                                        cursor: 'pointer',
-                                        fontWeight: 600,
-                                        fontSize: 13,
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'center',
-                                        gap: 8,
-                                        transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
-                                        boxShadow: '0 4px 20px rgba(139, 92, 246, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.2)',
-                                        position: 'relative',
-                                        overflow: 'hidden',
-                                    }}
-                                    onMouseEnter={(e) => {
-                                        e.currentTarget.style.transform = 'translateY(-2px)';
-                                        e.currentTarget.style.boxShadow = '0 8px 28px rgba(139, 92, 246, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.25)';
-                                    }}
-                                    onMouseLeave={(e) => {
-                                        e.currentTarget.style.transform = 'translateY(0)';
-                                        e.currentTarget.style.boxShadow = '0 4px 20px rgba(139, 92, 246, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.2)';
-                                    }}
-                                >
-                                    <SNIcon name="sparkles" size="sm" />
-                                    New Canvas
-                                </button>
-                            </div>
-
-                            {/* Quick Actions - Extensible section for future buttons */}
-                            <div style={{ padding: '0 12px 8px' }}>
-                                <div
-                                    style={{
-                                        display: 'flex',
-                                        gap: 6,
-                                    }}
-                                >
-                                    <button
-                                        onClick={() => navigate('/settings')}
-                                        style={{
-                                            flex: 1,
-                                            padding: '8px 10px',
-                                            background: 'rgba(255, 255, 255, 0.04)',
-                                            backdropFilter: 'blur(4px)',
-                                            WebkitBackdropFilter: 'blur(4px)',
-                                            color: 'var(--sn-text-secondary, #94a3b8)',
-                                            border: '1px solid rgba(255, 255, 255, 0.06)',
-                                            borderRadius: 8,
-                                            cursor: 'pointer',
-                                            fontSize: 11,
-                                            fontWeight: 500,
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            justifyContent: 'center',
-                                            gap: 5,
-                                            transition: 'all 0.15s ease',
-                                        }}
-                                        onMouseEnter={(e) => {
-                                            e.currentTarget.style.background = 'rgba(255, 255, 255, 0.08)';
-                                            e.currentTarget.style.color = 'var(--sn-text-primary, #e2e8f0)';
-                                        }}
-                                        onMouseLeave={(e) => {
-                                            e.currentTarget.style.background = 'rgba(255, 255, 255, 0.04)';
-                                            e.currentTarget.style.color = 'var(--sn-text-secondary, #94a3b8)';
-                                        }}
-                                        title="Settings"
-                                    >
-                                        <SNIcon name="sliders" size="xs" />
-                                        Settings
-                                    </button>
-                                    <button
-                                        onClick={() => window.dispatchEvent(new CustomEvent('sn:toggle-ai-sidebar'))}
-                                        style={{
-                                            flex: 1,
-                                            padding: '8px 10px',
-                                            background: 'rgba(139, 92, 246, 0.08)',
-                                            backdropFilter: 'blur(4px)',
-                                            WebkitBackdropFilter: 'blur(4px)',
-                                            color: 'var(--sn-accent-primary, #8b5cf6)',
-                                            border: '1px solid rgba(139, 92, 246, 0.15)',
-                                            borderRadius: 8,
-                                            cursor: 'pointer',
-                                            fontSize: 11,
-                                            fontWeight: 500,
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            justifyContent: 'center',
-                                            gap: 5,
-                                            transition: 'all 0.15s ease',
-                                        }}
-                                        onMouseEnter={(e) => {
-                                            e.currentTarget.style.background = 'rgba(139, 92, 246, 0.15)';
-                                        }}
-                                        onMouseLeave={(e) => {
-                                            e.currentTarget.style.background = 'rgba(139, 92, 246, 0.08)';
-                                        }}
-                                        title="AI Assistant"
-                                    >
-                                        <SNIcon name="ai" size="xs" />
-                                        AI
-                                    </button>
-                                </div>
-                            </div>
-
-                            {/* Divider */}
-                            <div style={{
-                                margin: '4px 16px 8px',
-                                height: 1,
-                                background: 'linear-gradient(90deg, transparent 0%, rgba(139, 92, 246, 0.2) 50%, transparent 100%)'
-                            }} />
-
-                            {/* Grouped Navigation */}
-                            <div style={{ flex: 1, overflowY: 'auto', padding: '4px 8px 0' }}>
-                                {NAV_GROUPS.map((group) => (
-                                    <SidebarGroup key={group.label} label={group.label}>
-                                        {group.items.map((item) => (
-                                            <SidebarNavItem
-                                                key={item.id}
-                                                item={item}
-                                                isActive={isNavItemActive(item)}
-                                                onClick={() => handleNavItemClick(item)}
-                                            />
-                                        ))}
-                                    </SidebarGroup>
-                                ))}
-                            </div>
-
-                            {/* User Profile Section */}
-                            <div
-                                style={{
-                                    padding: '12px',
-                                    margin: '8px',
-                                    marginTop: 'auto',
-                                    background: 'rgba(255, 255, 255, 0.03)',
-                                    backdropFilter: 'blur(8px)',
-                                    WebkitBackdropFilter: 'blur(8px)',
-                                    border: '1px solid rgba(255, 255, 255, 0.05)',
-                                    borderRadius: 12,
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    gap: 10,
-                                }}
-                            >
-                                <ProfileButton size="sm" showDropdown={true} />
-                                <div style={{ flex: 1, minWidth: 0 }}>
-                                    <div style={{
-                                        fontSize: 12,
-                                        fontWeight: 600,
-                                        color: 'var(--sn-text-primary, #e2e8f0)',
-                                        whiteSpace: 'nowrap',
-                                        overflow: 'hidden',
-                                        textOverflow: 'ellipsis',
-                                    }}>
-                                        {profile?.username || 'Guest'}
-                                    </div>
-                                    <div style={{
-                                        fontSize: 10,
-                                        color: 'var(--sn-text-tertiary, #64748b)',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        gap: 4,
-                                    }}>
-                                        <span style={{
-                                            width: 5,
-                                            height: 5,
-                                            borderRadius: '50%',
-                                            background: '#22c55e',
-                                            boxShadow: '0 0 6px #22c55e',
-                                        }} />
-                                        Online
-                                    </div>
-                                </div>
-                            </div>
-                        </aside>
-                    </>
+                {/* ====== SIDEBAR BACKDROP (mobile/tablet) ====== */}
+                {showCompactSidebar && (
+                    <div
+                        className="sn-layout-backdrop"
+                        onClick={closeSidebar}
+                        style={{
+                            position: 'fixed',
+                            inset: 0,
+                            background: 'rgba(0, 0, 0, 0.5)',
+                            backdropFilter: 'blur(4px)',
+                            WebkitBackdropFilter: 'blur(4px)',
+                            zIndex: 199,
+                            opacity: isSidebarOpen ? 1 : 0,
+                            pointerEvents: isSidebarOpen ? 'auto' : 'none',
+                            transition: 'opacity 0.25s ease',
+                        }}
+                        aria-hidden="true"
+                    />
                 )}
 
-                {/* Main Content */}
+                {/* ====== SIDEBAR ====== */}
+                <aside
+                    ref={sidebarRef}
+                    className="sn-layout-sidebar"
+                    style={{
+                        width: showCompactSidebar ? SIDEBAR_WIDTH_MOBILE : SIDEBAR_WIDTH_DESKTOP,
+                        background: 'linear-gradient(180deg, rgba(15, 15, 36, 0.95) 0%, rgba(15, 15, 36, 0.98) 100%)',
+                        borderRight: '1px solid rgba(139, 92, 246, 0.15)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        position: showCompactSidebar ? 'fixed' : 'relative',
+                        top: showCompactSidebar ? 0 : 0,
+                        left: 0,
+                        bottom: 0,
+                        zIndex: showCompactSidebar ? 200 : 1,
+                        backdropFilter: 'blur(24px) saturate(1.2)',
+                        WebkitBackdropFilter: 'blur(24px) saturate(1.2)',
+                        boxShadow: showCompactSidebar
+                            ? '4px 0 32px rgba(0, 0, 0, 0.5)'
+                            : '4px 0 32px rgba(0, 0, 0, 0.3), inset 1px 0 0 rgba(255, 255, 255, 0.03)',
+                        transform: sidebarTransform,
+                        transition: dragOffset !== 0
+                            ? 'none'
+                            : 'transform 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
+                        willChange: 'transform',
+                        flexShrink: 0,
+                        overflowY: 'auto',
+                        overflowX: 'hidden',
+                        WebkitOverflowScrolling: 'touch',
+                    }}
+                    role="navigation"
+                    aria-label="Main navigation"
+                >
+                    {/* Close button at top for mobile drawer */}
+                    {showCompactSidebar && (
+                        <div style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            padding: '12px 12px 8px',
+                            borderBottom: '1px solid rgba(255, 255, 255, 0.05)',
+                        }}>
+                            <span style={{
+                                fontSize: 15,
+                                fontWeight: 600,
+                                color: 'var(--sn-text-primary, #e2e8f0)',
+                            }}>
+                                StickerNest
+                            </span>
+                            <SNIconButton
+                                icon="close"
+                                variant="ghost"
+                                size="md"
+                                onClick={closeSidebar}
+                                tooltip="Close menu"
+                                aria-label="Close menu"
+                            />
+                        </div>
+                    )}
+
+                    {/* Create Canvas Button */}
+                    <div style={{ padding: '12px 12px 8px' }}>
+                        <button
+                            onClick={() => { navigate('/create'); closeSidebar(); }}
+                            style={{
+                                width: '100%',
+                                padding: '12px 16px',
+                                background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.9), rgba(139, 92, 246, 0.9), rgba(168, 85, 247, 0.9))',
+                                color: 'white',
+                                border: '1px solid rgba(255, 255, 255, 0.2)',
+                                borderRadius: 12,
+                                cursor: 'pointer',
+                                fontWeight: 600,
+                                fontSize: 14,
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                gap: 8,
+                                minHeight: 44,
+                                boxShadow: '0 4px 20px rgba(139, 92, 246, 0.35)',
+                            }}
+                        >
+                            <SNIcon name="sparkles" size="sm" />
+                            New Canvas
+                        </button>
+                    </div>
+
+                    {/* Quick Actions */}
+                    <div style={{ padding: '0 12px 8px', display: 'flex', gap: 6 }}>
+                        <button
+                            onClick={() => { navigate('/settings'); closeSidebar(); }}
+                            style={{
+                                flex: 1,
+                                padding: '8px 10px',
+                                background: 'rgba(255, 255, 255, 0.04)',
+                                color: 'var(--sn-text-secondary, #94a3b8)',
+                                border: '1px solid rgba(255, 255, 255, 0.06)',
+                                borderRadius: 8,
+                                cursor: 'pointer',
+                                fontSize: 12,
+                                fontWeight: 500,
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                gap: 5,
+                                minHeight: 36,
+                            }}
+                            title="Settings"
+                        >
+                            <SNIcon name="sliders" size="xs" />
+                            Settings
+                        </button>
+                        <button
+                            onClick={() => {
+                                window.dispatchEvent(new CustomEvent('sn:toggle-ai-sidebar'));
+                                closeSidebar();
+                            }}
+                            style={{
+                                flex: 1,
+                                padding: '8px 10px',
+                                background: 'rgba(139, 92, 246, 0.08)',
+                                color: 'var(--sn-accent-primary, #8b5cf6)',
+                                border: '1px solid rgba(139, 92, 246, 0.15)',
+                                borderRadius: 8,
+                                cursor: 'pointer',
+                                fontSize: 12,
+                                fontWeight: 500,
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                gap: 5,
+                                minHeight: 36,
+                            }}
+                            title="AI Assistant"
+                        >
+                            <SNIcon name="ai" size="xs" />
+                            AI
+                        </button>
+                    </div>
+
+                    {/* Divider */}
+                    <div style={{
+                        margin: '4px 16px 8px',
+                        height: 1,
+                        background: 'linear-gradient(90deg, transparent 0%, rgba(139, 92, 246, 0.2) 50%, transparent 100%)',
+                    }} />
+
+                    {/* Grouped Navigation */}
+                    <div style={{ flex: 1, overflowY: 'auto', padding: '4px 8px 0' }}>
+                        {NAV_GROUPS.map((group) => (
+                            <SidebarGroup key={group.label} label={group.label}>
+                                {group.items.map((item) => (
+                                    <SidebarNavItem
+                                        key={item.id}
+                                        item={item}
+                                        isActive={isNavItemActive(item)}
+                                        onClick={() => handleNavItemClick(item)}
+                                    />
+                                ))}
+                            </SidebarGroup>
+                        ))}
+                    </div>
+
+                    {/* User Profile Section at bottom */}
+                    <div
+                        style={{
+                            padding: '12px',
+                            margin: '8px',
+                            marginTop: 'auto',
+                            background: 'rgba(255, 255, 255, 0.03)',
+                            border: '1px solid rgba(255, 255, 255, 0.05)',
+                            borderRadius: 12,
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 10,
+                        }}
+                    >
+                        <ProfileButton size="sm" showDropdown={true} />
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{
+                                fontSize: 12,
+                                fontWeight: 600,
+                                color: 'var(--sn-text-primary, #e2e8f0)',
+                                whiteSpace: 'nowrap',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                            }}>
+                                {profile?.username || 'Guest'}
+                            </div>
+                            <div style={{
+                                fontSize: 10,
+                                color: 'var(--sn-text-tertiary, #64748b)',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: 4,
+                            }}>
+                                <span style={{
+                                    width: 5,
+                                    height: 5,
+                                    borderRadius: '50%',
+                                    background: '#22c55e',
+                                    boxShadow: '0 0 6px #22c55e',
+                                }} />
+                                Online
+                            </div>
+                        </div>
+                    </div>
+                </aside>
+
+                {/* ====== MAIN CONTENT ====== */}
                 <main
                     style={{
                         flex: 1,
                         position: 'relative',
-                        // CRITICAL: Allow overflow on mobile to show all toolbar elements
-                        overflow: isMobile ? 'visible' : 'hidden',
+                        overflow: 'hidden',
                         display: 'flex',
                         flexDirection: 'column',
+                        minWidth: 0,
                     }}
                 >
                     {children}
                 </main>
             </div>
-        </div>
-    );
-};
 
-// ==========================================
-// Helper Components
-// ==========================================
-
-interface MobileMenuItemsProps {
-    activeTab: AppTab;
-    onTabChange: (tab: AppTab) => void;
-    onNavigate: (route: string) => void;
-}
-
-const MobileMenuItems: React.FC<MobileMenuItemsProps> = ({ activeTab, onTabChange, onNavigate }) => {
-    const [hoveredItem, setHoveredItem] = useState<string | null>(null);
-    const [pressedItem, setPressedItem] = useState<string | null>(null);
-    const location = useLocation();
-
-    const isItemActive = (item: NavItem): boolean => {
-        if (item.route) {
-            return location.pathname === item.route || location.pathname.startsWith(item.route + '/');
-        }
-        return activeTab === item.id;
-    };
-
-    const handleItemClick = (item: NavItem) => {
-        if (item.route) {
-            onNavigate(item.route);
-        } else if (item.id !== 'create') {
-            onTabChange(item.id as AppTab);
-        }
-    };
-
-    return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            {NAV_GROUPS.map((group) => (
-                <div key={group.label}>
-                    <div
-                        style={{
-                            fontSize: 11,
-                            fontWeight: 600,
-                            color: 'var(--sn-text-muted)',
-                            textTransform: 'uppercase',
-                            letterSpacing: '0.08em',
-                            marginBottom: 8,
-                            paddingLeft: 4,
-                        }}
-                    >
-                        {group.label}
-                    </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                        {group.items.map((item) => {
-                            const isActive = isItemActive(item);
-                            const isHovered = hoveredItem === item.id;
-                            const isPressed = pressedItem === item.id;
-
-                            return (
-                                <button
-                                    key={item.id}
-                                    onClick={() => handleItemClick(item)}
-                                    onMouseEnter={() => setHoveredItem(item.id)}
-                                    onMouseLeave={() => { setHoveredItem(null); setPressedItem(null); }}
-                                    onMouseDown={() => setPressedItem(item.id)}
-                                    onMouseUp={() => setPressedItem(null)}
-                                    onTouchStart={() => setPressedItem(item.id)}
-                                    onTouchEnd={() => setPressedItem(null)}
-                                    className="sn-touch-target"
-                                    style={{
-                                        width: '100%',
-                                        padding: '12px 14px',
-                                        textAlign: 'left',
-                                        background: isActive
-                                            ? 'var(--sn-bg-tertiary, #252538)'
-                                            : isHovered
-                                                ? 'var(--sn-glass-bg-light, rgba(255, 255, 255, 0.03))'
-                                                : 'transparent',
-                                        color: isActive
-                                            ? 'var(--sn-accent-primary, #8b5cf6)'
-                                            : 'var(--sn-text-primary, #e2e8f0)',
-                                        border: isActive
-                                            ? '1px solid rgba(139, 92, 246, 0.3)'
-                                            : '1px solid transparent',
-                                        borderRadius: 10,
-                                        cursor: 'pointer',
-                                        fontSize: 14,
-                                        fontWeight: isActive ? 600 : 400,
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        gap: 12,
-                                        transition: 'all 0.15s cubic-bezier(0.4, 0, 0.2, 1)',
-                                        transform: isPressed ? 'scale(0.98)' : 'scale(1)',
-                                    }}
-                                    aria-current={isActive ? 'page' : undefined}
-                                >
-                                    <div
-                                        style={{
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            justifyContent: 'center',
-                                            width: 36,
-                                            height: 36,
-                                            borderRadius: 8,
-                                            background: isActive
-                                                ? 'rgba(139, 92, 246, 0.15)'
-                                                : 'var(--sn-bg-secondary, #1a1a2e)',
-                                            transition: 'all 0.15s ease',
-                                        }}
-                                    >
-                                        <SNIcon
-                                            name={item.icon}
-                                            size="md"
-                                            style={{
-                                                color: isActive
-                                                    ? 'var(--sn-accent-primary, #8b5cf6)'
-                                                    : 'var(--sn-text-secondary, #94a3b8)',
-                                                transition: 'color 0.15s ease, transform 0.15s ease',
-                                                transform: isHovered ? 'scale(1.1)' : 'scale(1)',
-                                            }}
-                                        />
-                                    </div>
-                                    <div style={{ flex: 1 }}>
-                                        <div style={{
-                                            fontSize: 14,
-                                            fontWeight: isActive ? 600 : 500,
-                                        }}>
-                                            {item.label}
-                                        </div>
-                                        {item.description && (
-                                            <div style={{
-                                                fontSize: 11,
-                                                color: 'var(--sn-text-tertiary, #64748b)',
-                                                marginTop: 1,
-                                            }}>
-                                                {item.description}
-                                            </div>
-                                        )}
-                                    </div>
-                                    {isActive && (
-                                        <SNIcon
-                                            name="check"
-                                            size="sm"
-                                            style={{
-                                                color: 'var(--sn-accent-primary, #8b5cf6)',
-                                            }}
-                                        />
-                                    )}
-                                </button>
-                            );
-                        })}
-                    </div>
-                </div>
-            ))}
+            {/* ====== MOBILE BOTTOM NAV ====== */}
+            {isMobile && (
+                <nav
+                    style={{
+                        height: MOBILE_NAV_HEIGHT,
+                        minHeight: MOBILE_NAV_HEIGHT,
+                        background: hasParallaxBackground
+                            ? 'var(--sn-glass-bg-heavy, rgba(15, 15, 36, 0.95))'
+                            : 'var(--sn-bg-secondary, #1a1a2e)',
+                        borderTop: '1px solid var(--sn-border-primary, rgba(139, 92, 246, 0.3))',
+                        backdropFilter: 'blur(20px)',
+                        WebkitBackdropFilter: 'blur(20px)',
+                        flexShrink: 0,
+                        paddingBottom: 'env(safe-area-inset-bottom, 0px)',
+                        zIndex: 100,
+                    }}
+                >
+                    <MobileNav
+                        activeTab={appTabToMobileTab(activeTab)}
+                        onTabChange={handleMobileTabChange}
+                        debugEnabled={false}
+                    />
+                </nav>
+            )}
         </div>
     );
 };
@@ -979,21 +867,8 @@ function getTabIcon(tab: AppTab): IconName {
     }
 }
 
-function getTabDescription(tab: AppTab): string {
-    switch (tab) {
-        case 'canvas': return 'Design your widget canvas';
-        case 'library': return 'Browse and add widgets';
-        case 'lab': return 'Test and develop widgets';
-        case 'debug': return 'View logs and events';
-        case 'gallery': return 'View your canvas gallery';
-        case 'explore': return 'Discover public canvases';
-        case 'settings': return 'Account and app settings';
-        default: return '';
-    }
-}
-
 // ==========================================
-// Global Focus Styles Injection
+// Global Focus & Animation Styles
 // ==========================================
 
 if (typeof document !== 'undefined') {
@@ -1018,31 +893,9 @@ if (typeof document !== 'undefined') {
                 outline: none;
             }
 
-            /* Smooth transitions for layout elements */
-            .sn-layout-sidebar {
-                transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1),
-                            width 0.3s cubic-bezier(0.4, 0, 0.2, 1),
-                            opacity 0.3s ease;
-            }
-
             /* Backdrop fade animation */
             .sn-layout-backdrop {
-                animation: sn-backdrop-fade-in 0.2s ease;
-            }
-
-            @keyframes sn-backdrop-fade-in {
-                from { opacity: 0; }
-                to { opacity: 1; }
-            }
-
-            /* Slide in animation for mobile sidebar */
-            .sn-layout-mobile-sidebar {
-                animation: sn-slide-in-left 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-            }
-
-            @keyframes sn-slide-in-left {
-                from { transform: translateX(-100%); }
-                to { transform: translateX(0); }
+                will-change: opacity;
             }
 
             /* Reduced motion preference */
@@ -1051,10 +904,22 @@ if (typeof document !== 'undefined') {
                 .sn-sidebar-nav-item,
                 .sn-desktop-tab,
                 .sn-layout-sidebar,
-                .sn-layout-backdrop,
-                .sn-layout-mobile-sidebar {
+                .sn-layout-backdrop {
                     animation: none !important;
-                    transition: none !important;
+                    transition-duration: 0.01ms !important;
+                }
+            }
+
+            /* Prevent overscroll on mobile */
+            .sn-default-layout {
+                overscroll-behavior: none;
+                -webkit-overflow-scrolling: touch;
+            }
+
+            /* Mobile-specific: prevent pull-to-refresh interfering */
+            @media (max-width: 768px) {
+                .sn-default-layout {
+                    touch-action: manipulation;
                 }
             }
         `;

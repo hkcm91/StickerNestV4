@@ -404,6 +404,13 @@
   }
 }
 
+/* Global spin animation for loading indicators */
+:global {
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
+}
+
 /* =============================================================================
    Fullscreen Mode
    ============================================================================= */
