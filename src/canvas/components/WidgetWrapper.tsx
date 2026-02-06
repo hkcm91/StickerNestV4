@@ -121,6 +121,8 @@ export const WidgetWrapper = memo(function WidgetWrapper({
   const isDraggingRef = useRef(false);
   const isResizingRef = useRef(false);
   const lastClickTimeRef = useRef(0);
+  // Ref to coordinate between pointerDown and mouseDown when entering edit mode
+  const enteringEditRef = useRef(false);
 
   // Crop values (percentages 0-100 from each edge)
   const crop: CropValues = widget.crop || { top: 0, right: 0, bottom: 0, left: 0 };
@@ -249,6 +251,13 @@ export const WidgetWrapper = memo(function WidgetWrapper({
     // If actively editing, don't block pointer events - let content handle them
     if (isActivelyEditing) return;
 
+    // If we just entered edit mode via handlePointerDown, skip drag setup
+    // to let content handle the mousedown event (e.g., tile painting)
+    if (enteringEditRef.current) {
+      enteringEditRef.current = false;
+      return;
+    }
+
     e.preventDefault();
     e.stopPropagation();
     haptic('select');
@@ -277,20 +286,26 @@ export const WidgetWrapper = memo(function WidgetWrapper({
       return;
     }
 
+    // If widget is already selected and not locked, enter edit mode on the next click.
+    // This lets content (e.g., TileMapRenderer, canvas editors) receive events
+    // immediately without requiring a double-click.
+    // Don't preventDefault/stopPropagation so the corresponding mousedown
+    // reaches the widget content (e.g., tile painting).
+    const hasModifier = e.shiftKey || e.ctrlKey || e.metaKey;
+    if (isSelected && !widget.locked && !hasModifier) {
+      startEditing(widget.id);
+      enteringEditRef.current = true;
+      return;
+    }
+
     e.preventDefault();
     e.stopPropagation();
     haptic('select');
-
-    // Double-click detection for entering edit mode
-    const now = Date.now();
-    const timeSinceLastClick = now - lastClickTimeRef.current;
-    lastClickTimeRef.current = now;
 
     // Only change selection if:
     // 1. Widget is not already selected (need to select it)
     // 2. Or modifier keys are held (adding/removing from selection)
     // This preserves multi-selection when starting a drag on a selected widget
-    const hasModifier = e.shiftKey || e.ctrlKey || e.metaKey;
     if (!isSelected || hasModifier) {
       onSelect(widget.id, hasModifier);
     }
@@ -301,7 +316,7 @@ export const WidgetWrapper = memo(function WidgetWrapper({
       onDragStart(widget.id, e);
       containerRef.current?.setPointerCapture(e.pointerId);
     }
-  }, [isEditMode, widget.id, widget.locked, isSelected, onDragStart, onSelect, isActivelyEditing]);
+  }, [isEditMode, widget.id, widget.locked, isSelected, onDragStart, onSelect, isActivelyEditing, startEditing]);
 
   const handlePointerMove = useCallback((e: React.PointerEvent) => {
     if (isDraggingRef.current || isResizingRef.current) {
@@ -573,8 +588,9 @@ export const WidgetWrapper = memo(function WidgetWrapper({
           borderRadius: 6,
           // Content is interactive when:
           // 1. Not in edit mode (view mode)
-          // 2. Actively editing (double-clicked to enter edit mode)
-          pointerEvents: (!isEditMode || isActivelyEditing) ? 'auto' : 'none',
+          // 2. Actively editing (entered edit mode)
+          // 3. Selected in edit mode (allows click-to-edit for interactive widgets)
+          pointerEvents: (!isEditMode || isActivelyEditing || isSelected) ? 'auto' : 'none',
             clipPath: clipPathValue,
             WebkitClipPath: clipPathValue,
           }}

@@ -372,6 +372,11 @@ export const TileMapRenderer = forwardRef<TileMapRendererHandle, TileMapRenderer
     // Handle mouse move
     const handleMouseMove = useCallback(
       (e: React.MouseEvent<HTMLCanvasElement>) => {
+        // Stop propagation to prevent parent canvas from panning during tile editing
+        if (isDragging || isPanning) {
+          e.stopPropagation();
+        }
+
         const tilePos = screenToTile(e.clientX, e.clientY);
 
         if (isPanning) {
@@ -419,6 +424,10 @@ export const TileMapRenderer = forwardRef<TileMapRendererHandle, TileMapRenderer
     // Handle mouse down
     const handleMouseDown = useCallback(
       (e: React.MouseEvent<HTMLCanvasElement>) => {
+        // Stop propagation to prevent parent canvas (MainCanvas) from
+        // starting a pan or interfering with tile editing
+        e.stopPropagation();
+
         const tilePos = screenToTile(e.clientX, e.clientY);
 
         // Middle mouse button or space+click for panning
@@ -488,6 +497,8 @@ export const TileMapRenderer = forwardRef<TileMapRendererHandle, TileMapRenderer
     const handleWheel = useCallback(
       (e: React.WheelEvent<HTMLCanvasElement>) => {
         e.preventDefault();
+        // Stop propagation to prevent parent canvas from also zooming
+        e.stopPropagation();
 
         const delta = e.deltaY > 0 ? 0.9 : 1.1;
         const newZoom = Math.max(0.1, Math.min(4, zoom * delta));
