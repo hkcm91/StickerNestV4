@@ -1,6 +1,7 @@
 /**
  * StickerNest v2 - Mobile Navigation
- * Redesigned bottom navigation with icon-only tabs
+ * Bottom navigation with icon + label tabs (industry standard pattern)
+ * Touch-optimized with 44px minimum targets
  */
 
 import React, { useState } from 'react';
@@ -28,7 +29,7 @@ interface NavItem {
 }
 
 // ============================================
-// Navigation Items
+// Navigation Items - curated for mobile
 // ============================================
 
 const NAV_ITEMS: NavItem[] = [
@@ -36,63 +37,9 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'library', icon: 'widget', label: 'Widgets' },
   { id: 'lab', icon: 'flask', label: 'Lab' },
   { id: 'ai', icon: 'ai', label: 'AI' },
-  { id: 'settings', icon: 'settings', label: 'Settings' },
+  { id: 'settings', icon: 'settings', label: 'More' },
   { id: 'debug', icon: 'bug', label: 'Debug', requiresDesktop: false },
 ];
-
-// ============================================
-// Styles
-// ============================================
-
-const styles = {
-  nav: {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-around',
-    height: '100%',
-    width: '100%',
-    padding: '0 8px',
-  },
-  tab: {
-    position: 'relative' as const,
-    display: 'flex',
-    flexDirection: 'column' as const,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    maxWidth: 80,
-    height: 56,
-    padding: '4px 8px',
-    background: 'transparent',
-    border: 'none',
-    borderRadius: 'var(--sn-radius-lg, 12px)',
-    cursor: 'pointer',
-    transition: 'all var(--sn-transition-fast, 100ms ease-out)',
-  },
-  tabActive: {
-    background: 'rgba(139, 92, 246, 0.15)',
-  },
-  tabHover: {
-    background: 'var(--sn-glass-bg-light, rgba(255, 255, 255, 0.08))',
-  },
-  indicator: {
-    position: 'absolute' as const,
-    top: 2,
-    left: '50%',
-    transform: 'translateX(-50%)',
-    width: 24,
-    height: 3,
-    background: 'var(--sn-accent-primary, #8b5cf6)',
-    borderRadius: '0 0 3px 3px',
-  },
-  iconWrapper: {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    width: 28,
-    height: 28,
-  },
-};
 
 // ============================================
 // Tab Button Component
@@ -105,29 +52,72 @@ interface TabButtonProps {
 }
 
 const TabButton: React.FC<TabButtonProps> = ({ item, active, onClick }) => {
-  const [isHovered, setIsHovered] = useState(false);
-
-  const tabStyle: React.CSSProperties = {
-    ...styles.tab,
-    ...(active ? styles.tabActive : {}),
-    ...(isHovered && !active ? styles.tabHover : {}),
-    color: active
-      ? 'var(--sn-accent-primary, #8b5cf6)'
-      : 'var(--sn-text-secondary, #a0aec0)',
-  };
-
   return (
     <button
-      style={tabStyle}
+      style={{
+        position: 'relative',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        flex: 1,
+        maxWidth: 80,
+        height: '100%',
+        minHeight: 48,
+        padding: '4px 4px 2px',
+        background: 'transparent',
+        border: 'none',
+        borderRadius: 0,
+        cursor: 'pointer',
+        color: active
+          ? 'var(--sn-accent-primary, #8b5cf6)'
+          : 'var(--sn-text-secondary, #94a3b8)',
+        transition: 'color 0.15s ease',
+        WebkitTapHighlightColor: 'transparent',
+      }}
       onClick={onClick}
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
       aria-label={item.label}
       aria-current={active ? 'page' : undefined}
     >
-      {active && <span style={styles.indicator} />}
-      <span style={styles.iconWrapper}>
-        <SNIcon name={item.icon} size="lg" />
+      {/* Active indicator bar */}
+      {active && (
+        <span
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            width: 28,
+            height: 3,
+            background: 'var(--sn-accent-primary, #8b5cf6)',
+            borderRadius: '0 0 3px 3px',
+          }}
+        />
+      )}
+      <span style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        width: 24,
+        height: 24,
+        marginBottom: 2,
+      }}>
+        <SNIcon
+          name={item.icon}
+          size="md"
+          style={{
+            transition: 'transform 0.15s ease',
+            transform: active ? 'scale(1.1)' : 'scale(1)',
+          }}
+        />
+      </span>
+      <span style={{
+        fontSize: 10,
+        fontWeight: active ? 600 : 400,
+        lineHeight: 1,
+        letterSpacing: '0.01em',
+      }}>
+        {item.label}
       </span>
     </button>
   );
@@ -143,7 +133,6 @@ export const MobileNav: React.FC<MobileNavProps> = ({
   onOpenWidgetLibrary,
   debugEnabled = true,
 }) => {
-  // Filter items based on settings
   const visibleItems = NAV_ITEMS.filter(item => {
     if (item.id === 'debug' && !debugEnabled) return false;
     return true;
@@ -158,7 +147,17 @@ export const MobileNav: React.FC<MobileNavProps> = ({
   };
 
   return (
-    <nav className="sn-mobile-nav" style={styles.nav}>
+    <nav
+      className="sn-mobile-nav"
+      style={{
+        display: 'flex',
+        alignItems: 'stretch',
+        justifyContent: 'space-around',
+        height: '100%',
+        width: '100%',
+        padding: '0 4px',
+      }}
+    >
       {visibleItems.map(item => (
         <TabButton
           key={item.id}
@@ -286,7 +285,7 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
         top: 0,
         left: 0,
         right: 0,
-        height: 'calc(56px + env(safe-area-inset-top, 0px))',
+        height: 'calc(48px + env(safe-area-inset-top, 0px))',
         paddingTop: 'env(safe-area-inset-top, 0px)',
         background: transparent
           ? 'transparent'
@@ -319,7 +318,7 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
         style={{
           flex: 1,
           textAlign: 'center',
-          fontSize: 'var(--sn-text-lg, 16px)',
+          fontSize: 16,
           fontWeight: 600,
           color: 'var(--sn-text-primary, #f0f4f8)',
           margin: 0,
@@ -401,7 +400,7 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
           left: 0,
           right: 0,
           background: 'var(--sn-bg-secondary, #12122a)',
-          borderRadius: 'var(--sn-radius-2xl, 20px) var(--sn-radius-2xl, 20px) 0 0',
+          borderRadius: '20px 20px 0 0',
           zIndex: 'var(--sn-z-modal, 300)' as unknown as number,
           paddingBottom: 'env(safe-area-inset-bottom, 0px)',
           animation: 'sn-slide-up 0.3s ease',
@@ -444,7 +443,7 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
               width: 36,
               height: 4,
               background: 'var(--sn-text-tertiary, #718096)',
-              borderRadius: 'var(--sn-radius-full, 9999px)',
+              borderRadius: 9999,
             }}
           />
         </div>
@@ -462,7 +461,7 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
           >
             <h2
               style={{
-                fontSize: 'var(--sn-text-xl, 18px)',
+                fontSize: 18,
                 fontWeight: 600,
                 color: 'var(--sn-text-primary, #f0f4f8)',
                 margin: 0,
