@@ -207,9 +207,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         });
       }
 
-      const stripe = new Stripe(STRIPE_SECRET_KEY, {
-        apiVersion: '2024-06-20',
-      });
+      const stripe = new Stripe(STRIPE_SECRET_KEY);
 
       // Get or create Stripe customer
       let dbUser = await db.user.findUnique({ where: { id: user.userId } });

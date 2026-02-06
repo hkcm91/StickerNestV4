@@ -47,14 +47,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(503).json({ error: 'Payment processing not configured' });
   }
 
-  const stripe = new Stripe(STRIPE_SECRET_KEY, {
-    apiVersion: '2024-06-20',
-  });
+  const stripe = new Stripe(STRIPE_SECRET_KEY);
 
   // Get raw body for signature verification
   let rawBody: Buffer;
   try {
-    rawBody = await buffer(req);
+    const body = await buffer(req);
+    rawBody = typeof body === 'string' ? Buffer.from(body) : body;
   } catch (err) {
     console.error('Failed to read request body:', err);
     return res.status(400).json({ error: 'Failed to read request body' });
