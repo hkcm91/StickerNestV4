@@ -35,19 +35,6 @@ export function toSpatialPosition(
 }
 
 /**
- * 3D spatial position to 2D DOM position
- *
- * @param pos3D - Position in meters [x, y, z]
- * @returns DOM position in pixels { x, y }
- */
-export function toDOMPosition(pos3D: [number, number, number]): { x: number; y: number } {
-  return {
-    x: pos3D[0] * PIXELS_PER_METER,
-    y: (DEFAULT_EYE_HEIGHT - pos3D[1]) * PIXELS_PER_METER
-  };
-}
-
-/**
  * Convert pixel dimensions to meters
  */
 export function toSpatialSize(
@@ -60,29 +47,10 @@ export function toSpatialSize(
 }
 
 /**
- * Convert meter dimensions to pixels
- */
-export function toDOMSize(
-  size: { width: number; height: number }
-): { width: number; height: number } {
-  return {
-    width: size.width * PIXELS_PER_METER,
-    height: size.height * PIXELS_PER_METER
-  };
-}
-
-/**
  * Convert rotation from degrees to radians
  */
 export function toRadians(degrees: number): number {
   return (degrees * Math.PI) / 180;
-}
-
-/**
- * Convert rotation from radians to degrees
- */
-export function toDegrees(radians: number): number {
-  return (radians * 180) / Math.PI;
 }
 
 /**

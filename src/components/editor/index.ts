@@ -6,7 +6,6 @@
 
 export { PropertiesPanel } from './PropertiesPanel';
 export { WidgetLibraryPanel } from './WidgetLibraryPanel';
-export { Canvas } from './Canvas'; // Wrapper around MainCanvas for backward compatibility
 export { ConnectionOverlay, ConnectionListPanel } from './ConnectionOverlay';
 export type { PipelineConnection } from './ConnectionOverlay';
 export { SlideOutTray } from './SlideOutTray';

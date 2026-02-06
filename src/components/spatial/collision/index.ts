@@ -105,9 +105,7 @@ export {
   generateSnapPointsFromGeometry,
   generateSnapPointsFromXRPolygon,
   calculateRotationFromNormal,
-  calculateBillboardRotation,
   findClosestSnapPoint,
-  projectPointOntoPlane,
   type SnapPointGenerationOptions,
 } from '../../../utils/snapPointGeneration';
 

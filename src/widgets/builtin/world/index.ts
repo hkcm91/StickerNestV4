@@ -15,8 +15,3 @@
  */
 
 export { BackgroundControllerWidget, BackgroundControllerManifest, BackgroundControllerHTML } from './BackgroundControllerWidget';
-
-// Future world widgets:
-// export { ThemeSwitcherWidget } from './ThemeSwitcherWidget';
-// export { ViewportControllerWidget } from './ViewportControllerWidget';
-// export { GridControllerWidget } from './GridControllerWidget';
