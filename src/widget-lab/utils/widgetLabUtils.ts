@@ -89,16 +89,15 @@ export async function fetchBuiltinManifest(widgetDefId: string): Promise<WidgetM
 }
 
 /**
- * Fetch a widget manifest from test-widgets or builtin registry
+ * Fetch a widget manifest from test-widgets or builtin registry.
+ * Uses centralized cache to deduplicate requests.
  */
 export async function fetchWidgetManifest(widgetDefId: string): Promise<WidgetManifest | null> {
   const folder = normalizeDemoWidgetFolder(widgetDefId);
   try {
-    const response = await fetch(`/test-widgets/${folder}/manifest.json`);
-    if (!response.ok) {
-      return fetchBuiltinManifest(widgetDefId);
-    }
-    return await response.json();
+    const { fetchManifest } = await import('../../services/manifestCache');
+    const manifest = await fetchManifest(folder);
+    if (manifest) return manifest;
   } catch {
     // continue to builtin lookup
   }

@@ -503,29 +503,12 @@ const LandingPage: React.FC = () => {
     return canvasSize;
   }, [canvasSizingMode, containerDimensions, canvasSize]);
 
-  // Load test widget manifests
+  // Load test widget manifests (using centralized cache with concurrency control)
   useEffect(() => {
-    const loadTestWidgets = async () => {
-      try {
-        const indexRes = await fetch('/test-widgets/index.json');
-        let widgetIds: string[];
-        if (indexRes.ok) {
-          widgetIds = await indexRes.json();
-        } else {
-          widgetIds = ['gallery-widget', 'notes-widget', 'sticky-notes-widget', 'polaroid-widget', 'color-sender', 'color-receiver'];
-        }
-        const manifests = await Promise.all(
-          widgetIds.map(async (id) => {
-            try {
-              const res = await fetch(`/test-widgets/${id}/manifest.json`);
-              return res.ok ? await res.json() : null;
-            } catch { return null; }
-          })
-        );
-        setTestWidgetManifests(manifests.filter((m): m is WidgetManifest => !!m));
-      } catch { console.warn('Failed to load test widgets'); }
-    };
-    loadTestWidgets();
+    const fallbackIds = ['gallery-widget', 'notes-widget', 'sticky-notes-widget', 'polaroid-widget', 'color-sender', 'color-receiver'];
+    import('../services/manifestCache').then(({ fetchAllTestManifests }) =>
+      fetchAllTestManifests(fallbackIds).then((manifests) => setTestWidgetManifests(manifests))
+    ).catch(() => console.warn('Failed to load test widgets'));
   }, []);
 
   // Installed widgets

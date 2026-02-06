@@ -153,22 +153,15 @@ export const WidgetLab: React.FC<WidgetLabProps> = ({ runtime, onSwitchToCanvas 
           'farm-crop-plot', 'farm-seed-bag', 'farm-sprinkler', 'farm-stats', 'farm-weather',
         ];
 
-        const widgetInfos: LibraryWidgetInfo[] = [];
-        for (const widgetId of testWidgetIds) {
-          try {
-            const response = await fetch(`/test-widgets/${widgetId}/manifest.json`);
-            if (response.ok) {
-              const manifest = await response.json();
-              widgetInfos.push({
-                id: manifest.id || widgetId,
-                name: manifest.name || widgetId,
-                description: manifest.description,
-                inputs: manifest.inputs,
-                outputs: manifest.outputs,
-              });
-            }
-          } catch { /* Skip */ }
-        }
+        const { fetchManifests } = await import('../services/manifestCache');
+        const loadedManifests = await fetchManifests(testWidgetIds);
+        const widgetInfos: LibraryWidgetInfo[] = loadedManifests.map((manifest) => ({
+          id: manifest.id,
+          name: manifest.name || manifest.id,
+          description: manifest.description,
+          inputs: manifest.inputs,
+          outputs: manifest.outputs,
+        }));
 
         [...userWidgetIds, ...officialWidgetIds].forEach(id => {
           if (!widgetInfos.find(w => w.id === id)) {
