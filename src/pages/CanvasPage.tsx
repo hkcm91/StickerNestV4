@@ -77,6 +77,58 @@ interface CanvasPageProps {
 }
 
 // =============================================================================
+// Mobile Action Menu Styles
+// =============================================================================
+
+const mobileActionItemStyle: React.CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: 12,
+  width: '100%',
+  padding: '12px 12px',
+  background: 'transparent',
+  border: 'none',
+  borderRadius: 10,
+  color: 'var(--sn-text-primary, #e2e8f0)',
+  fontSize: 14,
+  fontWeight: 500,
+  cursor: 'pointer',
+  textAlign: 'left',
+  minHeight: 44,
+  transition: 'background 0.15s ease',
+};
+
+const mobileActionIconStyle: React.CSSProperties = {
+  width: 32,
+  height: 32,
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  background: 'rgba(255, 255, 255, 0.04)',
+  borderRadius: 8,
+  fontSize: 16,
+  flexShrink: 0,
+};
+
+const mobileActionLabelStyle: React.CSSProperties = {
+  flex: 1,
+};
+
+const mobileActionHintStyle: React.CSSProperties = {
+  fontSize: 12,
+  color: 'var(--sn-text-tertiary, #64748b)',
+};
+
+const mobileActionActiveStyle: React.CSSProperties = {
+  width: 8,
+  height: 8,
+  borderRadius: '50%',
+  background: 'var(--sn-accent-primary, #8b5cf6)',
+  boxShadow: '0 0 8px var(--sn-accent-primary, #8b5cf6)',
+  flexShrink: 0,
+};
+
+// =============================================================================
 // Component
 // =============================================================================
 
@@ -274,6 +326,7 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
 
   // Mobile-specific state
   const [showMobileWidgetLibrary, setShowMobileWidgetLibrary] = useState(false);
+  const [showMobileActionsMenu, setShowMobileActionsMenu] = useState(false);
   const [showStickerLibrary, setShowStickerLibrary] = useState(false);
   const [showStickerProperties, setShowStickerProperties] = useState(false);
 
@@ -1073,6 +1126,19 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
             >
               {isMobile ? '🔗' : '🔗 Share'}
             </button>
+
+            {/* Mobile: "More" button opens actions bottom sheet */}
+            {shouldShowMobileUI && (
+              <button
+                onClick={() => setShowMobileActionsMenu(true)}
+                className={`sn-touch-target ${styles.secondaryButton}`}
+                title="More actions"
+                style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minWidth: 40, minHeight: 40, padding: '8px' }}
+              >
+                &#8942;
+              </button>
+            )}
+
             {/* Invite button - available to all users */}
             {!shouldShowMobileUI && (
               <button
@@ -1450,8 +1516,8 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
         )}
       </div>
 
-      {/* Properties Panel - hidden in fullscreen */}
-      {!shouldShowMobileUI && !isFullscreen && (
+      {/* Properties Panel - hidden in fullscreen, mobile-aware (has bottom sheet layout) */}
+      {!isFullscreen && (
         <PropertiesPanel
           isOpen={isPropertiesPanelOpen}
           onClose={() => setPropertiesPanelOpen(false)}
@@ -1472,8 +1538,8 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
         onClose={() => setShowHierarchyPanel(false)}
       />
 
-      {/* Sticker Library Panel - hidden in fullscreen */}
-      {!shouldShowMobileUI && !isFullscreen && showStickerLibrary && (
+      {/* Sticker Library Panel - desktop: side panel, mobile: bottom sheet */}
+      {!isFullscreen && showStickerLibrary && !shouldShowMobileUI && (
         <div className={styles.stickerLibraryPanel}>
           <StickerLibrary
             canvasId={activeCanvasId}
@@ -1488,6 +1554,29 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
             onClose={() => setShowStickerLibrary(false)}
           />
         </div>
+      )}
+      {shouldShowMobileUI && (
+        <MobileBottomSheet
+          isOpen={showStickerLibrary}
+          onClose={() => setShowStickerLibrary(false)}
+          title="Stickers"
+          height="half"
+        >
+          <div className={styles.mobileLibraryContent}>
+            <StickerLibrary
+              canvasId={activeCanvasId}
+              onAddSticker={(sticker) => {
+                addSticker(sticker);
+                runtime.eventBus.emit({
+                  type: 'sticker:added',
+                  scope: 'canvas',
+                  payload: { sticker }
+                });
+              }}
+              onClose={() => setShowStickerLibrary(false)}
+            />
+          </div>
+        </MobileBottomSheet>
       )}
 
       {/* Mobile Canvas Toolbar - bottom swipeable toolbar for mobile */}
@@ -1510,6 +1599,119 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
         >
           <div className={styles.mobileLibraryContent}>
             <WidgetLibrary runtime={runtime} />
+          </div>
+        </MobileBottomSheet>
+      )}
+
+      {/* Mobile Actions Menu - all the tools hidden on mobile */}
+      {shouldShowMobileUI && (
+        <MobileBottomSheet
+          isOpen={showMobileActionsMenu}
+          onClose={() => setShowMobileActionsMenu(false)}
+          title="Canvas Tools"
+          height="auto"
+        >
+          <div style={{ padding: '8px 16px 24px', display: 'flex', flexDirection: 'column', gap: 4 }}>
+            {/* Canvas management section */}
+            <div style={{ padding: '4px 0 8px', fontSize: 11, fontWeight: 600, color: 'var(--sn-text-tertiary, #64748b)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+              Canvas
+            </div>
+            <button
+              onClick={() => { setShowSettingsDialog(true); setShowMobileActionsMenu(false); }}
+              style={mobileActionItemStyle}
+            >
+              <span style={mobileActionIconStyle}>&#9881;</span>
+              <span style={mobileActionLabelStyle}>Canvas Settings</span>
+            </button>
+            <button
+              onClick={() => { setShowSizeDialog(true); setShowMobileActionsMenu(false); }}
+              style={mobileActionItemStyle}
+            >
+              <span style={mobileActionIconStyle}>&#128208;</span>
+              <span style={mobileActionLabelStyle}>Canvas Size</span>
+              <span style={mobileActionHintStyle}>{currentCanvas ? `${currentCanvas.width || 1920} x ${currentCanvas.height || 1080}` : ''}</span>
+            </button>
+            <button
+              onClick={() => { setShowGalleryPanel(!showGalleryPanel); setShowMobileActionsMenu(false); }}
+              style={mobileActionItemStyle}
+            >
+              <span style={mobileActionIconStyle}>&#128444;</span>
+              <span style={mobileActionLabelStyle}>Gallery</span>
+              {showGalleryPanel && <span style={mobileActionActiveStyle} />}
+            </button>
+            <button
+              onClick={() => { enterFullscreen(); setShowMobileActionsMenu(false); }}
+              style={mobileActionItemStyle}
+            >
+              <span style={mobileActionIconStyle}>&#9974;</span>
+              <span style={mobileActionLabelStyle}>Fullscreen</span>
+            </button>
+
+            {/* Editing tools section */}
+            <div style={{ padding: '12px 0 8px', fontSize: 11, fontWeight: 600, color: 'var(--sn-text-tertiary, #64748b)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+              Tools
+            </div>
+            <button
+              onClick={() => { setShowLayerPanel(!showLayerPanel); setShowMobileActionsMenu(false); }}
+              style={mobileActionItemStyle}
+            >
+              <span style={mobileActionIconStyle}>&#128203;</span>
+              <span style={mobileActionLabelStyle}>Layers</span>
+              {showLayerPanel && <span style={mobileActionActiveStyle} />}
+            </button>
+            <button
+              onClick={() => { setShowHierarchyPanel(!showHierarchyPanel); setShowMobileActionsMenu(false); }}
+              style={mobileActionItemStyle}
+            >
+              <span style={mobileActionIconStyle}>&#128466;</span>
+              <span style={mobileActionLabelStyle}>Hierarchy</span>
+              {showHierarchyPanel && <span style={mobileActionActiveStyle} />}
+            </button>
+            <button
+              onClick={() => { setPropertiesPanelOpen(!isPropertiesPanelOpen); setShowMobileActionsMenu(false); }}
+              style={mobileActionItemStyle}
+            >
+              <span style={mobileActionIconStyle}>&#128295;</span>
+              <span style={mobileActionLabelStyle}>Properties</span>
+              {isPropertiesPanelOpen && <span style={mobileActionActiveStyle} />}
+            </button>
+            <button
+              onClick={() => { setShowStickerLibrary(!showStickerLibrary); setShowMobileActionsMenu(false); }}
+              style={mobileActionItemStyle}
+            >
+              <span style={mobileActionIconStyle}>&#127912;</span>
+              <span style={mobileActionLabelStyle}>Stickers</span>
+              {showStickerLibrary && <span style={mobileActionActiveStyle} />}
+            </button>
+
+            {/* Collaboration section */}
+            <div style={{ padding: '12px 0 8px', fontSize: 11, fontWeight: 600, color: 'var(--sn-text-tertiary, #64748b)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+              Collaboration
+            </div>
+            <button
+              onClick={() => { setShowInviteDialog(true); setShowMobileActionsMenu(false); }}
+              style={mobileActionItemStyle}
+            >
+              <span style={mobileActionIconStyle}>&#128101;</span>
+              <span style={mobileActionLabelStyle}>Invite People</span>
+            </button>
+            {(permissions.canManage || permissions.isOwner) && (
+              <button
+                onClick={() => { setShowCollaboratorManager(true); setShowMobileActionsMenu(false); }}
+                style={mobileActionItemStyle}
+              >
+                <span style={mobileActionIconStyle}>&#9881;</span>
+                <span style={mobileActionLabelStyle}>Manage Access</span>
+              </button>
+            )}
+            <button
+              onClick={() => { setShowSocialSidebar(!showSocialSidebar); setShowMobileActionsMenu(false); }}
+              style={mobileActionItemStyle}
+            >
+              <span style={mobileActionIconStyle}>&#128172;</span>
+              <span style={mobileActionLabelStyle}>Social</span>
+              {showSocialSidebar && <span style={mobileActionActiveStyle} />}
+            </button>
           </div>
         </MobileBottomSheet>
       )}
@@ -1616,7 +1818,7 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
         />
       )}
 
-      {/* Gallery Panel - Desktop only */}
+      {/* Gallery Panel - Desktop: side panel, Mobile: bottom sheet */}
       {!shouldShowMobileUI && (
         <GalleryPanel
           isOpen={showGalleryPanel}
@@ -1625,6 +1827,24 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
           currentCanvasId={activeCanvasId}
           onCreateCanvas={handleCreateCanvas}
         />
+      )}
+      {shouldShowMobileUI && (
+        <MobileBottomSheet
+          isOpen={showGalleryPanel}
+          onClose={() => setShowGalleryPanel(false)}
+          title="My Canvases"
+          height="half"
+        >
+          <div style={{ padding: 16 }}>
+            <GalleryPanel
+              isOpen={true}
+              onClose={() => setShowGalleryPanel(false)}
+              onSelectCanvas={handleSelectCanvas}
+              currentCanvasId={activeCanvasId}
+              onCreateCanvas={handleCreateCanvas}
+            />
+          </div>
+        </MobileBottomSheet>
       )}
     </div>
   );
