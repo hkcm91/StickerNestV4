@@ -10,6 +10,7 @@ import { SpriteTileStudioWidget } from './SpriteTileStudioWidget';
 import { CollisionEditorWidget } from './CollisionEditorWidget';
 import { CharacterControllerWidget } from './CharacterControllerWidget';
 import { GameRunnerWidget } from './GameRunnerWidget';
+import { VoxelEditorWidget } from './voxel/VoxelEditorWidget';
 import {
   GameMapWidgetManifest,
   IsometricMapEditorManifest,
@@ -17,6 +18,7 @@ import {
   CollisionEditorManifest,
   CharacterControllerManifest,
   GameRunnerManifest,
+  VoxelEditorManifest,
 } from './manifest';
 
 // Re-export types
@@ -30,6 +32,7 @@ export {
   CollisionEditorManifest,
   CharacterControllerManifest,
   GameRunnerManifest,
+  VoxelEditorManifest,
 } from './manifest';
 
 // Re-export components
@@ -39,6 +42,7 @@ export { SpriteTileStudioWidget } from './SpriteTileStudioWidget';
 export { CollisionEditorWidget } from './CollisionEditorWidget';
 export { CharacterControllerWidget } from './CharacterControllerWidget';
 export { GameRunnerWidget } from './GameRunnerWidget';
+export { VoxelEditorWidget } from './voxel/VoxelEditorWidget';
 
 // Default widget export for registration (basic)
 export const GameMapBuiltinWidget: BuiltinWidget = {
@@ -74,6 +78,12 @@ export const CharacterControllerBuiltinWidget: BuiltinWidget = {
 export const GameRunnerBuiltinWidget: BuiltinWidget = {
   manifest: GameRunnerManifest,
   component: GameRunnerWidget,
+};
+
+// Voxel Editor widget export
+export const VoxelEditorBuiltinWidget: BuiltinWidget = {
+  manifest: VoxelEditorManifest,
+  component: VoxelEditorWidget,
 };
 
 export default GameMapBuiltinWidget;

@@ -222,7 +222,7 @@ import {
 } from './storybook';
 
 // Game Map Widgets (Interactive Grid-Based Map Builder + Tile Studio + Collision Editor)
-import { GameMapBuiltinWidget, SpriteTileStudioBuiltinWidget, CollisionEditorBuiltinWidget, CharacterControllerBuiltinWidget, GameRunnerBuiltinWidget } from './gamemap';
+import { GameMapBuiltinWidget, SpriteTileStudioBuiltinWidget, CollisionEditorBuiltinWidget, CharacterControllerBuiltinWidget, GameRunnerBuiltinWidget, VoxelEditorBuiltinWidget } from './gamemap';
 
 // Imaging Widgets (AI Image Generation)
 import { IMAGING_WIDGETS } from './imaging';
@@ -447,6 +447,7 @@ export const BUILTIN_WIDGETS: Record<string, BuiltinWidget> = {
   'stickernest.collision-editor': CollisionEditorBuiltinWidget,
   'stickernest.character-controller': CharacterControllerBuiltinWidget,
   'stickernest.game-runner': GameRunnerBuiltinWidget,
+  'stickernest.voxel-editor': VoxelEditorBuiltinWidget,
 
   // Imaging Widgets (AI Image Generation)
   ...IMAGING_WIDGETS,

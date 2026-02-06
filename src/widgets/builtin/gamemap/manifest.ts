@@ -651,3 +651,92 @@ export const GameRunnerManifest: WidgetManifest = {
     listens: ['entity:interact', 'entity:moved', 'game:load', 'game:start', 'game:reset'],
   },
 };
+
+/**
+ * Voxel Editor Widget - 3D voxel art and map builder
+ */
+export const VoxelEditorManifest: WidgetManifest = {
+  id: 'stickernest.voxel-editor',
+  name: 'Voxel Editor',
+  version: '1.0.0',
+  kind: 'interactive',
+  entry: 'voxel/VoxelEditorWidget.tsx',
+  description:
+    'A 3D voxel editor for building block-based maps, voxel art, and Minecraft-style terrain. ' +
+    'Embeds a Three.js viewport with InstancedMesh rendering, per-block colors, elevation-layer editing, ' +
+    'and a color palette of 16 default block types. Tools include place, remove, paint, and eyedropper.',
+  author: 'StickerNest',
+  tags: [
+    'game',
+    'voxel',
+    '3d',
+    'map',
+    'builder',
+    'blocks',
+    'terrain',
+    'three.js',
+    'interactive',
+    'level-editor',
+  ],
+  category: 'Design Tools',
+
+  inputs: {
+    'voxel:place': {
+      type: 'object',
+      description: 'Place a voxel at { x, y, z, blockId }',
+    },
+    'voxel:remove': {
+      type: 'object',
+      description: 'Remove a voxel at { x, y, z }',
+    },
+    'voxel:clear': {
+      type: 'boolean',
+      description: 'Clear all voxels',
+    },
+    'voxel:loadPalette': {
+      type: 'object',
+      description: 'Load a custom VoxelPalette',
+    },
+  },
+
+  outputs: {
+    'voxel:placed': {
+      type: 'object',
+      description: 'Emitted when a voxel is placed { x, y, z, blockId, color }',
+    },
+    'voxel:removed': {
+      type: 'object',
+      description: 'Emitted when a voxel is removed { x, y, z }',
+    },
+    'voxel:changed': {
+      type: 'object',
+      description: 'Emitted when voxel data changes { count }',
+    },
+  },
+
+  capabilities: {
+    draggable: true,
+    resizable: true,
+    rotatable: false,
+  },
+
+  io: {
+    inputs: ['voxel:place', 'voxel:remove', 'voxel:clear', 'voxel:loadPalette'],
+    outputs: ['voxel:placed', 'voxel:removed', 'voxel:changed'],
+  },
+
+  size: {
+    width: 340,
+    height: 700,
+    minWidth: 300,
+    minHeight: 500,
+    maxWidth: 600,
+    maxHeight: 1200,
+    scaleMode: 'contain',
+  },
+
+  events: {
+    emits: ['voxel:placed', 'voxel:removed', 'voxel:changed'],
+    listens: ['voxel:place', 'voxel:remove', 'voxel:clear'],
+  },
+};
