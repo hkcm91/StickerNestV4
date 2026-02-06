@@ -433,3 +433,111 @@ export const CollisionEditorManifest: WidgetManifest = {
     listens: ['collision:loadData', 'overlay:toggle'],
   },
 };
+
+/**
+ * Character Controller Widget - Entity management + movement panel
+ *
+ * Panel-only widget (NO embedded map preview). Spawn characters/NPCs/objects
+ * on the canvas grid, move them with keyboard (WASD/arrows) or gamepad
+ * (left stick/d-pad), pathfinding (A* respecting collision data), and
+ * camera tracking. Full engine-core input integration.
+ */
+export const CharacterControllerManifest: WidgetManifest = {
+  id: 'stickernest.character-controller',
+  name: 'Character Controller',
+  version: '1.0.0',
+  kind: 'interactive',
+  entry: 'CharacterControllerWidget.tsx',
+  description:
+    'Industry-level character management panel. Spawn characters, NPCs, and objects on the canvas grid. Move with WASD/arrow keys, gamepad controller (left stick, D-pad), or A* pathfinding that respects collision data. Camera follow mode, sprint, entity cycling, facing direction control, and full keyboard/gamepad shortcut support via the engine core input system.',
+  author: 'StickerNest',
+  tags: [
+    'game',
+    'character',
+    'entity',
+    'movement',
+    'pathfinding',
+    'controller',
+    'gamepad',
+    'keyboard',
+    'npc',
+    'spawn',
+  ],
+  category: 'Design Tools',
+
+  inputs: {
+    'entity:spawn': {
+      type: 'object',
+      description: 'Spawn a character entity { templateId, name, col, row }',
+    },
+    'entity:despawn': {
+      type: 'string',
+      description: 'Despawn entity by ID',
+    },
+    'entity:moveTo': {
+      type: 'object',
+      description: 'Move entity to position { entityId, col, row } using pathfinding',
+    },
+    'entity:select': {
+      type: 'string',
+      description: 'Select entity by ID',
+    },
+    'camera:follow': {
+      type: 'string',
+      description: 'Set camera to follow entity by ID',
+    },
+    'input:mode': {
+      type: 'string',
+      description: 'Set movement mode (pathfind, wasd, click)',
+    },
+  },
+
+  outputs: {
+    'entity:spawned': {
+      type: 'object',
+      description: 'Emitted when entity is spawned { entityId, name, type }',
+    },
+    'entity:moved': {
+      type: 'object',
+      description: 'Emitted when entity moves { entityId, from, to, source }',
+    },
+    'entity:selected': {
+      type: 'object',
+      description: 'Emitted when entity is selected { entityId }',
+    },
+    'entity:interact': {
+      type: 'object',
+      description: 'Emitted when interact action is triggered { entityId }',
+    },
+    'entity:despawned': {
+      type: 'string',
+      description: 'Emitted when entity is removed',
+    },
+  },
+
+  capabilities: {
+    draggable: true,
+    resizable: true,
+    rotatable: false,
+  },
+
+  io: {
+    inputs: ['entity:spawn', 'entity:despawn', 'entity:moveTo', 'entity:select', 'camera:follow', 'input:mode'],
+    outputs: ['entity:spawned', 'entity:moved', 'entity:selected', 'entity:interact', 'entity:despawned'],
+  },
+
+  size: {
+    width: 320,
+    height: 600,
+    minWidth: 280,
+    minHeight: 400,
+    maxWidth: 500,
+    maxHeight: 1000,
+    scaleMode: 'contain',
+  },
+
+  events: {
+    emits: ['entity:spawned', 'entity:moved', 'entity:selected', 'entity:interact', 'entity:despawned'],
+    listens: ['entity:spawn', 'entity:moveTo', 'collision:exported'],
+  },
+};

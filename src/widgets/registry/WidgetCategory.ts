@@ -107,6 +107,7 @@ export const WIDGET_CLASSIFICATIONS: Record<string, WidgetClassification> = {
   'tilemap-editor': { function: 'editor', dataTypes: ['tiles', 'image'], domains: ['game'] },
   'sprite-tile-studio': { function: 'editor', dataTypes: ['tiles', 'image'], domains: ['game', 'creative'] },
   'collision-editor': { function: 'editor', dataTypes: ['tiles', 'structured-data'], domains: ['game', 'spatial'] },
+  'character-controller': { function: 'editor', dataTypes: ['entities', 'structured-data'], domains: ['game', 'spatial'] },
   'inventory-grid': { function: 'display', dataTypes: ['items'], domains: ['game', 'commerce'] },
   'stat-display': { function: 'display', dataTypes: ['number', 'text'], domains: ['game'] },
   'dice-roller': { function: 'input', dataTypes: ['number', 'event'], domains: ['game'] },

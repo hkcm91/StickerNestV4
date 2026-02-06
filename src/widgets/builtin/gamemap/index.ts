@@ -8,11 +8,13 @@ import { GameMapWidget } from './GameMapWidget';
 import { IsometricMapEditorWidget } from './IsometricMapEditorWidget';
 import { SpriteTileStudioWidget } from './SpriteTileStudioWidget';
 import { CollisionEditorWidget } from './CollisionEditorWidget';
+import { CharacterControllerWidget } from './CharacterControllerWidget';
 import {
   GameMapWidgetManifest,
   IsometricMapEditorManifest,
   SpriteTileStudioManifest,
   CollisionEditorManifest,
+  CharacterControllerManifest,
 } from './manifest';
 
 // Re-export types
@@ -24,6 +26,7 @@ export {
   IsometricMapEditorManifest,
   SpriteTileStudioManifest,
   CollisionEditorManifest,
+  CharacterControllerManifest,
 } from './manifest';
 
 // Re-export components
@@ -31,6 +34,7 @@ export { GameMapWidget } from './GameMapWidget';
 export { IsometricMapEditorWidget } from './IsometricMapEditorWidget';
 export { SpriteTileStudioWidget } from './SpriteTileStudioWidget';
 export { CollisionEditorWidget } from './CollisionEditorWidget';
+export { CharacterControllerWidget } from './CharacterControllerWidget';
 
 // Default widget export for registration (basic)
 export const GameMapBuiltinWidget: BuiltinWidget = {
@@ -54,6 +58,12 @@ export const SpriteTileStudioBuiltinWidget: BuiltinWidget = {
 export const CollisionEditorBuiltinWidget: BuiltinWidget = {
   manifest: CollisionEditorManifest,
   component: CollisionEditorWidget,
+};
+
+// Character Controller widget export
+export const CharacterControllerBuiltinWidget: BuiltinWidget = {
+  manifest: CharacterControllerManifest,
+  component: CharacterControllerWidget,
 };
 
 export default GameMapBuiltinWidget;

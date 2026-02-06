@@ -222,7 +222,7 @@ import {
 } from './storybook';
 
 // Game Map Widgets (Interactive Grid-Based Map Builder + Tile Studio + Collision Editor)
-import { GameMapBuiltinWidget, SpriteTileStudioBuiltinWidget, CollisionEditorBuiltinWidget } from './gamemap';
+import { GameMapBuiltinWidget, SpriteTileStudioBuiltinWidget, CollisionEditorBuiltinWidget, CharacterControllerBuiltinWidget } from './gamemap';
 
 // Imaging Widgets (AI Image Generation)
 import { IMAGING_WIDGETS } from './imaging';
@@ -445,6 +445,7 @@ export const BUILTIN_WIDGETS: Record<string, BuiltinWidget> = {
   'stickernest.game-map': GameMapBuiltinWidget,
   'stickernest.sprite-tile-studio': SpriteTileStudioBuiltinWidget,
   'stickernest.collision-editor': CollisionEditorBuiltinWidget,
+  'stickernest.character-controller': CharacterControllerBuiltinWidget,
 
   // Imaging Widgets (AI Image Generation)
   ...IMAGING_WIDGETS,
@@ -648,6 +649,7 @@ export {
   GameMapBuiltinWidget,
   SpriteTileStudioBuiltinWidget,
   CollisionEditorBuiltinWidget,
+  CharacterControllerBuiltinWidget,
   // Imaging Widgets
   AIImageStudioWidget,
   // Notion Widgets
