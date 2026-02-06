@@ -46,6 +46,8 @@ import { DEFAULT_CANVAS_SETTINGS, CanvasSettings } from '../types/domain';
 import { useStickerStore } from '../state/useStickerStore';
 import { useViewport, useTouchDevice } from '../hooks/useResponsive';
 import { MobileBottomSheet, MobileActionButton } from '../components/MobileNav';
+import { SNIcon, type IconName } from '../shared-ui/SNIcon';
+import { SNIconButton } from '../shared-ui/SNIconButton';
 import { MobileCanvasToolbar } from '../components/mobile/MobileCanvasToolbar';
 import { useDebugShortcuts, useShowShortcutsHint } from '../hooks/useDebugShortcuts';
 import { useCanvasKeyboardShortcuts } from '../hooks/useCanvasKeyboardShortcuts';
@@ -77,56 +79,85 @@ interface CanvasPageProps {
 }
 
 // =============================================================================
-// Mobile Action Menu Styles
+// Mobile Action Menu Components
 // =============================================================================
 
-const mobileActionItemStyle: React.CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  gap: 12,
-  width: '100%',
-  padding: '12px 12px',
-  background: 'transparent',
-  border: 'none',
-  borderRadius: 10,
-  color: 'var(--sn-text-primary, #e2e8f0)',
-  fontSize: 14,
-  fontWeight: 500,
-  cursor: 'pointer',
-  textAlign: 'left',
-  minHeight: 44,
-  transition: 'background 0.15s ease',
-};
+interface MobileActionItemProps {
+  icon: IconName;
+  label: string;
+  hint?: string;
+  isActive?: boolean;
+  destructive?: boolean;
+  onClick: () => void;
+}
 
-const mobileActionIconStyle: React.CSSProperties = {
-  width: 32,
-  height: 32,
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  background: 'rgba(255, 255, 255, 0.04)',
-  borderRadius: 8,
-  fontSize: 16,
-  flexShrink: 0,
-};
+const MobileActionItem: React.FC<MobileActionItemProps> = ({ icon, label, hint, isActive, destructive, onClick }) => (
+  <button
+    onClick={onClick}
+    style={{
+      display: 'flex',
+      alignItems: 'center',
+      gap: 12,
+      width: '100%',
+      padding: '10px 12px',
+      background: isActive ? 'rgba(139, 92, 246, 0.08)' : 'transparent',
+      border: isActive ? '1px solid rgba(139, 92, 246, 0.15)' : '1px solid transparent',
+      borderRadius: 10,
+      color: destructive ? 'var(--sn-accent-error, #ef4444)' : 'var(--sn-text-primary, #e2e8f0)',
+      fontSize: 14,
+      fontWeight: 500,
+      cursor: 'pointer',
+      textAlign: 'left',
+      minHeight: 44,
+      WebkitTapHighlightColor: 'transparent',
+    }}
+  >
+    <span style={{
+      width: 34,
+      height: 34,
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      background: isActive ? 'rgba(139, 92, 246, 0.15)' : 'rgba(255, 255, 255, 0.04)',
+      borderRadius: 8,
+      flexShrink: 0,
+      color: isActive ? 'var(--sn-accent-primary, #8b5cf6)' : 'inherit',
+    }}>
+      <SNIcon name={icon} size="sm" />
+    </span>
+    <span style={{ flex: 1 }}>{label}</span>
+    {hint && <span style={{ fontSize: 12, color: 'var(--sn-text-tertiary, #64748b)' }}>{hint}</span>}
+    {isActive && (
+      <span style={{
+        width: 8, height: 8, borderRadius: '50%',
+        background: 'var(--sn-accent-primary, #8b5cf6)',
+        boxShadow: '0 0 8px var(--sn-accent-primary, #8b5cf6)',
+        flexShrink: 0,
+      }} />
+    )}
+  </button>
+);
 
-const mobileActionLabelStyle: React.CSSProperties = {
-  flex: 1,
-};
-
-const mobileActionHintStyle: React.CSSProperties = {
-  fontSize: 12,
-  color: 'var(--sn-text-tertiary, #64748b)',
-};
-
-const mobileActionActiveStyle: React.CSSProperties = {
-  width: 8,
-  height: 8,
-  borderRadius: '50%',
-  background: 'var(--sn-accent-primary, #8b5cf6)',
-  boxShadow: '0 0 8px var(--sn-accent-primary, #8b5cf6)',
-  flexShrink: 0,
-};
+const MobileSectionHeader: React.FC<{ label: string }> = ({ label }) => (
+  <div style={{
+    padding: '12px 12px 6px',
+    fontSize: 11,
+    fontWeight: 600,
+    color: 'var(--sn-text-tertiary, #64748b)',
+    textTransform: 'uppercase',
+    letterSpacing: '0.08em',
+    display: 'flex',
+    alignItems: 'center',
+    gap: 8,
+  }}>
+    <span style={{
+      width: 16, height: 1,
+      background: 'linear-gradient(90deg, var(--sn-accent-primary, #8b5cf6) 0%, transparent 100%)',
+      opacity: 0.4,
+    }} />
+    {label}
+  </div>
+);
 
 // =============================================================================
 // Component
@@ -1047,16 +1078,128 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
 
   return (
     <div className={`${styles.container} ${isFullscreen ? styles.fullscreen : ''}`}>
-      {/* Header Bar - hidden in fullscreen */}
-      {!isFullscreen && (
-        <header className={`${styles.header} ${isMobile ? styles.headerMobile : ''}`}>
+      {/* ================================================================
+          HEADER BAR - hidden in fullscreen
+          Mobile: Clean minimal bar (canvas name + mode + save indicator + more)
+          Desktop: Full toolbar with all actions
+          ================================================================ */}
+      {!isFullscreen && shouldShowMobileUI && (
+        <header
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            padding: '0 8px',
+            height: 44,
+            minHeight: 44,
+            background: 'var(--sn-bg-secondary, #1a1a2e)',
+            borderBottom: '1px solid var(--sn-border-primary, rgba(139, 92, 246, 0.2))',
+            flexShrink: 0,
+            position: 'relative',
+            zIndex: 100,
+            gap: 6,
+          }}
+        >
+          {/* Canvas name */}
+          <div
+            onClick={() => setShowMobileActionsMenu(true)}
+            style={{
+              flex: 1,
+              minWidth: 0,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              cursor: 'pointer',
+            }}
+          >
+            <span style={{
+              fontSize: 14,
+              fontWeight: 600,
+              color: 'var(--sn-text-primary, #e2e8f0)',
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}>
+              {currentCanvas?.name || 'Canvas'}
+            </span>
+            <SNIcon name="chevronDown" size="xs" style={{ color: 'var(--sn-text-tertiary, #64748b)', flexShrink: 0 }} />
+          </div>
+
+          {/* Mode chip */}
+          <select
+            value={storeMode}
+            onChange={(e) => handleCanvasModeChange(e.target.value as CanvasMode)}
+            style={{
+              padding: '4px 8px',
+              borderRadius: 6,
+              border: '1px solid var(--sn-border-primary, rgba(139, 92, 246, 0.2))',
+              background: storeMode === 'edit'
+                ? 'rgba(34, 197, 94, 0.15)'
+                : storeMode === 'connect'
+                  ? 'rgba(59, 130, 246, 0.15)'
+                  : 'var(--sn-bg-tertiary, #252538)',
+              color: storeMode === 'edit'
+                ? '#22c55e'
+                : storeMode === 'connect'
+                  ? '#3b82f6'
+                  : 'var(--sn-text-secondary, #94a3b8)',
+              fontSize: 12,
+              fontWeight: 600,
+              cursor: 'pointer',
+              minHeight: 32,
+              flexShrink: 0,
+            }}
+          >
+            <option value="view">View</option>
+            <option value="edit" disabled={!permissions.canEdit}>Edit</option>
+            <option value="connect" disabled={!permissions.canEdit}>Connect</option>
+          </select>
+
+          {/* Autosave indicator */}
+          <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center' }}>
+            {isSaving ? (
+              <SNIcon name="loading" size="sm" style={{ color: 'var(--sn-accent-primary, #8b5cf6)', animation: 'spin 1s linear infinite' }} />
+            ) : autosaveStatus === 'saving' ? (
+              <SNIcon name="loading" size="sm" style={{ color: 'var(--sn-text-tertiary, #64748b)', animation: 'spin 1s linear infinite' }} />
+            ) : autosaveStatus === 'saved' ? (
+              <SNIcon name="check" size="sm" style={{ color: 'var(--sn-accent-success, #22c55e)' }} />
+            ) : autosaveStatus === 'error' ? (
+              <SNIcon name="warning" size="sm" style={{ color: 'var(--sn-accent-error, #ef4444)' }} />
+            ) : null}
+          </div>
+
+          {/* Save button (icon only) */}
+          <SNIconButton
+            icon="save"
+            variant="ghost"
+            size="sm"
+            onClick={handleSaveDashboard}
+            tooltip="Save"
+            aria-label="Save canvas"
+            disabled={isSaving || !permissions.canEdit}
+          />
+
+          {/* More actions */}
+          <SNIconButton
+            icon="moreVertical"
+            variant="ghost"
+            size="sm"
+            onClick={() => setShowMobileActionsMenu(true)}
+            tooltip="More actions"
+            aria-label="More actions"
+          />
+        </header>
+      )}
+
+      {/* Desktop Header */}
+      {!isFullscreen && !shouldShowMobileUI && (
+        <header className={styles.header}>
           {/* Mode selector */}
           <div className={styles.modeSelector}>
-            {!isMobile && <strong className={styles.modeLabel}>Mode:</strong>}
+            <strong className={styles.modeLabel}>Mode:</strong>
             <select
               value={storeMode}
               onChange={(e) => handleCanvasModeChange(e.target.value as CanvasMode)}
-              className={`sn-touch-target ${styles.modeSelect} ${isMobile ? styles.modeSelectMobile : ''}`}
+              className={`sn-touch-target ${styles.modeSelect}`}
             >
               <option value="view">View</option>
               <option value="edit" disabled={!permissions.canEdit}>
@@ -1068,40 +1211,25 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
             </select>
           </div>
 
-          {/* Canvas Toolbar - Desktop only */}
-          {!shouldShowMobileUI && (
-            <>
-              <div className={styles.divider} />
-              <CanvasToolbar />
-            </>
-          )}
+          <div className={styles.divider} />
+          <CanvasToolbar />
 
-          {/* Device & Spatial Mode Toggles */}
-          {!shouldShowMobileUI && (
-            <>
-              <div className={styles.divider} />
-              <DeviceViewportSelector compact />
-              <div className={styles.divider} />
-              <SpatialModeToggle compact />
-            </>
-          )}
+          <div className={styles.divider} />
+          <DeviceViewportSelector compact />
+          <div className={styles.divider} />
+          <SpatialModeToggle compact />
 
-          {/* Canvas Selector Dropdown */}
-          {!shouldShowMobileUI && (
-            <>
-              <div className={styles.divider} />
-              <CanvasSelectorDropdown
-                canvases={canvases}
-                currentCanvasId={activeCanvasId}
-                onSelect={handleSelectCanvas}
-                onRename={handleRenameCanvas}
-                onDelete={handleDeleteCanvas}
-                onCreate={handleCreateCanvas}
-                isLoading={canvasLoading}
-              />
-              <div className={styles.divider} />
-            </>
-          )}
+          <div className={styles.divider} />
+          <CanvasSelectorDropdown
+            canvases={canvases}
+            currentCanvasId={activeCanvasId}
+            onSelect={handleSelectCanvas}
+            onRename={handleRenameCanvas}
+            onDelete={handleDeleteCanvas}
+            onCreate={handleCreateCanvas}
+            isLoading={canvasLoading}
+          />
+          <div className={styles.divider} />
 
           {/* Action Buttons */}
           <div className={styles.actionButtons}>
@@ -1111,46 +1239,29 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
               className={`sn-touch-target ${styles.saveButton}`}
               title={!permissions.canEdit ? 'You do not have edit permission' : undefined}
             >
-              {isSaving ? 'Saving...' : (isMobile ? '💾' : '💾 Save')}
+              {isSaving ? 'Saving...' : '💾 Save'}
             </button>
             <button
               onClick={() => setShowLoadDialog(true)}
               disabled={isLoading}
               className={`sn-touch-target ${styles.loadButton}`}
             >
-              {isLoading ? 'Loading...' : (isMobile ? '📂' : '📂 Load')}
+              {isLoading ? 'Loading...' : '📂 Load'}
             </button>
             <button
               onClick={() => setShowShareDialog(true)}
               className={`sn-touch-target ${styles.shareButton}`}
             >
-              {isMobile ? '🔗' : '🔗 Share'}
+              🔗 Share
             </button>
-
-            {/* Mobile: "More" button opens actions bottom sheet */}
-            {shouldShowMobileUI && (
-              <button
-                onClick={() => setShowMobileActionsMenu(true)}
-                className={`sn-touch-target ${styles.secondaryButton}`}
-                title="More actions"
-                style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minWidth: 40, minHeight: 40, padding: '8px' }}
-              >
-                &#8942;
-              </button>
-            )}
-
-            {/* Invite button - available to all users */}
-            {!shouldShowMobileUI && (
-              <button
-                onClick={() => setShowInviteDialog(true)}
-                className={`sn-touch-target ${styles.secondaryButton}`}
-                title="Invite collaborators"
-              >
-                👥 Invite
-              </button>
-            )}
-            {/* Collaborators button - only if user can manage */}
-            {(permissions.canManage || permissions.isOwner) && !shouldShowMobileUI && (
+            <button
+              onClick={() => setShowInviteDialog(true)}
+              className={`sn-touch-target ${styles.secondaryButton}`}
+              title="Invite collaborators"
+            >
+              👥 Invite
+            </button>
+            {(permissions.canManage || permissions.isOwner) && (
               <button
                 onClick={() => setShowCollaboratorManager(true)}
                 className={`sn-touch-target ${styles.secondaryButton}`}
@@ -1159,75 +1270,63 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
                 ⚙️ Access
               </button>
             )}
-
-            {/* Desktop-only buttons */}
-            {!shouldShowMobileUI && (
-              <>
-                <button
-                  onClick={enterFullscreen}
-                  className={`sn-touch-target ${styles.secondaryButton}`}
-                  title="Enter fullscreen (F to toggle, Esc to exit)"
-                >
-                  ⛶ Fullscreen
-                </button>
-                <button
-                  onClick={() => setShowSizeDialog(true)}
-                  className={`sn-touch-target ${styles.secondaryButton}`}
-                  title="Change canvas size"
-                >
-                  📐 Size
-                </button>
-                <button
-                  onClick={() => setShowSettingsDialog(true)}
-                  className={`sn-touch-target ${styles.secondaryButton}`}
-                  title="Canvas settings"
-                >
-                  ⚙️ Settings
-                </button>
-                <button
-                  onClick={() => setShowStickerLibrary(!showStickerLibrary)}
-                  className={`sn-touch-target ${styles.secondaryButton} ${showStickerLibrary ? styles.active : ''}`}
-                  title="Add stickers"
-                >
-                  🎨 Stickers
-                </button>
-                <button
-                  onClick={() => {
-                    if (mainDockZone) {
-                      updateDockZone(mainDockZone.id, { visible: !mainDockZone.visible });
-                    }
-                  }}
-                  className={`sn-touch-target ${styles.secondaryButton} ${mainDockZone?.visible ? styles.active : ''}`}
-                  title="Widget dock panel"
-                >
-                  📌 Dock
-                </button>
-              </>
-            )}
+            <button
+              onClick={enterFullscreen}
+              className={`sn-touch-target ${styles.secondaryButton}`}
+              title="Enter fullscreen (F to toggle, Esc to exit)"
+            >
+              ⛶ Fullscreen
+            </button>
+            <button
+              onClick={() => setShowSizeDialog(true)}
+              className={`sn-touch-target ${styles.secondaryButton}`}
+              title="Change canvas size"
+            >
+              📐 Size
+            </button>
+            <button
+              onClick={() => setShowSettingsDialog(true)}
+              className={`sn-touch-target ${styles.secondaryButton}`}
+              title="Canvas settings"
+            >
+              ⚙️ Settings
+            </button>
+            <button
+              onClick={() => setShowStickerLibrary(!showStickerLibrary)}
+              className={`sn-touch-target ${styles.secondaryButton} ${showStickerLibrary ? styles.active : ''}`}
+              title="Add stickers"
+            >
+              🎨 Stickers
+            </button>
+            <button
+              onClick={() => {
+                if (mainDockZone) {
+                  updateDockZone(mainDockZone.id, { visible: !mainDockZone.visible });
+                }
+              }}
+              className={`sn-touch-target ${styles.secondaryButton} ${mainDockZone?.visible ? styles.active : ''}`}
+              title="Widget dock panel"
+            >
+              📌 Dock
+            </button>
           </div>
 
           {/* Save status */}
-          {saveStatus && !shouldShowMobileUI && (
+          {saveStatus && (
             <span className={`${styles.statusMessage} ${saveStatus.includes('Saved') || saveStatus.includes('Loaded') ? styles.success : styles.error}`}>
               {saveStatus}
             </span>
           )}
 
-          {/* Properties toggle */}
-          {!shouldShowMobileUI && (
-            <>
-              <div className={styles.divider} />
-              <button
-                onClick={() => setPropertiesPanelOpen(!isPropertiesPanelOpen)}
-                className={`sn-touch-target ${styles.propertiesToggle} ${isPropertiesPanelOpen ? styles.active : ''}`}
-              >
-                {isPropertiesPanelOpen ? 'Hide Properties' : 'Show Properties'}
-              </button>
-            </>
-          )}
+          <div className={styles.divider} />
+          <button
+            onClick={() => setPropertiesPanelOpen(!isPropertiesPanelOpen)}
+            className={`sn-touch-target ${styles.propertiesToggle} ${isPropertiesPanelOpen ? styles.active : ''}`}
+          >
+            {isPropertiesPanelOpen ? 'Hide Properties' : 'Show Properties'}
+          </button>
 
-          {/* Autosave status */}
-          {!shouldShowMobileUI && autosaveStatus !== 'idle' && (
+          {autosaveStatus !== 'idle' && (
             <SaveStatusIndicator
               status={autosaveStatus}
               error={autosaveError}
@@ -1235,39 +1334,33 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
             />
           )}
 
-          {/* Collaboration status */}
-          {!shouldShowMobileUI && (
-            <div className={styles.collaborationStatus}>
-              <ConnectionStatusIndicator compact showLabel={false} />
-              <CollaboratorAvatars
-                maxVisible={4}
-                size={28}
+          <div className={styles.collaborationStatus}>
+            <ConnectionStatusIndicator compact showLabel={false} />
+            <CollaboratorAvatars
+              maxVisible={4}
+              size={28}
+              showStatus={true}
+            />
+            {collaboratorCount === 0 && (
+              <PresenceBadge
+                showCount={false}
                 showStatus={true}
+                compact={false}
               />
-              {collaboratorCount === 0 && (
-                <PresenceBadge
-                  showCount={false}
-                  showStatus={true}
-                  compact={false}
-                />
-              )}
-            </div>
-          )}
+            )}
+          </div>
 
-          {/* Social toggle - Desktop only */}
-          {!shouldShowMobileUI && (
-            <button
-              onClick={() => setShowSocialSidebar(!showSocialSidebar)}
-              className={`sn-touch-target ${styles.secondaryButton} ${showSocialSidebar ? styles.active : ''}`}
-              title="Social features"
-            >
-              👥 Social
-            </button>
-          )}
+          <button
+            onClick={() => setShowSocialSidebar(!showSocialSidebar)}
+            className={`sn-touch-target ${styles.secondaryButton} ${showSocialSidebar ? styles.active : ''}`}
+            title="Social features"
+          >
+            👥 Social
+          </button>
 
           {/* User menu */}
           <div className={styles.userMenu}>
-            {!shouldShowMobileUI && user && (
+            {user && (
               <span className={styles.username}>
                 {user.username || user.email || 'User'}
               </span>
@@ -1603,115 +1696,59 @@ export const CanvasPage: React.FC<CanvasPageProps> = ({
         </MobileBottomSheet>
       )}
 
-      {/* Mobile Actions Menu - all the tools hidden on mobile */}
+      {/* Mobile Actions Menu - all canvas tools accessible from one place */}
       {shouldShowMobileUI && (
         <MobileBottomSheet
           isOpen={showMobileActionsMenu}
           onClose={() => setShowMobileActionsMenu(false)}
-          title="Canvas Tools"
+          title={currentCanvas?.name || 'Canvas Tools'}
           height="auto"
         >
-          <div style={{ padding: '8px 16px 24px', display: 'flex', flexDirection: 'column', gap: 4 }}>
-            {/* Canvas management section */}
-            <div style={{ padding: '4px 0 8px', fontSize: 11, fontWeight: 600, color: 'var(--sn-text-tertiary, #64748b)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-              Canvas
-            </div>
-            <button
-              onClick={() => { setShowSettingsDialog(true); setShowMobileActionsMenu(false); }}
-              style={mobileActionItemStyle}
-            >
-              <span style={mobileActionIconStyle}>&#9881;</span>
-              <span style={mobileActionLabelStyle}>Canvas Settings</span>
-            </button>
-            <button
-              onClick={() => { setShowSizeDialog(true); setShowMobileActionsMenu(false); }}
-              style={mobileActionItemStyle}
-            >
-              <span style={mobileActionIconStyle}>&#128208;</span>
-              <span style={mobileActionLabelStyle}>Canvas Size</span>
-              <span style={mobileActionHintStyle}>{currentCanvas ? `${currentCanvas.width || 1920} x ${currentCanvas.height || 1080}` : ''}</span>
-            </button>
-            <button
-              onClick={() => { setShowGalleryPanel(!showGalleryPanel); setShowMobileActionsMenu(false); }}
-              style={mobileActionItemStyle}
-            >
-              <span style={mobileActionIconStyle}>&#128444;</span>
-              <span style={mobileActionLabelStyle}>Gallery</span>
-              {showGalleryPanel && <span style={mobileActionActiveStyle} />}
-            </button>
-            <button
-              onClick={() => { enterFullscreen(); setShowMobileActionsMenu(false); }}
-              style={mobileActionItemStyle}
-            >
-              <span style={mobileActionIconStyle}>&#9974;</span>
-              <span style={mobileActionLabelStyle}>Fullscreen</span>
-            </button>
+          <div style={{ padding: '4px 12px 24px', display: 'flex', flexDirection: 'column', gap: 2 }}>
+            {/* Quick Actions - most used */}
+            <MobileSectionHeader label="Actions" />
+            <MobileActionItem icon="save" label="Save Canvas" onClick={() => { handleSaveDashboard(); setShowMobileActionsMenu(false); }} />
+            <MobileActionItem icon="folderOpen" label="Load Canvas" onClick={() => { setShowLoadDialog(true); setShowMobileActionsMenu(false); }} />
+            <MobileActionItem icon="share" label="Share" onClick={() => { setShowShareDialog(true); setShowMobileActionsMenu(false); }} />
+            <MobileActionItem icon="images" label="My Canvases" isActive={showGalleryPanel} onClick={() => { setShowGalleryPanel(!showGalleryPanel); setShowMobileActionsMenu(false); }} />
 
-            {/* Editing tools section */}
-            <div style={{ padding: '12px 0 8px', fontSize: 11, fontWeight: 600, color: 'var(--sn-text-tertiary, #64748b)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-              Tools
-            </div>
-            <button
-              onClick={() => { setShowLayerPanel(!showLayerPanel); setShowMobileActionsMenu(false); }}
-              style={mobileActionItemStyle}
-            >
-              <span style={mobileActionIconStyle}>&#128203;</span>
-              <span style={mobileActionLabelStyle}>Layers</span>
-              {showLayerPanel && <span style={mobileActionActiveStyle} />}
-            </button>
-            <button
-              onClick={() => { setShowHierarchyPanel(!showHierarchyPanel); setShowMobileActionsMenu(false); }}
-              style={mobileActionItemStyle}
-            >
-              <span style={mobileActionIconStyle}>&#128466;</span>
-              <span style={mobileActionLabelStyle}>Hierarchy</span>
-              {showHierarchyPanel && <span style={mobileActionActiveStyle} />}
-            </button>
-            <button
-              onClick={() => { setPropertiesPanelOpen(!isPropertiesPanelOpen); setShowMobileActionsMenu(false); }}
-              style={mobileActionItemStyle}
-            >
-              <span style={mobileActionIconStyle}>&#128295;</span>
-              <span style={mobileActionLabelStyle}>Properties</span>
-              {isPropertiesPanelOpen && <span style={mobileActionActiveStyle} />}
-            </button>
-            <button
-              onClick={() => { setShowStickerLibrary(!showStickerLibrary); setShowMobileActionsMenu(false); }}
-              style={mobileActionItemStyle}
-            >
-              <span style={mobileActionIconStyle}>&#127912;</span>
-              <span style={mobileActionLabelStyle}>Stickers</span>
-              {showStickerLibrary && <span style={mobileActionActiveStyle} />}
-            </button>
+            {/* Canvas Settings */}
+            <MobileSectionHeader label="Canvas" />
+            <MobileActionItem icon="settings" label="Canvas Settings" onClick={() => { setShowSettingsDialog(true); setShowMobileActionsMenu(false); }} />
+            <MobileActionItem icon="resize" label="Canvas Size" hint={currentCanvas ? `${currentCanvas.width || 1920} x ${currentCanvas.height || 1080}` : ''} onClick={() => { setShowSizeDialog(true); setShowMobileActionsMenu(false); }} />
+            <MobileActionItem icon="maximize" label="Fullscreen" onClick={() => { enterFullscreen(); setShowMobileActionsMenu(false); }} />
 
-            {/* Collaboration section */}
-            <div style={{ padding: '12px 0 8px', fontSize: 11, fontWeight: 600, color: 'var(--sn-text-tertiary, #64748b)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-              Collaboration
-            </div>
-            <button
-              onClick={() => { setShowInviteDialog(true); setShowMobileActionsMenu(false); }}
-              style={mobileActionItemStyle}
-            >
-              <span style={mobileActionIconStyle}>&#128101;</span>
-              <span style={mobileActionLabelStyle}>Invite People</span>
-            </button>
+            {/* Editing tools */}
+            <MobileSectionHeader label="Panels" />
+            <MobileActionItem icon="layers" label="Layers" isActive={showLayerPanel} onClick={() => { setShowLayerPanel(!showLayerPanel); setShowMobileActionsMenu(false); }} />
+            <MobileActionItem icon="listTree" label="Hierarchy" isActive={showHierarchyPanel} onClick={() => { setShowHierarchyPanel(!showHierarchyPanel); setShowMobileActionsMenu(false); }} />
+            <MobileActionItem icon="sliders" label="Properties" isActive={isPropertiesPanelOpen} onClick={() => { setPropertiesPanelOpen(!isPropertiesPanelOpen); setShowMobileActionsMenu(false); }} />
+            <MobileActionItem icon="sticker" label="Stickers" isActive={showStickerLibrary} onClick={() => { setShowStickerLibrary(!showStickerLibrary); setShowMobileActionsMenu(false); }} />
+
+            {/* Collaboration */}
+            <MobileSectionHeader label="People" />
+            <MobileActionItem icon="userPlus" label="Invite People" onClick={() => { setShowInviteDialog(true); setShowMobileActionsMenu(false); }} />
             {(permissions.canManage || permissions.isOwner) && (
-              <button
-                onClick={() => { setShowCollaboratorManager(true); setShowMobileActionsMenu(false); }}
-                style={mobileActionItemStyle}
-              >
-                <span style={mobileActionIconStyle}>&#9881;</span>
-                <span style={mobileActionLabelStyle}>Manage Access</span>
-              </button>
+              <MobileActionItem icon="shield" label="Manage Access" onClick={() => { setShowCollaboratorManager(true); setShowMobileActionsMenu(false); }} />
             )}
-            <button
-              onClick={() => { setShowSocialSidebar(!showSocialSidebar); setShowMobileActionsMenu(false); }}
-              style={mobileActionItemStyle}
-            >
-              <span style={mobileActionIconStyle}>&#128172;</span>
-              <span style={mobileActionLabelStyle}>Social</span>
-              {showSocialSidebar && <span style={mobileActionActiveStyle} />}
-            </button>
+            <MobileActionItem icon="users" label="Social" isActive={showSocialSidebar} onClick={() => { setShowSocialSidebar(!showSocialSidebar); setShowMobileActionsMenu(false); }} />
+
+            {/* Account */}
+            {!isLocalDevMode && (
+              <>
+                <MobileSectionHeader label="Account" />
+                <MobileActionItem
+                  icon={isAuthenticated ? 'logout' : 'login'}
+                  label={isAuthenticated ? 'Sign Out' : 'Sign In'}
+                  destructive={isAuthenticated}
+                  onClick={() => {
+                    setShowMobileActionsMenu(false);
+                    if (isAuthenticated) signOut();
+                    else setShowAuthModal(true);
+                  }}
+                />
+              </>
+            )}
           </div>
         </MobileBottomSheet>
       )}
