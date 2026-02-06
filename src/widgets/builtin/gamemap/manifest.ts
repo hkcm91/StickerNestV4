@@ -215,3 +215,221 @@ export const IsometricMapEditorManifest: WidgetManifest = {
     listens: ['map:loadTileset', 'map:loadMap'],
   },
 };
+
+/**
+ * Sprite Tile Studio Widget - Industry-level tile authoring toolkit
+ *
+ * Panel-only widget (NO embedded map preview). Manages tilesets, tile palette,
+ * painting tools, layers, and tile properties. All painting operations reflect
+ * directly on the canvas grid via MapLayerService.
+ */
+export const SpriteTileStudioManifest: WidgetManifest = {
+  id: 'stickernest.sprite-tile-studio',
+  name: 'Sprite Tile Studio',
+  version: '1.0.0',
+  kind: 'interactive',
+  entry: 'SpriteTileStudioWidget.tsx',
+  description:
+    'Industry-level sprite tile authoring toolkit. Import tilesets (PNG, Tiled TSX/JSON, LDtk), browse tiles visually, paint with professional tools (paint, fill, erase, line, rect, scatter, auto-tile), manage layers with opacity/visibility, and inspect tile properties. No embedded map preview — tiles paint directly onto the canvas grid.',
+  author: 'StickerNest',
+  tags: [
+    'game',
+    'sprite',
+    'tileset',
+    'tile-studio',
+    'pixel-art',
+    'level-editor',
+    'map-builder',
+    'tiled',
+    'layers',
+    'autotile',
+  ],
+  category: 'Design Tools',
+
+  inputs: {
+    'tileset:import': {
+      type: 'object',
+      description: 'Import a tileset { file: File } or { url: string }',
+    },
+    'tool:set': {
+      type: 'string',
+      description: 'Set active tool (paint, fill, erase, line, rect, scatter, autotile, eyedropper)',
+    },
+    'layer:select': {
+      type: 'string',
+      description: 'Set active layer by ID',
+    },
+    'tile:select': {
+      type: 'object',
+      description: 'Select a tile { tilesetId, tileIndex }',
+    },
+    'brush:setSize': {
+      type: 'number',
+      description: 'Set brush size (1-8)',
+    },
+    'map:loadMap': {
+      type: 'object',
+      description: 'Load map data into the studio',
+    },
+  },
+
+  outputs: {
+    'tile:painted': {
+      type: 'object',
+      description: 'Emitted when a tile is painted { layer, col, row, tilesetId, tileIndex }',
+    },
+    'tile:erased': {
+      type: 'object',
+      description: 'Emitted when a tile is erased { layer, col, row }',
+    },
+    'tile:selected': {
+      type: 'object',
+      description: 'Emitted when tile selection changes { tilesetId, tileIndex, name }',
+    },
+    'tool:changed': {
+      type: 'string',
+      description: 'Emitted when active tool changes',
+    },
+    'layer:changed': {
+      type: 'string',
+      description: 'Emitted when active layer changes',
+    },
+    'tileset:imported': {
+      type: 'object',
+      description: 'Emitted when a tileset is successfully imported',
+    },
+    'map:changed': {
+      type: 'object',
+      description: 'Emitted when map data changes (debounced)',
+    },
+  },
+
+  capabilities: {
+    draggable: true,
+    resizable: true,
+    rotatable: false,
+  },
+
+  io: {
+    inputs: ['tileset:import', 'tool:set', 'layer:select', 'tile:select', 'brush:setSize', 'map:loadMap'],
+    outputs: ['tile:painted', 'tile:erased', 'tile:selected', 'tool:changed', 'layer:changed', 'tileset:imported', 'map:changed'],
+  },
+
+  size: {
+    width: 320,
+    height: 600,
+    minWidth: 280,
+    minHeight: 400,
+    maxWidth: 500,
+    maxHeight: 1000,
+    scaleMode: 'contain',
+  },
+
+  events: {
+    emits: ['tile:painted', 'tile:erased', 'tile:selected', 'tool:changed', 'layer:changed', 'tileset:imported', 'map:changed'],
+    listens: ['tileset:import', 'map:loadMap'],
+  },
+};
+
+/**
+ * Collision Editor Widget - Industry-level collision zone authoring tool
+ *
+ * Panel-only widget (NO embedded map preview). Paint collision zones with
+ * color-coded types, set shapes and movement costs, toggle visual overlays
+ * on the canvas, and export collision data as JSON.
+ */
+export const CollisionEditorManifest: WidgetManifest = {
+  id: 'stickernest.collision-editor',
+  name: 'Collision Editor',
+  version: '1.0.0',
+  kind: 'interactive',
+  entry: 'CollisionEditorWidget.tsx',
+  description:
+    'Industry-level collision zone authoring tool. Paint collision types (solid, passable, water, trigger, platform, hazard, slope) with color-coded overlays on the canvas grid. Define collision shapes (full, half, slope), set movement costs and damage values, configure trigger zones, and export collision data as JSON.',
+  author: 'StickerNest',
+  tags: [
+    'game',
+    'collision',
+    'physics',
+    'level-editor',
+    'walkability',
+    'pathfinding',
+    'trigger',
+    'game-design',
+    'hitbox',
+    'movement',
+  ],
+  category: 'Design Tools',
+
+  inputs: {
+    'collision:setType': {
+      type: 'string',
+      description: 'Set active collision type (solid, passable, water, trigger, platform, hazard, slope-up, slope-down, custom)',
+    },
+    'collision:setShape': {
+      type: 'string',
+      description: 'Set collision shape (full, half-top, half-bottom, half-left, half-right, slope-up, slope-down)',
+    },
+    'collision:loadData': {
+      type: 'object',
+      description: 'Load collision data from JSON',
+    },
+    'tool:set': {
+      type: 'string',
+      description: 'Set active tool (paint, fill, erase, rect, eyedropper)',
+    },
+    'overlay:toggle': {
+      type: 'boolean',
+      description: 'Toggle collision overlay visibility',
+    },
+  },
+
+  outputs: {
+    'collision:painted': {
+      type: 'object',
+      description: 'Emitted when collision is painted { col, row, type, shape, movementCost }',
+    },
+    'collision:cleared': {
+      type: 'object',
+      description: 'Emitted when collision is cleared { col, row }',
+    },
+    'collision:typeChanged': {
+      type: 'string',
+      description: 'Emitted when active collision type changes',
+    },
+    'collision:exported': {
+      type: 'object',
+      description: 'Emitted when collision data is exported',
+    },
+    'overlay:toggled': {
+      type: 'boolean',
+      description: 'Emitted when overlay visibility changes',
+    },
+  },
+
+  capabilities: {
+    draggable: true,
+    resizable: true,
+    rotatable: false,
+  },
+
+  io: {
+    inputs: ['collision:setType', 'collision:setShape', 'collision:loadData', 'tool:set', 'overlay:toggle'],
+    outputs: ['collision:painted', 'collision:cleared', 'collision:typeChanged', 'collision:exported', 'overlay:toggled'],
+  },
+
+  size: {
+    width: 300,
+    height: 550,
+    minWidth: 260,
+    minHeight: 380,
+    maxWidth: 450,
+    maxHeight: 900,
+    scaleMode: 'contain',
+  },
+
+  events: {
+    emits: ['collision:painted', 'collision:cleared', 'collision:typeChanged', 'collision:exported', 'overlay:toggled'],
+    listens: ['collision:loadData', 'overlay:toggle'],
+  },
+};
