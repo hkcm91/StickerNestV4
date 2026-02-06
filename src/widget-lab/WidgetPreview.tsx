@@ -44,6 +44,7 @@ export const WidgetPreview: React.FC<WidgetPreviewProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sandboxHost, setSandboxHost] = useState<WidgetSandboxHost | null>(null);
+  const sandboxHostRef = useRef<WidgetSandboxHost | null>(null);
   const [eventBus] = useState(() => new EventBus());
 
   // Get available entry files from the file list
@@ -102,13 +103,14 @@ export const WidgetPreview: React.FC<WidgetPreviewProps> = ({
   const loadPreview = useCallback(async () => {
     if (!containerRef.current) return;
 
-    // Cleanup previous sandbox
-    if (sandboxHost) {
+    // Cleanup previous sandbox using ref (avoids stale closure over state)
+    if (sandboxHostRef.current) {
       try {
-        await sandboxHost.unmount();
+        await sandboxHostRef.current.unmount();
       } catch (e) {
         // Ignore unmount errors
       }
+      sandboxHostRef.current = null;
     }
 
     setIsLoading(true);
@@ -139,6 +141,7 @@ export const WidgetPreview: React.FC<WidgetPreviewProps> = ({
       // Mount the sandbox
       await host.mount(containerRef.current);
 
+      sandboxHostRef.current = host;
       setSandboxHost(host);
 
     } catch (err) {
@@ -152,24 +155,22 @@ export const WidgetPreview: React.FC<WidgetPreviewProps> = ({
         onError(errorMsg);
       }
     }
-  }, [manifest, files, currentEntry, sandboxHost, eventBus, onError]);
+  }, [manifest, files, currentEntry, eventBus, onError]);
 
-  // Load preview on mount and when dependencies change
+  // Load preview on mount and when entry or widget identity changes.
+  // Combined into a single effect to prevent double-load race conditions
+  // where two iframes would be created concurrently on mount.
   useEffect(() => {
     loadPreview();
 
     return () => {
-      // Cleanup on unmount
-      if (sandboxHost) {
-        sandboxHost.unmount().catch(() => { });
+      // Cleanup using ref to always have the current sandbox reference
+      if (sandboxHostRef.current) {
+        sandboxHostRef.current.unmount().catch(() => { });
+        sandboxHostRef.current = null;
       }
     };
-  }, [currentEntry]); // Only reload when entry changes
-
-  // Initial load
-  useEffect(() => {
-    loadPreview();
-  }, [manifest.id, manifest.version]); // Reload when widget changes
+  }, [currentEntry, manifest.id, manifest.version]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const clearLogs = useCallback(() => {
     setLogs([]);
