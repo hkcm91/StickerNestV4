@@ -43,3 +43,7 @@ export {
   getSortModeDisplayName,
 } from '../../utils/libraryUtils';
 export type { WidgetListItem } from '../../utils/libraryUtils';
+
+// Local test widgets (migrated from legacy WidgetLibrary.tsx)
+export { LOCAL_TEST_WIDGETS } from './localTestWidgets';
+export type { LocalWidget } from './localTestWidgets';

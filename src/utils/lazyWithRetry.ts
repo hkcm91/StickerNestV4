@@ -101,7 +101,7 @@ export function clearRefreshMarker(): void {
  * Creates a lazy component with automatic retry on chunk load failure
  *
  * @example
- * const GalleryPage = lazyWithRetry(() => import('../pages/GalleryPage'));
+ * const UserProfilePage = lazyWithRetry(() => import('../pages/UserProfilePage'));
  */
 export function lazyWithRetry<T extends ComponentType<unknown>>(
   importFn: () => Promise<{ default: T }>,

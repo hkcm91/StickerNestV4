@@ -352,17 +352,6 @@ export const WIDGET_TECHNOLOGY_META: Record<WidgetTechnology, WidgetTechnologyMe
 };
 
 // ============================================
-// Widget Kind (Legacy - for migration)
-// ============================================
-
-/**
- * Legacy widget kind type - used in older widget definitions.
- * @deprecated Use WidgetTechnology instead.
- * Migration: Use kindToTechnology() to convert existing values.
- */
-export type WidgetKind = '2d' | '3d' | 'audio' | 'video' | 'mixed';
-
-// ============================================
 // Taxonomy Migration Helpers
 // ============================================
 
@@ -412,23 +401,6 @@ export function typeToBadge(type: WidgetType): WidgetBadge {
     'utility': 'system',
   };
   return mapping[type] ?? 'display';
-}
-
-/**
- * Maps legacy WidgetKind to new WidgetTechnology.
- * Use this when migrating existing widget definitions.
- * @param kind - The legacy widget kind value
- * @returns The corresponding WidgetTechnology
- */
-export function kindToTechnology(kind: WidgetKind): WidgetTechnology {
-  const mapping: Record<WidgetKind, WidgetTechnology> = {
-    '2d': '2d',
-    '3d': '3d',
-    'audio': 'audio',
-    'video': 'video',
-    'mixed': 'hybrid',
-  };
-  return mapping[kind] ?? '2d';
 }
 
 /**

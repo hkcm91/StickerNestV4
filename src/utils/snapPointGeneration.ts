@@ -223,33 +223,6 @@ export function calculateRotationFromNormal(
   return quaternion;
 }
 
-/**
- * Calculate rotation to make content billboard toward a target position.
- *
- * @param contentPosition - Position of the content
- * @param targetPosition - Position to face toward (usually camera/user)
- * @param upVector - Up direction (default: Y-up)
- */
-export function calculateBillboardRotation(
-  contentPosition: Vector3,
-  targetPosition: Vector3,
-  upVector: Vector3 = new Vector3(0, 1, 0)
-): Quaternion {
-  const quaternion = new Quaternion();
-  const matrix = new Matrix4();
-
-  // Calculate direction from content to target
-  const direction = new Vector3()
-    .subVectors(targetPosition, contentPosition)
-    .normalize();
-
-  // Build look-at matrix
-  matrix.lookAt(contentPosition, targetPosition, upVector);
-  quaternion.setFromRotationMatrix(matrix);
-
-  return quaternion;
-}
-
 // ============================================================================
 // Bounding Box Helpers
 // ============================================================================
@@ -588,17 +561,3 @@ export function findClosestSnapPoint(
   return closest;
 }
 
-/**
- * Project a point onto a plane defined by a point and normal.
- */
-export function projectPointOntoPlane(
-  point: Vector3,
-  planePoint: Vector3,
-  planeNormal: Vector3
-): Vector3 {
-  const normalizedNormal = planeNormal.clone().normalize();
-  const pointToPlane = new Vector3().subVectors(point, planePoint);
-  const distance = pointToPlane.dot(normalizedNormal);
-
-  return point.clone().sub(normalizedNormal.multiplyScalar(distance));
-}
